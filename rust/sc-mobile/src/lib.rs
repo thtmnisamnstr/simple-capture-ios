@@ -3,10 +3,27 @@
 
 uniffi::setup_scaffolding!();
 
+pub mod error;
 pub mod events;
+
+// Ownership while the port is in progress (docs/STATUS.md): the session layer
+// (engine, editor*, library, exports, dto, stage, sink) and the recording/export layer
+// (assemble, export_run) are written in parallel against docs/PLAN.md G.1 and G.2.
+pub mod assemble;
+pub mod dto;
+pub mod editor;
+pub mod editor_media;
+pub mod editor_render;
+pub mod engine;
+pub mod export_run;
+pub mod exports;
+pub mod library;
+pub mod sink;
+pub mod stage;
 
 use std::sync::{Arc, Mutex};
 
+pub use error::{ScError, ScResult};
 pub use events::EngineEvents;
 
 /// The engine crate version this library was built from.

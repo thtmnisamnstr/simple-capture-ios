@@ -5,14 +5,17 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 MODE="${1:-build}"; shift || true
+DEV="${SC_SIM_DEVICE:-sc-iphone}"
 UDID=$(xcrun simctl list devices -j | python3 -I -c '
 import json,sys
+name=sys.argv[1]
 d=json.load(sys.stdin)["devices"]
-print(next((x["udid"] for v in d.values() for x in v if x["name"]=="sc-iphone" and x.get("isAvailable")),""))')
-[ -n "$UDID" ] || { echo "xcbuild: no sc-iphone simulator; run just doctor" >&2; exit 1; }
+print(next((x["udid"] for v in d.values() for x in v if x["name"]==name and x.get("isAvailable")),""))' "$DEV")
+[ -n "$UDID" ] || { echo "xcbuild: no simulator named $DEV; run just doctor" >&2; exit 1; }
 COMMON=(-project app/SimpleCapture.xcodeproj -scheme SimpleCapture -configuration Debug
   -destination "id=$UDID" -derivedDataPath build/dd -skipPackagePluginValidation)
 LOG="build/xcodebuild-$MODE.log"
+mkdir -p build
 run() {
   if xcodebuild "$@" >"$LOG" 2>&1; then
     grep -E 'Executed [0-9]+ tests?|\*\* (BUILD|TEST) SUCCEEDED' "$LOG" | tail -3
