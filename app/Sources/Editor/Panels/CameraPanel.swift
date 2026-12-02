@@ -60,7 +60,7 @@ struct CameraPanel: View {
         }
         Text("Shape").font(.subheadline.weight(.semibold))
         ChoiceGrid(
-            items: CameraEdits.shapes.map(\.shape), minWidth: 84,
+            items: CameraEdits.shapes.map(\.shape), minWidth: 100,
             label: { s in CameraEdits.shapes.first { $0.shape == s }?.label ?? s.rawValue },
             spoken: { s in "Shape " + (CameraEdits.shapes.first { $0.shape == s }?.title ?? s.rawValue) },
             isOn: { $0 == k.shape }, id: { "camera-shape-\($0.rawValue)" },
@@ -115,9 +115,7 @@ struct CameraPanel: View {
             (.bottomLeft, "arrow.down.left", "Bottom left"),
             (.bottomRight, "arrow.down.right", "Bottom right"),
         ]
-        return LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 56), spacing: 8)], alignment: .leading, spacing: 8
-        ) {
+        return EqualColumns(minWidth: 56) {
             ForEach(corners, id: \.0) { c in
                 Button {
                     let canvas = model.canvasPx
@@ -219,9 +217,7 @@ struct CameraPanel: View {
         ]
         return VStack(alignment: .leading, spacing: 6) {
             Text("Slide the selected camera clip").font(.subheadline.weight(.semibold))
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 80), spacing: 8)], alignment: .leading, spacing: 8
-            ) {
+            EqualColumns(minWidth: 80) {
                 ForEach(steps, id: \.3) { s in
                     Button {
                         stream.push(CameraEdits.slide(clip, byNs: s.0))

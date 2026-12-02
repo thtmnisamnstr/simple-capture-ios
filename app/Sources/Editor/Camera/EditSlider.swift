@@ -88,9 +88,7 @@ struct ChoiceGrid<Item: Hashable>: View {
     let pick: (Item) -> Void
 
     var body: some View {
-        LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: minWidth), spacing: 8)], alignment: .leading, spacing: 8
-        ) {
+        EqualColumns(minWidth: minWidth) {
             ForEach(items, id: \.self) { item in
                 let on = isOn(item)
                 Button {
@@ -120,5 +118,49 @@ struct PanelHeading: View {
             .font(.headline)
             .padding(.top, 4)
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Equal-width columns at least `minWidth` wide, as many as fit, rows as tall as their tallest
+/// item. Unlike `LazyVGrid` every item exists at once, so VoiceOver and UI tests find the ones
+/// scrolled out of view.
+struct EqualColumns: Layout {
+    var minWidth: CGFloat
+    var spacing: CGFloat = 8
+
+    private func columns(_ width: CGFloat, _ count: Int) -> (Int, CGFloat) {
+        let n = max(1, min(count, Int((width + spacing) / (minWidth + spacing))))
+        return (n, max(0, (width - spacing * CGFloat(n - 1)) / CGFloat(n)))
+    }
+
+    private func rows(_ subviews: Subviews, _ n: Int, _ w: CGFloat) -> [CGFloat] {
+        stride(from: 0, to: subviews.count, by: n).map { start in
+            subviews[start..<min(start + n, subviews.count)]
+                .map { $0.sizeThatFits(ProposedViewSize(width: w, height: nil)).height }.max() ?? 0
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? minWidth * CGFloat(max(subviews.count, 1))
+        let (n, w) = columns(width, subviews.count)
+        let heights = rows(subviews, n, w)
+        return CGSize(
+            width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(heights.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (n, w) = columns(bounds.width, subviews.count)
+        let heights = rows(subviews, n, w)
+        var y = bounds.minY
+        for (r, h) in heights.enumerated() {
+            for c in 0..<n {
+                let i = r * n + c
+                guard i < subviews.count else { break }
+                subviews[i].place(
+                    at: CGPoint(x: bounds.minX + CGFloat(c) * (w + spacing), y: y), anchor: .topLeading,
+                    proposal: ProposedViewSize(width: w, height: h))
+            }
+            y += h + spacing
+        }
     }
 }

@@ -148,7 +148,7 @@ struct FramePanel: View {
     }
 
     private func swatches(_ items: [(String, Background, Bool)], prefix: String) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 48), spacing: 8)], alignment: .leading, spacing: 8) {
+        EqualColumns(minWidth: 48) {
             ForEach(items, id: \.0) { name, bg, on in
                 Button {
                     canvasEdit { FrameEdits.setBackground($0, bg) }
