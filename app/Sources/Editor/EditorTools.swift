@@ -1,0 +1,230 @@
+import SwiftUI
+
+/// The editor's tool panels (docs/PLAN.md D.8). Compact width shows a panel in a sheet with a
+/// small detent; regular width shows it in the inspector column. Each panel is its own view in
+/// `Editor/Panels/`, built from an `EditorModel` alone; that one view is the extension point a
+/// later stream replaces (text, blur, camera, frame, audio, silences, captions).
+enum EditorTool: String, CaseIterable, Identifiable, Hashable {
+    case clip
+    case text
+    case blur
+    case camera
+    case frame
+    case audio
+    case silences
+    case captions
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .clip: "Clip"
+        case .text: "Text"
+        case .blur: "Blur"
+        case .camera: "Camera"
+        case .frame: "Frame"
+        case .audio: "Audio"
+        case .silences: "Remove Silences"
+        case .captions: "Captions"
+        }
+    }
+
+    /// The short name on the tool strip.
+    var stripTitle: String {
+        switch self {
+        case .silences: "Silences"
+        case .clip: "Speed"
+        default: title
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .clip: "gauge.with.dots.needle.67percent"
+        case .text: "textformat"
+        case .blur: "eye.slash"
+        case .camera: "person.crop.square"
+        case .frame: "aspectratio"
+        case .audio: "speaker.wave.2"
+        case .silences: "waveform.badge.minus"
+        case .captions: "captions.bubble"
+        }
+    }
+
+    /// The tools on the strip after the clip edits; Clip opens from Speed.
+    static let panels: [EditorTool] = [.text, .blur, .camera, .frame, .audio, .silences, .captions]
+
+    /// The extra lane the compact timeline shows while the tool is open.
+    var focusLane: TimelineLaneKind? {
+        switch self {
+        case .text: .text
+        case .blur: .blur
+        case .camera: .camera
+        default: nil
+        }
+    }
+
+    var detents: Set<PresentationDetent> { [.height(300), .medium, .large] }
+}
+
+/// The panel for a tool. Every case is one view in Editor/Panels/.
+struct EditorPanel: View {
+    let tool: EditorTool
+    let model: EditorModel
+
+    var body: some View {
+        switch tool {
+        case .clip: ClipPanel(model: model)
+        case .text: TextPanel(model: model)
+        case .blur: BlurPanel(model: model)
+        case .camera: CameraPanel(model: model)
+        case .frame: FramePanel(model: model)
+        case .audio: AudioPanel(model: model)
+        case .silences: SilencesPanel(model: model)
+        case .captions: CaptionsPanel(model: model)
+        }
+    }
+}
+
+/// A panel in a compact-width sheet: a title row with Done, then the panel.
+struct EditorPanelSheet: View {
+    let tool: EditorTool
+    let model: EditorModel
+    var onDone: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(tool.title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Done", action: onDone)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("panel-done")
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            ScrollView {
+                EditorPanel(tool: tool, model: model)
+                    .padding(16)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("panel-\(tool.rawValue)")
+    }
+}
+
+/// The regular-width inspector: a tool picker and the chosen panel.
+struct EditorInspector: View {
+    let model: EditorModel
+    @Binding var tool: EditorTool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Picker("Tool", selection: $tool) {
+                ForEach(EditorTool.allCases) { t in
+                    Label(t.title, systemImage: t.symbol).tag(t)
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(minHeight: 44)
+            .padding(.horizontal, 12)
+            .accessibilityIdentifier("inspector-tool")
+            Divider()
+            ScrollView {
+                EditorPanel(tool: tool, model: model)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("panel-\(tool.rawValue)")
+        }
+        .background(Color(.secondarySystemBackground))
+    }
+}
+
+/// The strip of edit buttons and tools under the timeline. Clip edits appear when there is
+/// something to act on; the panel tools are always there.
+struct EditorToolStrip: View {
+    let model: EditorModel
+    var activeTool: EditorTool?
+    var onTool: (EditorTool) -> Void
+
+    private var hasClip: Bool { !model.selectedClipIDs.isEmpty }
+    private var hasRange: Bool { model.range.map { $0.endNs != $0.startNs } ?? false }
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 2) {
+                item("Split", "scissors", id: "split") { Task { await model.split() } }
+                if hasClip || hasRange {
+                    item("Delete", "trash", id: "delete", role: .destructive) {
+                        Task { await model.deleteSelection() }
+                    }
+                }
+                if hasClip {
+                    item("Duplicate", "plus.square.on.square", id: "duplicate") { Task { await model.duplicate() } }
+                    item(EditorTool.clip.stripTitle, EditorTool.clip.symbol, id: "speed", selected: activeTool == .clip)
+                    { onTool(.clip) }
+                    let muted = !model.selectedClips.isEmpty && model.selectedClips.allSatisfy(\.muted)
+                    item(muted ? "Unmute" : "Mute", muted ? "speaker.wave.2" : "speaker.slash", id: "mute") {
+                        Task { await model.toggleMute() }
+                    }
+                }
+                if hasClip || hasRange {
+                    item("Cut", "scissors.badge.ellipsis", id: "cut") { Task { await model.cut() } }
+                    item("Copy", "doc.on.doc", id: "copy") { Task { await model.copy() } }
+                }
+                if model.clipboardNs > 0 {
+                    item("Paste", "doc.on.clipboard", id: "paste") { Task { await model.paste() } }
+                }
+                item("Mark In", "arrow.right.to.line", id: "mark-in") { model.markIn() }
+                item("Mark Out", "arrow.left.to.line", id: "mark-out") { model.markOut() }
+                if model.range != nil {
+                    item("Clear Range", "xmark.circle", id: "clear-range") { model.clearRange() }
+                }
+                Divider().frame(height: 36).padding(.horizontal, 4)
+                ForEach(EditorTool.panels) { tool in
+                    item(tool.stripTitle, tool.symbol, id: tool.rawValue, selected: activeTool == tool) {
+                        onTool(tool)
+                    }
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+        }
+        .scrollIndicators(.hidden)
+        .disabled(model.phase != .ready)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityShowsLargeContentViewer()
+        .background(.bar)
+        .accessibilityIdentifier("editor-tools")
+    }
+
+    private func item(
+        _ title: String, _ symbol: String, id: String, role: ButtonRole? = nil, selected: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(role: role, action: action) {
+            VStack(spacing: 2) {
+                Image(systemName: symbol)
+                    .font(.title3)
+                    .frame(height: 26)
+                Text(title)
+                    .font(.caption2)
+                    .lineLimit(1)
+            }
+            .frame(minWidth: 60, minHeight: 48)
+            .padding(.horizontal, 2)
+            .background(selected ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.clear),
+                in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(role == .destructive ? AnyShapeStyle(.red) : AnyShapeStyle(.tint))
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("tool-\(id)")
+    }
+}

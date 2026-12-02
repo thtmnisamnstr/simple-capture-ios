@@ -1,0 +1,95 @@
+import Foundation
+
+/// What the timeline shows besides the document: waveform peaks read from the project's
+/// `thumbs/` folder and which thumbnails are decoded in memory.
+nonisolated struct EditorMediaState: Equatable, Sendable {
+    /// `peaks-v1.bin`: every audio track mixed.
+    var peaksAll: [UInt8] = []
+    /// `peaks-mic-v1.bin`: the microphone.
+    var peaksMic: [UInt8] = []
+    /// `peaks-system-v1.bin`: device and system audio.
+    var peaksSystem: [UInt8] = []
+    var thumbs: TimelineThumbs?
+    var cameraThumbs: TimelineThumbs?
+}
+
+/// Maps the engine document (`Doc`, `EditorState`) and `editor-media` state onto the timeline's
+/// own `TimelineModel`, the way the desktop editor feeds its Timeline component
+/// (engine/ui/src/routes/Editor.svelte, the `<Timeline …>` props).
+nonisolated enum EditorTimelineMapping {
+    static func clip(_ c: Clip) -> TimelineClip {
+        TimelineClip(
+            id: c.id, srcInRecNs: c.src_in_rec_ns, srcOutRecNs: c.src_out_rec_ns,
+            speed: TimelineSpeed(num: Int64(c.speed.num), den: Int64(c.speed.den)), muted: c.muted,
+            hidden: c.hidden)
+    }
+
+    static func clips(_ edl: Edl) -> [TimelineClip] { edl.clips.map(clip) }
+
+    /// The document's own parts of the timeline. The editor adds selection, playhead, range,
+    /// zoom and snapping (`EditorModel.timeline`).
+    static func timeline(doc: Doc, tracks: [EditorTrack], media: EditorMediaState) -> TimelineModel {
+        var m = TimelineModel()
+        let main = clips(doc.edl)
+        m.clips = main
+        let overlay = doc.camera_layout.overlays.first
+        let camera = overlay.map { _ in clips(doc.cameraClips) }
+        m.cameraClips = camera
+        m.linked = doc.linked
+        m.text = doc.text.map {
+            TimelineSpanItem(
+                id: $0.id, ownerID: $0.id, startTlNs: $0.start_tl_ns, endTlNs: $0.end_tl_ns, label: $0.content,
+                style: .text)
+        }
+        m.blurs = doc.redactions.flatMap {
+            TimelineSpanItem.blurItems(
+                id: $0.id, startRecNs: $0.start_rec_ns, endRecNs: $0.end_rec_ns, black: $0.style == .black,
+                clips: main)
+        }
+        if let overlay {
+            let cam = camera ?? main
+            let st = TimelineMath.starts(cam)
+            m.cameraKeyMarks = overlay.keyframes.flatMap { TimelineMath.recToTl(cam, st, $0.t_rec_ns) }
+        }
+        m.audio = audioLanes(doc: doc, tracks: tracks, media: media, hasCamera: overlay != nil)
+        m.thumbs = media.thumbs
+        m.cameraThumbs = overlay == nil ? nil : media.cameraThumbs
+        return m
+    }
+
+    /// Sound lanes. With a camera the desktop draws device/system sound under the screen and the
+    /// microphone under the camera; without one, every track's sound under the video.
+    static func audioLanes(doc: Doc, tracks: [EditorTrack], media: EditorMediaState, hasCamera: Bool)
+        -> [TimelineAudioLane]
+    {
+        let audio = tracks.filter { $0.kind.isAudio }
+        func muted(_ ids: [String]) -> Bool {
+            !ids.isEmpty && ids.allSatisfy { doc.audio_mix[$0]?.muted ?? false }
+        }
+        guard hasCamera else {
+            guard !audio.isEmpty else { return [] }
+            return [
+                TimelineAudioLane(
+                    id: "all", title: "Sound", peaks: media.peaksAll, follows: .main, muted: muted(audio.map(\.id)))
+            ]
+        }
+        var out: [TimelineAudioLane] = []
+        let device = audio.filter { $0.kind != .mic }.map(\.id)
+        if !device.isEmpty {
+            out.append(
+                TimelineAudioLane(
+                    id: "system", title: "Device sound", peaks: media.peaksSystem, follows: .main,
+                    muted: muted(device)))
+        }
+        let mic = audio.filter { $0.kind == .mic }.map(\.id)
+        if !mic.isEmpty {
+            out.append(
+                TimelineAudioLane(
+                    id: "mic", title: "Microphone", peaks: media.peaksMic, follows: .camera, muted: muted(mic)))
+        }
+        return out
+    }
+
+    /// Timeline length of the main track.
+    static func duration(_ doc: Doc) -> Int64 { TimelineMath.starts(clips(doc.edl)).last ?? 0 }
+}

@@ -1,11 +1,29 @@
 import SwiftUI
+import UIKit
 
-/// The root of the app. STUB: the Library stream replaces this with the NavigationStack, the
-/// launch-argument router and the scene lifecycle of docs/PLAN.md D.6.
+/// TEMPORARY TEST HARNESS (editor worktree only, never committed): routes -scScreen editor and
+/// stands in for the app-wide lifecycle handler of docs/PLAN.md D.6.
 struct RootView: View {
     let app: AppModel
 
     var body: some View {
-        LibraryScreen(app: app)
+        Group {
+            if app.launch.screen == .editor {
+                EditorLaunchRoute(app: app)
+            } else {
+                LibraryScreen(app: app)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            app.client?.setActive(false)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            guard let c = app.client else { return }
+            c.setActive(true)
+            Task {
+                await c.audioReset()
+                NotificationCenter.default.post(name: .engineDidBecomeActive, object: nil)
+            }
+        }
     }
 }

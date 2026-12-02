@@ -1,0 +1,623 @@
+import EngineFFI
+import Foundation
+import Observation
+import UIKit
+
+// MARK: - EditorModel: the editor's API for the screen and for tool panels
+//
+// One `EditorModel` per open editor screen (docs/PLAN.md M3.1). It owns nothing in Rust: the
+// `EngineClient` actor owns the `EditorSession`; this model opens it, mirrors its state and sends
+// it requests, exactly like the desktop editor page (engine/ui/src/routes/Editor.svelte).
+//
+// Reading state (all main actor, observable):
+//   - `phase`            .opening → .ready (or .failed(message)); .closed after `close()`.
+//   - `state`            the `EditorState` from open: tracks, segments, fps, recording length.
+//   - `doc`              the current document (`Doc`), replaced on every `editor-doc` update.
+//   - `revision`, `canUndo`, `canRedo`, `clipboardNs`, `title`.
+//   - `playheadNs`, `playing`   from replies and `editor-playhead` events.
+//   - `frame`            the last `editor-frame` (where the canvas, camera and text are drawn,
+//                        in drawable pixels of the preview layer; divide by `previewScale`).
+//   - `selection`        timeline items (`TimelineItemRef`: clips, camera clips, text, blur boxes).
+//   - `range`            a timeline range (Mark In / Mark Out) that delete, copy and cut prefer.
+//   - `marks`            shaded spans on the timeline (for example the silences a panel found).
+//   - `focusLane`        which extra lane the compact timeline shows (`.text` while a text tool
+//                        is open); nil follows the selection.
+//   - `timeline`         the `TimelineModel` built from all of the above.
+//   - `errorMessage`, `notice`   the status line under the timeline.
+//
+// Changing the document (every change is one undoable step in Rust):
+//   - `send(_ op: EditOp, coalesce:)`   any `EditOp`, as the desktop sends it. Edits with the same
+//                        `coalesce` key merge into one undo step (a slider drag); `seal()` ends a run.
+//   - `undo()`, `redo()`, `copy()`, `cut()`, `paste()`.
+//   - Clip edits: `split()`, `deleteSelection()`, `duplicate()`, `setSpeed(_:)`, `setMuted(_:)`,
+//     and the timeline intents in `timelineActions` (trim, move, slide, retime).
+//   - `rename(_:)`.
+//
+// Other session actions (panels): `call(_:argsJSON:)` returns the raw reply of any
+// `EditorSession.call` action (docs/FFI.md), `request(_:argsJSON:as:)` decodes it.
+//
+// Playback: `play()`, `pause()`, `togglePlay()`, `seek(_:done:)` (main-thread safe in Rust).
+//
+// Lifecycle: `open()` once; `close()` when leaving the editor (detaches the preview, then
+// closes the session, which saves). The preview calls `attachLayer`/`resizeLayer`/`detachLayer`.
+@Observable
+final class EditorModel {
+    enum Phase: Equatable {
+        case opening
+        case ready
+        case failed(String)
+        case closed
+    }
+
+    let app: AppModel
+    let projectDir: String
+
+    private(set) var phase: Phase = .opening
+
+    // Document
+    private(set) var state: EditorState?
+    private(set) var doc: Doc?
+    private(set) var revision: Int64 = 0
+    private(set) var canUndo = false
+    private(set) var canRedo = false
+    private(set) var title = ""
+    private(set) var clipboardNs: Int64 = 0
+    private(set) var frame: EditorFrame?
+
+    // Playback
+    private(set) var playheadNs: Int64 = 0
+    private(set) var playing = false
+    private(set) var scrubbing = false
+
+    // What the user picked
+    var selection: Set<TimelineItemRef> = []
+    var range: TimelineRange?
+    var marks: [TimelineRange] = []
+    var focusLane: TimelineLaneKind?
+    var pxPerSec: Double = 40
+    var snapping: Bool {
+        didSet { UserDefaults.standard.set(snapping, forKey: Self.snappingKey) }
+    }
+    /// True once the zoom was fitted to the timeline's width for this project.
+    var zoomFitted = false
+
+    // Status line
+    var errorMessage: String?
+    var notice: String?
+
+    // Timeline media
+    private(set) var media = EditorMediaState()
+    /// Changes when thumbnails were decoded, so the timeline redraws.
+    private(set) var thumbGeneration = 0
+    private(set) var timelineBase = TimelineModel()
+
+    @ObservationIgnored private var session: EditorSession?
+    @ObservationIgnored private var eventsTask: Task<Void, Never>?
+    @ObservationIgnored private var layerChain: Task<Void, Never>?
+    @ObservationIgnored private weak var layerView: MetalLayerView?
+    @ObservationIgnored private let loader: EditorMediaLoader
+    @ObservationIgnored private var diskThumbs: [EditorMediaLoader.Lane: TimelineThumbs] = [:]
+    @ObservationIgnored private var decoding: Set<String> = []
+    @ObservationIgnored private var observers: [any NSObjectProtocol] = []
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
+
+    static let snappingKey = "sc.editor.snapping"
+
+    init(app: AppModel, projectDir: String) {
+        self.app = app
+        self.projectDir = projectDir
+        self.loader = EditorMediaLoader(projectDir: projectDir)
+        self.snapping = UserDefaults.standard.object(forKey: Self.snappingKey) as? Bool ?? true
+    }
+
+    var client: EngineClient? { app.client }
+
+    // MARK: Derived
+
+    var durationNs: Int64 { doc.map(EditorTimelineMapping.duration) ?? 0 }
+    var fps: Int { state?.fps ?? 30 }
+    var hasCamera: Bool { !(doc?.camera_layout.overlays.isEmpty ?? true) }
+    var selectedClipIDs: [String] { EditorEdits.clipIDs(selection) }
+    var selectedClips: [Clip] { doc.map { EditorEdits.selectedClips(doc: $0, selection: selection) } ?? [] }
+    var hasClipTarget: Bool { EditorEdits.target(selection: selection, range: range) != nil }
+    /// The screen scale of the preview layer, for converting `frame` pixels to points.
+    var previewScale: CGFloat { layerView?.metalLayer.contentsScale ?? 1 }
+
+    /// Everything the timeline draws.
+    var timeline: TimelineModel {
+        var m = timelineBase
+        m.selection = selection
+        m.range = range
+        m.marks = marks
+        m.playheadNs = playheadNs
+        m.pxPerSec = pxPerSec
+        m.snapping = snapping
+        m.focusLane = focusLane
+        return m
+    }
+
+    // MARK: Open and close
+
+    /// Opens the session and loads its state. Safe to call again after a failure.
+    func open() async {
+        guard phase != .ready else { return }
+        guard let client else {
+            phase = .failed(app.startupError ?? "The engine did not start.")
+            return
+        }
+        phase = .opening
+        startObserving()
+        do {
+            let s = try await client.openEditor(dir: projectDir)
+            session = s
+            let st = try EngineJSON.decode(EditorState.self, from: try await client.editor("state"))
+            apply(state: st)
+            phase = .ready
+            loader.loadPeaks { [weak self] all, mic, system in
+                self?.setPeaks(all: all, mic: mic, system: system)
+            }
+            layerView?.reattach()
+        } catch {
+            phase = .failed(engineErrorText(error))
+        }
+    }
+
+    /// Leaves the editor: pauses, detaches the preview layer, then closes the session (which
+    /// writes unsaved edits and moves the folder to a changed title).
+    func close() async {
+        guard phase != .closed else { return }
+        phase = .closed
+        stopObserving()
+        if let view = layerView { detachLayer(view) }
+        await layerChain?.value
+        if let client, session != nil, await client.openSessionDir == projectDir {
+            if playing { _ = try? await client.editor("pause") }
+            await client.closeEditor()
+        }
+        session = nil
+        playing = false
+    }
+
+    private func apply(state st: EditorState) {
+        state = st
+        doc = st.doc
+        revision = st.revision
+        canUndo = st.can_undo
+        canRedo = st.can_redo
+        title = st.title
+        playheadNs = st.playhead_tl_ns
+        playing = st.playing
+        clipboardNs = st.clipboard_ns
+        selection = []
+        range = nil
+        zoomFitted = false
+        rebuildTimeline()
+    }
+
+    // MARK: Events
+
+    private func startObserving() {
+        guard eventsTask == nil else { return }
+        let stream = EngineEventHub.shared.events()
+        eventsTask = Task { [weak self] in
+            for await event in stream {
+                guard let self else { return }
+                self.handle(event)
+            }
+        }
+        let nc = NotificationCenter.default
+        observers.append(
+            nc.addObserver(forName: .engineDidBecomeActive, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.becameActive() }
+            })
+        observers.append(
+            nc.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) {
+                [weak self] _ in
+                MainActor.assumeIsolated { self?.memoryWarning() }
+            })
+    }
+
+    private func stopObserving() {
+        eventsTask?.cancel()
+        eventsTask = nil
+        for o in observers { NotificationCenter.default.removeObserver(o) }
+        observers = []
+    }
+
+    /// Applies one engine event (also used by tests).
+    func handle(_ event: EngineEvent) {
+        switch event {
+        case .editorDoc(let u):
+            absorb(u)
+        case .editorPlayhead(let p):
+            playing = p.playing
+            if !scrubbing { playheadNs = p.tl_ns }
+        case .editorFrame(let f):
+            frame = f
+        case .editorMedia(let m):
+            if m.peaks == true {
+                loader.loadPeaks { [weak self] all, mic, system in
+                    self?.setPeaks(all: all, mic: mic, system: system)
+                }
+            }
+            if let t = m.thumbs { thumbsReady(.screen, t) }
+            if let t = m.camera_thumbs { thumbsReady(.camera, t) }
+        case .other(let name, let payload) where name == "project-renamed":
+            guard case .object(let o) = payload, case .string(let t)? = o["title"] else { return }
+            let mine = [o["from"], o["to"]].contains { v in
+                if case .string(let s)? = v { return s == state?.project_dir || s == projectDir }
+                return false
+            }
+            if mine { title = t }
+        default:
+            break
+        }
+    }
+
+    /// Takes a `DocUpdate` from a reply or an `editor-doc` event (desktop `absorb`). An update
+    /// older than the one already shown never replaces the document.
+    func absorb(_ u: DocUpdate) {
+        let fresh = (u.revision ?? revision) >= revision
+        if let r = u.revision { revision = max(revision, r) }
+        if fresh {
+            if let d = u.doc {
+                doc = d
+                selection = EditorEdits.prune(selection, doc: d)
+            }
+            if let x = u.can_undo { canUndo = x }
+            if let x = u.can_redo { canRedo = x }
+        }
+        if let p = u.playhead_tl_ns, !playing, !scrubbing { playheadNs = p }
+        if let c = u.clipboard_ns { clipboardNs = c }
+        if fresh, u.doc != nil { rebuildTimeline() }
+    }
+
+    private func rebuildTimeline() {
+        guard let doc else {
+            timelineBase = TimelineModel()
+            return
+        }
+        timelineBase = EditorTimelineMapping.timeline(doc: doc, tracks: state?.tracks ?? [], media: media)
+    }
+
+    private func setPeaks(all: [UInt8], mic: [UInt8], system: [UInt8]) {
+        media.peaksAll = all
+        media.peaksMic = mic
+        media.peaksSystem = system
+        rebuildTimeline()
+    }
+
+    // MARK: Thumbnails
+
+    private func thumbsReady(_ lane: EditorMediaLoader.Lane, _ t: ThumbsReady) {
+        let step = Int(t.step_ms)
+        var disk = diskThumbs[lane]
+        if disk == nil || disk?.stepMs != step || disk?.count != t.count || disk?.w != t.w || disk?.h != t.h {
+            disk = TimelineThumbs(stepMs: step, count: t.count, w: t.w, h: t.h, ready: [])
+            setDecoded(lane, TimelineThumbs(stepMs: step, count: t.count, w: t.w, h: t.h, ready: []))
+        }
+        let new = t.ready.map(Int.init).filter { !(disk?.ready.contains($0) ?? false) }
+        disk?.ready.formUnion(new)
+        diskThumbs[lane] = disk
+        decode(lane, new)
+    }
+
+    private func decode(_ lane: EditorMediaLoader.Lane, _ indexes: [Int]) {
+        guard let set = diskThumbs[lane] else { return }
+        let step = set.stepMs
+        let todo = indexes.filter { decoding.insert("\(lane.prefix)\(step)-\($0)").inserted }
+        loader.decode(lane, stepMs: step, indexes: todo) { [weak self] done in
+            guard let self else { return }
+            for i in todo { self.decoding.remove("\(lane.prefix)\(step)-\(i)") }
+            guard var cur = lane == .screen ? self.media.thumbs : self.media.cameraThumbs, cur.stepMs == step
+            else { return }
+            cur.ready.formUnion(done)
+            self.setDecoded(lane, cur)
+        }
+    }
+
+    private func setDecoded(_ lane: EditorMediaLoader.Lane, _ t: TimelineThumbs) {
+        if lane == .screen { media.thumbs = t } else { media.cameraThumbs = t }
+        thumbGeneration &+= 1
+        rebuildTimeline()
+    }
+
+    /// The timeline's thumbnail source: a decoded image, or nil (and a decode is queued when the
+    /// cache let an image go).
+    func thumbnail(_ kind: TimelineItemKind, _ index: Int) -> UIImage? {
+        let lane: EditorMediaLoader.Lane = kind == .cameraClip ? .camera : .screen
+        guard let set = lane == .screen ? media.thumbs : media.cameraThumbs else { return nil }
+        if let img = loader.cached(lane, stepMs: set.stepMs, index: index) { return img }
+        if set.ready.contains(index) { decode(lane, [index]) }
+        return nil
+    }
+
+    private func memoryWarning() {
+        loader.dropImages()
+        for lane in [EditorMediaLoader.Lane.screen, .camera] {
+            guard var cur = lane == .screen ? media.thumbs : media.cameraThumbs else { continue }
+            let had = Array(cur.ready)
+            cur.ready = []
+            setDecoded(lane, cur)
+            decode(lane, had)
+        }
+    }
+
+    // MARK: Requests
+
+    /// Any `EditorSession.call` action; the raw JSON reply.
+    func call(_ action: String, argsJSON: String = EngineArgs.none) async throws -> Data {
+        guard let client else { throw EngineClientError.noSession }
+        return try await client.editorRaw(action, argsJSON: argsJSON)
+    }
+
+    /// Any `EditorSession.call` action, its reply decoded.
+    func request<T: Decodable>(_ action: String, argsJSON: String = EngineArgs.none, as: T.Type) async throws -> T {
+        try EngineJSON.decode(T.self, from: try await call(action, argsJSON: argsJSON))
+    }
+
+    /// Runs a request that answers a `DocUpdate`; shows its error in the status line.
+    @discardableResult
+    private func update(_ action: String, _ args: () throws -> String) async -> DocUpdate? {
+        do {
+            let u = try await request(action, argsJSON: try args(), as: DocUpdate.self)
+            errorMessage = nil
+            absorb(u)
+            return u
+        } catch {
+            errorMessage = engineErrorText(error)
+            return nil
+        }
+    }
+
+    /// Sends one edit. Returns true when the document changed.
+    @discardableResult
+    func send(_ op: EditOp, coalesce: String? = nil) async -> Bool {
+        await update("edit") { try EngineArgs.edit(op, coalesce: coalesce) }?.doc != nil
+    }
+
+    /// Ends the current coalescing run, so the next edit is its own undo step.
+    func seal() async {
+        await update("seal") { EngineArgs.none }
+    }
+
+    func undo() async { await update("undo") { EngineArgs.none } }
+
+    func redo() async { await update("redo") { EngineArgs.none } }
+
+    // MARK: Clip edits (desktop Editor.svelte)
+
+    func split() async {
+        guard let doc else { return }
+        await send(EditorEdits.split(doc: doc, selection: selection, playheadNs: playheadNs))
+    }
+
+    func deleteSelection() async {
+        guard let op = EditorEdits.delete(selection: selection, range: range) else { return }
+        await send(op)
+        if case .deleteRange(let a, _) = op { seek(a, done: true) }
+        range = nil
+    }
+
+    func duplicate() async {
+        guard let op = EditorEdits.duplicate(selection: selection) else { return }
+        await send(op)
+    }
+
+    func setSpeed(_ speed: Speed) async {
+        guard let op = EditorEdits.setSpeed(selection: selection, speed: speed) else { return }
+        await send(op)
+    }
+
+    func setMuted(_ muted: Bool) async {
+        guard let op = EditorEdits.setMuted(selection: selection, muted: muted) else { return }
+        await send(op)
+    }
+
+    /// Mutes the selected clips, or unmutes them when they are all muted already.
+    func toggleMute() async {
+        let clips = selectedClips
+        guard !clips.isEmpty else { return }
+        await setMuted(!clips.allSatisfy(\.muted))
+    }
+
+    func copy() async {
+        guard let s = EditorEdits.target(selection: selection, range: range) else { return }
+        if await update("copy", { try EngineArgs.copy(s) }) != nil { show(notice: "Copied") }
+    }
+
+    func cut() async {
+        guard let s = EditorEdits.target(selection: selection, range: range) else { return }
+        if await update("cut", { try EngineArgs.cut(s) }) != nil {
+            range = nil
+            show(notice: "Cut")
+        }
+    }
+
+    func paste() async {
+        guard clipboardNs > 0 else { return }
+        await update("paste") { try EngineArgs.paste(at: playheadNs) }
+    }
+
+    func markIn() { range = EditorEdits.markIn(range: range, playheadNs: playheadNs, durationNs: durationNs) }
+
+    func markOut() { range = EditorEdits.markOut(range: range, playheadNs: playheadNs) }
+
+    func clearRange() { range = nil }
+
+    func selectAll() { selection = Set((doc?.edl.clips ?? []).map { .clip($0.id) }) }
+
+    func clearSelection() {
+        selection = []
+        range = nil
+    }
+
+    // MARK: Rename
+
+    /// Renames the project (desktop `commitTitle`): blank or unchanged titles are ignored; the
+    /// folder follows when the editor closes.
+    func rename(_ draft: String) async {
+        let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, t != title, let client else { return }
+        let prev = title
+        title = t
+        do {
+            _ = try await call("rename", argsJSON: try EngineArgs.rename(title: t))
+            errorMessage = nil
+        } catch {
+            do {
+                let name = (projectDir as NSString).lastPathComponent
+                _ = try await client.app("library_rename", ["name": name, "title": t])
+                errorMessage = nil
+            } catch {
+                title = prev
+                errorMessage = engineErrorText(error)
+            }
+        }
+    }
+
+    // MARK: Playback
+
+    func play() async {
+        guard !playing else { return }
+        scrubbing = false
+        await playState("play") { try EngineArgs.play(from: playheadNs) }
+    }
+
+    func pause() async {
+        guard playing else { return }
+        await playState("pause") { EngineArgs.none }
+    }
+
+    func togglePlay() async {
+        if playing { await pause() } else { await play() }
+    }
+
+    private func playState(_ action: String, _ args: () throws -> String) async {
+        do {
+            let r = try await request(action, argsJSON: try args(), as: PlayState.self)
+            playing = r.playing
+            playheadNs = r.playhead_tl_ns
+            errorMessage = nil
+        } catch {
+            errorMessage = engineErrorText(error)
+        }
+    }
+
+    /// Moves the playhead; `done` is false while a scrub is still going. Seeking is safe from
+    /// the main thread (docs/FFI.md).
+    func seek(_ tlNs: Int64, done: Bool) {
+        scrubbing = !done
+        playheadNs = min(max(tlNs, 0), durationNs)
+        session?.seek(tlNs: playheadNs)
+    }
+
+    // MARK: Timeline intents
+
+    var timelineActions: TimelineView.Actions {
+        var a = TimelineView.Actions()
+        a.seek = { [weak self] t, done in self?.seek(t, done: done) }
+        a.select = { [weak self] ref, additive in
+            guard let self else { return }
+            selection = EditorEdits.select(ref, additive: additive, in: selection)
+        }
+        a.trim = { [weak self] ref, edge, rec in
+            Task { await self?.send(EditorEdits.trim(clip: ref, edge: edge, recNs: rec)) }
+        }
+        a.move = { [weak self] ref, to in
+            Task { await self?.send(EditorEdits.move(clip: ref, toIndex: to)) }
+        }
+        a.slide = { [weak self] ref, by in
+            Task { await self?.send(EditorEdits.slide(clip: ref, byNs: by)) }
+        }
+        a.retime = { [weak self] ref, s, e in
+            guard let self, let doc else { return }
+            let op =
+                ref.kind == .text
+                ? EditorEdits.retimeText(doc: doc, id: ref.id, startNs: s, endNs: e)
+                : EditorEdits.retimeBlur(doc: doc, id: ref.id, startNs: s, endNs: e)
+            if let op { Task { await self.send(op) } }
+        }
+        a.zoomChanged = { [weak self] px in self?.pxPerSec = px }
+        return a
+    }
+
+    /// Fits the zoom to a track area `width` points wide, once per project.
+    func fitZoomIfNeeded(trackWidth: Double) {
+        guard !zoomFitted, durationNs > 0, trackWidth > 0 else { return }
+        pxPerSec = TimelineMath.fitPxPerSec(trackWidth: trackWidth, duration: durationNs)
+        zoomFitted = true
+    }
+
+    func zoom(by factor: Double) {
+        pxPerSec = TimelineMath.clampZoom(pxPerSec * factor)
+    }
+
+    // MARK: Preview layer
+
+    /// The preview view was made; it is attached once laid out and the session is open.
+    func previewMade(_ view: MetalLayerView) {
+        layerView = view
+    }
+
+    /// The preview view laid out for the first time (or again after `reattach`).
+    func attachLayer(widthPx: UInt32, heightPx: UInt32) {
+        guard let view = layerView, let session, let client, phase == .ready else { return }
+        let keep = EditorLayerKeepAlive(view)
+        let ptr = view.layerPointer
+        chainLayer { [weak self] in
+            do {
+                try await client.attachLayer(session, layer: ptr, widthPx: widthPx, heightPx: heightPx)
+            } catch {
+                self?.errorMessage = "The preview could not start: \(engineErrorText(error))"
+            }
+            _ = keep
+        }
+    }
+
+    func resizeLayer(widthPx: UInt32, heightPx: UInt32) {
+        guard let session, phase == .ready else { return }
+        chainLayer { session.resize(widthPx: widthPx, heightPx: heightPx) }
+    }
+
+    /// The preview left the window: the surface is dropped before the view may go away.
+    func detachLayer() {
+        guard let view = layerView else { return }
+        detachLayer(view)
+    }
+
+    private func detachLayer(_ view: MetalLayerView) {
+        guard let session, let client else { return }
+        let keep = EditorLayerKeepAlive(view)
+        chainLayer {
+            await client.detachLayer(session)
+            _ = keep
+        }
+    }
+
+    /// Runs layer calls one after another, in the order the view asked for them.
+    private func chainLayer(_ work: @escaping @MainActor () async -> Void) {
+        let prev = layerChain
+        layerChain = Task {
+            await prev?.value
+            await work()
+        }
+    }
+
+    private func becameActive() {
+        guard phase == .ready else { return }
+        layerView?.reattach()
+    }
+
+    // MARK: Status
+
+    func show(notice text: String) {
+        notice = text
+        noticeTask?.cancel()
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
+            self?.notice = nil
+        }
+    }
+}

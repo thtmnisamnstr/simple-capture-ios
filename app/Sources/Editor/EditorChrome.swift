@@ -1,0 +1,366 @@
+import SwiftUI
+import UIKit
+
+/// Back, title (tap to rename), Undo, Redo, Export (docs/PLAN.md D.8).
+struct EditorTopBar: View {
+    let model: EditorModel
+    var onBack: () -> Void
+    var onRename: () -> Void
+    var onExport: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(action: onBack) {
+                Label("Library", systemImage: "chevron.backward")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel("Back to Library")
+            .accessibilityIdentifier("editor-back")
+
+            Button(action: onRename) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(model.title.isEmpty ? "Editor" : model.title)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(TimelineMath.formatTime(model.durationNs))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(model.phase != .ready)
+            .accessibilityLabel("Title, \(model.title)")
+            .accessibilityHint("Renames the project")
+            .accessibilityIdentifier("editor-title")
+
+            Button {
+                Task { await model.undo() }
+            } label: {
+                Label("Undo", systemImage: "arrow.uturn.backward")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .disabled(!model.canUndo)
+            .accessibilityIdentifier("editor-undo")
+
+            Button {
+                Task { await model.redo() }
+            } label: {
+                Label("Redo", systemImage: "arrow.uturn.forward")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .disabled(!model.canRedo)
+            .accessibilityIdentifier("editor-redo")
+
+            Button(action: onExport) {
+                Label("Export", systemImage: "square.and.arrow.up")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .disabled(model.phase != .ready)
+            .keyboardShortcut("e", modifiers: .command)
+            .accessibilityIdentifier("editor-export")
+        }
+        .padding(.horizontal, 8)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .accessibilityShowsLargeContentViewer()
+        .background(.bar)
+    }
+}
+
+/// The engine's picture of the project, with the opening state on top.
+struct EditorPreviewArea: View {
+    let model: EditorModel
+
+    var body: some View {
+        ZStack {
+            MetalPreview(
+                onAttach: { _, w, h in model.attachLayer(widthPx: w, heightPx: h) },
+                onResize: { w, h in model.resizeLayer(widthPx: w, heightPx: h) },
+                onDetach: { model.detachLayer() },
+                onMake: { view in
+                    view.accessibilityIdentifier = "editor-preview"
+                    model.previewMade(view)
+                })
+            if model.phase == .opening {
+                ProgressView("Opening…")
+                    .padding()
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityIdentifier("editor-opening")
+            }
+        }
+        .background(Color.black)
+        .clipped()
+    }
+}
+
+/// Play/pause, the time and a scrubber.
+struct EditorTransport: View {
+    let model: EditorModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: 4) {
+                    HStack {
+                        buttons
+                        time
+                        Spacer(minLength: 0)
+                    }
+                    scrubber
+                }
+            } else {
+                HStack(spacing: 8) {
+                    buttons
+                    time
+                    scrubber
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 0) {
+            Button {
+                model.seek(0, done: true)
+            } label: {
+                Label("Go to Start", systemImage: "backward.end.fill")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityIdentifier("editor-start")
+            Button {
+                Task { await model.togglePlay() }
+            } label: {
+                Label(model.playing ? "Pause" : "Play", systemImage: model.playing ? "pause.fill" : "play.fill")
+                    .labelStyle(.iconOnly)
+                    .font(.title2)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .accessibilityIdentifier("editor-play")
+        }
+        .disabled(model.phase != .ready)
+    }
+
+    private var time: some View {
+        Text("\(TimelineMath.formatTime(model.playheadNs)) / \(TimelineMath.formatTime(model.durationNs))")
+            .font(.subheadline.monospacedDigit())
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityLabel("Time")
+            .accessibilityValue(
+                "\(TimelineMath.formatTime(model.playheadNs)) of \(TimelineMath.formatTime(model.durationNs))"
+            )
+            .accessibilityIdentifier("editor-time")
+    }
+
+    private var scrubber: some View {
+        Slider(
+            value: Binding(
+                get: { Double(model.playheadNs) },
+                // Only a drag during playback is a scrub that holds off playhead events.
+                set: { model.seek(Int64($0), done: !model.playing) }),
+            in: 0...Double(max(model.durationNs, 1)),
+            onEditingChanged: { editing in
+                if !editing { model.seek(model.playheadNs, done: true) }
+            }
+        ) {
+            Text("Playhead")
+        }
+        .disabled(model.phase != .ready || model.durationNs <= 0)
+        .frame(minHeight: 44)
+        .accessibilityValue(TimelineMath.formatTime(model.playheadNs))
+        .accessibilityIdentifier("editor-scrubber")
+    }
+}
+
+/// The timeline with its zoom and snap controls above it and the status line below.
+struct EditorTimelineArea: View {
+    let model: EditorModel
+    let style: TimelineLayoutStyle
+    @State private var width: Double = 0
+
+    private var trackWidth: Double { width - TimelineMetrics(style: style).headerWidth }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            controls
+            EditorTimeline(
+                model: model.timeline, layoutStyle: style,
+                thumbnail: thumbnailSource,
+                actions: model.timelineActions
+            )
+            .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { w in
+                width = w
+                model.fitZoomIfNeeded(trackWidth: trackWidth)
+            }
+            .onChange(of: model.durationNs > 0) { model.fitZoomIfNeeded(trackWidth: trackWidth) }
+            status
+        }
+        .padding(.top, 4)
+    }
+
+    /// Read here so the timeline is asked again once more thumbnails are decoded.
+    private var thumbnailSource: (TimelineItemKind, Int) -> UIImage? {
+        _ = model.thumbGeneration
+        return { [model] kind, index in model.thumbnail(kind, index) }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 0) {
+            summary
+            Spacer(minLength: 4)
+            Button {
+                model.zoom(by: 1 / 1.4)
+            } label: {
+                Label("Zoom Out", systemImage: "minus.magnifyingglass")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityIdentifier("editor-zoom-out")
+            Button {
+                model.zoomFitted = false
+                model.fitZoomIfNeeded(trackWidth: trackWidth)
+            } label: {
+                Label("Fit Timeline", systemImage: "arrow.left.and.right.square")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityIdentifier("editor-zoom-fit")
+            Button {
+                model.zoom(by: 1.4)
+            } label: {
+                Label("Zoom In", systemImage: "plus.magnifyingglass")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityIdentifier("editor-zoom-in")
+            Button {
+                model.snapping.toggle()
+            } label: {
+                Label("Snap", systemImage: model.snapping ? "checkmark" : "xmark")
+                    .labelStyle(.titleAndIcon)
+                    .font(.footnote)
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: 32)
+                    .background(
+                        model.snapping ? AnyShapeStyle(.tint.opacity(0.15)) : AnyShapeStyle(.clear),
+                        in: Capsule()
+                    )
+                    .overlay(Capsule().strokeBorder(.tint.opacity(model.snapping ? 0 : 0.5)))
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel("Snapping")
+            .accessibilityValue(model.snapping ? "On" : "Off")
+            .accessibilityAddTraits(model.snapping ? .isSelected : [])
+            .accessibilityIdentifier("editor-snap")
+        }
+        .padding(.horizontal, 12)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .accessibilityShowsLargeContentViewer()
+    }
+
+    private var summary: some View {
+        let clips = model.doc?.edl.clips.filter { !$0.hidden }.count ?? 0
+        return Text("^[\(clips) clip](inflect: true) · \(TimelineMath.formatTime(model.durationNs))")
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Project")
+            .accessibilityValue(summaryValue(clips: clips))
+            .accessibilityIdentifier("editor-summary")
+    }
+
+    /// Spoken summary; debug builds add the exact numbers UI tests read.
+    private func summaryValue(clips: Int) -> String {
+        let human = "\(clips) clips, \(TimelineMath.formatTime(model.durationNs)) long"
+        #if DEBUG
+            return human + "; " + EditorDebugState(model: model).text
+        #else
+            return human
+        #endif
+    }
+
+    @ViewBuilder private var status: some View {
+        let line = statusLine
+        if line.text != nil || line.chip != nil {
+            HStack(spacing: 8) {
+                if let text = line.text {
+                    Label(text, systemImage: line.isError ? "exclamationmark.triangle.fill" : "checkmark.circle")
+                        .font(.footnote)
+                        .foregroundStyle(line.isError ? Color.red : Color.secondary)
+                        .accessibilityIdentifier(line.isError ? "editor-error" : "editor-notice")
+                }
+                Spacer(minLength: 0)
+                if let chip = line.chip {
+                    Text(chip)
+                        .font(.footnote.monospacedDigit())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(.fill.tertiary, in: Capsule())
+                        .accessibilityIdentifier("editor-selection-badge")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 4)
+        }
+    }
+
+    private var statusLine: (text: String?, isError: Bool, chip: String?) {
+        var chip: String?
+        if let r = model.range, r.endNs != r.startNs {
+            chip = "Range \(TimelineMath.formatTime(abs(r.endNs - r.startNs)))"
+        } else if !model.selectedClipIDs.isEmpty {
+            chip = "\(model.selectedClipIDs.count) selected"
+        }
+        if let e = model.errorMessage { return (e, true, chip) }
+        return (model.notice, false, chip)
+    }
+}
+
+#if DEBUG
+    /// The editor's state as `key=value` pairs, for UI tests reading the summary's value.
+    struct EditorDebugState {
+        let model: EditorModel
+
+        var text: String {
+            let doc = model.doc
+            let clips = doc?.edl.clips ?? []
+            let selected = model.selectedClips
+            var parts: [String] = [
+                "clips=\(clips.count)",
+                "duration_ns=\(model.durationNs)",
+                "playhead_ns=\(model.playheadNs)",
+                "playing=\(model.playing ? 1 : 0)",
+                "undo=\(model.canUndo ? 1 : 0)",
+                "redo=\(model.canRedo ? 1 : 0)",
+                "revision=\(model.revision)",
+                "clipboard_ns=\(model.clipboardNs)",
+                "selected=\(model.selectedClipIDs.count)",
+                "muted=\(clips.filter(\.muted).count)",
+                "fast=\(clips.filter { $0.speed.num > $0.speed.den }.count)",
+                "order=\(clips.map { "\($0.src_in_rec_ns / 1_000_000)" }.joined(separator: ","))",
+                "range=\(model.range.map { "\($0.startNs)-\($0.endNs)" } ?? "none")",
+                "phase=\(model.phase == .ready ? "ready" : "other")",
+                "frame=\(model.frame == nil ? 0 : 1)",
+            ]
+            if let first = selected.first {
+                parts.append("sel_in_ms=\(first.src_in_rec_ns / 1_000_000)")
+                parts.append("sel_out_ms=\(first.src_out_rec_ns / 1_000_000)")
+            }
+            // Last, because a title may hold spaces.
+            parts.append("title=\(model.title)")
+            return parts.joined(separator: " ")
+        }
+    }
+#endif
