@@ -10,10 +10,6 @@
         "height": 1080,
         "fps": 30
       },
-      "audio": {
-        "sample_rate": 44100,
-        "channels": 2
-      },
       "device": {
         "id": "back-uid",
         "name": "Back Camera"
@@ -27,7 +23,6 @@
         "height": 720,
         "fps": 30
       },
-      "audio": null,
       "device": {
         "id": "front-uid",
         "name": "Front Camera"
@@ -36,7 +31,6 @@
     {
       "id": "mic",
       "kind": "mic",
-      "video": null,
       "audio": {
         "sample_rate": 48000,
         "channels": 1
@@ -45,16 +39,6 @@
         "id": "mic-uid",
         "name": "iPhone Microphone"
       }
-    },
-    {
-      "id": "device_audio",
-      "kind": "device_audio",
-      "video": null,
-      "audio": {
-        "sample_rate": 48000,
-        "channels": 2
-      },
-      "device": null
     }
   ],
   "device": {

@@ -234,6 +234,16 @@ fn preconditions_are_checked_and_nothing_changes_on_refusal() {
         {"kind": "mic", "file": mic, "first_sample_rec_ns": 0}]})
     .to_string();
     refuse(&dir, &two_mics, "two Mic tracks");
+    let noisy_camera = json!({"t0_host_ns": 0, "tracks": [
+        {"kind": "camera", "file": cam, "first_sample_rec_ns": 0,
+         "audio": {"sample_rate": 48000, "channels": 1}}]})
+    .to_string();
+    refuse(&dir, &noisy_camera, "takes no audio");
+    let mic_with_video = json!({"t0_host_ns": 0, "tracks": [
+        {"kind": "mic", "file": mic, "first_sample_rec_ns": 0,
+         "video": {"width": 2, "height": 2, "fps": 30}}]})
+    .to_string();
+    refuse(&dir, &mic_with_video, "takes no video");
     let nowhere = add_spec(Some(Path::new("/nonexistent/c.mov")), None, 0);
     refuse(&dir, &nowhere, "no readable track");
     unchanged(&dir, &before, &[&cam, &mic]);

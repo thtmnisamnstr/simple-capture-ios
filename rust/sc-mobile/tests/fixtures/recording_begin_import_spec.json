@@ -1,0 +1,23 @@
+{
+  "title": "Screen recording",
+  "case": "import_screen_recording",
+  "tracks": [
+    {
+      "id": "screen-000",
+      "kind": "screen",
+      "video": {
+        "width": 886,
+        "height": 1920,
+        "fps": 60
+      }
+    },
+    {
+      "id": "device_audio",
+      "kind": "device_audio",
+      "audio": {
+        "sample_rate": 44100,
+        "channels": 2
+      }
+    }
+  ]
+}

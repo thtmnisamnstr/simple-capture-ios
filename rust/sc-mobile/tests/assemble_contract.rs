@@ -1,18 +1,37 @@
 //! docs/PLAN.md G.4 for the recording JSON (docs/FFI_RECORDING.md): every spec and reply as a
-//! fixture with every field set (full struct literals, so a new field stops this compiling),
-//! and every JSON example in the doc parses as the type it documents.
+//! fixture with every key present at least once and no `null` (full struct literals, so a new
+//! field stops this compiling), the begin fixtures accepted by `begin`, and every JSON example
+//! in the doc parses as the type it documents.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use sc_mobile::assemble::{
     AddTrack, AddTracksSpec, AudioSpec, BeginReply, BeginSpec, BeginTrack, DeviceSpec,
-    FinishResult, PhoneTrackKind, RecordingCase, Summary, TrackResult, VideoSpec,
+    FinishResult, PhoneTrackKind, RecordingCase, Summary, TrackResult, VideoSpec, begin, discard,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+fn no_null(v: &serde_json::Value, at: &str) {
+    match v {
+        serde_json::Value::Null => panic!("null at {at}"),
+        serde_json::Value::Array(a) => {
+            for (i, x) in a.iter().enumerate() {
+                no_null(x, &format!("{at}[{i}]"));
+            }
+        }
+        serde_json::Value::Object(o) => {
+            for (k, x) in o {
+                no_null(x, &format!("{at}.{k}"));
+            }
+        }
+        _ => {}
+    }
+}
+
 fn write_fixture<T: Serialize + DeserializeOwned + PartialEq + std::fmt::Debug>(name: &str, v: &T) {
+    no_null(&serde_json::to_value(v).expect("to value"), name);
     let mut json = serde_json::to_string_pretty(v).expect("serialize");
     json.push('\n');
     let back: T = serde_json::from_str(&json).expect("round trip");
@@ -32,63 +51,106 @@ fn device(id: &str, name: &str) -> DeviceSpec {
     }
 }
 
+/// Fixtures Swift decodes and re-encodes (G.4). An absent option is left out, never `null`
+/// (as Swift's synthesized `Codable` does), and every optional key is set at least once per
+/// fixture, so a misspelled key in a Swift mirror breaks the round trip.
+fn begin_spec() -> BeginSpec {
+    BeginSpec {
+        title: Some("Morning walk".into()),
+        case: RecordingCase::TwoCameras,
+        tracks: vec![
+            BeginTrack {
+                id: "screen-000".into(),
+                kind: PhoneTrackKind::Screen,
+                video: Some(VideoSpec {
+                    width: 1920,
+                    height: 1080,
+                    fps: 30,
+                }),
+                audio: None,
+                device: Some(device("back-uid", "Back Camera")),
+            },
+            BeginTrack {
+                id: "camera".into(),
+                kind: PhoneTrackKind::Camera,
+                video: Some(VideoSpec {
+                    width: 1280,
+                    height: 720,
+                    fps: 30,
+                }),
+                audio: None,
+                device: Some(device("front-uid", "Front Camera")),
+            },
+            BeginTrack {
+                id: "mic".into(),
+                kind: PhoneTrackKind::Mic,
+                video: None,
+                audio: Some(AudioSpec {
+                    sample_rate: 48_000,
+                    channels: 1,
+                }),
+                device: Some(device("mic-uid", "iPhone Microphone")),
+            },
+        ],
+        device: Some(device("back-uid", "Back Camera")),
+    }
+}
+
+fn begin_import_spec() -> BeginSpec {
+    BeginSpec {
+        title: Some("Screen recording".into()),
+        case: RecordingCase::ImportScreenRecording,
+        tracks: vec![
+            BeginTrack {
+                id: "screen-000".into(),
+                kind: PhoneTrackKind::Screen,
+                video: Some(VideoSpec {
+                    width: 886,
+                    height: 1920,
+                    fps: 60,
+                }),
+                audio: None,
+                device: None,
+            },
+            BeginTrack {
+                id: "device_audio".into(),
+                kind: PhoneTrackKind::DeviceAudio,
+                video: None,
+                audio: Some(AudioSpec {
+                    sample_rate: 44_100,
+                    channels: 2,
+                }),
+                device: None,
+            },
+        ],
+        device: None,
+    }
+}
+
+/// The begin fixtures are specs `begin` accepts, so Swift code modelled on them works.
+#[test]
+fn begin_fixtures_are_accepted() {
+    let projects = std::env::temp_dir().join(format!("sc-mobile-contract-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&projects);
+    std::fs::create_dir_all(&projects).expect("projects dir");
+    for spec in [begin_spec(), begin_import_spec()] {
+        let json = serde_json::to_string(&spec).expect("serialize");
+        let reply = begin(&projects, &json, "0.1.0-test")
+            .unwrap_or_else(|e| panic!("begin refused {json}: {e}"));
+        let reply: BeginReply = serde_json::from_str(&reply).expect("reply");
+        let ids: Vec<&String> = reply.files.keys().collect();
+        let mut want: Vec<&String> = spec.tracks.iter().map(|t| &t.id).collect();
+        want.sort();
+        assert_eq!(ids, want);
+        discard(Path::new(&reply.dir)).expect("discard");
+    }
+    let _ = std::fs::remove_dir_all(&projects);
+}
+
 #[test]
 fn recording_fixtures() {
-    write_fixture(
-        "recording_begin_spec",
-        &BeginSpec {
-            title: Some("Morning walk".into()),
-            case: RecordingCase::TwoCameras,
-            tracks: vec![
-                BeginTrack {
-                    id: "screen-000".into(),
-                    kind: PhoneTrackKind::Screen,
-                    video: Some(VideoSpec {
-                        width: 1920,
-                        height: 1080,
-                        fps: 30,
-                    }),
-                    audio: Some(AudioSpec {
-                        sample_rate: 44_100,
-                        channels: 2,
-                    }),
-                    device: Some(device("back-uid", "Back Camera")),
-                },
-                BeginTrack {
-                    id: "camera".into(),
-                    kind: PhoneTrackKind::Camera,
-                    video: Some(VideoSpec {
-                        width: 1280,
-                        height: 720,
-                        fps: 30,
-                    }),
-                    audio: None,
-                    device: Some(device("front-uid", "Front Camera")),
-                },
-                BeginTrack {
-                    id: "mic".into(),
-                    kind: PhoneTrackKind::Mic,
-                    video: None,
-                    audio: Some(AudioSpec {
-                        sample_rate: 48_000,
-                        channels: 1,
-                    }),
-                    device: Some(device("mic-uid", "iPhone Microphone")),
-                },
-                BeginTrack {
-                    id: "device_audio".into(),
-                    kind: PhoneTrackKind::DeviceAudio,
-                    video: None,
-                    audio: Some(AudioSpec {
-                        sample_rate: 48_000,
-                        channels: 2,
-                    }),
-                    device: None,
-                },
-            ],
-            device: Some(device("back-uid", "Back Camera")),
-        },
-    );
+    write_fixture("recording_begin_spec", &begin_spec());
+    write_fixture("recording_begin_import_spec", &begin_import_spec());
     write_fixture(
         "recording_begin_reply",
         &BeginReply {

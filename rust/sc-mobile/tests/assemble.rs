@@ -201,6 +201,8 @@ fn begin_rejects_specs_outside_the_table() {
         r#"{"case":"one_camera","tracks":[{"id":"mic","kind":"mic","audio":{"sample_rate":48000,"channels":1}}],"device":{"id":"a","name":"b"}}"#.into(),
         r#"{"case":"one_camera","tracks":[{"id":"screen-000","kind":"screen"}],"device":{"id":"a","name":"b"}}"#.into(),
         r#"{"case":"three_cameras","tracks":[]}"#.into(),
+        r#"{"case":"one_camera","tracks":[{"id":"screen-000","kind":"screen","video":{"width":2,"height":2,"fps":30},"audio":{"sample_rate":48000,"channels":2}}],"device":{"id":"a","name":"b"}}"#.into(),
+        r#"{"case":"one_camera","tracks":[{"id":"screen-000","kind":"screen","video":{"width":2,"height":2,"fps":30}},{"id":"mic","kind":"mic","audio":{"sample_rate":48000,"channels":1},"video":{"width":2,"height":2,"fps":30}}],"device":{"id":"a","name":"b"}}"#.into(),
     ];
     for s in &bad {
         assert!(
@@ -210,6 +212,45 @@ fn begin_rejects_specs_outside_the_table() {
     }
     let left = std::fs::read_dir(tmp.path()).expect("read").count();
     assert_eq!(left, 0, "a rejected spec leaves no folder");
+}
+
+/// Swift may hand back `dir` spelled differently from the reply (`/var/…` against
+/// `/private/var/…` on iOS); `finish` and `discard` still find the lock `begin` holds.
+#[cfg(unix)]
+#[test]
+fn finish_and_discard_accept_another_spelling_of_dir() {
+    let (w, d) = synthetic();
+    let tmp = TempDir::new("spelling");
+    let real = tmp.path().join("real");
+    std::fs::create_dir_all(&real).expect("real");
+    let link = tmp.path().join("link");
+    std::os::unix::fs::symlink(&real, &link).expect("symlink");
+    let other = |dir: &Path| real.join(dir.file_name().expect("name"));
+
+    let b = begin(&link, &spec("one_camera", SCREEN, None, false, false));
+    assert!(b.dir.starts_with(&link), "{}", b.dir.display());
+    write_video(
+        w.as_ref(),
+        &b.file("screen-000"),
+        size(SCREEN),
+        30,
+        1,
+        30,
+        0,
+    );
+    sc_mobile::assemble::finish(
+        &other(&b.dir),
+        &result(1, &[("screen-000", 0, 30)]),
+        d.as_ref(),
+    )
+    .expect("finish through the other spelling");
+    assert_eq!(load(&b.dir).state, ProjectState::Finalized);
+    assert!(!b.dir.join(".lock").exists(), "lock released");
+
+    let b = begin(&real, &spec("one_camera", SCREEN, None, false, false));
+    let via_link = link.join(b.dir.file_name().expect("name"));
+    sc_mobile::assemble::discard(&via_link).expect("discard through the other spelling");
+    assert!(!b.dir.exists());
 }
 
 #[test]

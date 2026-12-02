@@ -15,8 +15,7 @@
         "width": 1280,
         "height": 720,
         "fps": 30
-      },
-      "audio": null
+      }
     },
     {
       "kind": "mic",
@@ -24,7 +23,6 @@
       "first_sample_rec_ns": 12000000,
       "frames": 480000,
       "dropped": 4,
-      "video": null,
       "audio": {
         "sample_rate": 48000,
         "channels": 1

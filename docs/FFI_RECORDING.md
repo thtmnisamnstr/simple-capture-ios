@@ -4,10 +4,15 @@ The JSON that crosses `Engine.recording_begin`, `recording_finish`, `recording_d
 `add_tracks` (docs/PLAN.md G.1, G.2, G.3). Swift builds the specs; Rust (`assemble.rs`) owns the
 project files. All times are integer nanoseconds (`Int64` in Swift, `i64` in Rust). Every example
 below is parsed by `rust/sc-mobile/tests/assemble_contract.rs`, which also writes one fixture per
-shape with every field set into `rust/sc-mobile/tests/fixtures/`: `recording_begin_spec.json`,
-`recording_begin_reply.json`, `recording_finish_result.json`, `recording_summary.json`,
-`add_tracks_spec.json`. The Rust types are `sc_mobile::assemble::{BeginSpec, BeginReply,
-FinishResult, Summary, AddTracksSpec}`.
+shape into `rust/sc-mobile/tests/fixtures/`: `recording_begin_spec.json` (a camera take),
+`recording_begin_import_spec.json` (an import), `recording_begin_reply.json`,
+`recording_finish_result.json`, `recording_summary.json`, `add_tracks_spec.json`. The Rust types
+are `sc_mobile::assemble::{BeginSpec, BeginReply, FinishResult, Summary, AddTracksSpec}`.
+
+Fixtures are for the G.4 round trip (Swift decodes, re-encodes, compares the trees): each one
+holds every key of its shape at least once and never `null`. An absent optional is left out,
+which is what Swift's synthesized `Codable` writes for `nil`; Rust reads a missing key and an
+explicit `null` the same way. Both begin fixtures are specs `begin` accepts (the test calls it).
 
 ## Writing the track files (G.3, the part Rust relies on)
 
@@ -53,7 +58,9 @@ the session start) and the first sample's time for `.sctrk` files.
   front camera bubble), `mic`, `device_audio` (an imported clip's sound). Ids are fixed:
   `screen-000`, `camera`, `mic`, `device_audio`; each at most once.
 - `tracks[].video` (`width`, `height`, `fps`, all > 0) is required for `screen` and `camera`;
-  `tracks[].audio` (`sample_rate`, `channels`) for `mic` and `device_audio`.
+  `tracks[].audio` (`sample_rate`, `channels`) for `mic` and `device_audio`. A track carries only
+  its own medium: `audio` on `screen` or `camera`, or `video` on `mic` or `device_audio`, is
+  refused (the phone's camera files have no sound; the microphone is its own track).
 - `tracks[].device`: optional; stored as that track's `device`. The main track takes the
   top-level `device` when it has none.
 - Allowed tracks per case: `two_cameras` needs `camera`; `one_camera` has none; imports have
@@ -79,6 +86,11 @@ journal needed. Rust holds the project's `.lock` from `begin` until `finish` or 
 a crash the lock names a dead process and the scan takes it over.
 
 ## `recording_finish(dir, result_json)`
+
+`dir` (here and in `recording_discard`) is the reply's `dir`. Pass it back as returned; another
+spelling of the same folder (`/var/mobile/…` against `/private/var/mobile/…` after
+`resolvingSymlinksInPath`) also finds the lock `begin` holds, because Rust keys it by the
+canonical path.
 
 ```json
 {"t0_host_ns": 123456789000,
@@ -128,9 +140,9 @@ then calls:
  ]}
 ```
 
-- `tracks[].kind`: `camera` or `mic`, each at most once. Optional `video` / `audio` (same shapes
-  as in `recording_begin`); when absent the size and frame rate are read from the file and audio
-  is recorded as 48 kHz mono.
+- `tracks[].kind`: `camera` or `mic`, each at most once. Optional `video` (camera only) /
+  `audio` (mic only), same shapes as in `recording_begin`; the other medium is refused. When
+  absent the size and frame rate are read from the file and audio is recorded as 48 kHz mono.
 - Rust moves the files into `tracks/` under the right ids (`camera`; `mic`, or `mic-2` when the
   project already has a `mic` track, then `mic-3` …), appends the tracks (with
   `extra["ios"] = {"origin":"add_tracks","t0_host_ns":…}`), the `cam0` overlay (mirrored) and the

@@ -121,25 +121,25 @@ pub struct DeviceSpec {
 pub struct BeginTrack {
     pub id: String,
     pub kind: PhoneTrackKind,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video: Option<VideoSpec>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio: Option<AudioSpec>,
     /// The device this track records from, when it is not the spec's main `device` (the front
     /// camera, the microphone). Stored as the track's `device`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<DeviceSpec>,
 }
 
 /// `recording_begin(spec_json)`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BeginSpec {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub case: RecordingCase,
     pub tracks: Vec<BeginTrack>,
     /// The main camera; required for the camera cases, ignored for imports.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<DeviceSpec>,
 }
 
@@ -192,9 +192,9 @@ pub struct AddTrack {
     #[serde(default)]
     pub dropped: u64,
     /// Optional; read from the file when absent.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video: Option<VideoSpec>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio: Option<AudioSpec>,
 }
 
@@ -204,7 +204,7 @@ pub struct AddTracksSpec {
     /// The host time the clip started playing (`AVPlayer.setRate(_:time:atHostTime:)`).
     pub t0_host_ns: i64,
     /// The front camera.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<DeviceSpec>,
     pub tracks: Vec<AddTrack>,
 }
@@ -217,15 +217,21 @@ fn core_err(what: &str, e: impl std::fmt::Display) -> ScError {
 /// with a dead pid, which the recovery scan treats as stale.
 static HELD: Mutex<Vec<(PathBuf, ProjectLock)>> = Mutex::new(Vec::new());
 
+/// `/var/…` and `/private/var/…` name the same take.
+fn held_key(dir: &Path) -> PathBuf {
+    fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf())
+}
+
 fn hold(dir: &Path, lock: ProjectLock) {
     HELD.lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .push((dir.to_path_buf(), lock));
+        .push((held_key(dir), lock));
 }
 
 fn release(dir: &Path) -> Option<ProjectLock> {
+    let key = held_key(dir);
     let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
-    let i = held.iter().position(|(d, _)| d == dir)?;
+    let i = held.iter().position(|(d, _)| *d == key || d == dir)?;
     Some(held.swap_remove(i).1)
 }
 
@@ -333,6 +339,18 @@ fn camera_overlay(track_id: &str) -> CameraOverlay {
     }
 }
 
+/// The camera files carry no sound (the microphone is its own track), so a spec that says
+/// otherwise is refused rather than half-applied.
+fn stray_media(kind: PhoneTrackKind, video: bool, audio: bool) -> Option<&'static str> {
+    if kind.is_video() && audio {
+        Some("is video and takes no audio")
+    } else if !kind.is_video() && video {
+        Some("is audio and takes no video")
+    } else {
+        None
+    }
+}
+
 fn check_spec(spec: &BeginSpec) -> ScResult<()> {
     let bad = |m: String| Err(ScError::msg(format!("recording spec: {m}")));
     let mut seen: Vec<PhoneTrackKind> = Vec::new();
@@ -349,6 +367,9 @@ fn check_spec(spec: &BeginSpec) -> ScResult<()> {
             return bad(format!("track {:?} appears twice", t.id));
         }
         seen.push(t.kind);
+        if let Some(m) = stray_media(t.kind, t.video.is_some(), t.audio.is_some()) {
+            return bad(format!("track {:?} {m}", t.id));
+        }
         if t.kind.is_video() {
             match t.video {
                 Some(v) if v.width > 0 && v.height > 0 && v.fps > 0 => {}
@@ -839,6 +860,12 @@ fn append_tracks(dir: &Path, spec: &AddTracksSpec, decoder: &dyn Decoder) -> ScR
         if !matches!(t.kind, PhoneTrackKind::Camera | PhoneTrackKind::Mic) {
             return Err(ScError::msg(format!(
                 "add tracks: a {:?} track cannot be added",
+                t.kind
+            )));
+        }
+        if let Some(m) = stray_media(t.kind, t.video.is_some(), t.audio.is_some()) {
+            return Err(ScError::msg(format!(
+                "add tracks: the {:?} track {m}",
                 t.kind
             )));
         }
