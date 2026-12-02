@@ -27,25 +27,35 @@
 
 ## ADR-XXX: Editor re-attach notification and launch route
 
-- **Status:** Draft (layer-2 editor stream, 2026-12-01)
+- **Status:** Draft (layer-2 editor stream, 2026-12-02)
 - **Context:** D.6 says the app-wide handler calls `setActive(true)`, `audioReset()` and
-  re-attaches the preview on becoming active. The handler belongs to the library/root stream and
-  was not in this worktree; neither was the `-scScreen editor` route.
-- **Evidence:** `app/Sources/App/RootView.swift` is a stub showing `LibraryScreen`; no
-  `Notification.Name` existed in `app/Sources`.
-- **Decision:** `Notification.Name.engineDidBecomeActive`
-  (`"com.simplecapture.engine-did-become-active"`) is defined in `Editor/EditorEngine.swift`. The
-  app-wide handler posts it on the main thread after `setActive(true)` and `audioReset()`; the
-  editor then calls `MetalLayerView.reattach()`, which attaches again at the current size. The
-  editor does not observe `UIApplication.didBecomeActiveNotification` itself, because an attach
-  that reaches Rust before `setActive(true)` waits 5 s on the parked render thread.
-  `EditorLaunchRoute(app:)` (debug) makes the demo project with `debug_make_demo` when
-  `-scDemo 1` is given, otherwise opens the newest library project, then shows `EditorScreen`.
+  re-attaches the preview on becoming active. The handler and the `-scScreen editor` route belong
+  to the library (app shell) stream and are not in this worktree. The library stream's worktree
+  defines `Notification.Name.scReattachPreview` = `"sc.reattachPreview"` in
+  `Common/AppNotifications.swift`, posted by `AppLifecycle.didBecomeActive()` right after
+  `setActive(true)`, and routes `-scScreen editor` to the newest project after `-scDemo 1` made
+  the demo.
+- **Evidence:** `.worktrees/library/app/Sources/Common/AppNotifications.swift`,
+  `.worktrees/library/app/Sources/App/AppLifecycle.swift`, `AppModel.route(to:)` there.
+- **Decision:** The editor observes `Notification.Name.editorReattachPreview`, declared in
+  `Editor/EditorEngine.swift` with the same string `"sc.reattachPreview"`, so it works with the
+  library's poster after the merge without a duplicate symbol; it then calls
+  `MetalLayerView.reattach()`, which attaches again at the current size. The editor does not
+  observe `UIApplication.didBecomeActiveNotification` itself, because an attach that reaches Rust
+  before `setActive(true)` waits 5 s on the parked render thread. It does observe
+  `UIApplication.didReceiveMemoryWarningNotification` to drop its own thumbnail cache (D.6 "drop
+  Swift image caches"); the engine call is the app's. `EditorLaunchRoute(app:)` (debug only)
+  stands in for the library's route while this stream is tested alone: it makes the demo
+  project with `debug_make_demo` when `-scDemo 1` is given, otherwise opens the newest project.
+  It is unused once the library's router is merged and may be deleted then. The UI tests also
+  pass `-scFresh 1` (the library's "start with no projects" argument) so they start from a new
+  demo after the merge too.
 - **Alternatives:** Re-attaching from `scenePhase` inside the editor (ordering against the
-  app-wide `setActive(true)` is not guaranteed).
-- **Consequences:** The integrator keeps one definition of the notification name and routes
-  `-scScreen editor` to `EditorLaunchRoute`. Until then the editor does not re-attach after
-  returning from the background (the engine still renders into the surface it kept).
+  app-wide `setActive(true)` is not guaranteed); defining `scReattachPreview` here (two
+  definitions of one symbol would not compile after the merge).
+- **Consequences:** Until the merge the branch's `RootView` is the library stub, so
+  `-scScreen editor` and the re-attach only work with the integrator's wiring (or the local test
+  harness this stream used, described in its report).
 
 ## ADR-XXX: Touch range selection with Mark In / Mark Out; tool panels as one view each
 

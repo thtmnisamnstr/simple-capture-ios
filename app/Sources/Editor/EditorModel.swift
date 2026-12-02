@@ -207,11 +207,13 @@ final class EditorModel {
         }
         let nc = NotificationCenter.default
         observers.append(
-            nc.addObserver(forName: .engineDidBecomeActive, object: nil, queue: .main) { [weak self] _ in
+            nc.addObserver(forName: .editorReattachPreview, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.becameActive() }
             })
         observers.append(
-            nc.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) {
+            nc.addObserver(
+                forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
+            ) {
                 [weak self] _ in
                 MainActor.assumeIsolated { self?.memoryWarning() }
             })
@@ -332,15 +334,11 @@ final class EditorModel {
         return nil
     }
 
+    /// Memory warning (docs/PLAN.md D.6): drops the decoded thumbnails. They are decoded again
+    /// only when the timeline asks for one (`thumbnail(_:_:)` queues it), not all at once.
     private func memoryWarning() {
         loader.dropImages()
-        for lane in [EditorMediaLoader.Lane.screen, .camera] {
-            guard var cur = lane == .screen ? media.thumbs : media.cameraThumbs else { continue }
-            let had = Array(cur.ready)
-            cur.ready = []
-            setDecoded(lane, cur)
-            decode(lane, had)
-        }
+        thumbGeneration &+= 1
     }
 
     // MARK: Requests
@@ -352,7 +350,9 @@ final class EditorModel {
     }
 
     /// Any `EditorSession.call` action, its reply decoded.
-    func request<T: Decodable>(_ action: String, argsJSON: String = EngineArgs.none, as: T.Type) async throws -> T {
+    func request<T: Decodable>(_ action: String, argsJSON: String = EngineArgs.none, as: T.Type) async throws
+        -> T
+    {
         try EngineJSON.decode(T.self, from: try await call(action, argsJSON: argsJSON))
     }
 

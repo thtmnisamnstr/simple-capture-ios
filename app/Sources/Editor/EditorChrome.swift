@@ -110,7 +110,9 @@ struct EditorTransport: View {
                 VStack(spacing: 4) {
                     HStack {
                         buttons
-                        time
+                        // At the largest sizes the time shrinks to the width it has instead of
+                        // widening the screen.
+                        time(fixed: false)
                         Spacer(minLength: 0)
                     }
                     scrubber
@@ -118,7 +120,7 @@ struct EditorTransport: View {
             } else {
                 HStack(spacing: 8) {
                     buttons
-                    time
+                    time(fixed: true)
                     scrubber
                 }
             }
@@ -140,22 +142,25 @@ struct EditorTransport: View {
             Button {
                 Task { await model.togglePlay() }
             } label: {
-                Label(model.playing ? "Pause" : "Play", systemImage: model.playing ? "pause.fill" : "play.fill")
-                    .labelStyle(.iconOnly)
-                    .font(.title2)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentTransition(.symbolEffect(.replace))
+                Label(
+                    model.playing ? "Pause" : "Play", systemImage: model.playing ? "pause.fill" : "play.fill"
+                )
+                .labelStyle(.iconOnly)
+                .font(.title2)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentTransition(.symbolEffect(.replace))
             }
             .accessibilityIdentifier("editor-play")
         }
         .disabled(model.phase != .ready)
     }
 
-    private var time: some View {
+    private func time(fixed: Bool) -> some View {
         Text("\(TimelineMath.formatTime(model.playheadNs)) / \(TimelineMath.formatTime(model.durationNs))")
             .font(.subheadline.monospacedDigit())
             .lineLimit(1)
-            .fixedSize()
+            .minimumScaleFactor(fixed ? 1 : 0.4)
+            .fixedSize(horizontal: fixed, vertical: false)
             .accessibilityLabel("Time")
             .accessibilityValue(
                 "\(TimelineMath.formatTime(model.playheadNs)) of \(TimelineMath.formatTime(model.durationNs))"
@@ -199,7 +204,9 @@ struct EditorTimelineArea: View {
                 thumbnail: thumbnailSource,
                 actions: model.timelineActions
             )
-            .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { w in
+            .onGeometryChange(for: Double.self) {
+                Double($0.size.width)
+            } action: { w in
                 width = w
                 model.fitZoomIfNeeded(trackWidth: trackWidth)
             }
@@ -296,10 +303,12 @@ struct EditorTimelineArea: View {
         if line.text != nil || line.chip != nil {
             HStack(spacing: 8) {
                 if let text = line.text {
-                    Label(text, systemImage: line.isError ? "exclamationmark.triangle.fill" : "checkmark.circle")
-                        .font(.footnote)
-                        .foregroundStyle(line.isError ? Color.red : Color.secondary)
-                        .accessibilityIdentifier(line.isError ? "editor-error" : "editor-notice")
+                    Label(
+                        text, systemImage: line.isError ? "exclamationmark.triangle.fill" : "checkmark.circle"
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(line.isError ? Color.red : Color.secondary)
+                    .accessibilityIdentifier(line.isError ? "editor-error" : "editor-notice")
                 }
                 Spacer(minLength: 0)
                 if let chip = line.chip {

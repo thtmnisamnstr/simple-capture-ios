@@ -16,11 +16,12 @@ extension EngineClient {
 }
 
 extension Notification.Name {
-    /// Posted on the main thread after the app became active and called `setActive(true)` and
-    /// `audioReset()` (docs/PLAN.md D.6). The editor re-attaches its preview layer when it sees
-    /// it. Defined here because the app-wide lifecycle handler was not in this worktree; the
-    /// integrator keeps one definition.
-    static let engineDidBecomeActive = Notification.Name("com.simplecapture.engine-did-become-active")
+    /// Posted on the main thread by the app-wide lifecycle handler after the app became active
+    /// and called `setActive(true)` and `audioReset()` (docs/PLAN.md D.6); the editor re-attaches
+    /// its preview layer when it sees it. The string is the library stream's
+    /// `Notification.Name.scReattachPreview` (`Common/AppNotifications.swift`); this separate
+    /// symbol keeps the editor building on its own, and the integrator may replace it with that one.
+    static let editorReattachPreview = Notification.Name("sc.reattachPreview")
 }
 
 /// User-facing text of an engine or Swift error: the desktop's English message for `ScError`.
