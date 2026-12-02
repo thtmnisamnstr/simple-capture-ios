@@ -81,3 +81,7 @@ archive:
 
 export-ipa:
     scripts/archive.sh export
+
+# App Store screenshots (6.9-inch iPhone, 13-inch iPad) from the debug build into build/store-shots
+store-shots:
+    scripts/store-shots.sh

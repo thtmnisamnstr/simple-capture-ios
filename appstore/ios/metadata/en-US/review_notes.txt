@@ -1,0 +1,22 @@
+simple-capture records video with the iPhone or iPad cameras and microphone, and edits those takes and screen recordings made with the screen recorder built into iOS and iPadOS. It does not record the screen itself. Everything happens on the device. There is no account, sign-in, server or in-app purchase, and the app never connects to the internet, so no demo account is needed.
+
+PERMISSIONS
+iOS asks only when a feature needs it:
+- Camera and Microphone: when you tap the Record button in the Library, or Start Recording in Add Yourself.
+- Photos (add only): the first time you export to Photos. Importing uses the system photo picker, which needs no permission.
+- Local Network: only after you open Settings > Copy to Mac and start pairing with a Mac. Apart from Copy to Mac the app makes no connections at all, and it never connects to the internet. Copy to Mac needs simple-capture for Mac on the same network and can be skipped.
+
+HOW TO TRY EVERY FEATURE (about 5 minutes)
+1. Record: tap Record at the bottom of the Library. Allow the camera and microphone. Choose Both, Back or Front at the top (Both needs a model that supports two cameras at once), tap the red button, talk for about 10 seconds, try Pause and Resume, then tap Stop. The editor opens with the take.
+2. Play and cut: tap Play. Drag the timeline to move the playhead, tap a clip to select it, then use Split, Delete, Duplicate, Speed and Mute in the tool strip. Undo and Redo are at the top.
+3. Camera, Frame and Audio: in the tool strip, Camera moves and resizes the camera bubble (or drag it on the preview), Frame changes the shape (16:9 to 9:16) and background, and Audio sets each track's volume.
+4. Text and Blur: Text adds a text box (type, then style it); Blur adds a box you can drag over anything private. Silences lists quiet parts and removes them in one step.
+5. Export: tap Export at the top right. Choose MP4, then Save to Photos or Save to Files, and tap Export. Keep the app open until it says it is saved. GIF and MOV are in the same sheet.
+6. Import: back in the Library, tap Import, then Screen recording or Video, and pick a clip in the photo picker. To make a screen recording first, add Screen Recording in Settings > Control Center, start it from Control Center, and stop it after a few seconds. The clip opens in the editor.
+7. Add Yourself: in the Library, touch and hold the imported project, choose Add Yourself, then Start Recording. The clip plays (muted unless headphones are connected) while the front camera records you; at the end your camera bubble and voice are added.
+8. Library: touch and hold a project for Edit, Export, Rename, Add Yourself and Delete. Settings (gear button) has recording defaults, storage per project, the licenses and the privacy policy.
+
+FILES
+Projects are saved in the app's Documents folder, which the Files app shows under On My iPhone or On My iPad > simple-capture, so they can be copied to a Mac and opened in simple-capture for Mac.
+
+The privacy policy is in the app under Settings > About > Privacy Policy, and linked from the App Store listing.
