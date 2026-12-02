@@ -1,0 +1,48 @@
+{
+  "title": "Morning walk",
+  "case": "two_cameras",
+  "tracks": [
+    {
+      "id": "screen-000",
+      "kind": "screen",
+      "video": {
+        "width": 1920,
+        "height": 1080,
+        "fps": 30
+      },
+      "device": {
+        "id": "back-uid",
+        "name": "Back Camera"
+      }
+    },
+    {
+      "id": "camera",
+      "kind": "camera",
+      "video": {
+        "width": 1280,
+        "height": 720,
+        "fps": 30
+      },
+      "device": {
+        "id": "front-uid",
+        "name": "Front Camera"
+      }
+    },
+    {
+      "id": "mic",
+      "kind": "mic",
+      "audio": {
+        "sample_rate": 48000,
+        "channels": 1
+      },
+      "device": {
+        "id": "mic-uid",
+        "name": "iPhone Microphone"
+      }
+    }
+  ],
+  "device": {
+    "id": "back-uid",
+    "name": "Back Camera"
+  }
+}

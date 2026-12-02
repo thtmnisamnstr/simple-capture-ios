@@ -2,7 +2,32 @@
 
 The JSON that crosses `Engine.recording_begin`, `recording_finish`, `recording_discard` and
 `add_tracks` (docs/PLAN.md G.1, G.2, G.3). Swift builds the specs; Rust (`assemble.rs`) owns the
-project files. All times are integer nanoseconds (`Int64` in Swift, `i64` in Rust).
+project files. All times are integer nanoseconds (`Int64` in Swift, `i64` in Rust). Every example
+below is parsed by `rust/sc-mobile/tests/assemble_contract.rs`, which also writes one fixture per
+shape into `rust/sc-mobile/tests/fixtures/`: `recording_begin_spec.json` (a camera take),
+`recording_begin_import_spec.json` (an import), `recording_begin_reply.json`,
+`recording_finish_result.json`, `recording_summary.json`, `add_tracks_spec.json`. The Rust types
+are `sc_mobile::assemble::{BeginSpec, BeginReply, FinishResult, Summary, AddTracksSpec}`.
+
+Fixtures are for the G.4 round trip (Swift decodes, re-encodes, compares the trees): each one
+holds every key of its shape at least once and never `null`. An absent optional is left out,
+which is what Swift's synthesized `Codable` writes for `nil`; Rust reads a missing key and an
+explicit `null` the same way. Both begin fixtures are specs `begin` accepts (the test calls it).
+
+## Writing the track files (G.3, the part Rust relies on)
+
+- One `RecordingClock` per take; `t0` is the host time of the first accepted main-video frame.
+- Every writer calls `startSession(atSourceTime: .zero)` and stamps each sample with its
+  recording time (`rec = h − t0 − paused_before(h)`). File time is recording time. A track whose
+  first sample comes later (the front camera 40 ms in, the microphone 5 ms in) simply starts
+  later in its file.
+- `first_sample_rec_ns` below is the recording time of the first sample Swift appended.
+
+Rust turns that into `first_sample_offset_ns` per track (ADR draft
+`docs/adr-drafts/assemble-offsets.md`): video tracks get `0`, because the video reader reports
+file time; audio tracks get the audio reader's first output time
+(`AudioReader::first_sample_file_ns`), which is `0` for AVFoundation files (its reader starts at
+the session start) and the first sample's time for `.sctrk` files.
 
 ## `recording_begin(spec_json)`
 
@@ -12,34 +37,60 @@ project files. All times are integer nanoseconds (`Int64` in Swift, `i64` in Rus
   "case": "two_cameras",
   "tracks": [
     {"id": "screen-000", "kind": "screen", "video": {"width": 1920, "height": 1080, "fps": 30}},
-    {"id": "camera", "kind": "camera", "video": {"width": 1280, "height": 720, "fps": 30}},
+    {"id": "camera", "kind": "camera", "video": {"width": 1280, "height": 720, "fps": 30},
+     "device": {"id": "<uniqueID of the front camera>", "name": "Front Camera"}},
     {"id": "mic", "kind": "mic", "audio": {"sample_rate": 48000, "channels": 1}}
   ],
   "device": {"id": "<AVCaptureDevice.uniqueID of the main camera>", "name": "Back Camera"}
 }
 ```
 
-- `title`: optional; when null Rust names the take the way the desktop does.
+- `title`: optional; when null or blank the take is called "Recording", as on the desktop. The
+  folder is `<YYYY-MM-DD HH.MM.SS> <title>.sc` in the projects folder.
 - `case`: `two_cameras`, `one_camera`, `import_screen_recording` or `import_video` (the rows of
   the G.1 table). It picks the segment source (`Camera { device_id, device_name }` with
   `own_chooser` for the camera cases; `Display { "ios:screen-recording", "iPhone screen
   recording" }` or `Camera { "ios:import", "Imported video" }` with `system_picker` for imports),
-  the overlay and the mix entries, and `recording.extra["ios"]` for imports.
+  the overlay (`cam0` on `camera`, the default placement, mirrored) and the mix entries (0 dB
+  for every audio track), and `recording.extra["ios"] = {"origin":"import","kind":
+  "screen_recording"|"video"}` for imports.
 - `tracks[].kind`: `screen` (the main video: back camera, or the imported clip), `camera` (the
   front camera bubble), `mic`, `device_audio` (an imported clip's sound). Ids are fixed:
-  `screen-000`, `camera`, `mic`, `device_audio`.
+  `screen-000`, `camera`, `mic`, `device_audio`; each at most once.
+- `tracks[].video` (`width`, `height`, `fps`, all > 0) is required for `screen` and `camera`;
+  `tracks[].audio` (`sample_rate`, `channels`) for `mic` and `device_audio`. A track carries only
+  its own medium: `audio` on `screen` or `camera`, or `video` on `mic` or `device_audio`, is
+  refused (the phone's camera files have no sound; the microphone is its own track).
+- `tracks[].device`: optional; stored as that track's `device`. The main track takes the
+  top-level `device` when it has none.
+- Allowed tracks per case: `two_cameras` needs `camera`; `one_camera` has none; imports have
+  only `screen-000` and optionally `device_audio`; `device_audio` belongs to imports only. `mic`
+  is optional in the camera cases (the microphone toggle).
 - `device`: required for the camera cases, ignored for imports.
+- Any spec outside these rules is an error and leaves no folder behind.
 
 Reply:
 
 ```json
-{"id": "<project id>", "dir": "/abs/…/<name>.sc",
- "files": {"screen-000": "/abs/…/tracks/screen-000.mov", "camera": "…", "mic": "…"}}
+{"id": "6f1c2b9a-4c1e-4d7b-9a51-2f0f6d8e7c10",
+ "dir": "/var/mobile/Containers/Data/Application/X/Documents/2026-12-01 09.30.00 Recording.sc",
+ "files": {"camera": "/var/mobile/Containers/Data/Application/X/Documents/2026-12-01 09.30.00 Recording.sc/tracks/camera.mov",
+           "mic": "/var/mobile/Containers/Data/Application/X/Documents/2026-12-01 09.30.00 Recording.sc/tracks/mic.mov",
+           "screen-000": "/var/mobile/Containers/Data/Application/X/Documents/2026-12-01 09.30.00 Recording.sc/tracks/screen-000.mov"}}
 ```
 
-Swift writes each track to exactly the path in `files`.
+Swift writes each track to exactly the path in `files` (always `tracks/<id>.mov`). The project
+is on disk in state `recording`, with every track declared and segment `s0` open, before the
+first frame: a crash is recovered by `sc_record::recovery::scan` at the next launch, with no
+journal needed. Rust holds the project's `.lock` from `begin` until `finish` or `discard`; after
+a crash the lock names a dead process and the scan takes it over.
 
 ## `recording_finish(dir, result_json)`
+
+`dir` (here and in `recording_discard`) is the reply's `dir`. Pass it back as returned; another
+spelling of the same folder (`/var/mobile/…` against `/private/var/mobile/…` after
+`resolvingSymlinksInPath`) also finds the lock `begin` holds, because Rust keys it by the
+canonical path.
 
 ```json
 {"t0_host_ns": 123456789000,
@@ -48,34 +99,64 @@ Swift writes each track to exactly the path in `files`.
             "mic": {"first_sample_rec_ns": 1000000, "frames": 1440000, "dropped": 0}}}
 ```
 
-`frames` counts video frames or audio sample frames. A track that is missing from `tracks` or
-whose file is unreadable is dropped (with a warning) unless it is the main track. Reply:
+`frames` counts video frames or audio sample frames (0 means "use the file's count");
+`dropped` is stored in the track's health. A track that is missing from `tracks` or whose file
+is missing, empty, unreadable or without samples is dropped with its overlay and mix entry, and
+a warning, unless it is the main track. The take's length is the main track's probed length;
+segment `s0` ends there, `stop_host_ns = t0 + length`, `pauses = []`, the EDL is one clip, and
+the state becomes `finalized`. Reply:
 
 ```json
-{"id": "…", "dir": "…", "duration_ns": 30000000000, "warnings": ["camera track unreadable: …"]}
+{"id": "6f1c2b9a-4c1e-4d7b-9a51-2f0f6d8e7c10",
+ "dir": "/var/mobile/Containers/Data/Application/X/Documents/2026-12-01 09.30.00 Recording.sc",
+ "duration_ns": 30000000000,
+ "warnings": ["camera track unreadable: the file is empty"]}
 ```
 
-On an error the project stays in state `recording` so the recovery scan handles it.
+On an error (an unreadable main track, a project not in state `recording`) the project stays as
+it was, so the recovery scan handles it at the next launch. Either way the lock is released.
 
 ## `recording_discard(dir)`
 
-Deletes the take. No reply body.
+Deletes the take's folder. A folder that is already gone is fine; a folder that is not a `.sc`
+project with a `project.json` is refused. No reply body.
 
 ## `add_tracks(dir, spec_json)` ("add yourself afterward")
 
 Swift records the front camera and microphone into temporary files first (one
-`RecordingClock`, `t0` = the clip's start host time), then calls:
+`RecordingClock`, `t0` = the clip's start host time `T` from
+`AVPlayer.setRate(1, time: .zero, atHostTime: T)`, so file time is the clip's recording time),
+then calls:
 
 ```json
 {"t0_host_ns": 123456789000,
- "device": {"id": "…", "name": "Front Camera"},
+ "device": {"id": "<uniqueID of the front camera>", "name": "Front Camera"},
  "tracks": [
-   {"kind": "camera", "file": "/abs/tmp/camera.mov", "first_sample_rec_ns": 0, "frames": 300, "dropped": 0},
-   {"kind": "mic", "file": "/abs/tmp/mic.mov", "first_sample_rec_ns": 0, "frames": 480000, "dropped": 0}
+   {"kind": "camera", "file": "/var/mobile/Containers/Data/Application/X/tmp/add/camera.mov",
+    "first_sample_rec_ns": 0, "frames": 300, "dropped": 0},
+   {"kind": "mic", "file": "/var/mobile/Containers/Data/Application/X/tmp/add/mic.mov",
+    "first_sample_rec_ns": 0, "frames": 480000, "dropped": 0,
+    "audio": {"sample_rate": 48000, "channels": 1}}
  ]}
 ```
 
-Rust moves the files into `tracks/` under the right ids (`camera`; `mic`, or `mic-2` when the
-project already has a `mic` track), appends the tracks, the `cam0` overlay and the mix entries,
-and saves atomically. Preconditions (G.1): state `finalized` or `recovered`, exactly one segment,
-no `camera` track yet, no editor session open. Reply: the same summary as `recording_finish`.
+- `tracks[].kind`: `camera` or `mic`, each at most once. Optional `video` (camera only) /
+  `audio` (mic only), same shapes as in `recording_begin`; the other medium is refused. When
+  absent the size and frame rate are read from the file and audio is recorded as 48 kHz mono.
+- Rust moves the files into `tracks/` under the right ids (`camera`; `mic`, or `mic-2` when the
+  project already has a `mic` track, then `mic-3` …), appends the tracks (with
+  `extra["ios"] = {"origin":"add_tracks","t0_host_ns":…}`), the `cam0` overlay (mirrored) and the
+  mix entries, and saves atomically. The timeline plays every microphone track, each at its own
+  gain (proved by `tests/assemble_add_tracks.rs`).
+- An unreadable file is skipped with a warning; if none is readable nothing changes.
+- Preconditions (G.1): state `finalized` or `recovered`, exactly one segment, no `camera` track
+  yet, the project not locked. **The engine** checks that no editor session is open on `dir`
+  before calling.
+
+Reply: the same summary as `recording_finish`:
+
+```json
+{"id": "6f1c2b9a-4c1e-4d7b-9a51-2f0f6d8e7c10",
+ "dir": "/var/mobile/Containers/Data/Application/X/Documents/2026-12-01 09.30.00 Recording.sc",
+ "duration_ns": 30000000000, "warnings": []}
+```
