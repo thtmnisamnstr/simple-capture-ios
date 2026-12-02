@@ -223,7 +223,8 @@ nonisolated struct RecordingTrack: Codable, Hashable, Sendable, Identifiable {
 /// `{"origin":"import","kind":"screen_recording" | "video"}`.
 nonisolated struct IosProvenance: Codable, Hashable, Sendable {
     var origin: String
-    var kind: String
+    /// `screen_recording` or `video` for imports (G.1); absent for the debug demo project.
+    var kind: String? = nil
 }
 
 nonisolated struct Recording: Codable, Hashable, Sendable {

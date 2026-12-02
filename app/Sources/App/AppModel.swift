@@ -121,6 +121,8 @@ final class AppModel {
             if let dir = await newestProjectDir() { router.present(.export(projectDir: dir)) }
         case .import:
             router.present(.importer)
+        case .addYourself:
+            if let dir = await newestProjectDir() { router.present(.addYourself(projectDir: dir)) }
         case .settings, .link:
             // Copy to Mac (the link) lives in Settings (D.8) until M9 adds its own screen.
             router.present(.settings)

@@ -19,7 +19,8 @@ final class AddYourselfSession {
     /// When true the clip plays aloud (headphones), else muted.
     private(set) var audible = false
     private(set) var t0HostNs: Int64?
-    private var savedAudio: AudioRoute.Saved?
+    /// Whether this take switched the shared audio session to recording.
+    private var recordingAudio = false
     private var routeObserver: (any NSObjectProtocol)?
     private var finished = false
 
@@ -45,9 +46,10 @@ final class AddYourselfSession {
     func start() async throws {
         await client.closeEditor()
         do {
-            savedAudio = try AudioRoute.beginRecording()
+            try AudioSessionCoordinator.shared.beginRecording()
+            recordingAudio = true
         } catch {
-            savedAudio = nil
+            recordingAudio = false
         }
         do {
             try await recorder.start()
@@ -120,8 +122,8 @@ final class AddYourselfSession {
     private func endAudio() {
         if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
         routeObserver = nil
-        AudioRoute.end(savedAudio)
-        savedAudio = nil
+        if recordingAudio { AudioSessionCoordinator.shared.endRecording() }
+        recordingAudio = false
     }
 
     /// The front camera on a device; the synthetic source in the simulator, which has no camera.

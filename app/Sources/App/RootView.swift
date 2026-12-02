@@ -36,8 +36,10 @@ private struct RootNavigation: View {
             switch cover {
             case .record:
                 RecordScreen(app: app) { router.finished(with: $0) }
+                    .launchStyle(app.launch)
             case .addYourself(let dir):
                 AddYourselfScreen(app: app, projectDir: dir) { router.finished(with: $0) }
+                    .launchStyle(app.launch)
             }
         }
         .task { await app.startLaunch() }
@@ -46,21 +48,23 @@ private struct RootNavigation: View {
     @ViewBuilder private func sheetContent(_ sheet: AppRouter.Sheet) -> some View {
         switch sheet {
         case .importer:
+            // The sheet sets its own detents (full height at accessibility text sizes).
             ImportSheet(app: app) { router.finished(with: $0) }
-                .presentationDetents([.medium, .large])
-                .presentationSizing(.form)
+                .launchStyle(app.launch)
         case .export(let dir):
+            // The sheet sets its own detents and sizing.
             ExportSheet(app: app, projectDir: dir) { router.dismissSheet() }
-                .presentationDetents([.medium, .large])
-                .presentationSizing(.form)
+                .launchStyle(app.launch)
         case .settings:
             SettingsScreen(app: app)
                 .presentationDetents([.large])
                 .presentationSizing(.form)
+                .launchStyle(app.launch)
         case .lab:
             #if DEBUG
                 LabScreen(app: app)
                     .presentationDetents([.large])
+                    .launchStyle(app.launch)
             #else
                 EmptyView()
             #endif
@@ -84,5 +88,18 @@ struct StartupErrorView: View {
                 .foregroundStyle(.secondary)
         }
         .accessibilityIdentifier("startup.error")
+    }
+}
+
+extension View {
+    /// Re-applies the debug launch arguments' appearance and text size inside sheets and covers,
+    /// which do not inherit them from the root (`-scAppearance`, `-scTextSize xxxl`). Without the
+    /// arguments the user's own settings apply.
+    @ViewBuilder func launchStyle(_ launch: LaunchArguments) -> some View {
+        if launch.largestText {
+            self.preferredColorScheme(launch.appearance).dynamicTypeSize(.accessibility5)
+        } else {
+            self.preferredColorScheme(launch.appearance)
+        }
     }
 }

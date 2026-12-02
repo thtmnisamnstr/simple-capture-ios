@@ -7,6 +7,7 @@ import SwiftUI
 nonisolated struct LaunchArguments: Sendable, Equatable {
     enum Screen: String, Sendable {
         case library, record, editor, export, `import`, settings, link, lab
+        case addYourself = "add-yourself"
     }
 
     var screen: Screen?
