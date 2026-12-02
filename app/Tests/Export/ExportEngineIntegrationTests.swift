@@ -166,16 +166,69 @@ struct ExportEngineIntegrationTests {
         await backend.close()
     }
 
-    @Test func labProbePassesWithPausesInTheMiddle() async throws {
+    /// The sheet's model on the real engine and writers: leaving the app mid-export stops the
+    /// pulls (no progress while inactive), coming back finishes the file with every frame.
+    @Test func theSheetExportsThroughTheEngineAndPausesWhileInactive() async throws {
         let env = try EngineTestEnvironment()
         defer { env.remove() }
-        let report = await ExportLabProbe.run(client: env.client, tmp: env.paths.tmp, seconds: 2, pauses: 2)
-        #expect(report.passed, "\(report.lines)")
-        #expect(report.speed > 0)
-        #expect(report.lines.contains { $0.hasPrefix("speed ") })
+        let dir = try await env.makeDemo(seconds: 6)
+        let backend = EngineExportBackend(client: env.client, projectDir: dir)
+        let out = env.paths.tmp.appendingPathComponent("exported", isDirectory: true)
+        var services = ExportSheetModel.Services(
+            exportsDir: env.paths.tmp.appendingPathComponent("exports", isDirectory: true))
+        services.estimateDelay = .milliseconds(1)
+        let model = ExportSheetModel(backend: backend, services: services, destination: .folder(out))
+        await model.load()
+        #expect(model.phase == .choosing)
+        model.settings.size = .width(320)
+        model.settingsChanged()
+        await model.refreshEstimate()
+        #expect(model.canStart)
+        let frames = try #require(model.estimate?.frames)
+
+        model.sceneActiveChanged(false)
+        await model.start()
+        #expect(model.phase == .exporting)
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(model.fraction == 0, "an export started while inactive pulls nothing")
+        model.sceneActiveChanged(true)
+
+        #expect(await waitFor(seconds: 120) { model.fraction > 0 })
+        if model.phase == .exporting && model.fraction < 0.9 {
+            model.sceneActiveChanged(false)
+            try await Task.sleep(for: .milliseconds(300))
+            let held = model.fraction
+            try await Task.sleep(for: .milliseconds(1500))
+            #expect(model.fraction == held, "no frames are pulled while inactive")
+            #expect(model.phase == .exporting)
+            model.sceneActiveChanged(true)
+        }
+
+        #expect(await waitFor(seconds: 240) { model.phase != .exporting })
+        guard case .finished(let message) = model.phase else {
+            Issue.record("ended as \(model.phase)")
+            return
+        }
+        let name = String(message.dropFirst("Saved to ".count))
+        #expect(name.hasSuffix(".mp4"))
+        let asset = AVURLAsset(url: out.appendingPathComponent(name))
+        let video = try #require(try await asset.loadTracks(withMediaType: .video).first)
+        #expect(try countVideoSamples(asset: asset, track: video) == Int(frames))
+        #expect(try await asset.loadTracks(withMediaType: .audio).count == 1)
+        await model.close()
+        #expect(await env.client.openSessionDir == nil)
     }
 
     // MARK: Helpers
+
+    private func waitFor(seconds: Double, _ condition: @MainActor () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
+    }
 
     private func countVideoSamples(asset: AVURLAsset, track: AVAssetTrack) throws -> Int {
         let reader = try AVAssetReader(asset: asset)

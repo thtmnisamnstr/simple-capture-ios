@@ -272,6 +272,9 @@ final class ExportSheetModel {
     func start() async {
         guard canStart, let estimate else { return }
         notice = nil
+        let fm = FileManager.default
+        // The free-space probe needs a folder that exists.
+        try? fm.createDirectory(at: services.exportsDir, withIntermediateDirectories: true)
         switch ExportSpaceCheck.verdict(
             availableBytes: services.freeBytes(services.exportsDir), estimatedBytes: estimate.bytes_high)
         {
@@ -281,8 +284,6 @@ final class ExportSheetModel {
         case .enough:
             break
         }
-        let fm = FileManager.default
-        try? fm.createDirectory(at: services.exportsDir, withIntermediateDirectories: true)
         let url = services.exportsDir.appendingPathComponent(
             ExportChoices.outputFileName(estimateFile: estimate.file, format: settings.format))
         try? fm.removeItem(at: url)
@@ -388,8 +389,9 @@ final class ExportSheetModel {
                     removeOutput()
                     phase = .finished("Saved to Photos")
                 } catch {
-                    removeOutput()
-                    phase = .failed(Self.describe(error))
+                    // Keep the file: Files still works without Photos access.
+                    notice = "\(Self.describe(error)) You can save the export to Files instead."
+                    phase = .awaitingFiles(url)
                 }
             }
         case .files:

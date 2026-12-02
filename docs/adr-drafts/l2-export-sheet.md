@@ -53,20 +53,23 @@
     format; `export_preset_save` / `export_preset_delete`); the sheet opens with `last_format` as
     it was last used, and a preset from a format the phone does not write is brought into the
     whitelist when applied.
-  - Lifecycle: the sheet pauses the writer when the scene leaves `.active` and resumes it on
-    `.active`; the writer restarts from frame 0 after a failure while away (exportw ADR). The idle
-    timer is off while exporting; the sheet cannot be swiped away while exporting.
+  - Lifecycle: the sheet pauses the writer on `UIApplication.willResignActiveNotification`
+    (posted synchronously, before the scene stops being active; a SwiftUI `scenePhase` change
+    arrives later) and resumes it on `didBecomeActiveNotification`; `pause()` returns once no
+    frame is being rendered or appended (trap 16). The writer restarts from frame 0 after a
+    failure while away (exportw ADR). The idle timer is off while exporting; the sheet cannot be
+    swiped away while exporting.
   - If the sheet opened the project in the editor session it closes it again when it goes away.
-  - Debug router: `-scScreen export` shows `ExportDebugHost(app:)`, which makes a 3-second demo
-    with `-scDemo 1` (else uses the newest project) and opens the sheet. `-scExportTo tmp` sends
-    the finished file to `<tmp>/simple-capture/exported/` (UI tests); `-scExportPhase
-    progress|done|failed` shows a state with fixed numbers (screenshots). These are parsed in
-    `ExportLaunchOptions` so `LaunchArguments` does not change.
+  - Debug launch arguments: `-scExportTo tmp` sends the finished file to
+    `<tmp>/simple-capture/exported/` (UI tests); `-scExportPhase progress|done|failed` shows a
+    state with fixed numbers (screenshots). Both are parsed in `ExportLaunchOptions` so
+    `LaunchArguments` does not change. `-scScreen export` itself is the app router's (Library
+    stream): it presents `ExportSheet(app:projectDir:onDone:)` on the newest project.
+  - The Lab's Export self-test (M0.10) stays the Lab's own runner; the sheet adds no second probe.
 - **Alternatives:** offering every desktop control and letting Rust refuse (confusing errors);
   writing the export straight into Documents (it would show in the Files app's project folder
   and in Finder's file sharing next to projects); a separate "Share" destination through the
   share sheet (not in the plan's D.8 list).
 - **Consequences:** a phone export never has "no sound" until the two Rust checks agree (one line
   in `export_run.rs` `check_format` and its test, or a docs/FFI.md change). If `ExportInfo` grows
-  an audio bitrate, the sheet's own computation goes away. The router must route
-  `-scScreen export` to `ExportDebugHost(app:)` (RootView belongs to the Library stream).
+  an audio bitrate, the sheet's own computation goes away.

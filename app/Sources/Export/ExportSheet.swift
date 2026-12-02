@@ -30,6 +30,7 @@ struct ExportSheet: View {
                 ProgressView("Getting ready…")
             }
         }
+        .modifier(LaunchLargestText(on: app.launch.largestText))
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationSizing(.form)
         .task {
@@ -52,13 +53,27 @@ struct ExportSheet: View {
     }
 }
 
+/// `-scTextSize xxxl` again inside the sheet: a sheet does not inherit the root's forced size.
+/// Without the argument the user's own text size applies untouched.
+private struct LaunchLargestText: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on {
+            content.dynamicTypeSize(.accessibility5)
+        } else {
+            content
+        }
+    }
+}
+
 /// The sheet once its model exists.
 struct ExportSheetContent: View {
     @Bindable var model: ExportSheetModel
     var onDone: () -> Void
 
-    @Environment(\.scenePhase) private var scenePhase
     @State private var showFilesPicker = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         NavigationStack {
@@ -68,11 +83,17 @@ struct ExportSheetContent: View {
                 .toolbar { toolbar }
         }
         .interactiveDismissDisabled(model.isExporting)
-        .onChange(of: scenePhase) { _, phase in
-            model.sceneActiveChanged(phase == .active)
+        // D.6, trap 16: UIKit posts these synchronously; a `scenePhase` change arrives later.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) {
+            _ in
+            model.sceneActiveChanged(false)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) {
+            _ in
+            model.sceneActiveChanged(true)
         }
         .onChange(of: model.phase) { _, phase in
-            if case .awaitingFiles = phase { showFilesPicker = true }
+            if case .awaitingFiles = phase, model.destination == .files { showFilesPicker = true }
         }
         .sheet(isPresented: $showFilesPicker) {
             if case .awaitingFiles(let url) = model.phase {
@@ -163,6 +184,9 @@ struct ExportSheetContent: View {
 
     private var startBar: some View {
         VStack(spacing: 8) {
+            if !typeSize.isAccessibilitySize {
+                ExportEstimateSummary(model: model)
+            }
             if let notice = model.notice {
                 Label(notice, systemImage: "info.circle")
                     .font(.footnote)
@@ -178,7 +202,7 @@ struct ExportSheetContent: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(!model.canStart)
-            .accessibilityHint(model.canStart ? "" : "Waiting for the estimate.")
+            .accessibilityHint(model.canStart ? "" : model.blocker ?? "Waiting for the estimate.")
             .accessibilityIdentifier("export-start")
         }
         .padding(.horizontal)
@@ -271,8 +295,11 @@ private struct ExportForm: View {
                 }
             }
 
-            Section("Estimate") {
-                estimateRows
+            if typeSize.isAccessibilitySize {
+                // At the largest sizes the bar above Export would cover most of the form.
+                Section("Estimate") {
+                    ExportEstimateSummary(model: model)
+                }
             }
 
             Section {
@@ -360,35 +387,6 @@ private struct ExportForm: View {
             .accessibilityIdentifier("export-upscale")
     }
 
-    @ViewBuilder private var estimateRows: some View {
-        if let e = model.estimate {
-            Text(ExportChoices.estimateLine(e))
-                .monospacedDigit()
-                .accessibilityLabel(ExportChoices.estimateSpoken(e))
-                .accessibilityIdentifier("export-estimate")
-            if let warn = e.less_compatible {
-                Label(warn, systemImage: "exclamationmark.triangle")
-                    .font(.footnote)
-            }
-        } else if model.estimateError == nil {
-            HStack {
-                ProgressView()
-                Text("Estimating…")
-            }
-            .accessibilityElement(children: .combine)
-        }
-        if let blocker = model.blocker {
-            Label(blocker, systemImage: "exclamationmark.octagon")
-                .font(.footnote)
-                .accessibilityIdentifier("export-blocker")
-        }
-        if let error = model.estimateError {
-            Label(error, systemImage: "exclamationmark.triangle")
-                .font(.footnote)
-                .accessibilityIdentifier("export-estimate-error")
-        }
-    }
-
     // MARK: Bindings
 
     private var formatBinding: Binding<ExportFormat> {
@@ -453,6 +451,43 @@ private struct ExportForm: View {
 
     private func timesBinding(_ n: Int) -> Binding<Int> {
         Binding(get: { n }, set: { model.settings.gif.repeat_ = .times($0) })
+    }
+}
+
+/// The size and time estimate, its warnings and blockers: above the Export button so it stays in
+/// view while the choices scroll, or in the form at accessibility text sizes.
+private struct ExportEstimateSummary: View {
+    let model: ExportSheetModel
+
+    var body: some View {
+        if let e = model.estimate {
+            Text(ExportChoices.estimateLine(e))
+                .font(.subheadline)
+                .monospacedDigit()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel(ExportChoices.estimateSpoken(e))
+                .accessibilityIdentifier("export-estimate")
+            if let warn = e.less_compatible {
+                Label(warn, systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+            }
+        } else if model.estimateError == nil {
+            HStack {
+                ProgressView()
+                Text("Estimating…")
+            }
+            .accessibilityElement(children: .combine)
+        }
+        if let blocker = model.blocker {
+            Label(blocker, systemImage: "exclamationmark.octagon")
+                .font(.footnote)
+                .accessibilityIdentifier("export-blocker")
+        }
+        if let error = model.estimateError {
+            Label(error, systemImage: "exclamationmark.triangle")
+                .font(.footnote)
+                .accessibilityIdentifier("export-estimate-error")
+        }
     }
 }
 

@@ -22,6 +22,16 @@ final class ExportSheetUITests: XCTestCase {
         let enabled = NSPredicate(format: "isEnabled == true")
         expectation(for: enabled, evaluatedWith: start)
         waitForExpectations(timeout: 60)
+        app.buttons["export-size"].tap()
+        let small = app.buttons["480p"]
+        XCTAssertTrue(small.waitForExistence(timeout: 10), "the size menu lists 480p")
+        small.tap()
+        expectation(
+            for: NSPredicate(format: "label CONTAINS ' by 480 pixels'"),
+            evaluatedWith: app.staticTexts["export-estimate"])
+        waitForExpectations(timeout: 30)
+        expectation(for: enabled, evaluatedWith: start)
+        waitForExpectations(timeout: 60)
         start.tap()
 
         let success = app.staticTexts["export-success"]
@@ -32,7 +42,8 @@ final class ExportSheetUITests: XCTestCase {
                 || success.label.hasSuffix(".gif"))
 
         app.buttons["export-done"].tap()
-        XCTAssertTrue(app.buttons["export-host-open"].waitForExistence(timeout: 10), "Done closes the sheet")
+        XCTAssertTrue(success.waitForNonExistence(timeout: 10), "Done closes the sheet")
+        XCTAssertFalse(app.buttons["export-start"].exists)
     }
 
     @MainActor

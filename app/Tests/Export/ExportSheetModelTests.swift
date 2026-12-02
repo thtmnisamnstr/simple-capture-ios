@@ -294,6 +294,27 @@ struct ExportSheetModelTests {
         #expect(notice.contains("MB"))
     }
 
+    @Test func theRealFreeSpaceProbeWorksBeforeTheExportsFolderExists() async throws {
+        let backend = FakeExportBackend()
+        let writers = FakeWriterFactory()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "sheet-fresh-\(UUID().uuidString)/exports", isDirectory: true)
+        var services = ExportSheetModel.Services(exportsDir: dir)
+        services.makeWriter = { _, url, loop, audio, progress, completion in
+            writers.make(
+                url: url, loop: loop, audioBitrate: audio, progress: progress, completion: completion)
+        }
+        services.estimateDelay = .milliseconds(1)
+        let model = ExportSheetModel(backend: backend, services: services)
+        await model.load()
+        await model.start()
+        #expect(model.notice == nil)
+        #expect(model.phase == .exporting)
+        #expect(backend.started.count == 1)
+        await model.close()
+        try? FileManager.default.removeItem(at: dir.deletingLastPathComponent())
+    }
+
     @Test func exportRunsTheWriterAndSavesToTheFolder() async throws {
         let backend = FakeExportBackend()
         let writers = FakeWriterFactory()
@@ -338,6 +359,25 @@ struct ExportSheetModelTests {
         #expect(await until { model.phase == .finished("Saved to Photos") })
         #expect(saved.urls == [url])
         #expect(!FileManager.default.fileExists(atPath: url.path), "the temporary file is deleted")
+    }
+
+    @Test func aPhotosRefusalKeepsTheFileForFiles() async throws {
+        let backend = FakeExportBackend()
+        let writers = FakeWriterFactory()
+        let model = makeModel(backend, writers: writers, photosFail: true)
+        await model.load()
+        await model.start()
+        let w = try #require(writers.last)
+        let url = try #require(backend.started.first?.url)
+        try Data("x".utf8).write(to: url)
+        w.completion(.success(url))
+        #expect(await until { model.phase == .awaitingFiles(url) })
+        #expect(FileManager.default.fileExists(atPath: url.path), "the export is kept")
+        #expect(model.notice?.contains("Allow it in Settings") == true)
+        #expect(model.notice?.hasSuffix("You can save the export to Files instead.") == true)
+        model.filesFinished(.saved(url))
+        #expect(model.phase == .finished("Saved to Files"))
+        #expect(!FileManager.default.fileExists(atPath: url.path))
     }
 
     @Test func filesDestinationWaitsForThePicker() async throws {
@@ -468,13 +508,17 @@ struct ExportSheetModelTests {
     private func makeModel(
         _ backend: FakeExportBackend, writers: FakeWriterFactory = FakeWriterFactory(),
         idle: IdleLog = IdleLog(),
-        photos: URLLog = URLLog(), free: Int64 = 50_000_000_000, destination: ExportDestination = .photos
+        photos: URLLog = URLLog(), photosFail: Bool = false, free: Int64 = 50_000_000_000,
+        destination: ExportDestination = .photos
     ) -> ExportSheetModel {
         var services = ExportSheetModel.Services(
             exportsDir: FileManager.default.temporaryDirectory.appendingPathComponent(
                 "sheet-exports-\(UUID().uuidString)"))
         services.freeBytes = { _ in free }
-        services.saveToPhotos = { url in photos.urls.append(url) }
+        services.saveToPhotos = { url in
+            if photosFail { throw PhotosExportDestination.Failure.denied }
+            photos.urls.append(url)
+        }
         services.makeWriter = { source, url, loop, audio, progress, completion in
             writers.make(
                 url: url, loop: loop, audioBitrate: audio, progress: progress, completion: completion)
