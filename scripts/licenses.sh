@@ -1,0 +1,68 @@
+#!/bin/bash
+# Third-party licences shown in Settings > About > Licenses (docs/PLAN.md M8.5), written to
+# app/Resources/Licenses/licenses.json, which is committed. Run it after an engine bump or any
+# change to rust/Cargo.lock, then commit the result.
+#
+# - Rust crates linked into the app (sc-mobile for aarch64-apple-ios, UniFFI included under
+#   MPL-2.0) from cargo-about 0.9.3 offline (`--frozen`: nothing is downloaded), with the same
+#   allow list as rust/deny.toml (scripts/licenses/about.toml, template licenses.json.hbs).
+# - The bundled fonts' licences from engine/assets/fonts/LICENSE-<Family>-<Licence>.txt.
+# The phone app has no FFmpeg and no gifski; the script fails if either shows up.
+#
+# Output: {"components": [{name, version, kind: "crate"|"font", license, text}], "texts":
+# [{license, name, text}]}; `text` indexes `texts`. Components are sorted by kind, then name.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+OUT=app/Resources/Licenses/licenses.json
+command -v cargo-about >/dev/null || { echo "licenses.sh: cargo-about missing (cargo install --locked cargo-about@0.9.3 --features cli)" >&2; exit 1; }
+command -v jq >/dev/null || { echo "licenses.sh: jq missing" >&2; exit 1; }
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+(cd rust && cargo about generate --frozen --fail -c ../scripts/licenses/about.toml \
+    -m sc-mobile/Cargo.toml --target aarch64-apple-ios \
+    -o "$TMP/rust.json" ../scripts/licenses/licenses.json.hbs)
+
+echo '[]' >"$TMP/fonts.json"
+for f in engine/assets/fonts/LICENSE-*.txt; do
+    base=$(basename "$f" .txt)
+    rest=${base#LICENSE-}
+    family=${rest%%-*}
+    lic=${rest#*-}
+    case "$lic" in
+        OFL) spdx=OFL-1.1; lname="SIL Open Font License 1.1" ;;
+        Apache-2.0) spdx=Apache-2.0; lname="Apache License 2.0" ;;
+        *) echo "licenses.sh: unknown font licence in $f" >&2; exit 1 ;;
+    esac
+    name=$(printf '%s' "$family" | sed -E 's/([a-z])([A-Z])/\1 \2/g')
+    jq --arg name "$name" --arg spdx "$spdx" --arg lname "$lname" --rawfile text "$f" \
+        '. + [{name: $name, license: $spdx, license_name: $lname, text: $text}]' \
+        "$TMP/fonts.json" >"$TMP/fonts.next" && mv "$TMP/fonts.next" "$TMP/fonts.json"
+done
+
+mkdir -p "$(dirname "$OUT")"
+jq -n --slurpfile rust "$TMP/rust.json" --slurpfile fonts "$TMP/fonts.json" '
+  ([$rust[0].licenses[] | {license: .id, name: .name, text: .text}]
+    + [$fonts[0][] | {license: .license, name: .license_name, text: .text}]
+    | unique_by(.text)) as $texts
+  | ($texts | to_entries | map({key: .value.text, value: .key}) | from_entries) as $index
+  | {
+      components: (
+        ([$rust[0].licenses[] | . as $l | .crates[]
+            | {name: .name, version: .version, kind: "crate", license: $l.id, text: $index[$l.text]}]
+          | unique_by([.name, .version, .license])
+          | sort_by(.name | ascii_downcase))
+        + ([$fonts[0][] | {name: .name, version: "", kind: "font", license: .license, text: $index[.text]}]
+          | sort_by(.name | ascii_downcase))
+      ),
+      texts: $texts
+    }' >"$OUT"
+
+if jq -e '[.components[].name | ascii_downcase | select(test("ffmpeg|gifski"))] | length > 0' "$OUT" >/dev/null; then
+    echo "licenses.sh: FFmpeg or gifski in $OUT; the phone app has neither" >&2
+    exit 1
+fi
+jq -e '[.components[] | select(.name == "uniffi" and .license == "MPL-2.0")] | length == 1' "$OUT" >/dev/null \
+    || { echo "licenses.sh: UniFFI (MPL-2.0) missing from $OUT" >&2; exit 1; }
+echo "licenses.sh: wrote $OUT ($(jq '[.components[] | select(.kind == "crate")] | length' "$OUT") crates, $(jq '[.components[] | select(.kind == "font")] | length' "$OUT") fonts, $(jq '.texts | length' "$OUT") licence texts)"
