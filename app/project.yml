@@ -7,6 +7,9 @@ options:
     iOS: "26.0"
   createIntermediateGroups: true
   generateEmptyDirectories: true
+packages:
+  SimpleCaptureKit:
+    path: ../engine/apple/SimpleCaptureKit
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -51,6 +54,8 @@ targets:
         embed: false
       - framework: ../build/ScMobile.xcframework
         embed: false
+      - package: SimpleCaptureKit
+        product: SCSpeech
     info:
       path: Info.plist
       properties:
