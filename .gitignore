@@ -6,3 +6,4 @@ app/Sources/EngineFFI/*.swift
 *.xcuserstate
 xcuserdata/
 app/Info.plist
+.worktrees/
