@@ -1,0 +1,15 @@
+{
+  "t0_host_ns": 123456789000,
+  "tracks": {
+    "camera": {
+      "first_sample_rec_ns": 4000000,
+      "frames": 899,
+      "dropped": 1
+    },
+    "mic": {
+      "first_sample_rec_ns": 1000000,
+      "frames": 1440000,
+      "dropped": 2
+    }
+  }
+}
