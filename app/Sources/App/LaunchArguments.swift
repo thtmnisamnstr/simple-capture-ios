@@ -1,0 +1,39 @@
+import Foundation
+import SwiftUI
+
+/// Debug-only launch-argument router (docs/PLAN.md D.3): every screen is reachable without taps,
+/// so UI screenshots in acceptance checks can be taken with `just sim-shot NAME -scScreen …`.
+nonisolated struct LaunchArguments: Sendable, Equatable {
+    enum Screen: String, Sendable {
+        case library, record, editor, export, `import`, settings, link, lab
+    }
+
+    var screen: Screen?
+    var demo = false
+    var appearance: ColorScheme?
+    var largestText = false
+    /// `-scLab <item>` runs one Lab item on launch (UI tests).
+    var labItem: String?
+
+    static func parse(_ args: [String]) -> LaunchArguments {
+        var out = LaunchArguments()
+        #if DEBUG
+            func value(_ key: String) -> String? {
+                guard let i = args.firstIndex(of: key), i + 1 < args.count else { return nil }
+                return args[i + 1]
+            }
+            out.screen = value("-scScreen").flatMap(Screen.init(rawValue:))
+            out.demo = value("-scDemo") == "1"
+            switch value("-scAppearance") {
+            case "light": out.appearance = .light
+            case "dark": out.appearance = .dark
+            default: break
+            }
+            out.largestText = value("-scTextSize") == "xxxl"
+            out.labItem = value("-scLab")
+        #endif
+        return out
+    }
+
+    static let current = LaunchArguments.parse(ProcessInfo.processInfo.arguments)
+}
