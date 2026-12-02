@@ -146,12 +146,8 @@ import Testing
     /// Fixtures whose Swift mirror lives in a file this stream does not own and is known to be
     /// incomplete. Each entry runs under `withKnownIssue`, so the test fails as soon as the mirror
     /// is fixed and the entry must be removed.
-    static let knownGaps: [String: String] = [
-        "add_tracks_spec":
-            "AddTracksTrack (app/Sources/Capture/RecordingJSON.swift) has no optional `video` and `audio`",
-        "recording_begin_spec":
-            "RecordingTrackSpec (app/Sources/Capture/RecordingJSON.swift) has no optional `device`",
-    ]
+    /// Fixtures whose mirror is known to lag the Rust shape. Empty: every fixture decodes.
+    static let knownGaps: [String: String] = [:]
 
     static func name(of file: URL) -> String {
         file.deletingPathExtension().lastPathComponent

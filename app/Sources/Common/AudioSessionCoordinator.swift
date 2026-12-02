@@ -72,6 +72,7 @@ final class AudioSessionCoordinator {
     /// Switches to `.playAndRecord` for a take. Throws when the session refuses the category.
     func beginRecording() throws {
         try applyCategory(for: .recording)
+        try AVAudioSession.sharedInstance().setActive(true)
         mode = .recording
     }
 

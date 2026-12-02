@@ -45,6 +45,9 @@ nonisolated struct RecordingTrackSpec: Codable, Equatable, Sendable {
     var kind: RecordingTrackKind
     var video: RecordingVideoSpec?
     var audio: RecordingAudioSpec?
+    /// The device this track records from when it is not the spec's main device (the front
+    /// camera, the microphone); Rust stores it as the track's `device`.
+    var device: RecordingDevice? = nil
 }
 
 nonisolated struct RecordingDevice: Codable, Equatable, Sendable {
@@ -160,6 +163,9 @@ nonisolated struct AddTracksTrack: Codable, Equatable, Sendable {
     var firstSampleRecNs: Int64
     var frames: Int64
     var dropped: Int64
+    /// Optional; Rust reads the size and rate from the file when they are absent.
+    var video: RecordingVideoSpec? = nil
+    var audio: RecordingAudioSpec? = nil
 
     enum CodingKeys: String, CodingKey {
         case kind
@@ -167,6 +173,8 @@ nonisolated struct AddTracksTrack: Codable, Equatable, Sendable {
         case firstSampleRecNs = "first_sample_rec_ns"
         case frames
         case dropped
+        case video
+        case audio
     }
 }
 

@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct SimpleCaptureApp: App {
+    /// Holds the Record screen's orientation lock (docs/PLAN.md D.8 Record row).
+    @UIApplicationDelegateAdaptor(OrientationLockAppDelegate.self) private var appDelegate
     @State private var app = AppModel()
 
     var body: some Scene {

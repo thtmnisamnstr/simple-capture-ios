@@ -5,38 +5,27 @@ import AVFoundation
 protocol RecordAudioSessionControlling: AnyObject {
     /// `.playAndRecord` with the `.videoRecording` mode, active. Idempotent.
     func begin() throws
-    /// Deactivates and restores the category, mode and options from before `begin()`.
+    /// Returns the session to playback.
     func end()
 }
 
 /// The capture session records through the app's audio session
 /// (`CameraCaptureSource.useAppAudioSession`), so the microphone works only while this is begun.
-/// Written here because no app-wide audio session coordinator exists yet; the editor's playback
-/// session takes over again after `end()`.
+/// `AudioSessionCoordinator` is the one owner of `AVAudioSession` (trap 18); after `end()` it
+/// returns to playback and resets the engine's audio output.
 final class RecordAudioSession: RecordAudioSessionControlling {
-    private struct Saved {
-        var category: AVAudioSession.Category
-        var mode: AVAudioSession.Mode
-        var options: AVAudioSession.CategoryOptions
-    }
-
-    private var saved: Saved?
+    private var begun = false
 
     func begin() throws {
-        guard saved == nil else { return }
-        let s = AVAudioSession.sharedInstance()
-        let before = Saved(category: s.category, mode: s.mode, options: s.categoryOptions)
-        try s.setCategory(.playAndRecord, mode: .videoRecording, options: [.defaultToSpeaker])
-        try s.setActive(true)
-        saved = before
+        guard !begun else { return }
+        try AudioSessionCoordinator.shared.beginRecording()
+        begun = true
     }
 
     func end() {
-        guard let saved else { return }
-        self.saved = nil
-        let s = AVAudioSession.sharedInstance()
-        try? s.setActive(false, options: .notifyOthersOnDeactivation)
-        try? s.setCategory(saved.category, mode: saved.mode, options: saved.options)
+        guard begun else { return }
+        begun = false
+        AudioSessionCoordinator.shared.endRecording()
     }
 }
 
