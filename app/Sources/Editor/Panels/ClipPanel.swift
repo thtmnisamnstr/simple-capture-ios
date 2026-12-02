@@ -1,0 +1,126 @@
+import SwiftUI
+
+/// Speed and mute for the selected clips (the desktop inspector's Clip tab,
+/// engine/ui/src/components/editor/Inspector.svelte).
+struct ClipPanel: View {
+    let model: EditorModel
+
+    private var chosen: [Clip] { model.selectedClips.filter { !$0.hidden } }
+    private var gaps: Int { model.selectedClips.filter(\.hidden).count }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if chosen.isEmpty && gaps > 0 {
+                Text(
+                    gaps == 1
+                        ? "A gap: nothing shows or plays here. Delete closes it up."
+                        : "\(gaps) gaps: nothing shows or plays here. Delete closes them up."
+                )
+                .foregroundStyle(.secondary)
+                Button("Close Gap", role: .destructive) { Task { await model.deleteSelection() } }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("clip-close-gap")
+            } else if chosen.isEmpty {
+                Text(
+                    "Select a clip on the timeline to change its speed or mute it. Split at the playhead with Split."
+                )
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                row("Clips", "\(model.doc?.edl.clips.count ?? 0)")
+                row("Length", TimelineMath.formatTime(model.durationNs))
+            } else {
+                Text(heading)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                speed
+                Toggle(
+                    isOn: Binding(
+                        get: { chosen.allSatisfy(\.muted) },
+                        set: { on in Task { await model.setMuted(on) } })
+                ) {
+                    Text("Mute Clip")
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("clip-mute")
+                if chosen.count == 1, let c = chosen.first {
+                    let len = TimelineMath.tlLen(EditorTimelineMapping.clip(c))
+                    let at = c.speed.num != c.speed.den ? " at \(label(c.speed))" : ""
+                    row("Length", TimelineMath.formatTime(len) + at)
+                    row(
+                        "From the recording",
+                        "\(TimelineMath.formatTime(c.src_in_rec_ns)) – \(TimelineMath.formatTime(c.src_out_rec_ns))"
+                    )
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var heading: String {
+        guard chosen.count == 1, let c = chosen.first, let doc = model.doc else {
+            return "\(chosen.count) clips"
+        }
+        if EditorEdits.track(of: c.id, in: doc) == .camera { return "Camera clip" }
+        return doc.camera_edl != nil ? "Screen clip" : "Clip"
+    }
+
+    private var speed: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Speed").font(.subheadline.weight(.semibold))
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], alignment: .leading, spacing: 8
+            ) {
+                ForEach(EditorEdits.speeds, id: \.label) { s in
+                    let on = chosen.allSatisfy { same($0.speed, s.speed) }
+                    Button {
+                        Task { await model.setSpeed(s.speed) }
+                    } label: {
+                        Text(s.label)
+                            .font(.body.monospacedDigit())
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(on ? AnyButtonStyle(.borderedProminent) : AnyButtonStyle(.bordered))
+                    .accessibilityLabel("Speed \(s.label)")
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                    .accessibilityIdentifier("clip-speed-\(s.speed.num)-\(s.speed.den)")
+                }
+            }
+            Text("Pitch stays the same at every speed.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(value).monospacedDigit().foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading) {
+                Text(title)
+                Text(value).monospacedDigit().foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func same(_ a: Speed, _ b: Speed) -> Bool { a.num * b.den == b.num * a.den }
+
+    private func label(_ s: Speed) -> String {
+        TimelineMath.speedLabel(TimelineSpeed(num: Int64(s.num), den: Int64(s.den)))
+    }
+}
+
+/// A button style chosen at run time.
+struct AnyButtonStyle: PrimitiveButtonStyle {
+    private let make: (Configuration) -> AnyView
+
+    init<S: PrimitiveButtonStyle>(_ style: S) {
+        make = { AnyView(style.makeBody(configuration: $0)) }
+    }
+
+    func makeBody(configuration: Configuration) -> some View { make(configuration) }
+}

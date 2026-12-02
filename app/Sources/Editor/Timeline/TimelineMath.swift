@@ -311,7 +311,8 @@ nonisolated enum TimelineMath {
     /// The recording time a clip edge moves to after dragging it `dxPx` points, snapped to
     /// `snap` (which returns its argument when nothing is near).
     static func trimRec(
-        clip c: TimelineClip, index: Int, starts st: [Int64], edge: TimelineEdge, dxPx: Double, pxPerSec: Double,
+        clip c: TimelineClip, index: Int, starts st: [Int64], edge: TimelineEdge, dxPx: Double,
+        pxPerSec: Double,
         snap: (Int64) -> Int64
     ) -> Int64 {
         let dTl = dxPx / pxPerSec * Double(ns)
