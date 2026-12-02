@@ -29,7 +29,7 @@ owner on an iPhone, and Two cameras needs the camera prompt answered on the devi
 ## Tasks
 
 - [x] M0.1 Repo skeleton: `just doctor` exits 0 (creates sc-iphone from iPhone 18 Pro on iOS 27.2; warns on the provisional pin)
-- [x] M0.2 Engine submodule: engine at c994776 (D1.3 branch tip, provisional, ADR-001); `test -f engine/crates/av-apple/Cargo.toml` passes; not yet on desktop main
+- [x] M0.2 Engine submodule: engine pinned to desktop main 0c632df (D0.1-D1.3 merged as #7, #12, #9, #10); `test -f engine/crates/av-apple/Cargo.toml` and `merge-base --is-ancestor HEAD origin/main` pass. Gate D1 (the owner's Mac smoke test) is still open.
 - [x] M0.3 Spike S1: Cargo wiring: `cargo tree -p sc-mobile` shows simple-capture-core from engine/crates/core; host test passes; check-lock ok (ADR-002)
 - [x] M0.4 Spike S4: UniFFI, xcframework, app skeleton: `just build` succeeds; `just test-sim` runs the three FFI tests (function, object, callback from a Rust thread) and the launch UI test, all pass; `just sim-shot hello` shows `sc-mobile 0.1.0`; ADR-003
 - [~] M0.5 CI: workflow and rust/deny.toml written (ADR-004); `cargo deny check` passes locally; not yet green on GitHub (waits for the engine pin to reach desktop main)

@@ -15,6 +15,7 @@ replaces or fills in.
   unless `SC_ALLOW_PROVISIONAL_PIN=1`; `just doctor` warns. As soon as D1.3 merges, the pin
   moves to the merge SHA with `just engine-bump`.
 - **Consequences:** Until then `just check` needs `SC_ALLOW_PROVISIONAL_PIN=1`, and STATUS says so.
+- **Update (2026-12-02):** D1 merged; the pin moved to desktop main 0c632df with `just engine-bump` (no code difference from the provisional pin).
 
 ## ADR-002: Lock-file check compares within semver ranges
 
