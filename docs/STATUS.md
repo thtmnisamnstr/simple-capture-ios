@@ -3,7 +3,7 @@
 Plan: [PLAN.md](PLAN.md) (frozen). Owner instruction 2026-12-01: carry on past ★ gates without
 stopping; gates stay open until the owner runs them on a device.
 
-**Next task:** M0.5 (and M0.6/M0.7 Skia build)
+**Next task:** layer 2 in progress (Library, Record, Editor, Export, Import, Lab/Settings). Engine pin still provisional (ADR-001): desktop D1 PRs #12, #9, #10 in CI.
 
 ## Notes on the plan vs this machine (2026-12-01)
 
@@ -26,20 +26,20 @@ stopping; gates stay open until the owner runs them on a device.
 - [ ] M0.11 Spike S6: decode on a device
 - [ ] M0.12 Spike S8: two cameras
 - [x] M0.13 Spike S10: signing under the shared bundle ID: with the owner's go-ahead (2026-12-01, iPad Pro 11-inch, iPadOS 26.7.2) `xcodebuild -allowProvisioningUpdates -allowProvisioningDeviceRegistration` created an Apple Development identity and \"iOS Team Provisioning Profile: com.simplecapture.desktop\", registered the iPad, and the M0.6 build installed and launched (devicectl: process running). Still to do at the gate: an iPhone
-- [ ] M1.1 Port the session layer
-- [ ] M1.2 Demo project
+- [x] M1.1 Port the session layer: session layer ported (engine.rs, editor*.rs, library.rs, exports.rs, dto.rs, stage.rs, sink.rs; docs/FFI.md, PORTED_FROM.md); host tests: open, every EditOp kind, undo/redo, autosave, reopen, set_active gate (tests/session.rs 13 pass)
+- [x] M1.2 Demo project: debug_make_demo writes real .mov tracks through sc_av_apple::writers() (H.264 in the simulator, HEVC on devices and the Mac; ADR-016); host test and a simulator run of the test binary pass
 - [ ] M1.3 Swift engine layer
 - [ ] M1.4 Library screen
 - [ ] M1.5 Player
 - [ ] M1.6 Library and Playback sections of MANUAL_TEST
-- [ ] M2.1 `assemble.rs`
-- [ ] M2.2 `RecordingClock`
-- [ ] M2.3 `TrackWriter`
+- [x] M2.1 `assemble.rs`: assemble.rs begin/finish/discard/add_tracks per G.1; sync test and recovery test pass on the host (tests/assemble*.rs 29 pass)
+- [x] M2.2 `RecordingClock`: RecordingClock with table-driven Swift tests (no pause, pauses, straddling audio, before t0)
+- [x] M2.3 `TrackWriter`: TrackWriter mirrors av-apple writer.rs settings (ADR-009); simulator test writes 3 s and checks codec, size, duration, fragments
 - [ ] M2.4 Recorder
-- [ ] M2.5 `CameraCaptureSource`
+- [x] M2.5 `CameraCaptureSource`: CameraCaptureSource (multi-cam, format ladder, hardwareCost, 420v, HDR off, rotation) compiles for simulator and device; behaviour is a ★ gate item
 - [ ] M2.6 Record screen
 - [ ] M2.7 Recovery in the UI
-- [ ] M2.8 `just fixture`
+- [x] M2.8 `just fixture`: tests/fixture.rs make_phone_fixture (ignored) writes build/fixtures/phone-v1.sc; ran once
 - [ ] M3.1 Editor shell
 - [ ] M3.2 Timeline view
 - [ ] M3.3 Clip edits
@@ -50,13 +50,13 @@ stopping; gates stay open until the owner runs them on a device.
 - [ ] M5.1 Text
 - [ ] M5.2 Blur and black boxes
 - [ ] M5.3 Remove Silences
-- [ ] M6.1 `export_run.rs`
-- [ ] M6.2 Swift writers
+- [x] M6.1 `export_run.rs`: export_run.rs: whitelist before plan(), NV12 frames, 48 kHz blocks to mix_samples, GIF RGBA, restart/cancel; tests/export_run.rs 11 pass
+- [x] M6.2 Swift writers: VideoExportWriter (pull loop, 420v pool, BT.709 tags, AAC) and GifExportWriter; simulator tests validate H.264 MP4, HEVC MOV, GIF, cancel, pause/resume, restart after failure (ADR-010)
 - [ ] M6.3 Export sheet
 - [ ] M6.4 Last-used settings per format and named presets
 - [ ] M7.1 Import transcoder
 - [ ] M7.2 Import sheet
-- [ ] M7.3 `add_tracks`
+- [x] M7.3 `add_tracks`: add_tracks with preconditions, mic-2, two-mic mix proven on the host (tests/assemble_add_tracks.rs)
 - [ ] M7.4 Add Yourself flow
 - [ ] M8.1 Regular-width editor layout
 - [ ] M8.2 Hardware keyboard shortcuts and pointer hover
