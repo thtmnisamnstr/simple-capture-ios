@@ -1,0 +1,197 @@
+import Foundation
+
+// Swift mirrors of the recording JSON in docs/FFI_RECORDING.md. Every `*_ns` field is Int64.
+
+nonisolated enum RecordingCase: String, Codable, Sendable {
+    case twoCameras = "two_cameras"
+    case oneCamera = "one_camera"
+    case importScreenRecording = "import_screen_recording"
+    case importVideo = "import_video"
+}
+
+nonisolated enum RecordingTrackKind: String, Codable, Sendable {
+    case screen
+    case camera
+    case mic
+    case deviceAudio = "device_audio"
+}
+
+/// The fixed track ids of docs/FFI_RECORDING.md.
+nonisolated enum RecordingTrackID {
+    static let main = "screen-000"
+    static let camera = "camera"
+    static let mic = "mic"
+    static let deviceAudio = "device_audio"
+}
+
+nonisolated struct RecordingVideoSpec: Codable, Equatable, Sendable {
+    var width: Int
+    var height: Int
+    var fps: Int
+}
+
+nonisolated struct RecordingAudioSpec: Codable, Equatable, Sendable {
+    var sampleRate: Int
+    var channels: Int
+
+    enum CodingKeys: String, CodingKey {
+        case sampleRate = "sample_rate"
+        case channels
+    }
+}
+
+nonisolated struct RecordingTrackSpec: Codable, Equatable, Sendable {
+    var id: String
+    var kind: RecordingTrackKind
+    var video: RecordingVideoSpec?
+    var audio: RecordingAudioSpec?
+}
+
+nonisolated struct RecordingDevice: Codable, Equatable, Sendable {
+    var id: String
+    var name: String
+}
+
+/// `recording_begin(spec_json)`.
+nonisolated struct RecordingSpec: Codable, Equatable, Sendable {
+    var title: String?
+    var recordingCase: RecordingCase
+    var tracks: [RecordingTrackSpec]
+    var device: RecordingDevice?
+
+    enum CodingKeys: String, CodingKey {
+        case title
+        case recordingCase = "case"
+        case tracks
+        case device
+    }
+
+    init(
+        title: String?, recordingCase: RecordingCase, tracks: [RecordingTrackSpec],
+        device: RecordingDevice?
+    ) {
+        self.title = title
+        self.recordingCase = recordingCase
+        self.tracks = tracks
+        self.device = device
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = try c.decodeIfPresent(String.self, forKey: .title)
+        recordingCase = try c.decode(RecordingCase.self, forKey: .recordingCase)
+        tracks = try c.decode([RecordingTrackSpec].self, forKey: .tracks)
+        device = try c.decodeIfPresent(RecordingDevice.self, forKey: .device)
+    }
+
+    /// `title` is always written (null when absent), as in the contract.
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(title, forKey: .title)
+        try c.encode(recordingCase, forKey: .recordingCase)
+        try c.encode(tracks, forKey: .tracks)
+        try c.encodeIfPresent(device, forKey: .device)
+    }
+}
+
+/// Reply of `recording_begin`.
+nonisolated struct RecordingBeginReply: Codable, Equatable, Sendable {
+    var id: String
+    var dir: String
+    var files: [String: String]
+}
+
+nonisolated struct RecordingTrackResult: Codable, Equatable, Sendable {
+    var firstSampleRecNs: Int64
+    var frames: Int64
+    var dropped: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case firstSampleRecNs = "first_sample_rec_ns"
+        case frames
+        case dropped
+    }
+}
+
+/// `recording_finish(dir, result_json)`.
+nonisolated struct RecordingResult: Codable, Equatable, Sendable {
+    var t0HostNs: Int64
+    var tracks: [String: RecordingTrackResult]
+
+    enum CodingKeys: String, CodingKey {
+        case t0HostNs = "t0_host_ns"
+        case tracks
+    }
+}
+
+/// Reply of `recording_finish` and `add_tracks`.
+nonisolated struct RecordingSummary: Codable, Equatable, Sendable {
+    var id: String
+    var dir: String
+    var durationNs: Int64
+    var warnings: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case dir
+        case durationNs = "duration_ns"
+        case warnings
+    }
+
+    init(id: String, dir: String, durationNs: Int64, warnings: [String]) {
+        self.id = id
+        self.dir = dir
+        self.durationNs = durationNs
+        self.warnings = warnings
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        dir = try c.decode(String.self, forKey: .dir)
+        durationNs = try c.decode(Int64.self, forKey: .durationNs)
+        warnings = try c.decodeIfPresent([String].self, forKey: .warnings) ?? []
+    }
+}
+
+nonisolated struct AddTracksTrack: Codable, Equatable, Sendable {
+    var kind: RecordingTrackKind
+    var file: String
+    var firstSampleRecNs: Int64
+    var frames: Int64
+    var dropped: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case kind
+        case file
+        case firstSampleRecNs = "first_sample_rec_ns"
+        case frames
+        case dropped
+    }
+}
+
+/// `add_tracks(dir, spec_json)` ("add yourself afterward").
+nonisolated struct AddTracksSpec: Codable, Equatable, Sendable {
+    var t0HostNs: Int64
+    var device: RecordingDevice
+    var tracks: [AddTracksTrack]
+
+    enum CodingKeys: String, CodingKey {
+        case t0HostNs = "t0_host_ns"
+        case device
+        case tracks
+    }
+}
+
+nonisolated enum RecordingJSON {
+    static func encode<T: Encodable>(_ value: T) throws -> String {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let data = try enc.encode(value)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func decode<T: Decodable>(_ type: T.Type, from json: String) throws -> T {
+        try JSONDecoder().decode(type, from: Data(json.utf8))
+    }
+}
