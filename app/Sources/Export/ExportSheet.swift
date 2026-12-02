@@ -1,12 +1,657 @@
 import SwiftUI
+import UIKit
 
-/// STUB with the fixed initializer other screens use; its stream replaces the body.
+/// The export sheet (docs/PLAN.md D.8 "Export", M6.3, M6.4): format, codec, size, frame rate and
+/// quality with the engine's estimate, the destination (Photos or Files), then progress with
+/// Cancel and a clear result. Compact width presents it as a sheet with detents; regular width
+/// as a form-sized sheet with the same content.
 struct ExportSheet: View {
     let app: AppModel
     let projectDir: String
     var onDone: () -> Void
 
+    @State private var model: ExportSheetModel?
+    @State private var detent: PresentationDetent = .large
+
     var body: some View {
-        Text("Export")
+        Group {
+            if let model {
+                ExportSheetContent(model: model, onDone: onDone)
+            } else if let error = app.startupError {
+                ExportMessageView(
+                    symbol: "exclamationmark.triangle.fill", title: "Export isn't available",
+                    message: error, identifier: "export-failure"
+                ) {
+                    Button("Done", action: onDone)
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("export-done")
+                }
+            } else {
+                ProgressView("Getting ready…")
+            }
+        }
+        .modifier(LaunchLargestText(on: app.launch.largestText))
+        .presentationDetents([.medium, .large], selection: $detent)
+        .presentationSizing(.form)
+        .task {
+            guard model == nil, let client = app.client else { return }
+            let m = ExportSheetModel(
+                backend: EngineExportBackend(client: client, projectDir: projectDir),
+                services: ExportSheetModel.Services(
+                    exportsDir: app.paths.tmp.appendingPathComponent("exports", isDirectory: true),
+                    setIdleTimerDisabled: { UIApplication.shared.isIdleTimerDisabled = $0 }),
+                destination: ExportLaunchOptions.current.destination(paths: app.paths) ?? .photos)
+            model = m
+            #if DEBUG
+                if let phase = ExportLaunchOptions.current.previewPhase {
+                    await m.debugPreview(phase)
+                    return
+                }
+            #endif
+            await m.load()
+        }
+    }
+}
+
+/// `-scTextSize xxxl` again inside the sheet: a sheet does not inherit the root's forced size.
+/// Without the argument the user's own text size applies untouched.
+private struct LaunchLargestText: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on {
+            content.dynamicTypeSize(.accessibility5)
+        } else {
+            content
+        }
+    }
+}
+
+/// The sheet once its model exists.
+struct ExportSheetContent: View {
+    @Bindable var model: ExportSheetModel
+    var onDone: () -> Void
+
+    @State private var showFilesPicker = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        NavigationStack {
+            content
+                .navigationTitle("Export")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { toolbar }
+        }
+        .interactiveDismissDisabled(model.isExporting)
+        // D.6, trap 16: UIKit posts these synchronously; a `scenePhase` change arrives later.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) {
+            _ in
+            model.sceneActiveChanged(false)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) {
+            _ in
+            model.sceneActiveChanged(true)
+        }
+        .onChange(of: model.phase) { _, phase in
+            if case .awaitingFiles = phase, model.destination == .files { showFilesPicker = true }
+        }
+        .sheet(isPresented: $showFilesPicker) {
+            if case .awaitingFiles(let url) = model.phase {
+                FilesExportPicker(fileURL: url) { outcome in
+                    showFilesPicker = false
+                    model.filesFinished(outcome)
+                }
+                .ignoresSafeArea()
+            }
+        }
+        .onDisappear {
+            Task { await model.close() }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.phase {
+        case .loading:
+            ProgressView("Reading export options…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .choosing:
+            ExportForm(model: model)
+                .safeAreaInset(edge: .bottom) { startBar }
+        case .exporting:
+            ExportProgressView(model: model)
+        case .saving:
+            ProgressView("Saving to Photos…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier("export-saving")
+        case .awaitingFiles:
+            ExportMessageView(
+                symbol: "doc.badge.arrow.up", title: "Your export is ready",
+                message: model.notice ?? "Choose where in Files to save it.", identifier: "export-ready"
+            ) {
+                Button("Save to Files…") { showFilesPicker = true }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("export-save-files")
+                Button("Discard", role: .destructive) { finish() }
+                    .accessibilityIdentifier("export-discard")
+            }
+        case .finished(let message):
+            ExportMessageView(
+                symbol: "checkmark.circle.fill", title: message, message: nil, identifier: "export-success"
+            ) {
+                Button("Done") { finish() }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("export-done")
+            }
+        case .failed(let message):
+            ExportMessageView(
+                symbol: "exclamationmark.triangle.fill", title: "The export didn't finish", message: message,
+                identifier: "export-failure"
+            ) {
+                Button("Try Again") { model.tryAgain() }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("export-try-again")
+                Button("Done") { finish() }
+                    .accessibilityIdentifier("export-done")
+            }
+        }
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            if !model.isExporting {
+                Button {
+                    finish()
+                } label: {
+                    Label(isResult ? "Close" : "Cancel", systemImage: "xmark")
+                }
+                .accessibilityLabel(isResult ? "Close" : "Cancel")
+                .accessibilityIdentifier("export-close")
+            }
+        }
+        if model.phase == .choosing {
+            ToolbarItem(placement: .primaryAction) {
+                ExportPresetsMenu(model: model)
+            }
+        }
+    }
+
+    private var isResult: Bool {
+        switch model.phase {
+        case .finished, .failed, .awaitingFiles: true
+        default: false
+        }
+    }
+
+    private var startBar: some View {
+        VStack(spacing: 8) {
+            if !typeSize.isAccessibilitySize {
+                ExportEstimateSummary(model: model)
+            }
+            if let notice = model.notice {
+                Label(notice, systemImage: "info.circle")
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("export-notice")
+            }
+            Button {
+                Task { await model.start() }
+            } label: {
+                Label("Export", systemImage: "square.and.arrow.up")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(!model.canStart)
+            .accessibilityHint(model.canStart ? "" : model.blocker ?? "Waiting for the estimate.")
+            .accessibilityIdentifier("export-start")
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+        .background(.bar)
+    }
+
+    private func finish() {
+        Task {
+            await model.close()
+            onDone()
+        }
+    }
+}
+
+/// The choices.
+private struct ExportForm: View {
+    @Bindable var model: ExportSheetModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Made for", selection: madeForBinding) {
+                    Text("Custom").tag("custom")
+                    ForEach(ExportChoices.madeFor) { d in
+                        Text(d.label).tag(d.id)
+                    }
+                }
+                .accessibilityIdentifier("export-made-for")
+            } footer: {
+                if let d = model.madeFor { Text(d.hint) }
+            }
+
+            Section("Format") {
+                formatPicker
+                if !model.isGif {
+                    Picker("Video", selection: $model.settings.video) {
+                        ForEach(ExportChoices.videoCodecs, id: \.self) { v in
+                            Text(ExportChoices.codecLabel(v)).tag(v)
+                        }
+                    }
+                    .accessibilityLabel("Video codec")
+                    .accessibilityIdentifier("export-codec")
+                    qualityRows
+                } else {
+                    loopRows
+                }
+            }
+
+            Section("Picture") {
+                Picker("Frame rate", selection: $model.settings.fps) {
+                    ForEach(model.fpsChoices, id: \.self) { f in
+                        Text("\(f) fps").tag(f)
+                    }
+                }
+                .accessibilityIdentifier("export-fps")
+                Picker("Size", selection: sizeBinding) {
+                    ForEach(model.sizeOptions) { o in
+                        Text(o.label).tag(o.key)
+                    }
+                }
+                .accessibilityIdentifier("export-size")
+                if model.sizeKey == "custom" {
+                    customSizeRows
+                }
+            }
+
+            Section {
+                Picker("Save to", selection: destinationBinding) {
+                    Label("Photos", systemImage: "photo.on.rectangle").tag(DestinationChoice.photos)
+                    Label("Files", systemImage: "folder").tag(DestinationChoice.files)
+                    if case .folder = model.destination {
+                        Label("Test folder", systemImage: "hammer").tag(DestinationChoice.folder)
+                    }
+                }
+                .accessibilityIdentifier("export-destination")
+                if model.destination == .files {
+                    TextField("File name", text: $model.settings.name)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityLabel("File name")
+                        .accessibilityIdentifier("export-file-name")
+                }
+            } header: {
+                Text("Destination")
+            } footer: {
+                if model.destination == .files {
+                    Text("Name tokens: {title} {date} {time} {size} {fps} {format}")
+                }
+            }
+
+            if typeSize.isAccessibilitySize {
+                // At the largest sizes the bar above Export would cover most of the form.
+                Section("Estimate") {
+                    ExportEstimateSummary(model: model)
+                }
+            }
+
+            Section {
+                TextField("Preset name", text: $model.presetName)
+                    .accessibilityLabel("Preset name")
+                    .accessibilityIdentifier("export-preset-name")
+                Button("Save Preset") {
+                    Task { await model.savePreset() }
+                }
+                .frame(minHeight: 44)
+                .disabled(model.presetName.trimmingCharacters(in: .whitespaces).isEmpty)
+                .accessibilityIdentifier("export-preset-save")
+            } header: {
+                Text("Presets")
+            } footer: {
+                Text("Saves these settings under a name. Your last settings for each format are remembered.")
+            }
+        }
+        .onChange(of: model.settings) { _, _ in
+            model.settingsChanged()
+        }
+    }
+
+    @ViewBuilder private var formatPicker: some View {
+        let picker = Picker("Format", selection: formatBinding) {
+            ForEach(ExportChoices.formats, id: \.self) { f in
+                Text(ExportChoices.formatLabel(f)).tag(f)
+            }
+        }
+        .accessibilityIdentifier("export-format")
+        if typeSize.isAccessibilitySize {
+            picker.pickerStyle(.menu)
+        } else {
+            picker.pickerStyle(.segmented)
+        }
+    }
+
+    @ViewBuilder private var qualityRows: some View {
+        Picker("Quality", selection: qualityBinding) {
+            ForEach(ExportChoices.qualityTiers(format: model.settings.format)) { t in
+                Text(t.label).tag(t)
+            }
+        }
+        .accessibilityIdentifier("export-quality")
+        switch model.settings.quality {
+        case .targetSize(let mb):
+            NumberRow(
+                label: "Largest file", unit: "MB", value: Int(mb.rounded()), range: 1...100_000,
+                identifier: "export-target-mb"
+            ) { model.settings.quality = .targetSize(mb: Double($0)) }
+        case .custom(_, let kbps):
+            NumberRow(
+                label: "Bitrate", unit: "kbps", value: kbps ?? 8000, range: 200...200_000,
+                identifier: "export-kbps"
+            ) { model.settings.quality = .custom(crf: nil, kbps: $0) }
+        default:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder private var loopRows: some View {
+        Picker("Loop", selection: loopBinding) {
+            Text("Forever").tag(LoopChoice.forever)
+            Text("Play once").tag(LoopChoice.once)
+            Text("Several times").tag(LoopChoice.times)
+        }
+        .accessibilityIdentifier("export-loop")
+        if case .times(let n) = model.settings.gif.repeat_ {
+            Stepper(value: timesBinding(n), in: 2...100) {
+                Text("Plays \(n) times")
+            }
+            .accessibilityIdentifier("export-loop-times")
+        }
+    }
+
+    @ViewBuilder private var customSizeRows: some View {
+        NumberRow(
+            label: "Width", unit: "px", value: model.customWidth, range: 16...8192, identifier: "export-width"
+        ) { model.setCustomWidth($0) }
+        NumberRow(
+            label: "Height", unit: "px", value: model.customHeight, range: 16...8192,
+            identifier: "export-height"
+        ) { model.setCustomHeight($0) }
+        Toggle("Allow upscaling", isOn: $model.settings.upscale)
+            .accessibilityIdentifier("export-upscale")
+    }
+
+    // MARK: Bindings
+
+    private var formatBinding: Binding<ExportFormat> {
+        Binding(get: { model.settings.format }, set: { model.setFormat($0) })
+    }
+
+    private var sizeBinding: Binding<String> {
+        Binding(get: { model.sizeKey }, set: { model.setSizeKey($0) })
+    }
+
+    private var qualityBinding: Binding<ExportChoices.QualityTier> {
+        Binding(get: { ExportChoices.tier(of: model.settings.quality) }, set: { model.setQualityTier($0) })
+    }
+
+    private var madeForBinding: Binding<String> {
+        Binding(
+            get: { model.madeFor?.id ?? "custom" },
+            set: { id in
+                if let d = ExportChoices.madeFor.first(where: { $0.id == id }) { model.use(d) }
+            })
+    }
+
+    private enum DestinationChoice: Hashable { case photos, files, folder }
+
+    private var destinationBinding: Binding<DestinationChoice> {
+        Binding(
+            get: {
+                switch model.destination {
+                case .photos: .photos
+                case .files: .files
+                case .folder: .folder
+                }
+            },
+            set: { choice in
+                switch choice {
+                case .photos: model.destination = .photos
+                case .files: model.destination = .files
+                case .folder: break
+                }
+            })
+    }
+
+    private enum LoopChoice: Hashable { case forever, once, times }
+
+    private var loopBinding: Binding<LoopChoice> {
+        Binding(
+            get: {
+                switch model.settings.gif.repeat_ {
+                case .forever: .forever
+                case .once: .once
+                case .times: .times
+                }
+            },
+            set: { choice in
+                switch choice {
+                case .forever: model.settings.gif.repeat_ = .forever
+                case .once: model.settings.gif.repeat_ = .once
+                case .times: model.settings.gif.repeat_ = .times(3)
+                }
+            })
+    }
+
+    private func timesBinding(_ n: Int) -> Binding<Int> {
+        Binding(get: { n }, set: { model.settings.gif.repeat_ = .times($0) })
+    }
+}
+
+/// The size and time estimate, its warnings and blockers: above the Export button so it stays in
+/// view while the choices scroll, or in the form at accessibility text sizes.
+private struct ExportEstimateSummary: View {
+    let model: ExportSheetModel
+
+    var body: some View {
+        if let e = model.estimate {
+            Text(ExportChoices.estimateLine(e))
+                .font(.subheadline)
+                .monospacedDigit()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel(ExportChoices.estimateSpoken(e))
+                .accessibilityIdentifier("export-estimate")
+            if let warn = e.less_compatible {
+                Label(warn, systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+            }
+        } else if model.estimateError == nil {
+            HStack {
+                ProgressView()
+                Text("Estimating…")
+            }
+            .accessibilityElement(children: .combine)
+        }
+        if let blocker = model.blocker {
+            Label(blocker, systemImage: "exclamationmark.octagon")
+                .font(.footnote)
+                .accessibilityIdentifier("export-blocker")
+        }
+        if let error = model.estimateError {
+            Label(error, systemImage: "exclamationmark.triangle")
+                .font(.footnote)
+                .accessibilityIdentifier("export-estimate-error")
+        }
+    }
+}
+
+/// A labelled whole-number field that commits when editing ends.
+private struct NumberRow: View {
+    let label: String
+    let unit: String
+    let value: Int
+    let range: ClosedRange<Int>
+    let identifier: String
+    let commit: (Int) -> Void
+
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        LabeledContent {
+            HStack {
+                TextField(label, text: $text)
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+                    .focused($focused)
+                    .frame(minWidth: 60, minHeight: 44)
+                    .accessibilityLabel("\(label) in \(unit)")
+                    .accessibilityIdentifier(identifier)
+                    .onSubmit(apply)
+                Text(unit)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+        } label: {
+            Text(label)
+        }
+        .onAppear { text = String(value) }
+        .onChange(of: value) { _, v in
+            if !focused { text = String(v) }
+        }
+        .onChange(of: focused) { _, isFocused in
+            if !isFocused { apply() }
+        }
+    }
+
+    private func apply() {
+        guard let v = Int(text.filter(\.isNumber)) else {
+            text = String(value)
+            return
+        }
+        let clamped = min(range.upperBound, max(range.lowerBound, v))
+        text = String(clamped)
+        if clamped != value { commit(clamped) }
+    }
+}
+
+/// The toolbar's presets menu: apply or delete a named preset.
+private struct ExportPresetsMenu: View {
+    @Bindable var model: ExportSheetModel
+
+    var body: some View {
+        Menu {
+            if model.presets.isEmpty {
+                Text("No presets yet")
+            } else {
+                Section("Use a Preset") {
+                    ForEach(model.presets, id: \.name) { p in
+                        Button(p.name) { model.applyPreset(named: p.name) }
+                    }
+                }
+                Menu("Delete a Preset") {
+                    ForEach(model.presets, id: \.name) { p in
+                        Button(p.name, role: .destructive) {
+                            Task { await model.deletePreset(named: p.name) }
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label("Presets", systemImage: "slider.horizontal.3")
+        }
+        .accessibilityLabel("Presets")
+        .accessibilityIdentifier("export-presets")
+    }
+}
+
+/// Progress with Cancel; the screen stays awake meanwhile.
+private struct ExportProgressView: View {
+    @Bindable var model: ExportSheetModel
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                Image(systemName: "square.and.arrow.up.circle")
+                    .font(.system(size: 56))
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+                ProgressView(value: model.fraction)
+                    .accessibilityLabel("Export progress")
+                    .accessibilityValue(model.progressLine)
+                    .accessibilityIdentifier("export-progress")
+                Text(model.progressLine)
+                    .font(.headline)
+                    .monospacedDigit()
+                    .accessibilityHidden(true)
+                Text("Keep simple-capture open until the export finishes. The screen stays on meanwhile.")
+                    .font(.callout)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                if model.restarts > 0 {
+                    Label(
+                        "The export started again from the beginning after the app was in the background.",
+                        systemImage: "arrow.counterclockwise"
+                    )
+                    .font(.footnote)
+                }
+                Button(role: .cancel) {
+                    model.cancel()
+                } label: {
+                    Text("Cancel Export")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .accessibilityIdentifier("export-cancel")
+            }
+            .padding()
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// A result or problem, with its buttons.
+struct ExportMessageView<Buttons: View>: View {
+    let symbol: String
+    let title: String
+    let message: String?
+    let identifier: String
+    @ViewBuilder var buttons: Buttons
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                Image(systemName: symbol)
+                    .font(.system(size: 56))
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.title2.bold())
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier(identifier)
+                if let message {
+                    Text(message)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("\(identifier)-detail")
+                }
+                VStack(spacing: 12) {
+                    buttons
+                }
+                .controlSize(.large)
+                .frame(minHeight: 44)
+            }
+            .padding()
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
+        }
     }
 }

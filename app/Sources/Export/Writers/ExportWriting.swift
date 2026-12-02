@@ -24,13 +24,15 @@ nonisolated enum ExportWriters {
         source: any ExportFrameSource,
         outputURL: URL,
         gifLoop: GifRepeat = .forever,
+        audioBitrate: Int = VideoExportWriter.defaultAudioBitrate,
         progress: @escaping @Sendable (ExportWriteProgress) -> Void = { _ in },
         completion: @escaping @Sendable (Result<URL, ExportWriterError>) -> Void
     ) -> any ExportWriting {
         switch source.info().kind {
         case .video:
             VideoExportWriter(
-                source: source, outputURL: outputURL, progress: progress, completion: completion)
+                source: source, outputURL: outputURL, audioBitrate: audioBitrate, progress: progress,
+                completion: completion)
         case .gif:
             GifExportWriter(
                 source: source, outputURL: outputURL, loop: gifLoop, progress: progress,
