@@ -109,13 +109,16 @@ final class EditorM4UITests: XCTestCase {
     func reveal(_ el: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(el.waitForExistence(timeout: 30), "\(el) missing", file: file, line: line)
         let scroll = app.scrollViews.containing(.any, identifier: el.identifier).firstMatch
-        for _ in 0..<15 where !el.isHittable {
+        // Until it is wholly inside the scroll view, not just its centre (a slider's thumb can
+        // sit at an end that is cut off).
+        for _ in 0..<15 where scroll.exists {
             let s = scroll.frame
             let f = el.frame
             var dy: CGFloat = 0
-            if f.midY > s.maxY - 30 { dy = -min(f.midY - s.midY, s.height * 0.6) }
-            if f.midY < s.minY + 30 { dy = min(s.midY - f.midY, s.height * 0.6) }
-            if dy == 0 { break }
+            if f.maxY > s.maxY - 8 { dy = -min(f.maxY - s.midY, s.height * 0.6) }
+            if f.minY < s.minY + 8 { dy = min(s.midY - f.minY, s.height * 0.6) }
+            if dy == 0 && el.isHittable { break }
+            if dy == 0 { dy = -s.height * 0.3 }
             let from = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
             from.press(
                 forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: .slow,
@@ -148,7 +151,15 @@ final class EditorM4UITests: XCTestCase {
     func slide(_ id: String, to position: CGFloat, file: StaticString = #filePath, line: UInt = #line) {
         let el = app.sliders[id].firstMatch
         reveal(el, file: file, line: line)
-        el.adjust(toNormalizedSliderPosition: position)
+        // A synthesized slider drag that starts on a thumb at the very end of its track is
+        // sometimes dropped on a loaded simulator; try again until the slider's value moves.
+        let before = el.value as? String
+        for _ in 0..<3 {
+            el.adjust(toNormalizedSliderPosition: position)
+            if (el.value as? String) != before { return }
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            if (el.value as? String) != before { return }
+        }
     }
 
     /// Waits until `element` stops moving (the preview lays out and re-renders after opening).

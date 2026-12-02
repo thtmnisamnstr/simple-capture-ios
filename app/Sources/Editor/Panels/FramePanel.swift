@@ -28,6 +28,8 @@ struct FramePanel: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Sheets do not inherit the debug `-scTextSize xxxl` argument (screenshots).
+        .launchStyle(model.app.launch)
         .onChange(of: picked) { _, item in
             guard let item else { return }
             picked = nil

@@ -22,12 +22,16 @@ struct EditSlider: View {
     var body: some View {
         let shown = draft ?? value
         VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title)
-                Spacer(minLength: 8)
-                Text(format(shown))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title)
+                    Spacer(minLength: 8)
+                    Text(format(shown)).monospacedDigit().foregroundStyle(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title)
+                    Text(format(shown)).monospacedDigit().foregroundStyle(.secondary)
+                }
             }
             .accessibilityHidden(true)
             HStack(spacing: 8) {
@@ -86,9 +90,11 @@ struct ChoiceGrid<Item: Hashable>: View {
     let isOn: (Item) -> Bool
     let id: (Item) -> String
     let pick: (Item) -> Void
+    /// Wider columns as the text grows, so a label never breaks inside a word.
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
 
     var body: some View {
-        EqualColumns(minWidth: minWidth) {
+        EqualColumns(minWidth: minWidth * textScale) {
             ForEach(items, id: \.self) { item in
                 let on = isOn(item)
                 Button {

@@ -284,3 +284,14 @@ private let NS: Int64 = 1_000_000_000
         #expect(got == [7])
     }
 }
+
+/// `-scDemo camera` makes the demo with a camera track (camera UI tests); `-scDemo 1` does not.
+@Suite struct CameraDemoLaunchTests {
+    @Test func demoCameraArgument() {
+        let cam = LaunchArguments.parse(["app", "-scDemo", "camera"])
+        #expect(cam.demo && cam.demoCamera)
+        let plain = LaunchArguments.parse(["app", "-scDemo", "1"])
+        #expect(plain.demo && !plain.demoCamera)
+        #expect(!LaunchArguments.parse(["app"]).demoCamera)
+    }
+}

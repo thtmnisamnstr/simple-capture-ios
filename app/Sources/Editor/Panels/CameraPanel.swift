@@ -9,6 +9,7 @@ import SwiftUI
 struct CameraPanel: View {
     let model: EditorModel
     @State private var stream: EditStream
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
 
     init(model: EditorModel) {
         self.model = model
@@ -28,6 +29,8 @@ struct CameraPanel: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Sheets do not inherit the debug `-scTextSize xxxl` argument (screenshots).
+        .launchStyle(model.app.launch)
     }
 
     // MARK: Editing
@@ -115,7 +118,7 @@ struct CameraPanel: View {
             (.bottomLeft, "arrow.down.left", "Bottom left"),
             (.bottomRight, "arrow.down.right", "Bottom right"),
         ]
-        return EqualColumns(minWidth: 56) {
+        return EqualColumns(minWidth: 56 * textScale) {
             ForEach(corners, id: \.0) { c in
                 Button {
                     let canvas = model.canvasPx
@@ -217,7 +220,7 @@ struct CameraPanel: View {
         ]
         return VStack(alignment: .leading, spacing: 6) {
             Text("Slide the selected camera clip").font(.subheadline.weight(.semibold))
-            EqualColumns(minWidth: 80) {
+            EqualColumns(minWidth: 80 * textScale) {
                 ForEach(steps, id: \.3) { s in
                     Button {
                         stream.push(CameraEdits.slide(clip, byNs: s.0))

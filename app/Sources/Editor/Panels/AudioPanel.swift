@@ -29,6 +29,8 @@ struct AudioPanel: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Sheets do not inherit the debug `-scTextSize xxxl` argument (screenshots).
+        .launchStyle(model.app.launch)
     }
 
     private func row(_ track: EditorTrack, _ m: AudioMixEntry) -> some View {
