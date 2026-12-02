@@ -37,11 +37,13 @@ enum ExportLabProbe {
             let source = try await backend.startExport(settings, outURL: url)
             let info = source.info()
             let started = Date()
+            var held: (any ExportWriting)?
             let result: Result<URL, ExportWriterError> = await withCheckedContinuation { done in
                 let writer = ExportWriters.make(
                     source: source, outputURL: url,
                     audioBitrate: ExportChoices.audioBitrate(settings, durationNs: estimate.duration_ns),
                     completion: { done.resume(returning: $0) })
+                held = writer
                 writer.start()
                 if pauses > 0 {
                     Task.detached {
@@ -55,6 +57,7 @@ enum ExportLabProbe {
                 }
             }
             let wall = Date().timeIntervalSince(started)
+            withExtendedLifetime(held) {}
             let planned = Double(info.frames) / Double(max(1, info.fps))
             let speed = wall > 0 ? planned / wall : 0
             check((try? result.get()) == url, "writer finished: \(String(describing: result))")
