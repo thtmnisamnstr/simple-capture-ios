@@ -66,6 +66,7 @@ struct EditorScreen: View {
         VStack(spacing: 0) {
             EditorPreviewArea(model: model)
                 .frame(maxWidth: .infinity, minHeight: 120, maxHeight: .infinity)
+                .overlay { CameraBubbleOverlay(model: model) }
                 .layoutPriority(-1)
             EditorTransport(model: model)
             Divider()
@@ -80,6 +81,7 @@ struct EditorScreen: View {
                 VStack(spacing: 0) {
                     EditorPreviewArea(model: model)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay { CameraBubbleOverlay(model: model) }
                     EditorTransport(model: model)
                 }
                 Divider()
