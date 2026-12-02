@@ -82,6 +82,8 @@ enum TestClips {
         var transform: CGAffineTransform = .identity
         /// nil writes no audio track.
         var audio: (rate: Int, channels: Int)? = (44_100, 1)
+        /// How many audio tracks carry that sound (the import mixes them all into one).
+        var audioTracks = 1
         /// 10-bit HEVC tagged BT.2020 / HLG when true.
         var hdr = false
     }
@@ -142,18 +144,20 @@ enum TestClips {
                 kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
             ])
         writer.add(vin)
-        var ain: AVAssetWriterInput?
+        var ains: [AVAssetWriterInput] = []
         var audioFormat: CMAudioFormatDescription?
         if let a = o.audio {
-            let input = AVAssetWriterInput(
-                mediaType: .audio,
-                outputSettings: [
-                    AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: Double(a.rate),
-                    AVNumberOfChannelsKey: a.channels, AVEncoderBitRateKey: 64_000 * a.channels,
-                ])
-            input.expectsMediaDataInRealTime = false
-            writer.add(input)
-            ain = input
+            for _ in 0..<max(o.audioTracks, 1) {
+                let input = AVAssetWriterInput(
+                    mediaType: .audio,
+                    outputSettings: [
+                        AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: Double(a.rate),
+                        AVNumberOfChannelsKey: a.channels, AVEncoderBitRateKey: 64_000 * a.channels,
+                    ])
+                input.expectsMediaDataInRealTime = false
+                writer.add(input)
+                ains.append(input)
+            }
             audioFormat = try SampleBuffers.floatFormat(sampleRate: a.rate, channels: a.channels)
         }
         guard writer.startWriting() else { throw writer.error ?? CaptureError.message("startWriting") }
@@ -169,12 +173,15 @@ enum TestClips {
             let vt = Double(vi) / Double(o.fps)
             let at = Double(ai) / Double(audioRate)
             let doVideo = vi < frames && (ai >= audioTotal || vt <= at)
-            let input = doVideo ? vin : ain!
-            let deadline = Date().addingTimeInterval(60)
-            while !input.isReadyForMoreMediaData {
-                if writer.status == .failed { throw writer.error ?? CaptureError.message("writer failed") }
-                if Date() > deadline { throw CaptureError.message("test clip writer stalled") }
-                try await Task.sleep(for: .milliseconds(2))
+            for input in doVideo ? [vin] : ains {
+                let deadline = Date().addingTimeInterval(60)
+                while !input.isReadyForMoreMediaData {
+                    if writer.status == .failed {
+                        throw writer.error ?? CaptureError.message("writer failed")
+                    }
+                    if Date() > deadline { throw CaptureError.message("test clip writer stalled") }
+                    try await Task.sleep(for: .milliseconds(2))
+                }
             }
             if doVideo {
                 guard let pool = adaptor.pixelBufferPool else { throw CaptureError.message("no pool") }
@@ -188,7 +195,7 @@ enum TestClips {
                         withPresentationTime: CMTime(value: CMTimeValue(vi), timescale: CMTimeScale(o.fps)))
                 else { throw writer.error ?? CaptureError.message("append video") }
                 vi += 1
-            } else if let ain, let audioFormat, let a = o.audio {
+            } else if let audioFormat, let a = o.audio {
                 let n = min(chunk, audioTotal - ai)
                 let first = ai
                 let sb = try SampleBuffers.pcmBuffer(
@@ -201,12 +208,14 @@ enum TestClips {
                         for c in 0..<a.channels { out[i * a.channels + c] = v }
                     }
                 }
-                guard ain.append(sb) else { throw writer.error ?? CaptureError.message("append audio") }
+                for ain in ains {
+                    guard ain.append(sb) else { throw writer.error ?? CaptureError.message("append audio") }
+                }
                 ai += n
             }
         }
         vin.markAsFinished()
-        ain?.markAsFinished()
+        ains.forEach { $0.markAsFinished() }
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? CaptureError.message("finishWriting") }
     }

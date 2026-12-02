@@ -29,7 +29,6 @@ nonisolated final class ImportTranscoder: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.simplecapture.import", qos: .userInitiated)
     private let lock = NSLock()
     private var cancelledValue = false
-    private var reader: AVAssetReader?
 
     init(source: URL, info: ImportClipInfo) {
         self.source = source
@@ -38,13 +37,12 @@ nonisolated final class ImportTranscoder: @unchecked Sendable {
 
     var isCancelled: Bool { lock.withLock { cancelledValue } }
 
-    /// Stops the transcode; `run` then throws `ImportError.cancelled`.
+    /// Stops the transcode; `run` then throws `ImportError.cancelled`. Only the flag is set here:
+    /// `run` cancels the reader itself once the read loop (which checks the flag before every
+    /// sample) has stopped, because `AVAssetReader` crashes when cancelled from another thread
+    /// while `startReading` runs.
     func cancel() {
-        let r = lock.withLock { () -> AVAssetReader? in
-            cancelledValue = true
-            return reader
-        }
-        r?.cancelReading()
+        lock.withLock { cancelledValue = true }
     }
 
     /// Writes the upright video to `videoURL` and, when the clip has sound and `audioURL` is
@@ -101,11 +99,7 @@ nonisolated final class ImportTranscoder: @unchecked Sendable {
                 throw error
             }
         }
-        let cancelledEarly = lock.withLock { () -> Bool in
-            self.reader = reader
-            return cancelledValue
-        }
-        guard !cancelledEarly, reader.startReading() else {
+        guard !isCancelled, reader.startReading() else {
             videoWriter.cancel()
             audioWriter?.cancel()
             if isCancelled { throw ImportError.cancelled }

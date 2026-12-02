@@ -14,6 +14,7 @@ struct ImportSheet: View {
     @State private var screenItem: PhotosPickerItem?
     @State private var videoItem: PhotosPickerItem?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         NavigationStack {
@@ -29,7 +30,8 @@ struct ImportSheet: View {
                     }
                 }
         }
-        .presentationDetents([.medium, .large])
+        // At accessibility text sizes the choices do not fit a half-height sheet.
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .interactiveDismissDisabled(model?.stage.isBusy == true)
         .onAppear { if model == nil { model = ImportModel(app: app) } }
         .onChange(of: screenItem) { _, item in picked(item, as: .screenRecording) }
@@ -122,23 +124,34 @@ private struct ImportChoiceLabel: View {
     let title: String
     let detail: String
     let symbol: String
+    @ScaledMetric(relativeTo: .title2) private var iconWidth = 34.0
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        // At accessibility text sizes the icon sits above the words so they get the full width.
+        let layout =
+            typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        layout {
             Image(systemName: symbol)
                 .font(.title2)
                 .foregroundStyle(.tint)
+                .frame(width: iconWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline).foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(detail).font(.subheadline).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
+            if !typeSize.isAccessibilitySize {
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
         }
         .padding()
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)

@@ -99,6 +99,29 @@ import Testing
         #expect(item.title == "Screen recording")
     }
 
+    @Test func everyAudioTrackIsMixedIntoOneStereo48kTrack() async throws {
+        let src = Self.clipURL()
+        defer { try? FileManager.default.removeItem(at: src) }
+        var o = TestClips.Options()
+        o.audio = (44_100, 2)
+        o.audioTracks = 2
+        _ = try await TestClips.make(src, o)
+        let info = try await ImportClipInfo.probe(src)
+        #expect(info.audioTrackCount == 2)
+
+        let summary = try await Self.importClip(src, kind: .video)
+        let url = Self.tracksDir(summary).appendingPathComponent("device_audio.mov")
+        let tracks = try await AVURLAsset(url: url).loadTracks(withMediaType: .audio)
+        #expect(tracks.count == 1, "one mixed track")
+        let audio = try await CaptureTestSupport.audioInfo(url)
+        #expect(audio.codec == "aac ")
+        #expect(audio.sampleRate == 48_000)
+        #expect(audio.channels == 2)
+        #expect(abs(audio.durationS - 1.0) < 0.1, "audio \(audio.durationS) s")
+        let project = try TestEngine.project(dir: summary.dir)
+        #expect(project.recording.tracks.map(\.id).sorted() == ["device_audio", "screen-000"])
+    }
+
     @Test func hdrTaggedSourceIsToneMappedTo8BitBt709() async throws {
         let src = Self.clipURL()
         defer { try? FileManager.default.removeItem(at: src) }

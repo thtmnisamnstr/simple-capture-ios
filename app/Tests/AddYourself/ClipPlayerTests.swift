@@ -7,7 +7,8 @@ import Testing
 /// The Add Yourself player: a project's separate track files play as one clip from a host time.
 @Suite(.serialized) struct ClipPlayerTests {
     @Test @MainActor func loadsSeparateTracksAndStartsAtAHostTime() async throws {
-        let dir = TestEngine.paths.tmp.appendingPathComponent("player-\(UUID().uuidString)", isDirectory: true)
+        let dir = TestEngine.paths.tmp.appendingPathComponent(
+            "player-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let video = dir.appendingPathComponent("screen-000.mov")

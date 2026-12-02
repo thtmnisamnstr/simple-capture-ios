@@ -50,7 +50,9 @@
   12. **Headphones.** Wired, Bluetooth A2DP, LE and HFP outputs count as headphones. The audio
       session is play-and-record (`.videoRecording`, A2DP allowed) during the take and restored
       after; a route change during the take re-applies the rule at once.
-  13. **Simulator.** The synthetic source at 360×640 stands in for the front camera.
+  13. **Simulator.** The synthetic source at 288×512 stands in for the front camera.
+  14. **Leaving the app during Add Yourself** stops the take and adds what was recorded (as a
+      recording does on "scene entered background", D.6); a camera interruption does the same.
 - **Alternatives:** Keeping the clip's own frame timing (variable rate): rejected, the plan asks
   for constant project conventions. A custom compositor for tone mapping: unnecessary.
   `AVAssetExportSession`: cannot write through the recorder's `TrackWriter`. Asking for Photos

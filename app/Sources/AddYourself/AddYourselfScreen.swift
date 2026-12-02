@@ -13,6 +13,7 @@ struct AddYourselfScreen: View {
     var onDone: (String?) -> Void
 
     @State private var model: AddYourselfModel?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -40,11 +41,21 @@ struct AddYourselfScreen: View {
             }
         }
         .interactiveDismissDisabled(model?.stage.isBusy == true)
+        .onChange(of: scenePhase) { _, phase in
+            // D.6: leaving the app stops the take and keeps what was recorded.
+            if phase == .background { model?.stop(onDone: onDone) }
+        }
         .onAppear {
             if model == nil {
                 let m = AddYourselfModel(app: app, projectDir: projectDir)
                 model = m
                 m.load()
+                #if DEBUG
+                    // `-scAddYourselfStart 1` skips the confirm tap (screenshots of the take).
+                    if ProcessInfo.processInfo.arguments.contains("-scAddYourselfStart") {
+                        m.start(onDone: onDone)
+                    }
+                #endif
             }
         }
     }
@@ -103,7 +114,7 @@ final class AddYourselfModel {
     }
 
     private func refreshRoute() {
-        headphones = session?.audible ?? AudioRoute.headphonesConnected
+        headphones = AudioRoute.headphonesConnected
     }
 
     func start(onDone: @escaping (String?) -> Void) {
@@ -271,6 +282,7 @@ private struct AddYourselfRecording: View {
     let model: AddYourselfModel
     let onStop: () -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -280,12 +292,17 @@ private struct AddYourselfRecording: View {
                     .ignoresSafeArea(edges: .horizontal)
             }
             VStack(spacing: 12) {
-                HStack(alignment: .top) {
+                // At accessibility text sizes the status gets the full width, the bubble goes
+                // under it.
+                let top =
+                    typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 12))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                top {
                     status
-                    Spacer()
                     bubble
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 Button(action: onStop) {
                     Label("Stop", systemImage: "stop.fill")
                         .font(.headline)
@@ -298,17 +315,35 @@ private struct AddYourselfRecording: View {
             }
             .padding()
         }
+        // The take is shown on black, like the camera: keep the bar and the overlays dark in
+        // light mode too, so nothing is black on black.
+        .environment(\.colorScheme, .dark)
+        .toolbarBackground(.black, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+    }
+
+    private var time: String {
+        "\(AddYourselfModel.time(model.elapsedNs)) of \(AddYourselfModel.time(model.durationNs))"
     }
 
     private var status: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "record.circle.fill")
                 .foregroundStyle(.red)
                 .accessibilityHidden(true)
-            Text("Recording")
-            Text("\(AddYourselfModel.time(model.elapsedNs)) of \(AddYourselfModel.time(model.durationNs))")
-                .monospacedDigit()
-            if !(model.session?.audible ?? false) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Text("Recording")
+                    Text(time).monospacedDigit()
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Recording")
+                    Text(time).monospacedDigit()
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            if !model.headphones {
                 Image(systemName: "speaker.slash.fill")
                     .accessibilityLabel("Clip muted")
             }
@@ -316,7 +351,8 @@ private struct AddYourselfRecording: View {
         .font(.subheadline.weight(.semibold))
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(.regularMaterial, in: Capsule())
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("add-yourself-status")
     }
