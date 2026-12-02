@@ -495,17 +495,11 @@ fn misc_actions_keep_the_desktop_shapes() {
         .clone()
         .open_editor(dir.to_string_lossy().into())
         .expect("open");
-    for a in [
-        "captions_status",
-        "captions_audio",
-        "captions_apply",
-        "captions_remove",
-    ] {
-        assert_eq!(
-            call(&s, a, json!({})).expect(a),
-            json!({ "available": false })
-        );
-    }
+    assert_eq!(
+        call(&s, "captions_status", json!({})).expect("captions_status")["available"],
+        true,
+        "M10: captions are available (tests/captions.rs covers the actions)"
+    );
     for gone in [
         "rect",
         "pick_color",

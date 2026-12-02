@@ -235,7 +235,7 @@ impl Engine {
             "background_image" => self.editor_background_image(&arg::<String>(args, "path")?),
             "fonts" => Ok(editor_fonts()),
             "captions_status" | "captions_audio" | "captions_apply" | "captions_remove" => {
-                Ok(json!({ "available": false }))
+                self.editor_captions(action, args)
             }
             "export_start" => Err("start an export with EditorSession.start_export".into()),
             a if a.starts_with("export_") => self.export_action(a, args),
@@ -243,7 +243,7 @@ impl Engine {
         }
     }
 
-    fn with_session<T>(
+    pub(crate) fn with_session<T>(
         &self,
         f: impl FnOnce(&mut Session) -> Result<T, String>,
     ) -> Result<T, String> {
@@ -346,7 +346,7 @@ impl Engine {
         })
     }
 
-    fn doc_changed(&self, s: &mut Session) -> Value {
+    pub(crate) fn doc_changed(&self, s: &mut Session) -> Value {
         s.changed_at = Some(Instant::now());
         let dur = s.duration();
         if s.playhead > dur {

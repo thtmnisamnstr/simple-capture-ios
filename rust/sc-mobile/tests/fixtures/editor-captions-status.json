@@ -1,3 +1,16 @@
 {
-  "available": false
+  "available": true,
+  "cached": [
+    "en-US"
+  ],
+  "captions": {
+    "fingerprint": "3f220782d8bd8a5b7140a87dcec30cb45821a5aba0515dd94f3d2ddf3dcd5533",
+    "locale": "en-US",
+    "track": "mic",
+    "v": 1
+  },
+  "count": 1,
+  "fingerprint": "3f220782d8bd8a5b7140a87dcec30cb45821a5aba0515dd94f3d2ddf3dcd5533",
+  "regenerate": false,
+  "track": "mic"
 }

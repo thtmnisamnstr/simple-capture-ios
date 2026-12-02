@@ -1,5 +1,5 @@
 {
-  "can_redo": false,
+  "can_redo": true,
   "can_undo": true,
   "clipboard_ns": 500000000,
   "doc": {
@@ -272,7 +272,7 @@
   "playing": false,
   "project_dir": "/var/mobile/Containers/Data/Application/APP/Documents/2026-12-01 10.00.00 Synthetic.sc",
   "rec_len_ns": 3000000000,
-  "revision": 11,
+  "revision": 15,
   "segments": [
     {
       "end_rec_ns": 3000000000,
