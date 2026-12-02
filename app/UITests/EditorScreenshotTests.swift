@@ -12,7 +12,7 @@ final class EditorScreenshotTests: XCTestCase {
         }
         let name = ProcessInfo.processInfo.environment["SC_SHOT_NAME"] ?? "editor-landscape"
         let app = XCUIApplication()
-        app.launchArguments = ["-scScreen", "editor", "-scDemo", "1"]
+        app.launchArguments = ["-scScreen", "editor", "-scDemo", "1", "-scFresh", "1"]
         if let look = ProcessInfo.processInfo.environment["SC_SHOT_APPEARANCE"] {
             app.launchArguments += ["-scAppearance", look]
         }

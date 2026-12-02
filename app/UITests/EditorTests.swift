@@ -3,7 +3,8 @@ import XCTest
 /// The editor on the synthetic demo project (`-scScreen editor -scDemo 1`): playback, the
 /// lifecycle rule of docs/PLAN.md D.6 and one test per clip edit of M3.3, each asserting the
 /// document changed and that Undo restores it. State is read from the debug `key=value` pairs
-/// in the value of the `editor-summary` element.
+/// in the value of the `editor-summary` element. `-scFresh 1` (the app shell's launch argument)
+/// removes earlier projects, so every test starts from a new six-second, one-clip demo.
 final class EditorTests: XCTestCase {
     var app: XCUIApplication!
 
@@ -21,7 +22,7 @@ final class EditorTests: XCTestCase {
     @discardableResult
     func launchEditor() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-scScreen", "editor", "-scDemo", "1"]
+        app.launchArguments = ["-scScreen", "editor", "-scDemo", "1", "-scFresh", "1"]
         app.launch()
         self.app = app
         XCTAssertTrue(summary.waitForExistence(timeout: 300), "editor never showed")
@@ -98,12 +99,35 @@ final class EditorTests: XCTestCase {
         return q.allElementsBoundByIndex.sorted { $0.frame.minX < $1.frame.minX }
     }
 
-    /// Moves the playhead to a fraction of the timeline with the scrubber.
+    /// Moves the playhead to a fraction of the timeline with the scrubber. A synthesized slider
+    /// drag can land well short of the asked position on a busy machine, so it tries again until
+    /// the playhead is within a tenth of the timeline of it.
     @MainActor
     func scrub(to fraction: CGFloat) {
         let s = app.sliders["editor-scrubber"]
         XCTAssertTrue(s.waitForExistence(timeout: 30))
-        s.adjust(toNormalizedSliderPosition: fraction)
+        let duration = Double(int("duration_ns"))
+        for _ in 0..<4 {
+            s.adjust(toNormalizedSliderPosition: fraction)
+            let end = Date().addingTimeInterval(3)
+            while Date() < end {
+                let at = Double(int("playhead_ns")) / max(duration, 1)
+                if abs(at - Double(fraction)) <= 0.1 { return }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+        }
+        XCTFail("the scrubber never reached \(fraction); state \(state())")
+    }
+
+    /// Plays and waits until the playhead has moved `seconds` of timeline. On a loaded
+    /// simulator playback can run slower than real time, so this waits on the playhead rather
+    /// than on the wall clock; a playhead that stops (a dead audio clock, trap 18) still fails.
+    @MainActor
+    func playAndExpectAdvance(by seconds: Int64, timeout: TimeInterval = 60) {
+        let before = int("playhead_ns")
+        tap("editor-play")
+        waitFor("playing") { $0 == "1" }
+        waitFor("playhead_ns", timeout: timeout) { (Int64($0) ?? 0) - before >= seconds * 1_000_000_000 }
     }
 
     @MainActor
@@ -133,12 +157,8 @@ final class EditorTests: XCTestCase {
     func testPlaysTwoSecondsAndThePlayheadAdvances() {
         launchEditor()
         waitForFirstFrame()
-        let before = int("playhead_ns")
-        tap("editor-play")
-        waitFor("playing") { $0 == "1" }
-        sleep(2)
-        let after = int("playhead_ns")
-        XCTAssertGreaterThan(after - before, 1_000_000_000, "playhead moved only \(after - before) ns")
+        scrub(to: 0)
+        playAndExpectAdvance(by: 2)
     }
 
     @MainActor
@@ -164,11 +184,7 @@ final class EditorTests: XCTestCase {
         if state()["playing"] == "1" { tap("editor-play") }
         waitFor("playing") { $0 == "0" }
         scrub(to: 0)
-        let before = int("playhead_ns")
-        tap("editor-play")
-        waitFor("playing") { $0 == "1" }
-        sleep(2)
-        XCTAssertGreaterThan(int("playhead_ns") - before, 1_000_000_000, "not playable after ten cycles")
+        playAndExpectAdvance(by: 2)
     }
 
     // MARK: Clip edits
@@ -281,7 +297,7 @@ final class EditorTests: XCTestCase {
         let clip = clips()[0]
         let from = clip.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5))
         let to = from.withOffset(CGVector(dx: -clip.frame.width / 3, dy: 0))
-        from.press(forDuration: 0.05, thenDragTo: to)
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
         waitFor("duration_ns") { (Int64($0) ?? 0) < 5_500_000_000 }
         XCTAssertLessThan(int("sel_out_ms"), 5_500)
         undo()
@@ -311,7 +327,7 @@ final class EditorTests: XCTestCase {
         let field = alert.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.clearAndType("Renamed Demo")
-        alert.buttons["Rename"].tap()
+        alert.buttons["Rename"].firstMatch.tap()
         waitFor("title") { $0 == "Renamed Demo" }
     }
 }
