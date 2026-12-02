@@ -59,12 +59,12 @@ owner on an iPhone, and Two cameras needs the camera prompt answered on the devi
 - [x] M3.2 Timeline view: TimelineView bound to the document and editor-media (thumbnails, waveforms), pinch, pan, tap, scrub
 - [x] M3.3 Clip edits: split, trim, ripple and range delete, duplicate, reorder, copy/cut/paste, speed, mute; one UI test each with Undo (13 pass)
 - [x] M3.4 Editor section of MANUAL_TEST: docs/MANUAL_TEST.md Editor section
-- [ ] M4.1 Camera bubble
-- [ ] M4.2 Frame panel
-- [ ] M4.3 Sound panel
-- [ ] M5.1 Text
-- [ ] M5.2 Blur and black boxes
-- [ ] M5.3 Remove Silences
+- [x] M4.1 Camera bubble: camera bubble on the preview (drag, pinch, snap, VoiceOver actions), every CameraKey option, keyframes, link/unlink and slide; engine tests and UI tests with Undo (ADR-040 to ADR-044)
+- [x] M4.2 Frame panel: Frame panel: six shapes, Fit/Fill whole and per section, solid/gradient/picture backgrounds through background_image
+- [x] M4.3 Sound panel: Sound panel: on/off and volume per track
+- [x] M5.1 Text: Text: every desktop style control, presets, on-preview move/resize/rotate/typing, text lane; UI tests with one undo step per gesture or slider drag (ADR-045)
+- [x] M5.2 Blur and black boxes: blur and black boxes: add, draw on the preview, move, resize, style, timing lane
+- [x] M5.3 Remove Silences: Remove Silences: suggested level, list, timeline marks, one delete_ranges edit
 - [x] M6.1 `export_run.rs`: export_run.rs: whitelist before plan(), NV12 frames, 48 kHz blocks to mix_samples, GIF RGBA, restart/cancel; tests/export_run.rs 11 pass
 - [x] M6.2 Swift writers: VideoExportWriter (pull loop, 420v pool, BT.709 tags, AAC) and GifExportWriter; simulator tests validate H.264 MP4, HEVC MOV, GIF, cancel, pause/resume, restart after failure (ADR-010)
 - [x] M6.3 Export sheet: export sheet with engine options, estimate, Photos/Files, progress, cancel, keep-awake, pause while inactive; UI tests and a real-engine integration test

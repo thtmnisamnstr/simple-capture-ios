@@ -1250,3 +1250,172 @@ replaces or fills in.
   function (the M0.10 fallback) — not needed while 1× is met with room to spare.
 - **Consequences:** Debug builds of sc-mobile compile a little slower; device timings in debug
   builds now reflect release behaviour.
+
+## ADR-040: A picked background picture is redrawn as an upright PNG or JPEG
+
+- **Status:** Proposed (2026-12-02, layer 3 stream m4). Fills in docs/PLAN.md M4.2 ("image chosen
+  with the photo picker and stored through `background_image`").
+- **Context:** `background_image` takes a PNG or JPEG path of at most 64 MB and copies it into
+  the project's `assets/` (docs/FFI.md). The photo picker hands over HEIC, JPEGs that rely on an
+  EXIF orientation, and 48-megapixel images; the Mac app must show the same picture.
+- **Evidence:** `FrameEditsTests.pictureBecomesAnUprightJpegOrPng` (a rotated JPEG comes out
+  upright with its sides swapped; TIFF becomes JPEG; alpha becomes PNG; 5000 px becomes 4096 px)
+  and the engine test that stores one through `background_image` and sets it.
+- **Decision:** `PhotosPicker(matching: .images)` loads the item as `Data`;
+  `BackgroundImageFile.write` redraws it with ImageIO (orientation applied, long side at most
+  4096 px) into the app's tmp folder as PNG when it has transparency, else JPEG at quality 0.9;
+  the session stores it with `background_image`; the panel sets it with `set_canvas`; the temp
+  file is deleted. No Photos permission is needed (the picker runs out of process).
+- **Alternatives:** Passing the original file (HEIC fails in Rust; EXIF orientation may be
+  ignored; huge files waste memory); a fixed JPEG for everything (loses transparency).
+- **Consequences:** A background picture is at most 4096 px on its long side, more than any
+  canvas short side (2160) needs.
+
+## ADR-041: The camera bubble on a touch preview
+
+- **Status:** Proposed (2026-12-02, layer 3 stream m4). Fills in docs/PLAN.md M4.1 ("select it in
+  the preview, drag to move, pinch to resize"), which does not say how the desktop's mouse
+  gestures map to touch.
+- **Context:** The desktop preview (engine/ui/src/routes/Editor.svelte `.cam`, `camDown`,
+  `camMove`, `camWheel`) draws a dashed outline with four corner handles on the camera while
+  paused; dragging the body moves it with `snapCenter` (12 CSS px), dragging a corner resizes it
+  about its centre, the scroll wheel zooms the picture, and every drag edit goes out with the
+  `cam-drag` coalescing key at most once per animation frame, sealed on pointer-up. Phones have
+  no wheel and no hover, fingers are larger than handles, and the bubble can be 17 points wide on
+  an iPhone preview.
+- **Evidence:** geometry.ts and `stage::fit` are ported as `Geo` (app/Sources/Editor/Camera/
+  GeoMath.swift) and pass the desktop's own tests and the shared Rust case table
+  (app/Tests/Editor/GeometryTests.swift). The engine test `aDragIsOneUndoStep` shows twelve
+  coalesced `set_camera_key` edits plus `seal` undo in one step.
+- **Decision:** `CameraBubbleOverlay` sits over the preview (one `.overlay` line per layout in
+  EditorScreen). It draws the outline where the engine drew the camera (`editor-frame` `camera`,
+  divided by the layer scale), and while a finger moves it draws the dragged key locally (the
+  `cameraRects` dst) so the outline follows the finger. Touch targets: 44-point squares centred
+  on the corners; on a bubble smaller than 88 points the inside always moves it and the corners
+  take touches just outside; the whole touch area is at least 44 points (120 when selected).
+  Drag body = move with the desktop's snapping (12 points); drag corner = the desktop's corner
+  maths; pinch = size × magnification, centre clamped inside; tap = select (a selected bubble has
+  an accent outline and a larger pinch area; selection clears when playback starts or the timeline
+  selection changes). Every gesture's edits go through `EditStream` with the `cam-drag` key
+  (latest wins while one is in flight) and are sealed when the fingers lift. Camera zoom, which
+  the desktop puts on the wheel, is the panel's Zoom slider. VoiceOver: the bubble is one element
+  with an adjustable action (size ± 2 %) and four "Move to corner" actions.
+- **Alternatives:** A full-preview gesture layer (would swallow touches meant for text and blur
+  boxes from M5); pinch to zoom the camera picture instead of resizing (the plan says pinch
+  resizes); sending every gesture change (floods the engine actor and the undo coalescer).
+- **Consequences:** The overlay must stay the topmost camera layer when M5 adds text and blur
+  overlays; it only takes touches inside the bubble's touch area. A two-finger pan is not
+  supported (the desktop has none either).
+
+## ADR-042: `-scDemo camera` makes the demo project with a camera track
+
+- **Status:** Proposed (2026-12-02, layer 3 stream m4). Extends the debug launch arguments of
+  docs/PLAN.md D.3.
+- **Context:** The camera bubble and its panel can only be UI-tested on a project with a camera.
+  `debug_make_demo` already takes `camera: true` (rust/sc-mobile/tests/demo.rs), but the app
+  always asked for a demo without one.
+- **Decision:** `-scDemo camera` (debug builds) behaves like `-scDemo 1` and passes
+  `camera: true` (LaunchArguments.demoCamera, AppModel.ensureDemo). `-scDemo 1` is unchanged.
+- **Alternatives:** A separate argument (`-scDemoCamera 1`); a second demo title.
+- **Consequences:** Without `-scFresh 1`, an existing "Demo" project is reused whatever it has.
+
+## ADR-043: Panel edits go through one ordered stream, and slider drags seal on lift
+
+- **Status:** Proposed (2026-12-02, layer 3 stream m4). Fills in docs/PLAN.md M4 ("drags
+  coalesce into one undo step") for SwiftUI sliders and gestures.
+- **Context:** SwiftUI calls a slider's binding on every movement. `EditorModel.send` awaits the
+  engine actor, so firing one `Task` per change can reorder edits and queue hundreds of requests.
+  The desktop sends slider edits with a coalescing key (`cam-size`, `gain-<track>`, `focus-x`, …)
+  and never seals them, so two separate drags of the same slider merge into one undo step there.
+- **Evidence:** `EditStreamTests` (order, latest-wins per key, seal after what was queued, ops
+  built at send time); the engine tests undo each control in one step.
+- **Decision:** Each panel and the bubble overlay own an `EditStream`
+  (app/Sources/Editor/Camera/EditStream.swift). Edits are sent one at a time in order; a waiting
+  edit with the same coalescing key is replaced by the newer one; each op is built when it is
+  sent, from the document as it is then (so a toggle after a slider drag keeps the new size).
+  Slider drags (`EditSlider`) call `end()` when the finger lifts, which seals the run: each drag is
+  its own undo step. The keys are the desktop's.
+- **Alternatives:** One `Task` per change (unordered, floods the actor); debouncing (laggy
+  preview); the desktop's never-sealed sliders (two drags would undo together).
+- **Consequences:** VoiceOver slider adjustments (no editing end) still coalesce with each other
+  until another edit; harmless.
+
+## ADR-044: Link, unlink and slide live in the Camera panel
+
+- **Status:** Proposed (2026-12-02, layer 3 stream m4). Fills in docs/PLAN.md M4.1 ("unlink the
+  camera track and slide its clips").
+- **Context:** The desktop puts a chain button between the Screen and Camera lanes of its timeline
+  (Timeline.svelte `onlink`) and slides an unlinked camera clip by dragging it. The phone timeline
+  already slides unlinked clips by dragging (TimelineView, layer 2) but has no chain button, and
+  the timeline belongs to another stream. A drag is also not reachable with VoiceOver or Switch
+  Control.
+- **Evidence:** Engine test `unlinkSlideAndLinkAgain`; UI test `testUnlinkSlideAndUndo`.
+- **Decision:** The Camera panel has a "Follow the Screen" switch (`set_linked`, with the
+  desktop's notices in the status line) and, while unlinked with one camera clip selected, four
+  buttons that slide it by −1 s, −1 frame, +1 frame and +1 s (`slide_clip`; Rust stops it at its
+  neighbours and at zero). Dragging on the timeline still works as before.
+- **Alternatives:** A chain button on the timeline (the integrator may still add one; the panel
+  switch does not conflict); timeline-only sliding (not accessible).
+- **Consequences:** Frame-accurate sync fixes are possible without a drag.
+
+## ADR-045: Text, blur boxes and Remove Silences on the phone and iPad
+
+- **Status:** Accepted (layer 3, stream m5; provisional until ★ Gate M5).
+- **Context:** docs/PLAN.md M5.1–M5.3 asks for the desktop's text tool, blur and black boxes and
+  Remove Silences, "ported from engine/ui/src/lib/text.ts and the desktop text panel", but is
+  silent on how a touch screen replaces the desktop's mouse gestures (double-click to type,
+  pointer-captured handle drags, the screen eyedropper, the floating Remove Silences popover,
+  keyboard-only text copy/paste) and on how the separate tool panels and the preview overlay
+  share state.
+- **Evidence:** engine/ui/src/routes/Editor.svelte (`addText`, `onTextMove`, `addBlur`,
+  `blurMove`, `textChange`, the inline `<textarea>`), engine/ui/src/components/editor/
+  TextInspector.svelte, SilencePanel.svelte and engine/ui/src/lib/text.ts, editor.ts; docs/FFI.md
+  (`pick_color` is not on the phone; `silences` defaults `min_ms` 750 and `pad_ms` 150; the
+  `editor-frame` event is in drawable pixels and quads are relative to the canvas).
+- **Decision:**
+  - The text model is a line-for-line Swift port (`Editor/Text/TextStyling.swift`): defaults,
+    the ten presets, animation, easing and weight lists, `setFamily`, gradient, effects, box,
+    `animDurations`, `snapAngle`, `snapPos`. Every change is a whole-item `upsert_text`, as on
+    the desktop; slider and gesture drags use the desktop's coalescing keys and end with
+    `seal`, so a drag is exactly one undo step.
+  - Edits go through one ordered queue per editor (`LiveEdit`) that keeps only the newest value
+    of a drag while one is in flight (the desktop throttles to one per animation frame), and
+    panel controls build each change on the item last sent, so a quick second change never
+    reverts the first.
+  - Gestures: tap selects; drag moves (snapping to centre, thirds and 5 % margins with pink
+    guides); pinch or a corner handle scales (0.2–6); twist or the round handle rotates
+    (snapping at 0°, ±15°, ±90°, 180°); double-tap types on the text in place with a clear-ink
+    field whose caret sits over the engine-drawn text (the desktop's transparent textarea), with
+    a Done button above it. Handles are drawn small but take 44-point touches. VoiceOver gets
+    named actions (type, move, larger, smaller, rotate) on each preview item.
+  - The eyedropper is the system colour picker's own (it can sample the screen); the desktop's
+    `pick_color` does not exist on the phone. Only bundled font families are offered (D.5); the
+    app registers the bundled font files for its own process so presets and the inline field
+    show the real faces.
+  - Blur boxes: Add puts the desktop's default box at the playhead (key B on the desktop); Draw
+    arms a one-shot drag on the preview to draw the box where it is needed ("draw on the
+    preview" in M5.2). Draw is explicit so the drawing surface never sits over the camera
+    bubble's gestures otherwise. A selected box shows the desktop's Blur / Black / Delete bar.
+  - Remove Silences is a tool panel (sheet or inspector) rather than a popover. It behaves as
+    the desktop's: re-asks `silences` 120 ms after the level, the shortest length or the
+    document changes, starts at the suggested level, offers "Use the Suggested Level", shades
+    the found ranges on the timeline through `EditorModel.marks` while open, and removes them
+    with one `delete_ranges`. It adds the list of found ranges the plan asks for (tap one to
+    move the playhead there). It sends `threshold_db` and `min_ms` only, as the desktop does, so
+    the padding is the engine's default.
+  - New text moves the playhead to where its in animation ends. The desktop leaves the playhead
+    at the text's start, where the default Pop has drawn nothing yet, so there is no text on the
+    preview to touch; on a touch screen the new text must be visible to be dragged or typed on.
+  - Recent text styles live in UserDefaults (`sc.text.recent`, six newest) instead of the
+    desktop's localStorage. New text uses the style of the last text change in this editor.
+  - Text copy/paste with ⌘C/⌘V belongs to the keyboard-shortcut work of M8; the panel has
+    Duplicate, Bring to Front, Send to Back and Delete.
+- **Alternatives:** A UIKit overlay with gesture recognizers (more code, no gain for a handful
+  of boxes); a permanent draw-on-preview mode for the blur tool (would steal drags from the
+  camera bubble when the inspector switches tools); a separate colour picker with its own
+  screen sampling (needs screen capture the app does not otherwise do).
+- **Consequences:** The overlay is mounted on the preview by one modifier in EditorScreen (at
+  both the compact and regular preview), and the compact tool sheet now takes the debug launch
+  style (`.launchStyle(app.launch)`, as every other sheet does) so `-scTextSize xxxl`
+  screenshots and audits reach the panels. Debug builds expose an `m5-state` accessibility
+  element with the text, blur and mark state for UI tests.

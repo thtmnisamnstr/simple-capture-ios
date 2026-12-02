@@ -42,6 +42,7 @@ struct EditorScreen: View {
         .navigationBarBackButtonHidden(true)
         .task { await model.open() }
         .onDisappear { Task { await model.close() } }
+        .onChange(of: model.selection) { _, selection in openToolForSelection(selection) }
         .sheet(item: $sheetTool, onDismiss: { model.focusLane = nil }) { tool in
             EditorPanelSheet(tool: tool, model: model) { sheetTool = nil }
                 .presentationDetents(tool.detents)
@@ -121,6 +122,20 @@ struct EditorScreen: View {
         } else {
             sheetTool = tool
         }
+    }
+
+    /// As on the desktop, selecting a text item or a blur box (on the timeline or the preview)
+    /// switches to its tool.
+    private func openToolForSelection(_ selection: Set<TimelineItemRef>) {
+        guard selection.count == 1, let item = selection.first else { return }
+        let tool: EditorTool
+        switch item.kind {
+        case .text: tool = .text
+        case .blur: tool = .blur
+        default: return
+        }
+        let current = regular ? inspectorTool : sheetTool
+        if current != tool { openTool(tool) }
     }
 
     private func startRename() {

@@ -99,9 +99,10 @@ struct EditorPanelSheet: View {
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Done", action: onDone)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("panel-done")
+                Button(action: onDone) {
+                    Text("Done").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("panel-done")
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)

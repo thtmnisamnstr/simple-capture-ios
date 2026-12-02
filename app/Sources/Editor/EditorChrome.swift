@@ -282,6 +282,8 @@ struct EditorTimelineArea: View {
             .font(.footnote.monospacedDigit())
             .foregroundStyle(.secondary)
             .lineLimit(1)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Project")
             .accessibilityValue(summaryValue(clips: clips))

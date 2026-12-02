@@ -114,19 +114,6 @@ struct ChoiceGrid<Item: Hashable>: View {
     }
 }
 
-/// A panel section heading.
-struct PanelHeading: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Text(text)
-            .font(.headline)
-            .padding(.top, 4)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
 /// Equal-width columns at least `minWidth` wide, as many as fit, rows as tall as their tallest
 /// item. Unlike `LazyVGrid` every item exists at once, so VoiceOver and UI tests find the ones
 /// scrolled out of view.

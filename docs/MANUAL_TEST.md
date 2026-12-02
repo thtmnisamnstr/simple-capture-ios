@@ -114,3 +114,102 @@ Open the demo project or a 30 s recording from the Library.
 18. Largest text size, light mode: start a take. Expected: the status wraps without clipping; the title, Cancel and Stop are readable on the black background.
 19. Open the project on the Mac. Expected: the camera bubble and both microphone tracks (original and mic-2) play in sync.
 
+
+## Editor: camera, frame, sound (M4)
+
+Taken from the desktop editor cases E11-E13 and E26-E33 (engine/docs/MANUAL_TEST.md §10c),
+rewritten for touch. Record about 20 s with both cameras and the microphone (Record, mode Both),
+talk and move, then stop; the editor opens. iPhone first (Camera, Frame and Audio open as sheets
+over the bottom; the preview stays visible), then iPad (the same panels in the inspector column).
+
+| # | Step | Expected |
+|---|---|---|
+| C1 | Pause; look at the preview | A dashed white outline with four round handles sits exactly on the camera bubble. During playback it disappears. |
+| C2 | Drag the bubble around, near the edges, corners and centre lines | It follows the finger, snaps to the margins and centre lines, never leaves the frame. On lift the engine's picture matches the outline. |
+| C3 | Undo once | The bubble jumps back to where it was before the whole drag (one step). |
+| C4 | Drag a corner handle outwards, then inwards | The bubble grows and shrinks about its centre; it stays inside the frame. Undo: one step. |
+| C5 | Pinch on the bubble | It resizes; one Undo restores it. On a small bubble, tap it first (accent outline): pinches are taken from a larger area around it. |
+| C6 | Tap the bubble, then tap it again; start playback while selected | Selected (solid accent outline), then not; playback clears the selection. |
+| C7 | Camera tool: Show Camera off, on | The camera disappears from the preview and comes back. |
+| C8 | Try every Shape; with Rounded, drag Corners | The preview follows; Rounded starts with rounded corners, Square has none. |
+| C9 | S, M, L; drag Size | The bubble resizes; one slider drag is one Undo step. |
+| C10 | The four position arrows | The bubble goes to each corner, a margin in from the edges. |
+| C11 | Drag Zoom up, then Reset Zoom | The camera picture zooms in the bubble, then back to the whole picture. |
+| C12 | Mirror, Border, Shadow | The preview follows each. |
+| C13 | Move the playhead to the middle; Add at Playhead; move the bubble; play from the start | The bubble glides from the first placement to the second; "2 keyframes". Delete (at that playhead) removes it; Use Everywhere leaves one placement for the whole video. |
+| C14 | Turn "Follow the Screen" off | Status line: "Screen and camera can now be edited separately". The timeline's camera lane can be edited on its own. |
+| C15 | Select a camera clip, Delete | A striped gap; the screen does not move; playing over it shows the screen with no camera and no microphone. |
+| C16 | Select the camera clip after the gap; Camera tool: −1 s, −1 frame, +1 frame, +1 s; also drag it on the timeline | It slides in time and stops at its neighbours and at the start; the camera's mouth and voice stay in step. |
+| C17 | Turn "Follow the Screen" on; then Undo | One step: the camera follows the screen again and the screen's gaps close; Undo brings the separate tracks back. |
+| C18 | Export while unlinked | The export matches the preview: camera gaps and the slid clip. |
+| F1 | Frame tool: each shape Original, 16:9, 4:3, 1:1, 4:5, 9:16 | The preview reshapes; the recording sits inside with the background around it; the camera stays inside the frame. |
+| F2 | Picture: Fill, then Fit | Fill crops the recording to fill the frame; Fit shows all of it. The caption says which. |
+| F3 | This Section (or Picture Position): Fill; drag Keep left–right and top–bottom; Default | The section under the playhead fills the frame and the crop moves; Default follows the frame setting again. |
+| F4 | Each colour and each gradient | The background around the recording changes; the chosen swatch has a check mark. |
+| F5 | Picture…; choose a portrait HEIC photo from the library | The background becomes that photo, upright, filling the frame. No Photos permission prompt appears. The summary says "Image". |
+| F6 | Export 1080p; open the project on the Mac (Copy to Mac, or Files) | The export and the Mac editor show the same frame shape, background picture and section framing. |
+| S1 | Audio tool: drag Microphone volume down to −20 dB; play | Quieter; the label shows "−20 dB". One Undo restores it. |
+| S2 | Turn Microphone off; play; Reset to 0 dB is disabled while off | Silent; "Muted". On again: back at the same volume. Reset to 0 dB returns the level to 0 dB. |
+| S3 | On an imported clip (Device sound) | The track is listed as "Device sound" and behaves the same. |
+| S4 | Export | The export follows the mix. |
+| A1 | Largest text size (Settings → Accessibility → Larger Text), light and dark | Every panel scrolls; nothing clipped or overlapping; selected shapes, sizes, swatches and fit buttons are marked by more than colour. |
+| A2 | VoiceOver on the preview: swipe to "Camera bubble"; swipe up/down; actions rotor | Says where it is and its size; swipe up/down resizes; "Move to top left" etc. move it. |
+| A3 | iPad: Stage Manager, narrow and wide windows | The panels switch between sheet and inspector with the window width; the bubble outline stays on the camera after every resize. |
+
+## Editor: text, blur boxes and Remove Silences (M5)
+
+On a device, in the editor with a recording that has speech with a few pauses (or the demo
+project from Settings > Lab). Run each case on iPhone (tools open as sheets) and on iPad (the
+same panels in the inspector column).
+
+### Text
+
+| # | Step | Expected |
+|---|---|---|
+| T1 | Text tool → Add Text at Playhead | "Your text" appears near the bottom for 3 s from the playhead, selected (yellow box with four corner dots and a round handle above); a Text item appears on the Text lane |
+| T2 | Double-tap the text in the preview; type "Hello 👋 world"; tap Done | The keyboard opens with the caret over the text; the preview updates as you type; the emoji is in colour |
+| T3 | Type in the panel's text field instead | Same result; one Undo removes the whole typing |
+| T4 | Try each style preset (the buttons show their look) | Each looks like its button; Box and Inverted put a rounded box behind the lines; Merged joins the boxes of several lines |
+| T5 | Change family (only the bundled families are listed), weight, Italic, All Caps, size, alignment, line height, letter spacing, opacity | The preview follows; heavy weights are real weights; Italic is greyed out for a family without italics |
+| T6 | Drag the size slider all the way, release; Undo | One Undo puts the size back exactly |
+| T7 | Text colour: tap a swatch; Custom Colour → use the picker's eyedropper on the preview | The fill uses it; the chosen swatch has a check mark |
+| T8 | Gradient on; set the end colour and the angle | The fill is a gradient at that angle |
+| T9 | Outline, Shadow, Glow on, each slider and colour | The preview follows; off removes each |
+| T10 | Background: Lines, then Merged; colour, opacity, corners | A box behind each line, then one box; Text colour still changes only the letters |
+| T11 | Drag the text in the preview past the middle and the thirds | Pink guides appear and it snaps to them; Undo puts it back in one step |
+| T12 | Pinch the text; then twist it with two fingers | It scales; it rotates and snaps at 0°, 15° and 90° |
+| T13 | Drag a corner dot; drag the round handle | Scales; rotates |
+| T14 | Place: Top, Middle, Bottom; Scale and Rotation sliders | The text jumps to each place; scales; rotates |
+| T15 | In: Typewriter, Out: Slide down, Loop: Pulse; play | Letters appear one by one, the text pulses, then slides away; the boxes hide while playing |
+| T16 | On a 3 s text set In to Fade and drag its duration to the end; add a 1 s Out fade | The In slider reaches 3 s; a note says they share the clip (2.25 s, then 0.75 s) |
+| T17 | Drag the text item and its edges on the Text lane | It moves and retimes; the panel's "Shows" times follow |
+| T18 | Add two overlapping texts; Bring to Front / Send to Back | The chosen one draws above or below the other |
+| T19 | Duplicate; Delete | A copy follows the original on the lane; Delete removes the selected one |
+| T20 | Delete a range covering a text; Undo | The text goes with it; Undo brings both back |
+| T21 | With VoiceOver on, select the text in the preview and use the rotor's actions | Type Text, Move Up/Down/Left/Right, Larger, Smaller, Rotate Left/Right each work |
+| T22 | Largest Dynamic Type size; dark and light appearance | Every control in the panel is readable and reachable; nothing is clipped |
+
+### Blur and black boxes
+
+| # | Step | Expected |
+|---|---|---|
+| B1 | Pause on something private; Blur tool → Add Box | A box appears over the middle of the screen for 3 s and the preview shows a mosaic there; a Blur item appears on the Blur lane |
+| B2 | Drag the box over the private part; drag a corner to resize it | The preview follows; the camera bubble and text stay on top |
+| B3 | On the box's bar (or the panel's Look) choose Black | The area turns black; Blur turns it back |
+| B4 | Draw Box, then drag across another area of the preview | A new box covers exactly what you dragged across, from the playhead |
+| B5 | Change the frame to 9:16 | The box stays on the same screen content |
+| B6 | Drag the Blur item's edges on the lane; cut a range before it; Undo | It moves and ripples like text; Undo restores it |
+| B7 | Delete Box (bar or panel) | The box is gone; Undo brings it back |
+| B8 | Export | The video hides the area for exactly that stretch |
+
+### Remove Silences
+
+| # | Step | Expected |
+|---|---|---|
+| S1 | Silences tool | After a moment the level is set to the suggested value; the pauses are shaded on the timeline; the panel lists each one and says how many and how long in total |
+| S2 | Move the level; pick 0.5 s, 1 s, 2 s | The count, total, list and timeline shading update |
+| S3 | Tap "Use the Suggested Level" (shown when the level is not the suggested one) | The level goes back to the suggestion |
+| S4 | Tap a found silence in the list | The playhead jumps there |
+| S5 | Remove Silences | The marked pauses are gone in one step; speech keeps a short breath at each cut; "Removed N silences" shows under the timeline; one Undo brings them all back |
+| S6 | Mute the system audio track in Audio, open Remove Silences again | Only the microphone counts |
+| S7 | Close the tool | The shading leaves the timeline |
