@@ -105,54 +105,54 @@ import Testing
     }
 
     @Test func exportChecksTheFileAndTheSpeed() {
-        #expect(LabCriteria.export(goodExport()).verdict == .pass)
+        #expect(LabCriteria.export(goodExport(), judgeSpeed: true).verdict == .pass)
         var x = goodExport()
         x.codec = "hvc1"
-        #expect(LabCriteria.export(x).verdict == .fail)
+        #expect(LabCriteria.export(x, judgeSpeed: true).verdict == .fail)
         x = goodExport()
         x.width = 1280
-        #expect(LabCriteria.export(x).verdict == .fail)
+        #expect(LabCriteria.export(x, judgeSpeed: true).verdict == .fail)
         x = goodExport()
         x.nominalFps = 29.4
-        #expect(LabCriteria.export(x).verdict == .fail)
+        #expect(LabCriteria.export(x, judgeSpeed: true).verdict == .fail)
         x = goodExport()
         x.videoSeconds = 20.0 + 1.0 / 30
-        #expect(LabCriteria.export(x).verdict == .pass, "within one frame")
+        #expect(LabCriteria.export(x, judgeSpeed: true).verdict == .pass, "within one frame")
         x.videoSeconds = 20.0 + 1.5 / 30
-        #expect(LabCriteria.export(x).verdict == .fail)
+        #expect(LabCriteria.export(x, judgeSpeed: true).verdict == .fail)
         x = goodExport()
         x.matrix = nil
-        #expect(LabCriteria.export(x).verdict == .fail)
+        #expect(LabCriteria.export(x, judgeSpeed: true).verdict == .fail)
         x = goodExport()
         x.sampleRate = 44_100
-        #expect(LabCriteria.export(x).verdict == .fail)
+        #expect(LabCriteria.export(x, judgeSpeed: true).verdict == .fail)
         x = goodExport()
         x.channels = 1
-        #expect(LabCriteria.export(x).verdict == .fail)
+        #expect(LabCriteria.export(x, judgeSpeed: true).verdict == .fail)
         x = goodExport()
         x.audioGapMs = 21.5
-        #expect(LabCriteria.export(x).verdict == .fail)
+        #expect(LabCriteria.export(x, judgeSpeed: true).verdict == .fail)
         x = goodExport()
         x.elapsedSeconds = 20.5
-        #expect(LabCriteria.export(x).verdict == .fail, "slower than real time")
+        #expect(LabCriteria.export(x, judgeSpeed: true).verdict == .fail, "slower than real time")
         x = goodExport()
         x.plannedAudio = false
         x.audioTracks = 0
-        #expect(LabCriteria.export(x).verdict == .pass)
+        #expect(LabCriteria.export(x, judgeSpeed: true).verdict == .pass)
     }
 
     @Test func decodeNeedsEveryFrameAtThirtyFps() {
         let good = LabCriteria.Decode(
             expectedFrames: 300, frames: 300, width: 1920, height: 1080, seconds: 10, peakMemoryMB: 120,
             memoryGrowthMB: 10)
-        #expect(LabCriteria.decode(good).verdict == .pass)
+        #expect(LabCriteria.decode(good, judgeSpeed: true).verdict == .pass)
         var d = good
         d.seconds = 10.01
-        #expect(LabCriteria.decode(d).verdict == .fail)
+        #expect(LabCriteria.decode(d, judgeSpeed: true).verdict == .fail)
         d = good
         d.frames = 299
         d.seconds = 1
-        #expect(LabCriteria.decode(d).verdict == .fail)
+        #expect(LabCriteria.decode(d, judgeSpeed: true).verdict == .fail)
     }
 
     private func goodCameras() -> LabCriteria.TwoCameras {
@@ -195,7 +195,7 @@ import Testing
             evaluation: LabCriteria.decode(
                 .init(
                     expectedFrames: 3, frames: 3, width: 64, height: 36, seconds: 0.01, peakMemoryMB: nil,
-                    memoryGrowthMB: nil)),
+                    memoryGrowthMB: nil), judgeSpeed: true),
             quick: true, startedAt: when, seconds: 1.5)
         let url = try LabLog.write([r], quick: true, to: dir, now: when)
         #expect(url.deletingLastPathComponent().lastPathComponent == "Lab")

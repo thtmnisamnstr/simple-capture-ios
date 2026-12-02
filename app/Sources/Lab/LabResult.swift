@@ -276,7 +276,7 @@
             var elapsedSeconds: Double
         }
 
-        static func export(_ x: Export) -> LabEvaluation {
+        static func export(_ x: Export, judgeSpeed: Bool = runsOnDevice) -> LabEvaluation {
             var e = LabEvaluation()
             let planned = Double(x.plannedFrames) / Double(max(x.plannedFps, 1))
             let frame = 1 / Double(max(x.plannedFps, 1))
@@ -307,9 +307,23 @@
                 e.check("Audio", "none planned", x.audioTracks == 0)
             }
             let speed = x.elapsedSeconds > 0 ? planned / x.elapsedSeconds : 0
-            e.check("Speed", "\(f2(speed))× real time", number: speed, speed >= exportMinSpeed)
+            // docs/PLAN.md M0.10: speed is a device criterion; the simulator only proves the file.
+            if judgeSpeed {
+                e.check("Speed", "\(f2(speed))× real time", number: speed, speed >= exportMinSpeed)
+            } else {
+                e.info("Speed", "\(f2(speed))× real time (judged on a device)", number: speed)
+            }
             e.info("Export time", "\(f2(x.elapsedSeconds)) s", number: x.elapsedSeconds)
             return e
+        }
+
+        /// Speed criteria are judged only on a real device (docs/PLAN.md M0.10, M0.11).
+        static var runsOnDevice: Bool {
+            #if targetEnvironment(simulator)
+                false
+            #else
+                true
+            #endif
         }
 
         // Decode (M0.11)
@@ -324,13 +338,18 @@
             var memoryGrowthMB: Double?
         }
 
-        static func decode(_ d: Decode) -> LabEvaluation {
+        static func decode(_ d: Decode, judgeSpeed: Bool = runsOnDevice) -> LabEvaluation {
             var e = LabEvaluation()
             let fps = d.seconds > 0 ? Double(d.frames) / d.seconds : 0
             e.check(
                 "Frames decoded", "\(d.frames) of \(d.expectedFrames)", number: Double(d.frames),
                 d.frames == d.expectedFrames)
-            e.check("Decode speed", "\(f1(fps)) fps", number: fps, fps >= decodeMinFps)
+            // docs/PLAN.md M0.11: decode speed is a device criterion; the simulator proves the path.
+            if judgeSpeed {
+                e.check("Decode speed", "\(f1(fps)) fps", number: fps, fps >= decodeMinFps)
+            } else {
+                e.info("Decode speed", "\(f1(fps)) fps (judged on a device)", number: fps)
+            }
             e.info("Size", "\(d.width)×\(d.height)")
             if let peak = d.peakMemoryMB { e.info("Peak memory", "\(f1(peak)) MB", number: peak) }
             if let growth = d.memoryGrowthMB { e.info("Memory growth", "\(f1(growth)) MB", number: growth) }
