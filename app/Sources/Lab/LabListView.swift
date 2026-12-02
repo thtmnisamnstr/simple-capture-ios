@@ -72,9 +72,12 @@
                 Button {
                     Task { await model.runAll() }
                 } label: {
-                    Label(model.runningAll ? "Running all tests" : "Run all", systemImage: "play.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                    HStack(spacing: 8) {
+                        Image(systemName: "play.fill")
+                        Text(model.runningAll ? "Running all tests" : "Run all")
+                    }
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(model.isBusy)
@@ -82,9 +85,11 @@
                 Toggle(isOn: $model.quick) {
                     VStack(alignment: .leading) {
                         Text("Quick mode")
-                        Text("Audio clock and Two cameras run 10 s instead of 60 s.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            "Audio clock and Two cameras run 10 s instead of 60 s, and Export uses a shorter demo."
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     }
                 }
                 .disabled(model.isBusy)

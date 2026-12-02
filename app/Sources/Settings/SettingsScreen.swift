@@ -66,6 +66,7 @@ struct SettingsScreen: View {
             } label: {
                 Label("Cameras", systemImage: "camera")
             }
+            .pickerStyle(.navigationLink)
             .accessibilityIdentifier("settings-cameras")
             Toggle(isOn: $microphone) {
                 Label("Microphone", systemImage: microphone ? "mic" : "mic.slash")
@@ -78,6 +79,7 @@ struct SettingsScreen: View {
             } label: {
                 Label("Frame rate", systemImage: "speedometer")
             }
+            .pickerStyle(.navigationLink)
             .accessibilityIdentifier("settings-frame-rate")
             LabeledContent {
                 Text("1080p HD")
