@@ -6,6 +6,10 @@ struct RootView: View {
     let app: AppModel
 
     var body: some View {
-        LibraryScreen(app: app)
+        if app.launch.screen == .export {
+            ExportDebugHost(app: app)
+        } else {
+            LibraryScreen(app: app)
+        }
     }
 }
