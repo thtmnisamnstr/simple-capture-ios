@@ -17,6 +17,7 @@ pub mod editor_render;
 pub mod engine;
 pub mod export_run;
 pub mod exports;
+pub mod lab;
 pub mod library;
 pub mod sink;
 pub mod stage;

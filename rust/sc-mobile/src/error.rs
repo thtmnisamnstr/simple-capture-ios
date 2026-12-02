@@ -54,3 +54,15 @@ impl From<std::io::Error> for ScError {
 }
 
 pub type ScResult<T> = Result<T, ScError>;
+
+impl From<sc_core::Error> for ScError {
+    fn from(e: sc_core::Error) -> Self {
+        ScError::msg(e.to_string())
+    }
+}
+
+impl From<sc_platform::Error> for ScError {
+    fn from(e: sc_platform::Error) -> Self {
+        ScError::msg(e.to_string())
+    }
+}
