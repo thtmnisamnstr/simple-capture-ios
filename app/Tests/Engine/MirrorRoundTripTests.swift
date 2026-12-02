@@ -3,11 +3,10 @@ import Testing
 
 @testable import SimpleCapture
 
-/// docs/PLAN.md G.4 round-trip check for every type Swift sends back inside an op. Until the Rust
-/// round-trip fixtures land (rust/sc-mobile/tests/fixtures/roundtrip-*.json, checked by
-/// MirrorFixtureTests), these samples are written by hand from the serde types in
-/// engine/crates/core/src/project.rs and engine/crates/export/src/settings.rs, with every field
-/// set to a non-default value (every optional present, every flag flipped from its default).
+/// docs/PLAN.md G.4 round-trip check for every type Swift sends back inside an op. The Rust-written
+/// fixtures (rust/sc-mobile/tests/fixtures/roundtrip-*.json) are checked by MirrorFixtureTests;
+/// these hand-written samples, from the serde types in engine/crates/core/src/project.rs and
+/// engine/crates/export/src/settings.rs, cover the variants and edge cases next to them.
 @Suite struct MirrorRoundTripTests {
     static let textItem = """
         {"id":"t1","start_tl_ns":1500000000,"end_tl_ns":9007199254740993,"layer":2,"content":"Hello\\nworld",

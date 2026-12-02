@@ -35,6 +35,7 @@ nonisolated extension EngineLog: Codable {
 /// An event from Rust, decoded from the `(name, json)` pair `EngineEvents.on_event` delivers.
 /// Names and payloads are the desktop's (docs/PLAN.md G.2).
 nonisolated enum EngineEvent: Hashable, Sendable {
+    case editorOpen(EditorOpen)
     case editorDoc(DocUpdate)
     case editorPlayhead(EditorPlayhead)
     case editorFrame(EditorFrame)
@@ -42,11 +43,13 @@ nonisolated enum EngineEvent: Hashable, Sendable {
     case exportState(ExportStateDto)
     case exportProgress(ExportProgressDto)
     case libraryChanged
+    case projectRenamed(ProjectRenamed)
     case engineLog(EngineLog)
     /// An event name this build does not know; the payload is kept as plain JSON.
     case other(name: String, payload: JSONValue)
 
     nonisolated enum Name {
+        static let editorOpen = "editor-open"
         static let editorDoc = "editor-doc"
         static let editorPlayhead = "editor-playhead"
         static let editorFrame = "editor-frame"
@@ -54,11 +57,13 @@ nonisolated enum EngineEvent: Hashable, Sendable {
         static let exportState = "export-state"
         static let exportProgress = "export-progress"
         static let libraryChanged = "library-changed"
+        static let projectRenamed = "project-renamed"
         static let engineLog = "engine-log"
     }
 
     var name: String {
         switch self {
+        case .editorOpen: Name.editorOpen
         case .editorDoc: Name.editorDoc
         case .editorPlayhead: Name.editorPlayhead
         case .editorFrame: Name.editorFrame
@@ -66,6 +71,7 @@ nonisolated enum EngineEvent: Hashable, Sendable {
         case .exportState: Name.exportState
         case .exportProgress: Name.exportProgress
         case .libraryChanged: Name.libraryChanged
+        case .projectRenamed: Name.projectRenamed
         case .engineLog: Name.engineLog
         case .other(let name, _): name
         }
@@ -76,6 +82,7 @@ nonisolated enum EngineEvent: Hashable, Sendable {
         let data = Data(json.utf8)
         func d<T: Decodable>(_ t: T.Type) throws -> T { try EngineJSON.decode(t, from: data, strict: strict) }
         switch name {
+        case Name.editorOpen: return .editorOpen(try d(EditorOpen.self))
         case Name.editorDoc: return .editorDoc(try d(DocUpdate.self))
         case Name.editorPlayhead: return .editorPlayhead(try d(EditorPlayhead.self))
         case Name.editorFrame: return .editorFrame(try d(EditorFrame.self))
@@ -85,6 +92,7 @@ nonisolated enum EngineEvent: Hashable, Sendable {
         case Name.libraryChanged:
             _ = try d(JSONValue.self)
             return .libraryChanged
+        case Name.projectRenamed: return .projectRenamed(try d(ProjectRenamed.self))
         case Name.engineLog: return .engineLog(try d(EngineLog.self))
         default: return .other(name: name, payload: try d(JSONValue.self))
         }

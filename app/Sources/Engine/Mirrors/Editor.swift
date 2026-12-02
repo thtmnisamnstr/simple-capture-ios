@@ -380,3 +380,14 @@ nonisolated struct Selection: Codable, Hashable, Sendable {
     var a_tl_ns: Int64? = nil
     var b_tl_ns: Int64? = nil
 }
+
+/// The `editor-open` event: `Engine.open_editor` opened this project.
+nonisolated struct EditorOpen: Codable, Hashable, Sendable {
+    var project_dir: String
+}
+
+/// Reply of `captions_status`, `captions_audio`, `captions_apply` and `captions_remove` until M10:
+/// `{available: false}`.
+nonisolated struct CaptionsAvailability: Codable, Hashable, Sendable {
+    var available: Bool
+}

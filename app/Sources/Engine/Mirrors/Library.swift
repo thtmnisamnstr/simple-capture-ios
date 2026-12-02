@@ -36,6 +36,9 @@ nonisolated struct ProjectSummary: Codable, Hashable, Sendable, Identifiable {
     var has_camera: Bool
     var modified_s: Int64
     var recovery: RecoveryInfo? = nil
+    /// True once a Mac copied this project over the device link (`done`, docs/PLAN.md G.5). No
+    /// engine writes it before M9; absent means "not known to be on a Mac".
+    var on_mac: Bool? = nil
 
     var id: String { dir }
 
@@ -75,4 +78,16 @@ nonisolated struct RecoveryReport: Codable, Hashable, Sendable {
     var segments: Int
     var dropped_segments: [String]
     var notes: [String]
+}
+
+/// Reply of `poster`: a 480 px wide PNG of the composed picture, `<dir>/thumbs/poster-v1.png`.
+nonisolated struct PosterReply: Codable, Hashable, Sendable {
+    var path: String
+}
+
+/// The `project-renamed` event (`library_rename`, and the editor's `rename`).
+nonisolated struct ProjectRenamed: Codable, Hashable, Sendable {
+    var from: String
+    var to: String
+    var title: String
 }
