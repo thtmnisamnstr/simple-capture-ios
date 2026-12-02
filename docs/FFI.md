@@ -1,0 +1,172 @@
+# The Rust/Swift boundary (`sc_mobile`)
+
+What the Swift side codes against (docs/PLAN.md G.2). Every JSON shape is the desktop's: the
+action names and replies of the Tauri `editor` and `app` commands and the payloads of the Tauri
+events, so Swift mirrors port one-to-one from `engine/ui/src/lib/{editor,text,types,exporting,
+appinfo}.ts`. Every fixture named below is a real example written by a host test
+(`rust/sc-mobile/tests/json_fixtures.rs`) into `rust/sc-mobile/tests/fixtures/`; the Swift decode
+test must decode each one. The recording calls (`recording_begin`, `recording_finish`,
+`recording_discard`, `add_tracks`) and `ExportRun` are specified in docs/FFI_RECORDING.md and by
+the export port.
+
+Conventions:
+
+- Times are integer nanoseconds (`*_ns`, `Int64` in Swift). Never `Double`.
+- Every `args_json` is a JSON object; `""` means `{}`. Every reply is JSON text (`null` for
+  actions that return nothing: decode it as an optional or ignore it).
+- Errors cross as `ScError.Message { text }`; the text is user-facing English from the desktop.
+- Paths in replies are absolute. Fixtures show them under
+  `/var/mobile/Containers/Data/Application/APP/Documents` (the projects folder).
+- Random ids in fixtures are replaced by `00000000-0000-4000-8000-00000000000N`; real ids are
+  UUID v4 strings. Clock readings (`modified_s`, `bytes`, `created_at`, `first_frame_ms`,
+  `frames_presented`) are fixed values in fixtures.
+- Library actions name a project by its **folder name** (`args.name`, for example
+  `"2026-12-01 10.00.00 Synthetic.sc"`), not by path, exactly like the desktop.
+
+## Records and callbacks
+
+```text
+record EngineConfig { projects_dir, data_dir, fonts_dir, tmp_dir, app_version: String }
+trait  EngineEvents { fn on_event(name: String, json: String) }   // called on Rust threads
+enum   ScError { Message { text } }
+```
+
+- `projects_dir`: where `.sc` folders live (the app's `Documents/`).
+- `data_dir`: app-private settings; the engine keeps `export.json` (export store) there.
+- `fonts_dir`: the bundled fonts copied from `engine/assets/fonts` (the text renderer reads
+  them from here).
+- `tmp_dir`: scratch space.
+- `on_event` is called from Rust threads (render, media, playback, export, the caller's).
+  Decode the JSON and hop to the main actor; never call back into the engine from it.
+
+## `Engine`
+
+| Method | Notes |
+|---|---|
+| `Engine(cfg, events) throws` | Creates the folders, sets the fonts folder, removes every `.lock` inside `<projects>/*.sc` (none can be live at launch), runs the crash-recovery scan (`app("recovery_report")` returns its result), starts the render thread. |
+| `app(action, args_json) throws -> String` | Actions below. |
+| `recording_begin`, `recording_finish`, `recording_discard`, `add_tracks` | docs/FFI_RECORDING.md. `finish`, `discard` and `add_tracks` emit `library-changed` on success. `add_tracks` fails while the editor has that project open. |
+| `open_editor(dir) throws -> EditorSession` | `dir` is the absolute project folder. Opening a project closes the one that was open (its `EditorSession` then fails every call with "this editor was closed"). Emits `editor-open`; starts the waveform and thumbnail thread (`editor-media`). Fails for a project in state `recording`. |
+| `set_active(active)` | Synchronous. `false` returns only after: playback is paused (an `editor-playhead` with `playing:false` is emitted), unsaved edits are written to `project.json`, the render thread is parked, and no thumbnail or poster render is running. Call it from `sceneWillResignActive`. `true` resumes; follow it with `audio_reset()` and a `resize`. No GPU work starts while inactive: `poster` fails, thumbnails wait. |
+| `memory_warning()` | Drops the silence-detection loudness cache and reopens the preview's decoders (freeing their caches). The session stays usable. |
+
+### `app` actions
+
+| Action | Args | Reply | Fixture |
+|---|---|---|---|
+| `library` | `{}` | `{root, free_bytes: null, items: [LibraryItem]}`, newest first. `free_bytes` is always `null` on the phone: Swift reads `volumeAvailableCapacityForImportantUsage` itself. | `app-library.json` |
+| `library_item` | `{name}` | `LibraryItem` or `null` when unreadable | `app-library-item.json`, `app-library-item-recovered.json` |
+| `library_rename` | `{name, title}` | `{dir}`: the folder after the move (it follows the title, keeping its date). Emits `project-renamed` and `library-changed`. While the editor has the project open the folder moves when the editor closes. | `app-library-rename.json` |
+| `library_trash` | `{name}` | `null`. Deletes the folder (`remove_dir_all`) for good: Swift asks the user first. Closes the editor first when it has the project open. Refused while a take is being written ("This recording is still in progress.") or exported. Emits `library-changed`. | `app-library-trash.json` |
+| `poster` | `{name}` | `{path}`: a 480 px wide PNG of the composed picture, cached as `<dir>/thumbs/poster-v1.png` (the desktop's file). Fails while inactive. | `app-poster.json` |
+| `fonts` | `{}` | `{bundled: [FontInfo], system: []}`. The phone offers bundled families only (D.5). | `app-fonts.json` |
+| `recovery_report` | `{}` | `[RecoveryReportDto]` from the launch scan | `app-recovery-report.json` |
+| `default_camera_key` | `{}` | `CameraKey` (the desktop's default bubble) | `app-default-camera-key.json` |
+| `export_options` | `{name?}` | `ExportOptions` for the library project `name`, or the open editor's project when `name` is absent. Extra key `formats: ["mp4","mov","gif"]` lists what the phone writes. `available.video.<codec>.{best,fast}` is true for `h264` and `hevc` only; `gifski` is false. | `app-export-options.json` |
+| `export_preset_save` | `{name, settings: ExportSettings}` | the export store `{last_format, per_format, presets}` | `app-export-preset-save.json` |
+| `export_preset_delete` | `{name}` | the export store | `app-export-preset-delete.json` |
+| `debug_make_demo` | `{seconds?: 2..600 = 10, camera?: false, title?: "Demo", sctrk?: false}` | `LibraryItem` of the new project. Debug builds only. Emits `library-changed`. | `app-debug-make-demo.json` |
+
+`LibraryItem` is `{dir, title, created_at, state, duration_ns, edited_ns, bytes, has_camera,
+modified_s, recovery?}` (`state`: `recording`, `finalized`, `recovered`, `damaged`; `recovery`
+only for recovered and damaged projects). Badge "Recovered" when `state == "recovered"`.
+
+The demo project (M1.2) is 1280×720 at 30 fps with a mono 48 kHz `mic` track carrying a 30 ms
+1 kHz click at the start of every second; the top eighth of the picture flashes white on the
+frame of each click, so sync is visible. With `camera: true` it adds a 480×480 `camera` track
+and the default bubble. Tracks are `.mov` written through AVFoundation (HEVC, falling back to
+H.264 when the device or simulator cannot encode HEVC, then to the synthetic `.sctrk` format);
+`sctrk: true` forces `.sctrk`, which the engine reads on every platform.
+
+## `EditorSession`
+
+| Method | Notes |
+|---|---|
+| `call(action, args_json) throws -> String` | The desktop editor dispatcher, actions below. |
+| `seek(tl_ns)` | Same as `call("seek")` without a reply; safe from the main thread. Ignored on a closed session. |
+| `attach_layer(layer, width_px, height_px) throws` | `layer` is `UInt64(UInt(bitPattern: Unmanaged.passUnretained(metalLayer).toOpaque()))`. Set `contentsScale` and `drawableSize` first; the size is in drawable pixels. Returns once the render thread has made the surface (or failed). A second attach replaces the first. |
+| `resize(width_px, height_px)` | New drawable size; safe from the main thread. |
+| `detach_layer()` | Synchronous: the surface is dropped before it returns. Keep the layer alive until then. |
+| `audio_reset()` | Rebuilds the audio output (interruption ended, route change, foreground). Keeps playing if it was. |
+| `start_export(settings_json, out_path) throws -> ExportRun` | `settings_json` is an `ExportSettings` object. Pauses, saves the project, refuses anything but MP4/MOV with H.264 or HEVC and AAC or no sound, and GIF (the desktop's MOV default is ProRes + PCM, so set `video` and `audio` before exporting MOV), remembers the settings per format in the export store, then hands over to `ExportRun`. Export events carry `id` = the project folder path. |
+| `close() throws` | Pauses, saves, moves the folder to a changed title, releases the project. Closing twice is fine. Dropping the last reference to the current session closes it too. |
+
+### `call` actions
+
+| Action | Args | Reply | Fixture |
+|---|---|---|---|
+| `state` | `{}` | `EditorState`: `{project_dir, title, rec_len_ns, fps, tracks:[{id,kind}], segments:[{id,start_rec_ns,end_rec_ns}], doc, revision, can_undo, can_redo, playhead_tl_ns, playing, clipboard_ns, frames_presented, first_frame_ms}` | `editor-state.json` |
+| `edit` | `{op: EditOp, coalesce?: String}` | `DocUpdate` `{doc, revision, can_undo, can_redo, playhead_tl_ns}` when the document changed (and an `editor-doc` event), else `{revision}` | `editor-edit.json`, `editor-edit-unchanged.json`; one example per op in `roundtrip-editop-*.json` |
+| `undo`, `redo` | `{}` | `DocUpdate` or `{revision}` | `editor-undo.json`, `editor-redo.json` |
+| `seal` | `{}` | `{revision}`: ends the current coalescing run | `editor-seal.json` |
+| `copy` | `{range: {ids?: [String]} or {a_tl_ns, b_tl_ns}}` | `{clipboard_ns}` | `editor-copy.json` |
+| `cut` | same as `copy` | `DocUpdate` plus `clipboard_ns` | `editor-cut.json` |
+| `paste` | `{at_tl_ns}` | `DocUpdate` | `editor-paste.json` |
+| `play` | `{from_tl_ns?}` | `{playhead_tl_ns, playing: true}` (from the start when at the end) | `editor-play.json` |
+| `pause` | `{}` | `{playhead_tl_ns, playing: false}` | `editor-pause.json` |
+| `seek` | `{tl_ns}` | `null` | `editor-seek.json` |
+| `silences` | `{threshold_db?, min_ms? = 750, pad_ms? = 150}` | `{ranges: [[a_tl_ns, b_tl_ns]], removed_ns, duration_ns, threshold_db, suggested_db}`; apply with `edit` `delete_ranges` | `editor-silences.json` |
+| `rename` | `{title}` | the project folder (string). Emits `project-renamed`, `library-changed`; the folder moves at `close` | `editor-rename.json` |
+| `background_image` | `{path}` (PNG or JPEG, at most 64 MB) | `Background` `{kind:"image", asset, sha256, fit, focus_norm}`; the file is copied into `<dir>/assets/`. Apply with `edit` `set_canvas`. | `editor-background-image.json` |
+| `fonts` | `{}` | as `app("fonts")` | `editor-fonts.json` |
+| `export_options` | `{}` | as `app("export_options")` for this project | `editor-export-options.json` |
+| `export_estimate` | `{settings: ExportSettings, out_path?}` | `ExportEstimate` `{canvas, fps, frames, duration_ns, file, bytes_low, bytes_high, seconds, audio, less_compatible, too_large_for_fast, size_preview}`; fails for a format the phone does not write | `editor-export-estimate.json` |
+| `export_preset_save`, `export_preset_delete` | as `app` | the export store | (as `app`) |
+| `captions_status`, `captions_audio`, `captions_apply`, `captions_remove` | any | `{available: false}` until M10 | `editor-captions-*.json` |
+| `close` | `{}` | `null` | `editor-close.json` |
+
+Gone from the desktop list: `open` (use `Engine.open_editor`), `rect` (the layer is the whole
+preview), `pick_color`, `choose_folder`, `copy_file`, `open_file`, `export` and `export_start`
+(use `start_export`). They fail with "unknown editor action".
+
+Thumbnails and waveforms are files Swift reads directly (the desktop served them through its
+`sc://` protocol), named exactly as on the Mac:
+
+- Screen lane: `<dir>/thumbs/t<step_ms>-<index>.png`; camera lane: `<dir>/thumbs/c<step_ms>-<index>.png`.
+  `step_ms`, `count`, the PNG size `w`×`h` (height 96) and the indexes that are `ready` come in
+  `editor-media` events.
+- Waveforms: `<dir>/thumbs/peaks-v1.bin` (all audio), `peaks-mic-v1.bin`, `peaks-system-v1.bin`
+  (device and system audio): one byte per 10 ms of recording time, `sqrt(peak) × 255`.
+
+## Events
+
+| Name | Payload | Fixture |
+|---|---|---|
+| `editor-open` | `{project_dir}` | `event-editor-open.json` |
+| `editor-doc` | `DocUpdate` | `event-editor-doc.json` |
+| `editor-playhead` | `{tl_ns, playing}`; every 33 ms while playing, once on play, pause and at the end | `event-editor-playhead.json` |
+| `editor-frame` | `{text: [{id, quad: [[x,y]×4], unresolved}], native: true, canvas_px: {w,h}, rect: {x,y,w,h}, camera: {x,y,w,h} or null, screen: {x,y,w,h} or null, rec_ns, camera_rec_ns, segment}`; sent when what the preview shows changes. **Coordinates are drawable pixels of the attached layer** (the desktop sends points): divide by the layer's `contentsScale`. `rect` is where the canvas sits in the layer; `camera`, `screen` and text quads are relative to the canvas. | `event-editor-frame.json` |
+| `editor-media` | `{session, peaks: true, peaks_per_s: 100}` or `{session, thumbs: {step_ms, count, w, h, ready: [Int]}}` or `{session, camera_thumbs: {…}}` | `event-editor-media-peaks.json`, `event-editor-media-thumbs.json`, `event-editor-media-camera-thumbs.json` |
+| `export-state` | `{id, state: "preparing"/"rendering"/"finalizing"/"canceled"}`, `{id, state: "done", path}`, `{id, state: "failed", error}` | `event-export-state-*.json` |
+| `export-progress` | `{id, frames_done, frames_total, fps, eta_s}` (`eta_s` may be null) | `event-export-progress.json`, `event-export-progress-no-eta.json` |
+| `library-changed` | `{}` | `event-library-changed.json` |
+| `project-renamed` | `{from, to, title}` | `event-project-renamed.json` |
+| `engine-log` | `{level: "error"/"warn"/"info", target, message}`: every engine `tracing` event at info or above | `event-engine-log.json` |
+
+## Round-trip fixtures
+
+Types Swift sends back inside an op, each with every field set away from its default:
+
+| Type | Fixture |
+|---|---|
+| `TextItem` (linear fill, with the `caption` key of G.7) | `roundtrip-text-item.json` |
+| `TextItem` (solid fill) | `roundtrip-text-item-solid-fill.json` |
+| `Redaction` | `roundtrip-redaction.json` |
+| `Canvas` with each `Background` | `roundtrip-canvas-solid.json`, `-linear`, `-radial`, `-image` |
+| `CameraKey` | `roundtrip-camera-key.json` |
+| `SegmentFraming` | `roundtrip-segment-framing.json` |
+| `Speed` | `roundtrip-speed.json` |
+| `ExportSettings` (custom quality + `times` loop, target size + `once`, GIF + tier + `forever`) | `roundtrip-export-settings-custom.json`, `-target-size`, `-gif` |
+| `EditOp`, one per op | `roundtrip-editop-*.json` |
+
+`extra` maps are empty in these values except the plan-named `caption` key, which the Swift
+mirror declares as an explicit optional field.
+
+## Threads and lifecycle
+
+- `call`, `app` and the recording calls may block (disk, decoding); make them from the
+  `EngineClient` actor. `seek`, `resize` and `set_active` are cheap and main-thread safe.
+- The render thread lives as long as the `Engine`. It draws only while a layer is attached, the
+  app is active and something changed. It also runs the 400 ms autosave.
+- Scene will resign active: `set_active(false)`. Became active: `set_active(true)`,
+  `audio_reset()`, `resize(...)`. Memory warning: `memory_warning()`.

@@ -23,6 +23,8 @@ pub mod stage;
 
 use std::sync::{Arc, Mutex};
 
+pub use editor::EditorSession;
+pub use engine::{Engine, EngineConfig};
 pub use error::{ScError, ScResult};
 pub use events::EngineEvents;
 

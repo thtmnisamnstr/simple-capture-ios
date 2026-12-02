@@ -1,1 +1,875 @@
-//! docs/PLAN.md D.4 / G.1 / G.2: written by the port (see docs/STATUS.md).
+//! The editor's session (desktop engine/app/src/editor.rs): one open project, its undo
+//! history, the clipboard, the playhead and playback, and autosave. Swift sends `call`s; the
+//! session answers with the document and emits `editor-doc` and `editor-playhead` events.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+
+use sc_core::edit::{Clipboard, EditOp, History, Limits, copy_clips, copy_range};
+use sc_core::project::MAX_BACKGROUND_BYTES;
+use sc_core::project::{ProjectState, ProjectV1, TrackKind};
+use sc_geometry::SizePx;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::engine::{Engine, Reply, arg, lock, opt_arg as opt};
+use crate::error::{ScError, ScResult};
+use crate::export_run::{ExportRun, ExportStart};
+
+pub const AUTOSAVE_AFTER: Duration = Duration::from_millis(400);
+/// How long `set_active(false)`, `attach_layer` and `detach_layer` wait for the render thread.
+const HANDSHAKE: Duration = Duration::from_secs(5);
+
+pub struct Session {
+    pub id: u64,
+    pub dir: PathBuf,
+    pub project: Arc<ProjectV1>,
+    pub history: History,
+    pub limits: Limits,
+    pub clipboard: Clipboard,
+    pub playhead: i64,
+    pub playing: bool,
+    pub saved_rev: u64,
+    pub changed_at: Option<Instant>,
+    pub fps: u32,
+    pub opened_at: Instant,
+    pub first_frame_ms: Option<u64>,
+    pub retitled: bool,
+    pub loudness: Option<Arc<Loudness>>,
+}
+
+/// Per-10 ms loudness of the tracks that are heard, kept while the editor has the project open.
+pub struct Loudness {
+    tracks: Vec<String>,
+    db: Vec<f32>,
+}
+
+impl Session {
+    pub fn duration(&self) -> i64 {
+        self.history.doc().duration()
+    }
+}
+
+/// The `CAMetalLayer` Swift attached, in drawable pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LayerReq {
+    pub ptr: usize,
+    pub size: SizePx,
+}
+
+/// Requests to the render thread and its answers, guarded by `EditorHost::layer`.
+#[derive(Debug, Default)]
+pub struct LayerState {
+    pub want: Option<LayerReq>,
+    /// Bumped by attach and detach; `applied` is the newest one the render thread has acted on.
+    pub serial: u64,
+    pub applied: u64,
+    pub error: Option<String>,
+    pub parked: bool,
+    pub alive: bool,
+}
+
+#[derive(Default)]
+pub struct EditorHost {
+    pub session: Mutex<Option<Session>>,
+    pub wake: Condvar,
+    pub playback: Mutex<Option<sc_player::output::Playback>>,
+    pub frames: AtomicU64,
+    next_id: AtomicU64,
+    scan: Mutex<()>,
+    pub layer: Mutex<LayerState>,
+    pub ack: Condvar,
+    /// Held around every GPU render outside the render thread (thumbnails, posters).
+    pub gpu: Mutex<()>,
+    /// Every request that a sleeping render thread must not miss bumps this.
+    pub epoch: AtomicU64,
+    pub trim: AtomicBool,
+}
+
+impl EditorHost {
+    pub fn poke(&self) {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        self.wake.notify_all();
+    }
+
+    /// `poke` from a caller that does not hold the session lock; no wake-up can be lost.
+    pub fn kick(&self) {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        let _g = lock(&self.session);
+        self.wake.notify_all();
+    }
+
+    /// Waits until `done` holds for the layer state, or `HANDSHAKE` passes. False on timeout.
+    fn await_layer(&self, done: impl Fn(&LayerState) -> bool) -> bool {
+        let deadline = Instant::now() + HANDSHAKE;
+        let mut g = lock(&self.layer);
+        while !done(&g) {
+            let now = Instant::now();
+            if now >= deadline || !g.alive {
+                return done(&g);
+            }
+            g = self
+                .ack
+                .wait_timeout(g, deadline - now)
+                .unwrap_or_else(|p| p.into_inner())
+                .0;
+        }
+        true
+    }
+}
+
+#[derive(Deserialize)]
+struct Range {
+    a_tl_ns: Option<i64>,
+    b_tl_ns: Option<i64>,
+    ids: Option<Vec<String>>,
+}
+
+fn track_json(p: &ProjectV1) -> Value {
+    let kind = |k: TrackKind| match k {
+        TrackKind::Screen => "screen",
+        TrackKind::Camera => "camera",
+        TrackKind::Mic => "mic",
+        TrackKind::SystemAudio => "system_audio",
+        TrackKind::DeviceAudio => "device_audio",
+    };
+    Value::Array(
+        p.recording
+            .tracks
+            .iter()
+            .map(|t| json!({ "id": t.id, "kind": kind(t.kind) }))
+            .collect(),
+    )
+}
+
+/// The bundled families only: the phone offers no system fonts (docs/PLAN.md D.5).
+pub fn editor_fonts() -> Value {
+    let bundled: Vec<Value> = sc_text::fonts::BUNDLED
+        .iter()
+        .map(|f| {
+            let lo = f.faces.iter().map(|x| x.weights.0).min().unwrap_or(400);
+            let hi = f.faces.iter().map(|x| x.weights.1).max().unwrap_or(400);
+            let mut weights: Vec<u32> = f
+                .faces
+                .iter()
+                .flat_map(|x| [x.weights.0, x.weights.1])
+                .collect();
+            weights.sort_unstable();
+            weights.dedup();
+            json!({
+                "name": f.name,
+                "kind": f.kind,
+                "default_weight": f.default_weight,
+                "weights": [lo, hi],
+                "static_weights": weights,
+                "italic": f.faces.iter().any(|x| x.italic),
+                "faces": f.faces.iter().map(|x| json!({
+                    "file": x.file, "italic": x.italic, "weights": [x.weights.0, x.weights.1],
+                })).collect::<Vec<_>>(),
+                "variable": f.faces.iter().any(|x| x.weights.0 < x.weights.1),
+            })
+        })
+        .collect();
+    json!({ "bundled": bundled, "system": Vec::<String>::new() })
+}
+
+impl Engine {
+    pub fn editor(self: &Arc<Self>, action: &str, args: &Value) -> Reply {
+        match action {
+            "state" => self.editor_state(),
+            "edit" => self.editor_edit(
+                &arg::<EditOp>(args, "op")?,
+                opt::<String>(args, "coalesce")?.as_deref(),
+            ),
+            "undo" => self.editor_history(|h| h.undo()),
+            "redo" => self.editor_history(|h| h.redo()),
+            "seal" => self.editor_history(|h| {
+                h.seal();
+                false
+            }),
+            "copy" => self.editor_copy(&arg::<Range>(args, "range")?, false),
+            "cut" => self.editor_copy(&arg::<Range>(args, "range")?, true),
+            "paste" => self.editor_paste(arg(args, "at_tl_ns")?),
+            "play" => self.editor_play(opt(args, "from_tl_ns")?),
+            "pause" => self.editor_pause(),
+            "seek" => self.editor_seek(arg(args, "tl_ns")?),
+            "close" => self.editor_close(),
+            "silences" => self.editor_silences(
+                opt(args, "threshold_db")?,
+                opt(args, "min_ms")?.unwrap_or(750),
+                opt(args, "pad_ms")?.unwrap_or(150),
+            ),
+            "rename" => {
+                let dir = self
+                    .editor_dir()
+                    .ok_or("no project is open in the editor")?;
+                let title = arg::<String>(args, "title")?;
+                self.rename_recording(&dir, &title).map(|d| json!(d))
+            }
+            "background_image" => self.editor_background_image(&arg::<String>(args, "path")?),
+            "fonts" => Ok(editor_fonts()),
+            "captions_status" | "captions_audio" | "captions_apply" | "captions_remove" => {
+                Ok(json!({ "available": false }))
+            }
+            "export_start" => Err("start an export with EditorSession.start_export".into()),
+            a if a.starts_with("export_") => self.export_action(a, args),
+            other => Err(format!("unknown editor action {other:?}")),
+        }
+    }
+
+    fn with_session<T>(
+        &self,
+        f: impl FnOnce(&mut Session) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let mut s = lock(&self.editor.session);
+        let s = s.as_mut().ok_or("no project is open in the editor")?;
+        f(s)
+    }
+
+    pub(crate) fn editor_id(&self) -> Option<u64> {
+        lock(&self.editor.session).as_ref().map(|s| s.id)
+    }
+
+    /// Returns the new session's id.
+    pub fn editor_open(self: &Arc<Self>, dir: &Path) -> Result<u64, String> {
+        let project = ProjectV1::load(dir).map_err(|e| format!("open {}: {e}", dir.display()))?;
+        if project.state == ProjectState::Recording {
+            return Err("this recording is still in progress".into());
+        }
+        self.editor_save_now();
+        let doc = sc_player::timeline_doc(&project);
+        let rec_len = project.duration_ns().unwrap_or_else(|| doc.duration()).max(
+            doc.edl
+                .clips
+                .iter()
+                .chain(doc.camera_clips().clips.iter())
+                .filter(|c| !c.hidden)
+                .map(|c| c.src_out_rec_ns)
+                .max()
+                .unwrap_or(0),
+        );
+        let fps = project.recording.screen.fps_requested.clamp(1, 120);
+        let project = Arc::new(project);
+        if let Some(p) = lock(&self.editor.playback).take() {
+            p.pause();
+        }
+        *lock(&self.editor.playback) = Some(sc_player::output::Playback::start(
+            project.clone(),
+            dir,
+            self.decoder.clone(),
+            doc.clone(),
+        ));
+        let id = self.editor.next_id.fetch_add(1, Ordering::SeqCst) + 1;
+        let before = lock(&self.editor.session).take();
+        let retitled = match before {
+            Some(old) if old.dir == dir => old.retitled,
+            Some(old) => {
+                self.settle_folder(old);
+                false
+            }
+            None => false,
+        };
+        *lock(&self.editor.session) = Some(Session {
+            id,
+            dir: dir.to_path_buf(),
+            project: project.clone(),
+            history: History::new(doc),
+            limits: Limits {
+                rec_len_ns: rec_len,
+            },
+            clipboard: Clipboard::default(),
+            playhead: 0,
+            playing: false,
+            saved_rev: 0,
+            changed_at: None,
+            fps,
+            opened_at: Instant::now(),
+            first_frame_ms: None,
+            retitled,
+            loudness: None,
+        });
+        self.editor.kick();
+        self.emit("editor-open", json!({ "project_dir": dir }));
+        crate::editor_media::spawn(self, id, dir.to_path_buf(), project);
+        Ok(id)
+    }
+
+    pub fn editor_state(&self) -> Reply {
+        self.with_session(|s| {
+            Ok(json!({
+                "project_dir": s.dir,
+                "title": s.project.title,
+                "rec_len_ns": s.limits.rec_len_ns,
+                "fps": s.fps,
+                "tracks": track_json(&s.project),
+                "segments": s.project.recording.screen.segments.iter().map(|g| json!({
+                    "id": g.id, "start_rec_ns": g.start_rec_ns, "end_rec_ns": g.end_rec_ns,
+                })).collect::<Vec<_>>(),
+                "doc": s.history.doc(),
+                "revision": s.history.revision(),
+                "can_undo": s.history.can_undo(),
+                "can_redo": s.history.can_redo(),
+                "playhead_tl_ns": s.playhead,
+                "playing": s.playing,
+                "clipboard_ns": s.clipboard.len(),
+                "frames_presented": self.editor.frames.load(Ordering::Relaxed),
+                "first_frame_ms": s.first_frame_ms,
+            }))
+        })
+    }
+
+    fn doc_changed(&self, s: &mut Session) -> Value {
+        s.changed_at = Some(Instant::now());
+        let dur = s.duration();
+        if s.playhead > dur {
+            s.playhead = dur;
+        }
+        if let Some(p) = lock(&self.editor.playback).as_ref() {
+            p.set_doc(s.history.doc().clone());
+        }
+        let v = json!({
+            "doc": s.history.doc(),
+            "revision": s.history.revision(),
+            "can_undo": s.history.can_undo(),
+            "can_redo": s.history.can_redo(),
+            "playhead_tl_ns": s.playhead,
+        });
+        self.emit("editor-doc", v.clone());
+        self.editor.poke();
+        v
+    }
+
+    fn editor_edit(&self, op: &EditOp, coalesce: Option<&str>) -> Reply {
+        self.with_session(|s| {
+            let changed = s
+                .history
+                .apply(op, s.limits, coalesce)
+                .map_err(|e| e.to_string())?;
+            Ok(if changed {
+                self.doc_changed(s)
+            } else {
+                json!({ "revision": s.history.revision() })
+            })
+        })
+    }
+
+    fn editor_history(&self, f: impl FnOnce(&mut History) -> bool) -> Reply {
+        self.with_session(|s| {
+            Ok(if f(&mut s.history) {
+                self.doc_changed(s)
+            } else {
+                json!({ "revision": s.history.revision() })
+            })
+        })
+    }
+
+    fn editor_copy(&self, r: &Range, cut: bool) -> Reply {
+        self.with_session(|s| {
+            let doc = s.history.doc().clone();
+            let (cb, del) = match (&r.ids, r.a_tl_ns, r.b_tl_ns) {
+                (Some(ids), _, _) if !ids.is_empty() => (
+                    copy_clips(&doc, ids).map_err(|e| e.to_string())?,
+                    EditOp::DeleteClips { ids: ids.clone() },
+                ),
+                (_, Some(a), Some(b)) if b != a => (
+                    copy_range(&doc, a.min(b), a.max(b)),
+                    EditOp::DeleteRange {
+                        a_tl_ns: a.min(b),
+                        b_tl_ns: a.max(b),
+                    },
+                ),
+                _ => return Err("nothing is selected".into()),
+            };
+            let len = cb.len();
+            s.clipboard = cb;
+            if cut {
+                s.history.seal();
+                s.history
+                    .apply(&del, s.limits, None)
+                    .map_err(|e| e.to_string())?;
+                let mut v = self.doc_changed(s);
+                v["clipboard_ns"] = json!(len);
+                return Ok(v);
+            }
+            Ok(json!({ "clipboard_ns": len }))
+        })
+    }
+
+    fn editor_paste(&self, at: i64) -> Reply {
+        self.with_session(|s| {
+            if s.clipboard.is_empty() {
+                return Err("the clipboard is empty".into());
+            }
+            let op = EditOp::Paste {
+                at_tl_ns: at,
+                clipboard: s.clipboard.clone(),
+            };
+            s.history.seal();
+            s.history
+                .apply(&op, s.limits, None)
+                .map_err(|e| e.to_string())?;
+            Ok(self.doc_changed(s))
+        })
+    }
+
+    fn editor_play(&self, from: Option<i64>) -> Reply {
+        let start = self.with_session(|s| {
+            let dur = s.duration();
+            let mut at = from.unwrap_or(s.playhead).clamp(0, dur);
+            if at >= dur - 1_000_000 {
+                at = 0;
+            }
+            s.playhead = at;
+            s.playing = true;
+            Ok(at)
+        })?;
+        if let Some(p) = lock(&self.editor.playback).as_ref() {
+            p.play(start);
+        }
+        self.editor.poke();
+        self.emit_playhead(start, true);
+        Ok(json!({ "playhead_tl_ns": start, "playing": true }))
+    }
+
+    pub fn editor_pause(&self) -> Reply {
+        let now = lock(&self.editor.playback)
+            .as_ref()
+            .filter(|p| p.playing())
+            .map(|p| p.now_tl());
+        if let Some(p) = lock(&self.editor.playback).as_ref() {
+            p.pause();
+        }
+        let at = self.with_session(|s| {
+            if s.playing
+                && let Some(t) = now
+            {
+                s.playhead = t.clamp(0, s.duration());
+            }
+            s.playing = false;
+            Ok(s.playhead)
+        })?;
+        self.editor.poke();
+        self.emit_playhead(at, false);
+        Ok(json!({ "playhead_tl_ns": at, "playing": false }))
+    }
+
+    pub fn editor_seek(&self, tl: i64) -> Reply {
+        let playing = self.with_session(|s| {
+            s.playhead = tl.clamp(0, s.duration());
+            Ok(s.playing)
+        })?;
+        if playing && let Some(p) = lock(&self.editor.playback).as_ref() {
+            p.play(tl);
+        }
+        self.editor.poke();
+        Ok(Value::Null)
+    }
+
+    pub fn emit_playhead(&self, tl: i64, playing: bool) {
+        self.emit(
+            "editor-playhead",
+            json!({ "tl_ns": tl, "playing": playing }),
+        );
+    }
+
+    pub fn editor_save_now(&self) {
+        self.editor_save(false);
+    }
+
+    /// Writes outside the session lock, which playback takes every frame; saves run one at a
+    /// time so an older revision never lands after a newer one.
+    fn editor_save(&self, force: bool) {
+        static SAVING: Mutex<()> = Mutex::new(());
+        let _one_at_a_time = lock(&SAVING);
+        let (dir, rev, p) = {
+            let guard = lock(&self.editor.session);
+            let Some(s) = guard.as_ref() else { return };
+            let rev = s.history.revision();
+            if !force && rev == s.saved_rev {
+                return;
+            }
+            let mut p = (*s.project).clone();
+            s.history.doc().apply_to(&mut p);
+            (s.dir.clone(), rev, p)
+        };
+        if let Err(e) = p.save(&dir) {
+            tracing::warn!(dir = %dir.display(), "autosave: {e}");
+            return;
+        }
+        let mut guard = lock(&self.editor.session);
+        if let Some(s) = guard.as_mut().filter(|s| s.dir == dir) {
+            s.saved_rev = rev;
+            s.project = Arc::new(p);
+            if s.history.revision() == rev {
+                s.changed_at = None;
+            }
+        }
+    }
+
+    pub fn editor_autosave_tick(&self) {
+        let due = lock(&self.editor.session)
+            .as_ref()
+            .and_then(|s| s.changed_at)
+            .is_some_and(|t| t.elapsed() >= AUTOSAVE_AFTER);
+        if due {
+            self.editor_save_now();
+        }
+    }
+
+    fn editor_background_image(&self, path: &str) -> Reply {
+        let dir = self.with_session(|s| Ok(s.dir.clone()))?;
+        let src = Path::new(path);
+        let meta = std::fs::metadata(src).map_err(|e| format!("{}: {e}", src.display()))?;
+        if !meta.is_file() {
+            return Err(format!("{} is not an image file.", src.display()));
+        }
+        if meta.len() > MAX_BACKGROUND_BYTES {
+            return Err(format!(
+                "{} is too large for a background (the limit is {} MB).",
+                src.display(),
+                MAX_BACKGROUND_BYTES / (1024 * 1024)
+            ));
+        }
+        let bg = sc_core::project::copy_background_asset(src, &dir).map_err(|e| e.to_string())?;
+        serde_json::to_value(bg).map_err(|e| e.to_string())
+    }
+
+    pub fn editor_close(&self) -> Reply {
+        self.editor_close_then(true)
+    }
+
+    /// `settle`: move the folder to a changed title; skipped when it is about to be deleted.
+    pub fn editor_close_then(&self, settle: bool) -> Reply {
+        let _ = self.editor_pause();
+        self.editor_save_now();
+        if let Some(p) = lock(&self.editor.playback).take() {
+            p.pause();
+        }
+        let closed = lock(&self.editor.session).take();
+        self.editor.kick();
+        if let Some(s) = closed.filter(|_| settle) {
+            self.settle_folder(s);
+        }
+        Ok(Value::Null)
+    }
+
+    /// The pauses the current threshold finds, as timeline ranges, without changing anything.
+    fn editor_silences(&self, threshold_db: Option<f32>, min_ms: i64, pad_ms: i64) -> Reply {
+        let (id, dir, project, doc, cached) = self.with_session(|s| {
+            Ok((
+                s.id,
+                s.dir.clone(),
+                s.project.clone(),
+                s.history.doc().clone(),
+                s.loudness.clone(),
+            ))
+        })?;
+        let tracks: Vec<String> = sc_player::audio::audio_track_ids(&project)
+            .into_iter()
+            .filter(|t| !doc.audio_mix.get(t).is_some_and(|m| m.muted))
+            .collect();
+        if tracks.is_empty() {
+            return Err("This recording has no sound to find pauses in.".into());
+        }
+        let _one_scan = lock(&self.editor.scan);
+        let cached = lock(&self.editor.session)
+            .as_ref()
+            .filter(|s| s.id == id)
+            .and_then(|s| s.loudness.clone())
+            .or(cached);
+        let loud = match cached.filter(|l| l.tracks == tracks) {
+            Some(l) => l,
+            None => {
+                let db = crate::editor_media::loudness_db(self, &dir, &project, &tracks)?;
+                let l = Arc::new(Loudness { tracks, db });
+                if let Some(s) = lock(&self.editor.session).as_mut().filter(|s| s.id == id) {
+                    s.loudness = Some(l.clone());
+                }
+                l
+            }
+        };
+        let suggested = sc_core::silence::suggested_threshold(&loud.db);
+        let rule = sc_core::silence::QuietRule {
+            threshold_db: threshold_db.unwrap_or(suggested).clamp(-80.0, -5.0),
+            min_ns: min_ms.clamp(100, 10_000) * 1_000_000,
+            pad_ns: pad_ms.clamp(0, 1_000) * 1_000_000,
+        };
+        let window = 1_000_000_000 / i64::from(crate::editor_media::PEAKS_PER_S);
+        let spans = sc_core::silence::quiet_spans(&loud.db, window, rule);
+        let ranges = sc_core::silence::on_doc(&doc, &spans);
+        let removed: i64 = ranges.iter().map(|(a, b)| b - a).sum();
+        Ok(json!({
+            "ranges": ranges,
+            "removed_ns": removed,
+            "duration_ns": doc.duration(),
+            "threshold_db": rule.threshold_db,
+            "suggested_db": suggested,
+        }))
+    }
+
+    pub fn editor_retitle(&self, title: &str) -> Result<(), String> {
+        self.with_session(|s| {
+            let mut p = (*s.project).clone();
+            p.title = title.to_string();
+            s.project = Arc::new(p);
+            s.retitled = true;
+            Ok(())
+        })?;
+        self.editor_save(true);
+        Ok(())
+    }
+
+    /// A project leaving the editor after a title change: its folder follows the title.
+    fn settle_folder(&self, s: Session) {
+        if s.retitled {
+            self.move_folder_to_title(&s.dir, &s.project.title);
+        }
+    }
+
+    pub fn editor_dir(&self) -> Option<PathBuf> {
+        lock(&self.editor.session).as_ref().map(|s| s.dir.clone())
+    }
+
+    /// Rebuilds the audio output (docs/PLAN.md D.6: interruptions, route changes, foreground).
+    pub fn editor_audio_reset(&self) {
+        let Some((project, dir, doc, playing)) = lock(&self.editor.session).as_ref().map(|s| {
+            (
+                s.project.clone(),
+                s.dir.clone(),
+                s.history.doc().clone(),
+                s.playing,
+            )
+        }) else {
+            return;
+        };
+        let old = lock(&self.editor.playback).take();
+        let at = old.as_ref().filter(|p| p.playing()).map(|p| p.now_tl());
+        if let Some(p) = old {
+            p.pause();
+        }
+        let p = sc_player::output::Playback::start(project, &dir, self.decoder.clone(), doc);
+        if playing {
+            let from = at.unwrap_or_else(|| {
+                lock(&self.editor.session)
+                    .as_ref()
+                    .map_or(0, |s| s.playhead)
+            });
+            p.play(from);
+        }
+        *lock(&self.editor.playback) = Some(p);
+        self.editor.poke();
+    }
+
+    pub fn editor_set_active(&self, active: bool) {
+        self.set_active_flag(active);
+        if active {
+            self.editor.kick();
+            return;
+        }
+        let _ = self.editor_pause();
+        self.editor_save_now();
+        self.editor.kick();
+        if !self.editor.await_layer(|l| l.parked || !l.alive) {
+            tracing::warn!("set_active(false): the render thread did not park in time");
+        }
+        drop(lock(&self.editor.gpu));
+    }
+
+    pub fn render_parked(&self) -> bool {
+        lock(&self.editor.layer).parked
+    }
+
+    pub fn editor_memory_warning(&self) {
+        if let Some(s) = lock(&self.editor.session).as_mut() {
+            s.loudness = None;
+        }
+        self.editor.trim.store(true, Ordering::SeqCst);
+        self.editor.kick();
+    }
+
+    pub fn editor_attach_layer(&self, ptr: u64, w: u32, h: u32) -> Result<(), String> {
+        let ptr = usize::try_from(ptr).map_err(|_| "bad layer pointer".to_string())?;
+        if ptr == 0 {
+            return Err("null layer".into());
+        }
+        let serial = {
+            let mut l = lock(&self.editor.layer);
+            l.serial += 1;
+            l.want = Some(LayerReq {
+                ptr,
+                size: SizePx {
+                    w: w.max(2),
+                    h: h.max(2),
+                },
+            });
+            l.error = None;
+            l.serial
+        };
+        self.editor.kick();
+        if !self.editor.await_layer(|l| l.applied >= serial || !l.alive) {
+            return Err("the renderer did not take the layer in time".into());
+        }
+        let l = lock(&self.editor.layer);
+        if !l.alive {
+            return Err("the renderer is not running".into());
+        }
+        match &l.error {
+            Some(e) if l.applied == serial => Err(e.clone()),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn editor_resize(&self, w: u32, h: u32) {
+        if let Some(want) = lock(&self.editor.layer).want.as_mut() {
+            want.size = SizePx {
+                w: w.max(2),
+                h: h.max(2),
+            };
+        }
+        self.editor.kick();
+    }
+
+    pub fn editor_detach_layer(&self) {
+        let serial = {
+            let mut l = lock(&self.editor.layer);
+            if l.want.is_none() && l.applied == l.serial {
+                return;
+            }
+            l.serial += 1;
+            l.want = None;
+            l.serial
+        };
+        self.editor.kick();
+        if !self.editor.await_layer(|l| l.applied >= serial || !l.alive) {
+            tracing::warn!("detach_layer: the render thread did not drop the surface in time");
+        }
+    }
+}
+
+/// A handle on the engine's open project (docs/PLAN.md G.2). Calls fail once another project
+/// is opened or the editor is closed.
+#[derive(uniffi::Object)]
+pub struct EditorSession {
+    engine: Arc<Engine>,
+    id: u64,
+}
+
+impl std::fmt::Debug for EditorSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EditorSession")
+            .field("id", &self.id)
+            .finish()
+    }
+}
+
+impl EditorSession {
+    pub fn new(engine: Arc<Engine>, id: u64) -> EditorSession {
+        EditorSession { engine, id }
+    }
+
+    pub fn engine(&self) -> &Arc<Engine> {
+        &self.engine
+    }
+
+    fn current(&self) -> Result<(), String> {
+        if self.engine.editor_id() == Some(self.id) {
+            Ok(())
+        } else {
+            Err("this editor was closed".into())
+        }
+    }
+
+    /// `call` with a parsed reply, for Rust callers and tests.
+    pub fn call_value(&self, action: &str, args: &Value) -> Reply {
+        self.current()?;
+        self.engine.editor(action, args)
+    }
+}
+
+impl Drop for EditorSession {
+    fn drop(&mut self) {
+        if self.engine.editor_id() == Some(self.id) {
+            let _ = self.engine.editor_close();
+        }
+    }
+}
+
+#[uniffi::export]
+impl EditorSession {
+    pub fn call(&self, action: String, args_json: String) -> ScResult<String> {
+        let args = crate::engine::parse_args(&args_json)?;
+        let v = self.call_value(&action, &args).map_err(ScError::from)?;
+        Ok(v.to_string())
+    }
+
+    pub fn seek(&self, tl_ns: i64) {
+        if self.current().is_ok() {
+            let _ = self.engine.editor_seek(tl_ns);
+        }
+    }
+
+    pub fn attach_layer(&self, layer: u64, width_px: u32, height_px: u32) -> ScResult<()> {
+        self.current().map_err(ScError::from)?;
+        self.engine
+            .editor_attach_layer(layer, width_px, height_px)
+            .map_err(ScError::from)
+    }
+
+    pub fn resize(&self, width_px: u32, height_px: u32) {
+        self.engine.editor_resize(width_px, height_px);
+    }
+
+    /// Returns after the render thread has dropped the surface.
+    pub fn detach_layer(&self) {
+        self.engine.editor_detach_layer();
+    }
+
+    pub fn audio_reset(&self) {
+        if self.current().is_ok() {
+            self.engine.editor_audio_reset();
+        }
+    }
+
+    /// `settings_json` is an `ExportSettings`; the project is saved first.
+    pub fn start_export(
+        &self,
+        settings_json: String,
+        out_path: String,
+    ) -> ScResult<Arc<ExportRun>> {
+        self.current().map_err(ScError::from)?;
+        let settings: sc_export::settings::ExportSettings = serde_json::from_str(&settings_json)?;
+        let settings = settings.normalized();
+        crate::exports::phone_format_ok(&settings).map_err(ScError::from)?;
+        let _ = self.engine.editor_pause();
+        self.engine.editor_save_now();
+        self.engine
+            .remember_export_settings(&settings)
+            .map_err(ScError::from)?;
+        let dir = self
+            .engine
+            .editor_dir()
+            .ok_or_else(|| ScError::msg("no project is open in the editor"))?;
+        let run = ExportRun::start(ExportStart {
+            project_dir: dir.clone(),
+            settings,
+            out_path: PathBuf::from(out_path),
+            export_id: dir.to_string_lossy().into_owned(),
+            decoder: self.engine.decoder.clone(),
+            events: Arc::new(crate::engine::ExportEvents {
+                engine: Arc::downgrade(&self.engine),
+                inner: self.engine.events.clone(),
+            }),
+        })?;
+        self.engine.export_started(&dir, &run);
+        Ok(run)
+    }
+
+    pub fn close(&self) -> ScResult<()> {
+        if self.current().is_ok() {
+            self.engine.editor_close().map_err(ScError::from)?;
+        }
+        Ok(())
+    }
+}
