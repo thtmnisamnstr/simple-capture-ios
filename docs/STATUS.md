@@ -11,6 +11,21 @@ stopping; gates stay open until the owner runs them on a device.
 - The repo had no LICENSE (Part A.1 expected `gh repo create --license mit` to add one); M0.1 adds it with the desktop's copyright line.
 - `sc-iphone` is created from the `iPhone 18 Pro` device type on the newest installed iOS runtime.
 
+## Device measurements taken by the agent (owner's iPad, 2026-12-02)
+
+With the owner's go-ahead the agent ran the Lab (quick mode, debug build) on the owner's iPad Pro
+11-inch (iPad8,1, A12X, iPadOS 26.7.2). These are not gate passes: the M0 gate still needs the
+owner on an iPhone, and Two cameras needs the camera prompt answered on the device.
+
+| Lab item | Result |
+|---|---|
+| Text (M0.6) | PASS: FreeType, 0 characters without a font, colour emoji |
+| Render (M0.8) | PASS: slowest second 59.4 fps, 0 frames while parked, frames after resuming |
+| Audio clock (M0.9) | PASS: largest drift 1.1 ms over 10 s (limit ±20 ms) |
+| Export (M0.10) | PASS: avc1 1920×1080 30 fps, BT.709, AAC 48 kHz stereo, 0 ms audio gap, 1.68× real time (0.53× before ADR-039) |
+| Decode (M0.11) | PASS: 300/300 frames at 674 fps, 1080p HEVC, memory growth 0.1 MB |
+| Two cameras (M0.12) | not run (needs the camera prompt answered on the device) |
+
 ## Tasks
 
 - [x] M0.1 Repo skeleton: `just doctor` exits 0 (creates sc-iphone from iPhone 18 Pro on iOS 27.2; warns on the provisional pin)

@@ -18,5 +18,10 @@ unwrap_used = "warn"
 [profile.dev.package."*"]
 opt-level = 3
 
+# Per-frame export work (NV12 interleave, audio blocks) lives in sc-mobile itself; unoptimised it
+# halves export speed on a device even in debug builds (docs/DECISIONS.md ADR-039).
+[profile.dev.package.sc-mobile]
+opt-level = 3
+
 [profile.release]
 debug = 1

@@ -1234,3 +1234,18 @@ replaces or fills in.
   `OrientationLockAppDelegate`. When an app-wide audio session coordinator lands,
   `RecordAudioSession` should delegate to it. Camera preview, rotation and the microphone level
   on real hardware are ★ gate items (M2).
+
+## ADR-039: sc-mobile is optimised in debug builds too
+
+- **Status:** Accepted (2026-12-02). Extends docs/PLAN.md D.2 (`[profile.dev.package."*"]`).
+- **Context:** The Lab's Export item on the owner's iPad (iPad8,1, iPadOS 26.7.2, debug build)
+  wrote a correct 1080p30 file at 0.53× real time. The engine crates were already built at
+  opt-level 3 by `[profile.dev.package."*"]`, but that does not cover workspace members, so the
+  per-frame code in sc-mobile itself (I420 → NV12 interleave in `export_run.rs`) ran unoptimised.
+- **Evidence:** Same device, same quick Export item: 0.53× before, 1.68× after (every other check
+  unchanged and passing).
+- **Decision:** `rust/Cargo.toml` adds `[profile.dev.package.sc-mobile] opt-level = 3`.
+- **Alternatives:** Writing NV12 straight into locked pixel-buffer planes through an `extern "C"`
+  function (the M0.10 fallback) — not needed while 1× is met with room to spare.
+- **Consequences:** Debug builds of sc-mobile compile a little slower; device timings in debug
+  builds now reflect release behaviour.

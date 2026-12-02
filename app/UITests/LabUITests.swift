@@ -38,7 +38,9 @@ final class LabUITests: XCTestCase {
             NSPredicate(format: "label BEGINSWITH 'Frames: '")
         ).firstMatch
         guard label.exists else { return -1 }
-        return Int(label.label.dropFirst("Frames: ".count).prefix { $0.isNumber }) ?? -1
+        // "Frames: 2,432": drop the grouping separators before reading the number.
+        let digits = label.label.dropFirst("Frames: ".count).prefix { $0.isNumber || $0 == "," || $0 == "." || $0 == "\u{202F}" || $0 == " " }
+        return Int(digits.filter(\.isNumber)) ?? -1
     }
 
     @MainActor
@@ -47,8 +49,18 @@ final class LabUITests: XCTestCase {
         app.launchArguments = ["-scScreen", "lab", "-scLab", "render"]
         app.launch()
         let result = app.descendants(matching: .any).matching(identifier: "lab-result-render").firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 60), "the Render item finished")
+        // The test pattern pushes the list down and SwiftUI builds rows lazily, so scroll to the
+        // result while waiting for it, then back to the frame counter at the top.
+        let deadline60 = Date().addingTimeInterval(60)
+        while !result.exists && Date() < deadline60 {
+            app.swipeUp()
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+        }
+        XCTAssertTrue(result.exists, "the Render item finished")
         XCTAssertTrue(["PASS", "FAIL"].contains(result.label), result.label)
+        for _ in 0..<6 where !app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Frames: '")).firstMatch.exists {
+            app.swipeDown()
+        }
         let before = frames(app)
         XCTAssertGreaterThan(before, 0, "the pattern presented frames")
         for _ in 0..<10 {
@@ -61,6 +73,7 @@ final class LabUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         }
         XCTAssertGreaterThan(frames(app), before, "the frame counter advanced after the cycles")
+        for _ in 0..<6 where !app.buttons["lab-run-all"].exists { app.swipeDown() }
         XCTAssertTrue(app.buttons["lab-run-all"].exists, "still on the Lab screen")
     }
 

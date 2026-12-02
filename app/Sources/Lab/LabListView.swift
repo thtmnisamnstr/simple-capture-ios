@@ -202,6 +202,9 @@
                 }
             }
             .padding(.vertical, 6)
+            // Keep the children's own identifiers (lab-run-<item>): an identifier on a plain
+            // container would replace them.
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("lab-item-\(item.rawValue)")
         }
 
