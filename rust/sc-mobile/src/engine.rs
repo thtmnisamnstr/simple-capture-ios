@@ -630,9 +630,9 @@ pub mod demo {
     const MS: i64 = 1_000_000;
     pub const CLICK_MS: i64 = 30;
 
-    /// Optional args: `seconds` (2..=600, default 10), `camera`, `title`, `sctrk`.
+    /// Optional args: `seconds` (2..=600, default 6), `camera`, `title`, `sctrk`.
     pub fn make(engine: &Engine, args: &Value) -> Result<PathBuf, String> {
-        let seconds: i64 = opt_arg::<i64>(args, "seconds")?.unwrap_or(10).clamp(2, 600);
+        let seconds: i64 = opt_arg::<i64>(args, "seconds")?.unwrap_or(6).clamp(2, 600);
         let camera = opt_arg::<bool>(args, "camera")?.unwrap_or(false);
         let title = opt_arg::<String>(args, "title")?.unwrap_or_else(|| "Demo".into());
         let sctrk = opt_arg::<bool>(args, "sctrk")?.unwrap_or(false);
@@ -682,6 +682,8 @@ pub mod demo {
         fn order(sctrk: bool) -> &'static [Kind] {
             if sctrk || !cfg!(any(target_os = "macos", target_os = "ios")) {
                 &[Kind::Sctrk]
+            } else if cfg!(target_env = "sim") {
+                &[Kind::H264, Kind::Hevc, Kind::Sctrk]
             } else {
                 &[Kind::Hevc, Kind::H264, Kind::Sctrk]
             }

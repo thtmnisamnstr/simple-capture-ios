@@ -100,7 +100,10 @@ pub fn render_loop(core: Weak<Engine>) {
         let Some(core) = core.upgrade() else { return };
         let epoch = core.editor.epoch.load(Ordering::SeqCst);
         let (serial, want) = {
-            let l = lock(&core.editor.layer);
+            let mut l = lock(&core.editor.layer);
+            if l.serial != sink_gen {
+                l.taking = l.serial;
+            }
             (l.serial, l.want)
         };
         if serial != sink_gen {
@@ -125,7 +128,10 @@ pub fn render_loop(core: Weak<Engine>) {
             });
         }
         if !core.is_active() {
-            ack(&core, |l| l.parked = true);
+            ack(&core, |l| {
+                l.parked = true;
+                l.park_ack = l.park_req;
+            });
             core.editor_autosave_tick();
             shown = None;
             wait(&core, epoch, Duration::from_millis(250));
@@ -143,7 +149,7 @@ pub fn render_loop(core: Weak<Engine>) {
             wait(&core, epoch, Duration::from_millis(500));
             continue;
         };
-        if core.editor.trim.swap(false, Ordering::SeqCst) && !snap.playing {
+        if !snap.playing && core.editor.trim.swap(false, Ordering::SeqCst) {
             video = None;
             seen = None;
             continue;
@@ -158,7 +164,10 @@ pub fn render_loop(core: Weak<Engine>) {
                         core.decoder.clone(),
                         doc,
                     ) {
-                        Ok(v) => Some((snap.id, v)),
+                        Ok(v) => {
+                            core.editor.preview_opens.fetch_add(1, Ordering::SeqCst);
+                            Some((snap.id, v))
+                        }
                         Err(e) => {
                             tracing::warn!("editor preview: {e}");
                             None

@@ -47,8 +47,8 @@ enum   ScError { Message { text } }
 | `app(action, args_json) throws -> String` | Actions below. |
 | `recording_begin`, `recording_finish`, `recording_discard`, `add_tracks` | docs/FFI_RECORDING.md. `finish`, `discard` and `add_tracks` emit `library-changed` on success. `add_tracks` fails while the editor has that project open. |
 | `open_editor(dir) throws -> EditorSession` | `dir` is the absolute project folder. Opening a project closes the one that was open (its `EditorSession` then fails every call with "this editor was closed"). Emits `editor-open`; starts the waveform and thumbnail thread (`editor-media`). Fails for a project in state `recording`. |
-| `set_active(active)` | Synchronous. `false` returns only after: playback is paused (an `editor-playhead` with `playing:false` is emitted), unsaved edits are written to `project.json`, the render thread is parked, and no thumbnail or poster render is running. Call it from `sceneWillResignActive`. `true` resumes; follow it with `audio_reset()` and a `resize`. No GPU work starts while inactive: `poster` fails, thumbnails wait. |
-| `memory_warning()` | Drops the silence-detection loudness cache and reopens the preview's decoders (freeing their caches). The session stays usable. |
+| `set_active(active)` | Synchronous. `false` returns only after: playback is paused (an `editor-playhead` with `playing:false` is emitted), unsaved edits are written to `project.json`, the render thread has parked after this call (an earlier park does not count), and no thumbnail or poster render is running. Call it from `sceneWillResignActive`. `true` resumes; follow it with `audio_reset()` and a `resize`. No GPU work starts while inactive: `poster` fails, thumbnails wait. |
+| `memory_warning()` | Drops the silence-detection loudness cache and reopens the preview's decoders (freeing their caches); during playback the reopen waits until playback pauses. The session stays usable. |
 
 ### `app` actions
 
@@ -65,7 +65,7 @@ enum   ScError { Message { text } }
 | `export_options` | `{name?}` | `ExportOptions` for the library project `name`, or the open editor's project when `name` is absent. Extra key `formats: ["mp4","mov","gif"]` lists what the phone writes. `available.video.<codec>.{best,fast}` is true for `h264` and `hevc` only; `gifski` is false. | `app-export-options.json` |
 | `export_preset_save` | `{name, settings: ExportSettings}` | the export store `{last_format, per_format, presets}` | `app-export-preset-save.json` |
 | `export_preset_delete` | `{name}` | the export store | `app-export-preset-delete.json` |
-| `debug_make_demo` | `{seconds?: 2..600 = 10, camera?: false, title?: "Demo", sctrk?: false}` | `LibraryItem` of the new project. Debug builds only. Emits `library-changed`. | `app-debug-make-demo.json` |
+| `debug_make_demo` | `{seconds?: 2..600 = 6, camera?: false, title?: "Demo", sctrk?: false}` | `LibraryItem` of the new project. Debug builds only. Emits `library-changed`. | `app-debug-make-demo.json` |
 
 `LibraryItem` is `{dir, title, created_at, state, duration_ns, edited_ns, bytes, has_camera,
 modified_s, recovery?}` (`state`: `recording`, `finalized`, `recovered`, `damaged`; `recovery`
@@ -75,8 +75,10 @@ The demo project (M1.2) is 1280×720 at 30 fps with a mono 48 kHz `mic` track ca
 1 kHz click at the start of every second; the top eighth of the picture flashes white on the
 frame of each click, so sync is visible. With `camera: true` it adds a 480×480 `camera` track
 and the default bubble. Tracks are `.mov` written through AVFoundation (HEVC, falling back to
-H.264 when the device or simulator cannot encode HEVC, then to the synthetic `.sctrk` format);
-`sctrk: true` forces `.sctrk`, which the engine reads on every platform.
+H.264 when the device cannot encode HEVC, then to the synthetic `.sctrk` format; the simulator
+tries H.264 first because its HEVC encoder is software and about six times slower than real
+time); `sctrk: true` forces `.sctrk`, which the engine reads on every platform. Writing takes
+about real time (6 s by default), so call it from the `EngineClient` actor, never the main actor.
 
 ## `EditorSession`
 
@@ -84,12 +86,12 @@ H.264 when the device or simulator cannot encode HEVC, then to the synthetic `.s
 |---|---|
 | `call(action, args_json) throws -> String` | The desktop editor dispatcher, actions below. |
 | `seek(tl_ns)` | Same as `call("seek")` without a reply; safe from the main thread. Ignored on a closed session. |
-| `attach_layer(layer, width_px, height_px) throws` | `layer` is `UInt64(UInt(bitPattern: Unmanaged.passUnretained(metalLayer).toOpaque()))`. Set `contentsScale` and `drawableSize` first; the size is in drawable pixels. Returns once the render thread has made the surface (or failed). A second attach replaces the first. |
+| `attach_layer(layer, width_px, height_px) throws` | `layer` is `UInt64(UInt(bitPattern: Unmanaged.passUnretained(metalLayer).toOpaque()))`. Set `contentsScale` and `drawableSize` first; the size is in drawable pixels. Returns once the render thread has made the surface (or failed). A second attach replaces the first. **If it throws, the engine holds no reference to the layer** (a request the render thread did not pick up within 5 s is withdrawn, and any earlier attached layer is dropped too), so Swift may treat the view as not attached; calling `detach_layer()` afterwards is still safe and cheap. Keep the layer alive until attach returns either way. |
 | `resize(width_px, height_px)` | New drawable size; safe from the main thread. |
 | `detach_layer()` | Synchronous: the surface is dropped before it returns. Keep the layer alive until then. |
 | `audio_reset()` | Rebuilds the audio output (interruption ended, route change, foreground). Keeps playing if it was. |
 | `start_export(settings_json, out_path) throws -> ExportRun` | `settings_json` is an `ExportSettings` object. Pauses, saves the project, refuses anything but MP4/MOV with H.264 or HEVC and AAC or no sound, and GIF (the desktop's MOV default is ProRes + PCM, so set `video` and `audio` before exporting MOV), remembers the settings per format in the export store, then hands over to `ExportRun`. Export events carry `id` = the project folder path. |
-| `close() throws` | Pauses, saves, moves the folder to a changed title, releases the project. Closing twice is fine. Dropping the last reference to the current session closes it too. |
+| `close() throws` | Pauses, saves, moves the folder to a changed title, releases the project. Closing twice is fine. Dropping the last reference to the current session closes it too. Both act only on this handle's own session: closing or dropping a stale handle (one whose project was replaced by a later `open_editor`) never touches the project that is open now, even when it races that `open_editor` on another thread. |
 
 ### `call` actions
 

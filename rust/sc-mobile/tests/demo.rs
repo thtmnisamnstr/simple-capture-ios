@@ -2,6 +2,7 @@ mod common;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use common::{Rig, call};
 use sc_core::project::{ProjectState, ProjectV1};
@@ -50,7 +51,7 @@ fn demo_project_has_real_tracks_and_a_click_every_second() {
     let ids: Vec<&str> = p.recording.tracks.iter().map(|t| t.id.as_str()).collect();
     assert_eq!(ids, ["screen-000", "mic", "camera"]);
     let screen = &p.recording.tracks[0];
-    if cfg!(target_os = "macos") {
+    if cfg!(any(target_os = "macos", target_os = "ios")) {
         assert!(screen.file.ends_with(".mov"), "{}", screen.file);
         assert_eq!(screen.container, "mov_fragmented");
         assert!(matches!(screen.codec.as_str(), "hevc" | "h264"));
@@ -110,6 +111,20 @@ fn demo_project_has_real_tracks_and_a_click_every_second() {
         .expect("open");
     let st = call(&s, "state", json!({})).expect("state");
     assert_eq!(st["rec_len_ns"], 4_000_000_000i64);
+    assert!(
+        common::eventually(Duration::from_secs(5), || rig.engine.preview_opens() >= 1),
+        "the preview opens the demo's tracks"
+    );
+    call(&s, "play", json!({})).expect("play");
+    assert!(
+        rig.events
+            .wait_for("editor-playhead", Duration::from_secs(5), |v| v["playing"]
+                == true
+                && v["tl_ns"].as_i64().is_some_and(|t| t > 1_000_000_000))
+            .is_some(),
+        "the demo plays"
+    );
+    call(&s, "pause", json!({})).expect("pause");
     let lib = rig.app("library", json!({})).expect("library");
     assert_eq!(lib["items"][0]["dir"], json!(dir));
 }

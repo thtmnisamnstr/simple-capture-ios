@@ -614,3 +614,90 @@ fn memory_warning_keeps_the_session_usable() {
     .expect("edit after a memory warning");
     call(&s, "silences", json!({})).expect("silences after a memory warning");
 }
+
+#[test]
+fn a_memory_warning_during_playback_reopens_the_decoders_once_paused() {
+    let rig = Rig::new("memplay");
+    let spec = Spec {
+        mic: None,
+        camera: false,
+        seconds: 3,
+        ..Spec::default()
+    };
+    let dir = make_project(&rig.projects(), &spec);
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    assert!(
+        eventually(Duration::from_secs(5), || rig.engine.preview_opens() >= 1),
+        "the preview opens its decoders"
+    );
+    let opened = rig.engine.preview_opens();
+    call(&s, "play", json!({})).expect("play");
+    rig.engine.memory_warning();
+    std::thread::sleep(Duration::from_millis(400));
+    call(&s, "pause", json!({})).expect("pause");
+    assert!(
+        eventually(Duration::from_secs(5), || rig.engine.preview_opens()
+            > opened),
+        "the trim waits for a paused pass instead of being lost"
+    );
+}
+
+#[test]
+fn set_active_false_waits_for_a_fresh_park_each_time() {
+    let rig = Rig::new("toggle");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let _s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    for i in 0..30 {
+        rig.engine.set_active(false);
+        assert!(rig.engine.render_parked(), "parked on return ({i})");
+        rig.engine.set_active(true);
+        assert!(
+            !rig.engine.render_parked(),
+            "set_active(true) clears the old park ({i})"
+        );
+    }
+    rig.engine.set_active(false);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(rig.engine.render_parked(), "stays parked while inactive");
+    rig.engine.set_active(true);
+}
+
+#[test]
+fn a_stale_handle_dropped_during_open_never_closes_the_new_project() {
+    let rig = Rig::new("stale");
+    let a = make_project(&rig.projects(), &Spec::default());
+    let spec = Spec {
+        folder: "2026-12-01 12.00.00 Other.sc",
+        title: "Other",
+        ..Spec::default()
+    };
+    let b = make_project(&rig.projects(), &spec);
+    for i in 0..20 {
+        let old = rig
+            .engine
+            .clone()
+            .open_editor(a.to_string_lossy().into())
+            .expect("open a");
+        let dropper = std::thread::spawn(move || drop(old));
+        let new = rig
+            .engine
+            .clone()
+            .open_editor(b.to_string_lossy().into())
+            .expect("open b");
+        dropper.join().expect("drop thread");
+        assert_eq!(
+            state(&new)["title"],
+            "Other",
+            "the new project stays open ({i})"
+        );
+        new.close().expect("close");
+    }
+}

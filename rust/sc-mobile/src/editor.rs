@@ -19,6 +19,8 @@ use crate::error::{ScError, ScResult};
 use crate::export_run::{ExportRun, ExportStart};
 
 pub const AUTOSAVE_AFTER: Duration = Duration::from_millis(400);
+/// Saves run one at a time so an older revision never lands after a newer one.
+static SAVING: Mutex<()> = Mutex::new(());
 /// How long `set_active(false)`, `attach_layer` and `detach_layer` wait for the render thread.
 const HANDSHAKE: Duration = Duration::from_secs(5);
 
@@ -52,6 +54,19 @@ impl Session {
     }
 }
 
+/// The last save of a session that has left the editor.
+fn save_closed(s: &Session) {
+    let _one_at_a_time = lock(&SAVING);
+    if s.history.revision() == s.saved_rev {
+        return;
+    }
+    let mut p = (*s.project).clone();
+    s.history.doc().apply_to(&mut p);
+    if let Err(e) = p.save(&s.dir) {
+        tracing::warn!(dir = %s.dir.display(), "save on close: {e}");
+    }
+}
+
 /// The `CAMetalLayer` Swift attached, in drawable pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LayerReq {
@@ -66,8 +81,15 @@ pub struct LayerState {
     /// Bumped by attach and detach; `applied` is the newest one the render thread has acted on.
     pub serial: u64,
     pub applied: u64,
+    /// The `serial` the render thread has read `want` for. From then on it may be making a
+    /// surface from that pointer, so an attach that times out must not withdraw it.
+    pub taking: u64,
     pub error: Option<String>,
     pub parked: bool,
+    /// Bumped by `set_active(false)`; the render thread copies it into `park_ack` when it
+    /// parks, so each call waits for a park that happened after it asked.
+    pub park_req: u64,
+    pub park_ack: u64,
     pub alive: bool,
 }
 
@@ -86,6 +108,8 @@ pub struct EditorHost {
     /// Every request that a sleeping render thread must not miss bumps this.
     pub epoch: AtomicU64,
     pub trim: AtomicBool,
+    /// How many times the render thread has opened the preview's decoders.
+    pub preview_opens: AtomicU64,
 }
 
 impl EditorHost {
@@ -252,26 +276,20 @@ impl Engine {
         );
         let fps = project.recording.screen.fps_requested.clamp(1, 120);
         let project = Arc::new(project);
-        if let Some(p) = lock(&self.editor.playback).take() {
-            p.pause();
-        }
-        *lock(&self.editor.playback) = Some(sc_player::output::Playback::start(
+        let playback = sc_player::output::Playback::start(
             project.clone(),
             dir,
             self.decoder.clone(),
             doc.clone(),
-        ));
+        );
         let id = self.editor.next_id.fetch_add(1, Ordering::SeqCst) + 1;
-        let before = lock(&self.editor.session).take();
-        let retitled = match before {
-            Some(old) if old.dir == dir => old.retitled,
-            Some(old) => {
-                self.settle_folder(old);
-                false
-            }
-            None => false,
-        };
-        *lock(&self.editor.session) = Some(Session {
+        let mut g = lock(&self.editor.session);
+        let old_playback = lock(&self.editor.playback).replace(playback);
+        let before = g.take();
+        let retitled = before
+            .as_ref()
+            .is_some_and(|old| old.dir == dir && old.retitled);
+        *g = Some(Session {
             id,
             dir: dir.to_path_buf(),
             project: project.clone(),
@@ -290,6 +308,14 @@ impl Engine {
             retitled,
             loudness: None,
         });
+        drop(g);
+        if let Some(p) = old_playback {
+            p.pause();
+        }
+        if let Some(old) = before.filter(|old| old.dir != dir) {
+            save_closed(&old);
+            self.settle_folder(old);
+        }
         self.editor.kick();
         self.emit("editor-open", json!({ "project_dir": dir }));
         crate::editor_media::spawn(self, id, dir.to_path_buf(), project);
@@ -481,7 +507,6 @@ impl Engine {
     /// Writes outside the session lock, which playback takes every frame; saves run one at a
     /// time so an older revision never lands after a newer one.
     fn editor_save(&self, force: bool) {
-        static SAVING: Mutex<()> = Mutex::new(());
         let _one_at_a_time = lock(&SAVING);
         let (dir, rev, p) = {
             let guard = lock(&self.editor.session);
@@ -542,17 +567,39 @@ impl Engine {
 
     /// `settle`: move the folder to a changed title; skipped when it is about to be deleted.
     pub fn editor_close_then(&self, settle: bool) -> Reply {
-        let _ = self.editor_pause();
-        self.editor_save_now();
-        if let Some(p) = lock(&self.editor.playback).take() {
+        let Some(id) = self.editor_id() else {
+            return Ok(Value::Null);
+        };
+        self.editor_close_if(id, settle);
+        Ok(Value::Null)
+    }
+
+    /// Closes session `id` and nothing else: a stale handle dropped while another project
+    /// opens must not close the new one. The id is checked again under the session lock at
+    /// the moment the session is taken.
+    pub fn editor_close_if(&self, id: u64, settle: bool) {
+        let (s, playback) = {
+            let mut g = lock(&self.editor.session);
+            if !g.as_ref().is_some_and(|s| s.id == id) {
+                return;
+            }
+            let playback = lock(&self.editor.playback).take();
+            let Some(s) = g.take() else { return };
+            (s, playback)
+        };
+        let mut at = s.playhead;
+        if let Some(p) = playback {
+            if s.playing && p.playing() {
+                at = p.now_tl().clamp(0, s.duration());
+            }
             p.pause();
         }
-        let closed = lock(&self.editor.session).take();
         self.editor.kick();
-        if let Some(s) = closed.filter(|_| settle) {
+        self.emit_playhead(at, false);
+        save_closed(&s);
+        if settle {
             self.settle_folder(s);
         }
-        Ok(Value::Null)
     }
 
     /// The pauses the current threshold finds, as timeline ranges, without changing anything.
@@ -665,13 +712,19 @@ impl Engine {
     pub fn editor_set_active(&self, active: bool) {
         self.set_active_flag(active);
         if active {
+            lock(&self.editor.layer).parked = false;
             self.editor.kick();
             return;
         }
         let _ = self.editor_pause();
         self.editor_save_now();
+        let asked = {
+            let mut l = lock(&self.editor.layer);
+            l.park_req += 1;
+            l.park_req
+        };
         self.editor.kick();
-        if !self.editor.await_layer(|l| l.parked || !l.alive) {
+        if !self.editor.await_layer(|l| l.park_ack >= asked || !l.alive) {
             tracing::warn!("set_active(false): the render thread did not park in time");
         }
         drop(lock(&self.editor.gpu));
@@ -679,6 +732,10 @@ impl Engine {
 
     pub fn render_parked(&self) -> bool {
         lock(&self.editor.layer).parked
+    }
+
+    pub fn preview_opens(&self) -> u64 {
+        self.editor.preview_opens.load(Ordering::SeqCst)
     }
 
     pub fn editor_memory_warning(&self) {
@@ -709,7 +766,18 @@ impl Engine {
         };
         self.editor.kick();
         if !self.editor.await_layer(|l| l.applied >= serial || !l.alive) {
-            return Err("the renderer did not take the layer in time".into());
+            let mut l = lock(&self.editor.layer);
+            if l.taking < serial {
+                if l.serial == serial {
+                    l.want = None;
+                    l.serial += 1;
+                }
+                drop(l);
+                self.editor.kick();
+                return Err("the renderer did not take the layer in time".into());
+            }
+            drop(l);
+            while !self.editor.await_layer(|l| l.applied >= serial || !l.alive) {}
         }
         let l = lock(&self.editor.layer);
         if !l.alive {
@@ -790,9 +858,7 @@ impl EditorSession {
 
 impl Drop for EditorSession {
     fn drop(&mut self) {
-        if self.engine.editor_id() == Some(self.id) {
-            let _ = self.engine.editor_close();
-        }
+        self.engine.editor_close_if(self.id, true);
     }
 }
 
@@ -867,9 +933,7 @@ impl EditorSession {
     }
 
     pub fn close(&self) -> ScResult<()> {
-        if self.current().is_ok() {
-            self.engine.editor_close().map_err(ScError::from)?;
-        }
+        self.engine.editor_close_if(self.id, true);
         Ok(())
     }
 }
