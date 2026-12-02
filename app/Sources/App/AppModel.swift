@@ -1,14 +1,27 @@
 import Foundation
 import Observation
 
-/// App-wide state: where things live, the one `EngineClient`, and the event hub. Created once by
-/// `SimpleCaptureApp` and passed to every screen.
+/// App-wide state: where things live, the one `EngineClient`, the event hub, navigation and the
+/// launch sequence. Created once by `SimpleCaptureApp` and passed to every screen.
 @Observable
 final class AppModel {
     let paths: AppPaths
     let launch: LaunchArguments
     private(set) var client: EngineClient?
     private(set) var startupError: String?
+    let router = AppRouter()
+    private(set) var lifecycle: AppLifecycle?
+
+    /// The `-scDemo 1` demo project while it is being made (debug builds).
+    enum DemoState: Equatable {
+        case none
+        case making
+        case ready(projectDir: String)
+        case failed(String)
+    }
+
+    private(set) var demo: DemoState = .none
+    private var launched = false
 
     var hub: EngineEventHub { EngineEventHub.shared }
 
@@ -19,10 +32,102 @@ final class AppModel {
     init(paths: AppPaths = .standard(), launch: LaunchArguments = .current) {
         self.paths = paths
         self.launch = launch
+        #if DEBUG
+            if launch.fresh { Self.deleteAllProjects(in: paths.projects) }
+        #endif
         do {
-            client = try EngineClient(paths: paths, appVersion: Self.appVersion)
+            let client = try EngineClient(paths: paths, appVersion: Self.appVersion)
+            self.client = client
+            lifecycle = AppLifecycle(client: client)
         } catch {
-            startupError = error.localizedDescription
+            startupError = EngineErrorText.of(error)
+        }
+    }
+
+    /// Runs once, from `RootView`'s first appearance: the lifecycle observers and audio session
+    /// (D.6), the `-scDemo 1` demo project, then the `-scScreen` route (D.3).
+    func startLaunch() async {
+        guard !launched else { return }
+        launched = true
+        lifecycle?.start()
+        if launch.demo { await ensureDemo() }
+        await route(to: launch.screen)
+    }
+
+    /// The Library's engine calls. Without an engine (startup failed) every call fails.
+    var libraryBackend: any LibraryBackend {
+        if let client {
+            EngineLibraryBackend(client: client)
+        } else {
+            NoEngineLibraryBackend(reason: startupError)
+        }
+    }
+
+    /// The library, in the engine's order. Empty when the engine did not start.
+    func library() async throws -> Library {
+        guard client != nil else { return Library(root: paths.projects.path, free_bytes: nil, items: []) }
+        return try await libraryBackend.library()
+    }
+
+    /// Makes the demo project (`debug_make_demo`) unless a project titled "Demo" exists. Writing
+    /// it takes about real time (6 s), so it runs on the `EngineClient` actor, off the main actor.
+    func ensureDemo() async {
+        #if DEBUG
+            guard let client, demo == .none else { return }
+            demo = .making
+            do {
+                if let existing = try await library().items.first(where: { $0.title == Self.demoTitle }) {
+                    demo = .ready(projectDir: existing.dir)
+                    return
+                }
+                let item = try await client.appDecoded(
+                    "debug_make_demo", ["title": Self.demoTitle], as: ProjectSummary.self)
+                demo = .ready(projectDir: item.dir)
+            } catch {
+                demo = .failed(EngineErrorText.of(error))
+            }
+        #endif
+    }
+
+    static let demoTitle = "Demo"
+
+    #if DEBUG
+        /// `-scFresh 1`: removes every `.sc` folder before the engine opens the projects folder.
+        static func deleteAllProjects(in projects: URL) {
+            let fm = FileManager.default
+            let entries = (try? fm.contentsOfDirectory(at: projects, includingPropertiesForKeys: nil)) ?? []
+            for url in entries where url.pathExtension == "sc" {
+                try? fm.removeItem(at: url)
+            }
+        }
+    #endif
+
+    /// The newest project that can be opened (not a take still being written).
+    func newestProjectDir() async -> String? {
+        guard let items = try? await library().items else { return nil }
+        return LibraryOrder.newestFirst(items).first { $0.state != .recording }?.dir
+    }
+
+    private func route(to screen: LaunchArguments.Screen?) async {
+        guard let screen else { return }
+        switch screen {
+        case .library:
+            router.showLibrary()
+        case .record:
+            router.present(.record)
+        case .editor:
+            if let dir = await newestProjectDir() { router.openEditor(dir) }
+        case .export:
+            if let dir = await newestProjectDir() { router.present(.export(projectDir: dir)) }
+        case .import:
+            router.present(.importer)
+        case .settings, .link:
+            // Copy to Mac (the link) lives in Settings (D.8) until M9 adds its own screen.
+            router.present(.settings)
+        case .lab:
+            #if DEBUG
+                router.present(.lab)
+            #endif
         }
     }
 }

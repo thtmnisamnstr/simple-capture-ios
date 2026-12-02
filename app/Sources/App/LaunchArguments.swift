@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Debug-only launch-argument router (docs/PLAN.md D.3): every screen is reachable without taps,
 /// so UI screenshots in acceptance checks can be taken with `just sim-shot NAME -scScreen …`.
+/// Besides the plan's arguments, `-scFresh 1` empties the Library first (UI tests).
 nonisolated struct LaunchArguments: Sendable, Equatable {
     enum Screen: String, Sendable {
         case library, record, editor, export, `import`, settings, link, lab
@@ -14,6 +15,9 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
     var largestText = false
     /// `-scLab <item>` runs one Lab item on launch (UI tests).
     var labItem: String?
+    /// `-scFresh 1` deletes every project before the engine starts, so a UI test begins with an
+    /// empty Library. Debug builds only.
+    var fresh = false
 
     static func parse(_ args: [String]) -> LaunchArguments {
         var out = LaunchArguments()
@@ -31,6 +35,7 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
             }
             out.largestText = value("-scTextSize") == "xxxl"
             out.labItem = value("-scLab")
+            out.fresh = value("-scFresh") == "1"
         #endif
         return out
     }

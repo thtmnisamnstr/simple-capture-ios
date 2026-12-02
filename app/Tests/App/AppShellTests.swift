@@ -1,0 +1,159 @@
+import Foundation
+import Testing
+import UIKit
+
+@testable import SimpleCapture
+
+/// Records the lifecycle's engine calls in order.
+final class LifecycleRecorder: LifecycleEngine, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _calls: [String] = []
+
+    var calls: [String] { lock.withLock { _calls } }
+
+    private func add(_ s: String) { lock.withLock { _calls.append(s) } }
+
+    func setActive(_ active: Bool) { add("setActive(\(active))") }
+    func memoryWarning() { add("memoryWarning") }
+    func audioReset() async { add("audioReset") }
+}
+
+final class CallCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var n = 0
+    var value: Int { lock.withLock { n } }
+    func bump() { lock.withLock { n += 1 } }
+}
+
+@MainActor
+@Suite struct AppLifecycleTests {
+    /// D.6: `set_active(false)` happens synchronously inside the will-resign-active notification,
+    /// before `post` returns.
+    @Test func willResignActiveDeactivatesSynchronously() {
+        let engine = LifecycleRecorder()
+        let lifecycle = AppLifecycle(client: engine)
+        let center = NotificationCenter()
+        lifecycle.start(center: center)
+        defer { lifecycle.stop(center: center) }
+        center.post(name: UIApplication.willResignActiveNotification, object: nil)
+        #expect(engine.calls == ["setActive(false)"])
+        #expect(lifecycle.log.last == "inactive")
+    }
+
+    @Test func becomingActiveResumesResetsAudioAndAsksForReattach() async throws {
+        let engine = LifecycleRecorder()
+        let lifecycle = AppLifecycle(client: engine)
+        let center = NotificationCenter()
+        lifecycle.start(center: center)
+        defer { lifecycle.stop(center: center) }
+        let reattach = CallCounter()
+        let token = NotificationCenter.default.addObserver(
+            forName: .scReattachPreview, object: nil, queue: nil
+        ) {
+            _ in reattach.bump()
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        #expect(engine.calls.first == "setActive(true)")
+        #expect(reattach.value == 1)
+        for _ in 0..<100 where !engine.calls.contains("audioReset") {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(engine.calls == ["setActive(true)", "audioReset"])
+    }
+
+    @Test func memoryWarningTellsTheEngineAndDropsCaches() {
+        let engine = LifecycleRecorder()
+        let lifecycle = AppLifecycle(client: engine)
+        let center = NotificationCenter()
+        lifecycle.start(center: center)
+        defer { lifecycle.stop(center: center) }
+        let dropped = CallCounter()
+        let token = NotificationCenter.default.addObserver(
+            forName: .scDropImageCaches, object: nil, queue: nil
+        ) {
+            _ in dropped.bump()
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+        center.post(name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+        #expect(engine.calls == ["memoryWarning"])
+        #expect(dropped.value == 1)
+    }
+
+    @Test func stopRemovesTheObservers() {
+        let engine = LifecycleRecorder()
+        let lifecycle = AppLifecycle(client: engine)
+        let center = NotificationCenter()
+        lifecycle.start(center: center)
+        lifecycle.stop(center: center)
+        center.post(name: UIApplication.willResignActiveNotification, object: nil)
+        #expect(engine.calls.isEmpty)
+    }
+
+    @Test func playbackIsTheDefaultAudioMode() {
+        #expect(AudioSessionCoordinator.shared.mode == .playback)
+    }
+}
+
+@MainActor
+@Suite struct AppRouterTests {
+    @Test func oneSheetOrCoverAtATime() {
+        let r = AppRouter()
+        r.present(.record)
+        #expect(r.cover == .record)
+        r.present(.settings)
+        #expect(r.sheet == .settings && r.cover == nil)
+        r.present(.addYourself(projectDir: "/p/a.sc"))
+        #expect(r.sheet == nil && r.cover == .addYourself(projectDir: "/p/a.sc"))
+    }
+
+    @Test func openEditorReplacesThePathAndClosesPresentations() {
+        let r = AppRouter()
+        r.present(.importer)
+        r.openEditor("/p/a.sc")
+        #expect(r.path == [.editor(projectDir: "/p/a.sc")])
+        #expect(r.sheet == nil && r.cover == nil)
+        r.showLibrary()
+        #expect(r.path.isEmpty)
+    }
+
+    @Test func renamesFollowPresentationsButNotTheOpenEditor() {
+        let r = AppRouter()
+        r.openEditor("/p/a.sc")
+        r.present(.export(projectDir: "/p/a.sc"))
+        r.projectMoved(from: "/p/a.sc", to: "/p/b.sc")
+        #expect(r.sheet == .export(projectDir: "/p/b.sc"))
+        #expect(r.path == [.editor(projectDir: "/p/a.sc")])
+    }
+
+    @Test func sheetIdsAreDistinct() {
+        let ids = [
+            AppRouter.Sheet.importer, .export(projectDir: "/a"), .export(projectDir: "/b"), .settings, .lab,
+        ].map(\.id)
+        #expect(Set(ids).count == ids.count)
+    }
+}
+
+@Suite struct LaunchArgumentsTests {
+    @Test func parsesEveryArgument() {
+        let a = LaunchArguments.parse([
+            "app", "-scScreen", "editor", "-scDemo", "1", "-scAppearance", "dark", "-scTextSize", "xxxl",
+        ])
+        #expect(a.screen == .editor)
+        #expect(a.demo)
+        #expect(a.appearance == .dark)
+        #expect(a.largestText)
+    }
+
+    @Test func everyScreenNameIsKnown() {
+        for name in ["library", "record", "editor", "export", "import", "settings", "link", "lab"] {
+            #expect(LaunchArguments.parse(["-scScreen", name]).screen?.rawValue == name)
+        }
+        #expect(LaunchArguments.parse(["-scScreen", "nope"]).screen == nil)
+    }
+
+    @Test func nothingByDefault() {
+        let a = LaunchArguments.parse(["app"])
+        #expect(a.screen == nil && !a.demo && a.appearance == nil && !a.largestText)
+    }
+}

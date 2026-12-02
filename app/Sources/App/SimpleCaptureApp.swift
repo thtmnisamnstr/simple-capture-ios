@@ -8,7 +8,19 @@ struct SimpleCaptureApp: App {
         WindowGroup {
             RootView(app: app)
                 .preferredColorScheme(app.launch.appearance)
-                .dynamicTypeSize(app.launch.largestText ? .accessibility5 : .large)
+                .launchTextSize(app.launch.largestText)
+        }
+    }
+}
+
+extension View {
+    /// `-scTextSize xxxl` forces the largest accessibility size; otherwise the user's setting
+    /// applies untouched.
+    @ViewBuilder func launchTextSize(_ largest: Bool) -> some View {
+        if largest {
+            dynamicTypeSize(.accessibility5)
+        } else {
+            self
         }
     }
 }
