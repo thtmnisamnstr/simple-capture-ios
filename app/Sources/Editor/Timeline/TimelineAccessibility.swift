@@ -42,7 +42,7 @@ final class TimelineItemElement: UIAccessibilityElement {
     let item: TimelinePlacedItem
     private weak var timeline: TimelineView?
 
-    init(container: TimelineView, item: TimelinePlacedItem) {
+    init(container: TimelineView, item: TimelinePlacedItem, touchRect: CGRect) {
         self.item = item
         self.timeline = container
         super.init(accessibilityContainer: container)
@@ -50,7 +50,7 @@ final class TimelineItemElement: UIAccessibilityElement {
         accessibilityLabel = TimelineAccessibility.label(for: item, model: model)
         accessibilityValue = TimelineAccessibility.value(for: item, model: model)
         accessibilityTraits = item.selected ? [.button, .selected] : [.button]
-        accessibilityFrameInContainerSpace = item.frame
+        accessibilityFrameInContainerSpace = touchRect
         accessibilityIdentifier = "timeline-\(item.key)"
         accessibilityCustomActions = customActions(model: model)
     }
@@ -140,12 +140,13 @@ extension TimelineView {
             if let accessibilityCache { return accessibilityCache }
             var out: [UIAccessibilityElement] = [TimelinePlayheadElement(container: self)]
             var audioLanes: [String: CGRect] = [:]
+            let scene = self.scene
             for it in placedItems {
                 if case .audio(let id) = it.look {
                     audioLanes[id] = (audioLanes[id] ?? it.frame).union(it.frame)
                     continue
                 }
-                out.append(TimelineItemElement(container: self, item: it))
+                out.append(TimelineItemElement(container: self, item: it, touchRect: scene.touchRect(it)))
             }
             for lane in geometry.lanes {
                 guard case .audio(let id) = lane.kind, let a = model.audio.first(where: { $0.id == id })

@@ -21,16 +21,20 @@ nonisolated struct TimelineMetrics: Equatable, Sendable {
 
     var rulerHeight: Double { (24 * scale).rounded() }
     var videoHeight: Double { style == .tall ? 64 : 56 }
-    var textRowHeight: Double { (30 * scale).rounded() }
-    var blurRowHeight: Double { (26 * scale).rounded() }
-    var audioHeight: Double { style == .tall ? 44 : 36 }
+    /// Rows and lanes that take touches are at least 44 points tall (docs/PLAN.md D.8); the drawn
+    /// bar is 4 points shorter and the hit band covers the whole row.
+    var textRowHeight: Double { max(minTouch, (30 * scale).rounded()) }
+    var blurRowHeight: Double { max(minTouch, (26 * scale).rounded()) }
+    var audioHeight: Double { minTouch }
     var gap: Double { 6 }
     var bottom: Double { 10 }
     /// Lane names sit in a column on the left in the tall layout only.
     var headerWidth: Double { style == .tall ? min(max(96 * scale, 96), 200) : 0 }
-    /// How far outside and inside an edge a touch still grabs it.
-    var edgeOutside: Double { 14 }
-    var edgeInside: Double { 14 }
+    /// The smallest touch target in points.
+    var minTouch: Double { 44 }
+    /// How far outside and inside an edge a touch still grabs it (44 points in all).
+    var edgeOutside: Double { 22 }
+    var edgeInside: Double { 22 }
     /// Distance in points within which drags snap.
     var snapPx: Double { 12 }
 }
@@ -302,6 +306,15 @@ nonisolated struct TimelineScene: Sendable {
         case none
     }
 
+    /// The area that takes touches for an item: its whole row, and at least 44 points wide
+    /// around its centre. VoiceOver uses it as the element's frame.
+    func touchRect(_ it: TimelinePlacedItem) -> CGRect {
+        let m = geometry.metrics
+        let w = max(Double(it.frame.width), m.minTouch)
+        let h = max(Double(it.frame.height) + 4, m.minTouch)
+        return CGRect(x: Double(it.frame.midX) - w / 2, y: Double(it.frame.midY) - h / 2, width: w, height: h)
+    }
+
     func clampedTime(atViewX x: Double) -> Int64 {
         min(max(viewport.time(atViewX: x), 0), duration)
     }
@@ -343,6 +356,14 @@ nonisolated struct TimelineScene: Sendable {
             rowBand($0).contains(y) && x >= Double($0.frame.minX) && x <= Double($0.frame.maxX)
         }
         if let hit = bodies.first(where: \.selected) ?? bodies.last { return .item(hit, .body) }
+        // Items narrower than a finger still take touches 44 points wide around their centre.
+        let near = items.filter { it in
+            let r = touchRect(it)
+            return rowBand(it).contains(y) && x >= Double(r.minX) && x <= Double(r.maxX)
+        }
+        if let hit = near.min(by: { abs(Double($0.frame.midX) - x) < abs(Double($1.frame.midX) - x) }) {
+            return .item(hit, .body)
+        }
         return .lane(lane.kind, clampedTime(atViewX: x))
     }
 

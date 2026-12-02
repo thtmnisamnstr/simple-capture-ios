@@ -37,7 +37,7 @@ private func scene(
         let plain = TimelineGeometry(model: m, metrics: TimelineMetrics(style: .compact))
         #expect(plain.lanes.map(\.kind) == [.video, .audio("system")])
         #expect(plain.lanes[0].y == 30)
-        #expect(plain.totalHeight == 30 + 56 + 6 + 36 + 10)
+        #expect(plain.totalHeight == 30 + 56 + 6 + 44 + 10)
 
         m.selection = [.text("t")]
         #expect(
@@ -78,7 +78,10 @@ private func scene(
         let small = TimelineGeometry(model: m, metrics: TimelineMetrics(scale: 1, style: .tall))
         let big = TimelineGeometry(model: m, metrics: TimelineMetrics(scale: 2, style: .tall))
         #expect(small.lane(.text)?.rows == 2)
-        #expect(big.lane(.text)!.height == 2 * small.lane(.text)!.height)
+        // Rows are at least 44 points tall, then grow with the text.
+        #expect(small.lane(.text)!.rowHeight == 44)
+        #expect(big.lane(.text)!.rowHeight == 60)
+        #expect(big.lane(.text)!.height == 120)
         #expect(big.rulerHeight == 48)
         #expect(big.totalHeight > small.totalHeight)
     }
@@ -196,9 +199,9 @@ private func scene(
         ]
         m.focusLane = .text
         let s = scene(m)
-        // Text lane: y 30, rows of 30 points.
-        #expect(part(s.hitTest(CGPoint(x: 40, y: 45)))?.0 == "a")
-        #expect(part(s.hitTest(CGPoint(x: 100, y: 75)))?.0 == "b")
-        #expect(s.hitTest(CGPoint(x: 40, y: 75)) == .lane(.text, 600_000_000))
+        // Text lane: y 30, rows of 44 points.
+        #expect(part(s.hitTest(CGPoint(x: 40, y: 50)))?.0 == "a")
+        #expect(part(s.hitTest(CGPoint(x: 100, y: 96)))?.0 == "b")
+        #expect(s.hitTest(CGPoint(x: 40, y: 96)) == .lane(.text, 600_000_000))
     }
 }

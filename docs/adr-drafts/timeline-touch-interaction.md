@@ -16,12 +16,26 @@
     times are `Int64` already.
   - One-finger drag scrolls (with deceleration), unless it starts on the ruler or within 12 points
     of the playhead (scrub), on an edge of a selected clip (trim), or on a selected text or blur
-    item (move or retime it).
-  - Only a selected clip's edges trim. Each edge grabs touches 14 points inside and 14 outside it
-    (at most a third of the clip's width inside), so the target is 28 points wide; drawn handles
+    item (move or retime it). A scrub does not snap to the playhead: the editor echoes each scrub
+    position back as the playhead, and snapping to it would hold the playhead still and tick the
+    haptic on every step.
+  - Only a selected clip's edges trim. Each edge grabs touches 22 points inside and 22 outside it
+    (at most a third of the clip's width inside), so the target is 44 points wide; drawn handles
     and a check badge show what is selected.
+  - Touch targets are at least 44 by 44 points (D.8): text and blur rows and sound lanes are 44
+    points tall (rows grow further with Dynamic Type), the drawn bar is 4 points shorter and the
+    hit band covers the whole row. An item drawn narrower than 44 points still takes touches
+    44 points wide around its centre when no other item is under the finger, and VoiceOver uses
+    that 44-point rectangle as its frame. The desktop's 26 and 30 px rows do not carry over.
   - Reordering is long-press (0.35 s) then drag, as the plan says; with the screen and camera
-    unlinked the same gesture slides the clip (`slide_clip`), as the desktop drag does.
+    unlinked the same gesture slides the clip (`slide_clip`), as the desktop drag does. The long
+    press only begins on the body of a clip, sound, text or blur item; on the ruler, near the
+    playhead, on an empty lane or on a selected item's edge it fails, so a held drag there still
+    scrubs, scrolls or trims.
+  - Thumbnails: the view asks its `thumbnail` closure at most once per index of a thumbnail set
+    and keeps the image (an `NSCache`). The closure runs on the main thread while drawing, so it
+    must return images already decoded in memory; the editor decodes thumbnail PNGs off the main
+    thread and adds their indices to `TimelineThumbs.ready`.
   - The snap radius is 12 points rather than 8 px. A trim does not snap back onto the dragged
     edge's own starting position (the desktop includes it; with a finger it feels sticky). Each
     time a drag lands on a new snap target the view plays a `UISelectionFeedbackGenerator` tick.

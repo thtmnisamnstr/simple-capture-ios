@@ -25,11 +25,15 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
 
     var actions = Actions()
 
-    /// Supplies a thumbnail image by track and index (see `TimelineThumbs`); return nil until
-    /// it is loaded.
+    /// Supplies a thumbnail image by track and index (see `TimelineThumbs`). It runs on the main
+    /// thread while drawing, so it must return an image already decoded in memory (or nil) and
+    /// never read the disk; the editor decodes thumbnails elsewhere and marks them `ready`. The
+    /// view keeps what it returns, so it is asked at most once per index of a thumbnail set.
     var thumbnail: ((TimelineItemKind, Int) -> UIImage?)? {
         didSet { setNeedsDisplay() }
     }
+
+    private let thumbCache = NSCache<NSString, UIImage>()
 
     /// Forces a layout; nil follows the horizontal size class (regular width is tall).
     var layoutStyle: TimelineLayoutStyle? {
@@ -238,9 +242,11 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
 
     // MARK: Snapping
 
-    private func snapTargets(excluding key: String?) -> [Int64] {
+    /// Times a drag snaps to. A scrub leaves out the playhead: the editor writes each scrub
+    /// position back to the model, and snapping to it would hold the playhead in place.
+    private func snapTargets(excluding key: String?, playhead: Bool = true) -> [Int64] {
         var out = scene.starts + scene.cameraStarts
-        out.append(model.playheadNs)
+        if playhead { out.append(model.playheadNs) }
         for it in model.text + model.blurs where "\(it.style == .text ? "text" : "blur"):\(it.id)" != key {
             out.append(it.startTlNs)
             out.append(it.endTlNs)
@@ -260,6 +266,22 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
     }
 
     // MARK: Gestures
+
+    override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard g is UILongPressGestureRecognizer else { return super.gestureRecognizerShouldBegin(g) }
+        return longPressShouldBegin(at: g.location(in: self))
+    }
+
+    /// A long press only begins on the body of a clip, text or blur item; everywhere else (the
+    /// ruler, the playhead, empty lanes, the edges of a selected item) it fails so a drag
+    /// scrubs, scrolls or trims instead.
+    func longPressShouldBegin(at p: CGPoint) -> Bool {
+        guard case .item(let it, .body) = scene.hitTest(p, in: placedItems), it.look != .gap else {
+            return false
+        }
+        if case .scrub = beginDragKind(at: p) { return false }
+        return true
+    }
 
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
@@ -326,6 +348,10 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
 
     private func beginDrag(at start: CGPoint) -> Drag {
         lastPanX = 0
+        return beginDragKind(at: start)
+    }
+
+    private func beginDragKind(at start: CGPoint) -> Drag {
         let hit = scene.hitTest(start, in: placedItems)
         switch hit {
         case .ruler:
@@ -353,10 +379,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
             clampScroll()
             invalidate()
         case .scrub:
-            let t = snapped(scene.clampedTime(atViewX: x), targets: snapTargets(excluding: nil))
-            scrubNs = t
-            invalidate()
-            actions.seek(t, false)
+            scrubChanged(toViewX: x)
         case .trim(let it, let edge, let startX):
             let rec = trimRec(it, edge: edge, dx: x - startX)
             let clips = model.clips(for: it.ref.kind)
@@ -376,6 +399,14 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         case .move(let it, let startX):
             moveChanged(it, startX: startX, x: x)
         }
+    }
+
+    /// Moves a scrub to view x `x` and reports it.
+    func scrubChanged(toViewX x: Double) {
+        let t = snapped(scene.clampedTime(atViewX: x), targets: snapTargets(excluding: nil, playhead: false))
+        scrubNs = t
+        invalidate()
+        actions.seek(t, false)
     }
 
     private func endDrag(at p: CGPoint, translationX: Double, commit: Bool) {
@@ -433,32 +464,37 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
 
     @objc private func onLongPress(_ g: UILongPressGestureRecognizer) {
         let p = g.location(in: self)
-        let x = Double(p.x)
         switch g.state {
-        case .began:
-            stopDeceleration()
-            guard case .item(let it, _) = scene.hitTest(p, in: placedItems), it.look != .gap else { return }
-            haptics.prepare()
-            lastSnapTarget = nil
-            switch it.ref.kind {
-            case .clip, .cameraClip:
-                if !it.selected { actions.select(it.ref, false) }
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                drag = .move(item: it, startX: x)
-                moveChanged(it, startX: x, x: x)
-            case .text, .blur:
-                if !it.selected { actions.select(it.ref, false) }
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                drag = .span(item: it, part: .body, startX: x, moved: false)
-            }
-        case .changed:
-            panChanged(to: p, translationX: 0)
-        case .ended:
-            endDrag(at: p, translationX: 0, commit: true)
-        default:
-            endDrag(at: p, translationX: 0, commit: false)
+        case .began: longPressBegan(at: p)
+        case .changed: longPressChanged(to: p)
+        case .ended: longPressEnded(at: p, commit: true)
+        default: longPressEnded(at: p, commit: false)
         }
     }
+
+    /// Starts a move (clips) or a retime (text and blur items) after a long press at `p`.
+    func longPressBegan(at p: CGPoint) {
+        let x = Double(p.x)
+        stopDeceleration()
+        guard case .item(let it, .body) = scene.hitTest(p, in: placedItems), it.look != .gap else { return }
+        haptics.prepare()
+        lastSnapTarget = nil
+        if !it.selected { actions.select(it.ref, false) }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        switch it.ref.kind {
+        case .clip, .cameraClip:
+            drag = .move(item: it, startX: x)
+            moveChanged(it, startX: x, x: x)
+        case .text, .blur:
+            drag = .span(item: it, part: .body, startX: x, moved: false)
+        }
+    }
+
+    /// Follows a long-press drag to `p`.
+    func longPressChanged(to p: CGPoint) { panChanged(to: p, translationX: 0) }
+
+    /// Ends a long-press drag at `p`, committing it unless it was cancelled.
+    func longPressEnded(at p: CGPoint, commit: Bool) { endDrag(at: p, translationX: 0, commit: commit) }
 
     private func moveChanged(_ it: TimelinePlacedItem, startX: Double, x: Double) {
         let st = it.ref.kind == .cameraClip ? scene.cameraStarts : scene.starts
@@ -467,7 +503,11 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
             let by = TimelineMath.slideBy(clipStart: st[it.index], dt: dt) {
                 self.snapped($0, targets: self.snapTargets(excluding: it.key))
             }
-            ghosts = [it.key: TimelineRange(startNs: st[it.index] + by, endNs: st[it.index + 1] + by)]
+            // Keyed by the clip, so a drag that starts on a waveform moves the clip and its sound.
+            ghosts = [
+                TimelineScene.clipKey(it.ref.kind, it.ref.id): TimelineRange(
+                    startNs: st[it.index] + by, endNs: st[it.index + 1] + by)
+            ]
         } else {
             let contentX = x - viewport.trackX + scrollX
             let b = TimelineMath.dropBoundary(starts: st, pointerX: contentX, pxPerSec: pxPerSec)
@@ -475,7 +515,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
             dropBoundary = (it.ref.kind, b)
             ghosts = [:]
         }
-        draggedKey = it.key
+        draggedKey = TimelineScene.clipKey(it.ref.kind, it.ref.id)
         invalidate()
     }
 
@@ -486,7 +526,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         guard commit else { return }
         let st = it.ref.kind == .cameraClip ? scene.cameraStarts : scene.starts
         if !model.linked {
-            if let g = ghosts[it.key] {
+            if let g = ghosts[TimelineScene.clipKey(it.ref.kind, it.ref.id)] {
                 let by = g.startNs - st[it.index]
                 if by != 0 { actions.slide(it.ref, by) }
             }
@@ -534,7 +574,9 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         let p = request.location
         switch scene.hitTest(p, in: placedItems) {
         case .item(let it, .start), .item(let it, .end):
-            return UIPointerRegion(rect: it.frame.insetBy(dx: -14, dy: 0), identifier: "edge:\(it.key)")
+            return UIPointerRegion(
+                rect: it.frame.insetBy(dx: -geometry.metrics.edgeOutside, dy: 0), identifier: "edge:\(it.key)"
+            )
         case .ruler:
             return UIPointerRegion(
                 rect: CGRect(
@@ -595,7 +637,27 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         guard let ctx = UIGraphicsGetCurrentContext() else { return }
         TimelineRenderer(
             view: self, scene: scene, items: placedItems, hoverKey: hover?.key, draggedKey: draggedKey,
-            dropBoundary: dropBoundary, playhead: shownPlayhead, thumbnail: thumbnail
+            dropBoundary: dropBoundary, playhead: shownPlayhead,
+            thumbnail: thumbnail == nil ? nil : { [unowned self] kind, index in cachedThumbnail(kind, index) }
         ).draw(in: ctx, bounds: bounds)
+    }
+
+    /// The image for a thumbnail, asking `thumbnail` only the first time for each index of a set.
+    private func cachedThumbnail(_ kind: TimelineItemKind, _ index: Int) -> UIImage? {
+        guard let thumbnail, let set = kind == .cameraClip ? model.cameraThumbs : model.thumbs else {
+            return nil
+        }
+        let key = "\(kind.rawValue):\(set.stepMs):\(set.count):\(set.w)x\(set.h):\(index)" as NSString
+        if let img = thumbCache.object(forKey: key) { return img }
+        guard let img = thumbnail(kind, index) else { return nil }
+        thumbCache.setObject(img, forKey: key)
+        return img
+    }
+
+    /// Forgets the thumbnails the view kept, for when the editor replaces images at the same
+    /// indices (for example after regenerating them).
+    func thumbnailsChanged() {
+        thumbCache.removeAllObjects()
+        setNeedsDisplay()
     }
 }
