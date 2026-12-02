@@ -1,0 +1,29 @@
+{
+  "audio": "none",
+  "audio_kbps": null,
+  "encoder": "best",
+  "format": "gif",
+  "fps": 15,
+  "gif": {
+    "colors": 256,
+    "dither": true,
+    "lossy": 100,
+    "mode": "palette",
+    "motion_quality": 80,
+    "quality": 80,
+    "repeat": {
+      "kind": "forever"
+    }
+  },
+  "name": "{title} {fps}",
+  "out_dir": null,
+  "quality": {
+    "tier": "high"
+  },
+  "size": {
+    "kind": "class",
+    "value": 720
+  },
+  "upscale": false,
+  "video": "gif"
+}

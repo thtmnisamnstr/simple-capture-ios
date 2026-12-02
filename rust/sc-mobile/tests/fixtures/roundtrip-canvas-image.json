@@ -1,0 +1,18 @@
+{
+  "aspect": "9:16",
+  "background": {
+    "asset": "assets/background-0123456789ab.png",
+    "fit": "contain",
+    "focus_norm": {
+      "x": 0.25,
+      "y": 0.75
+    },
+    "kind": "image",
+    "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  },
+  "fit": "cover",
+  "ratio": {
+    "den": 16,
+    "num": 9
+  }
+}

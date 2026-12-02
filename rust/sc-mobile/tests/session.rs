@@ -1,0 +1,703 @@
+mod common;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use common::{Rig, Spec, call, eventually, full, make_project};
+use sc_core::edit::{Clipboard, Doc, Edge, EditOp, Track};
+use sc_core::project::ProjectV1;
+use serde_json::{Value, json};
+
+fn doc_of(v: &Value) -> Doc {
+    serde_json::from_value(v["doc"].clone()).expect("doc")
+}
+
+fn state(s: &sc_mobile::EditorSession) -> Value {
+    call(s, "state", json!({})).expect("state")
+}
+
+/// Applies `op`; returns the reply and asserts the revision moved.
+fn edit(s: &sc_mobile::EditorSession, op: &EditOp) -> Value {
+    let before = state(s)["revision"].as_u64().expect("revision");
+    let r = call(s, "edit", json!({ "op": op })).unwrap_or_else(|e| panic!("{op:?}: {e}"));
+    assert!(
+        r["revision"].as_u64().expect("revision") > before,
+        "{op:?} did not change the document: {r}"
+    );
+    r
+}
+
+fn clip_ids(d: &Doc, camera: bool) -> Vec<String> {
+    let edl = if camera { d.camera_clips() } else { &d.edl };
+    edl.clips.iter().map(|c| c.id.clone()).collect()
+}
+
+#[test]
+fn every_edit_op_undo_redo_autosave_and_reopen() {
+    let rig = Rig::new("ops");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    let st = state(&s);
+    assert_eq!(st["rec_len_ns"], 3_000_000_000i64);
+    assert_eq!(st["tracks"].as_array().map(Vec::len), Some(3));
+    assert_eq!(st["can_undo"], false);
+    let d = doc_of(&st);
+    assert_eq!(d.edl.clips.len(), 1);
+
+    edit(
+        &s,
+        &EditOp::Split {
+            at_tl_ns: 1_000_000_000,
+            track: None,
+        },
+    );
+    edit(
+        &s,
+        &EditOp::Split {
+            at_tl_ns: 2_000_000_000,
+            track: None,
+        },
+    );
+    let d = doc_of(&state(&s));
+    let ids = clip_ids(&d, false);
+    assert_eq!(ids.len(), 3);
+    edit(
+        &s,
+        &EditOp::Trim {
+            clip_id: ids[0].clone(),
+            edge: Edge::Start,
+            rec_ns: 100_000_000,
+        },
+    );
+    edit(
+        &s,
+        &EditOp::SetSpeed {
+            ids: vec![ids[1].clone()],
+            speed: full::speed(),
+        },
+    );
+    edit(
+        &s,
+        &EditOp::SetMuted {
+            ids: vec![ids[2].clone()],
+            muted: true,
+        },
+    );
+    edit(
+        &s,
+        &EditOp::Duplicate {
+            ids: vec![ids[0].clone()],
+        },
+    );
+    edit(
+        &s,
+        &EditOp::MoveClip {
+            id: ids[0].clone(),
+            to_index: 2,
+        },
+    );
+    let d = doc_of(&state(&s));
+    let ids = clip_ids(&d, false);
+    let dur = d.duration();
+    edit(
+        &s,
+        &EditOp::DeleteClips {
+            ids: vec![ids[ids.len() - 1].clone()],
+        },
+    );
+    edit(
+        &s,
+        &EditOp::DeleteRange {
+            a_tl_ns: 100_000_000,
+            b_tl_ns: 200_000_000,
+        },
+    );
+    edit(
+        &s,
+        &EditOp::DeleteRanges {
+            ranges: vec![(300_000_000, 350_000_000), (500_000_000, 550_000_000)],
+        },
+    );
+    let d = doc_of(&state(&s));
+    assert!(d.duration() < dur);
+    edit(
+        &s,
+        &EditOp::Paste {
+            at_tl_ns: 0,
+            clipboard: Clipboard {
+                clips: vec![d.edl.clips[0].clone()],
+                text: vec![],
+                track: None,
+            },
+        },
+    );
+    let mut key = full::camera_key();
+    key.t_rec_ns = 500_000_000;
+    edit(
+        &s,
+        &EditOp::SetCameraKey {
+            overlay_id: "cam0".into(),
+            key: key.clone(),
+        },
+    );
+    edit(
+        &s,
+        &EditOp::DeleteCameraKey {
+            overlay_id: "cam0".into(),
+            t_rec_ns: 500_000_000,
+        },
+    );
+    edit(
+        &s,
+        &EditOp::SetCameraStatic {
+            overlay_id: "cam0".into(),
+            key,
+        },
+    );
+    edit(
+        &s,
+        &EditOp::SetTrackMix {
+            track_id: "mic".into(),
+            gain_db: -6.0,
+            muted: false,
+        },
+    );
+    for (_, bg) in full::backgrounds() {
+        edit(
+            &s,
+            &EditOp::SetCanvas {
+                canvas: full::canvas(bg),
+            },
+        );
+    }
+    edit(
+        &s,
+        &EditOp::UpsertText {
+            item: full::text_item(full::linear_fill()),
+        },
+    );
+    edit(
+        &s,
+        &EditOp::DeleteText {
+            ids: vec!["text-1".into()],
+        },
+    );
+    edit(
+        &s,
+        &EditOp::UpsertRedaction {
+            item: full::redaction(),
+        },
+    );
+    edit(
+        &s,
+        &EditOp::DeleteRedactions {
+            ids: vec!["blur-1".into()],
+        },
+    );
+    edit(&s, &EditOp::SetLinked { linked: false });
+    let d = doc_of(&state(&s));
+    let cams = clip_ids(&d, true);
+    let st = sc_core::edit::starts(d.camera_clips());
+    let mid = st[0] + (st[1] - st[0]) / 2;
+    edit(
+        &s,
+        &EditOp::Split {
+            at_tl_ns: mid,
+            track: Some(Track::Camera),
+        },
+    );
+    let d = doc_of(&state(&s));
+    let cams_after = clip_ids(&d, true);
+    assert_eq!(cams_after.len(), cams.len() + 1);
+    edit(
+        &s,
+        &EditOp::DeleteClips {
+            ids: vec![cams_after[0].clone()],
+        },
+    );
+    let d = doc_of(&state(&s));
+    let cam_ids = clip_ids(&d, true);
+    let cam_clips = d.camera_clips().clips.clone();
+    assert!(cam_clips[0].hidden, "a deleted camera clip leaves a gap");
+    let r = call(
+        &s,
+        "edit",
+        json!({ "op": EditOp::SlideClip { id: cam_ids[1].clone(), by_tl_ns: -200_000_000 } }),
+    )
+    .expect("slide");
+    assert!(r.get("doc").is_some(), "the clip slid into the gap: {r}");
+    edit(
+        &s,
+        &EditOp::SetSegmentFraming {
+            segment_id: "s0".into(),
+            framing: Some(full::segment_framing()),
+        },
+    );
+    edit(&s, &EditOp::SetLinked { linked: true });
+
+    let last = doc_of(&state(&s));
+    let undone = call(&s, "undo", json!({})).expect("undo");
+    assert_ne!(doc_of(&undone), last);
+    assert_eq!(undone["can_redo"], true);
+    let redone = call(&s, "redo", json!({})).expect("redo");
+    assert_eq!(doc_of(&redone), last);
+    assert_eq!(redone["can_redo"], false);
+
+    assert!(
+        eventually(Duration::from_secs(5), || ProjectV1::load(&dir)
+            .is_ok_and(|p| Doc::of(&p) == last)),
+        "autosave wrote project.json within the debounce"
+    );
+    call(&s, "close", json!({})).expect("close");
+    assert!(
+        call(&s, "state", json!({})).is_err(),
+        "a closed session refuses calls"
+    );
+    let again = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("reopen");
+    assert_eq!(
+        doc_of(&state(&again)),
+        last,
+        "reopening gives the same document"
+    );
+    assert!(!rig.events.named("editor-doc").is_empty());
+}
+
+#[test]
+fn clipboard_copy_cut_paste_and_seal() {
+    let rig = Rig::new("clipboard");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    let r = call(
+        &s,
+        "copy",
+        json!({ "range": { "a_tl_ns": 500_000_000, "b_tl_ns": 1_000_000_000 } }),
+    )
+    .expect("copy");
+    assert_eq!(r["clipboard_ns"], 500_000_000);
+    let r = call(&s, "paste", json!({ "at_tl_ns": 0 })).expect("paste");
+    assert_eq!(doc_of(&r).duration(), 3_500_000_000);
+    let r = call(
+        &s,
+        "cut",
+        json!({ "range": { "a_tl_ns": 0, "b_tl_ns": 500_000_000 } }),
+    )
+    .expect("cut");
+    assert_eq!(doc_of(&r).duration(), 3_000_000_000);
+    assert_eq!(r["clipboard_ns"], 500_000_000);
+    let r = call(&s, "seal", json!({})).expect("seal");
+    assert!(r["revision"].is_u64());
+    assert!(call(&s, "copy", json!({ "range": {} })).is_err());
+}
+
+#[test]
+fn silences_find_the_quiet_parts() {
+    let rig = Rig::new("silences");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    let r = call(&s, "silences", json!({ "min_ms": 300, "pad_ms": 0 })).expect("silences");
+    let ranges = r["ranges"].as_array().expect("ranges");
+    assert!(!ranges.is_empty(), "{r}");
+    assert!(
+        r["removed_ns"].as_i64().expect("removed") > 1_000_000_000,
+        "{r}"
+    );
+    assert_eq!(r["duration_ns"], 3_000_000_000i64);
+    let spec = Spec {
+        folder: "2026-12-01 11.00.00 Silent.sc",
+        mic: None,
+        ..Spec::default()
+    };
+    let quiet = make_project(&rig.projects(), &spec);
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(quiet.to_string_lossy().into())
+        .expect("open");
+    assert!(call(&s, "silences", json!({})).is_err());
+}
+
+#[test]
+fn rename_in_the_editor_moves_the_folder_on_close() {
+    let rig = Rig::new("rename");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    let r = call(&s, "rename", json!({ "title": "  Team demo  " })).expect("rename");
+    assert_eq!(r, json!(dir));
+    assert_eq!(state(&s)["title"], "Team demo");
+    assert!(
+        dir.is_dir(),
+        "the folder stays while the editor has it open"
+    );
+    assert!(call(&s, "rename", json!({ "title": " " })).is_err());
+    let renamed = rig.events.named("project-renamed");
+    assert_eq!(renamed.last().expect("event")["title"], "Team demo");
+    call(&s, "close", json!({})).expect("close");
+    let moved = rig.projects().join("2026-12-01 10.00.00 Team demo.sc");
+    assert!(moved.is_dir(), "the folder follows the title after closing");
+    assert_eq!(ProjectV1::load(&moved).expect("load").title, "Team demo");
+}
+
+#[test]
+fn set_active_parks_pauses_and_flushes() {
+    let rig = Rig::new("active");
+    let spec = Spec {
+        mic: None,
+        ..Spec::default()
+    };
+    let dir = make_project(&rig.projects(), &spec);
+    let name = dir
+        .file_name()
+        .expect("name")
+        .to_string_lossy()
+        .into_owned();
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    call(&s, "play", json!({})).expect("play");
+    assert_eq!(state(&s)["playing"], true);
+    call(
+        &s,
+        "edit",
+        json!({ "op": EditOp::Split { at_tl_ns: 1_500_000_000, track: None } }),
+    )
+    .expect("split");
+    rig.engine.set_active(false);
+    assert!(
+        rig.engine.render_parked(),
+        "the render thread is parked on return"
+    );
+    assert_eq!(state(&s)["playing"], false, "playback paused");
+    let saved = ProjectV1::load(&dir).expect("load");
+    assert_eq!(
+        saved.edl.clips.len(),
+        2,
+        "autosave flushed without the debounce"
+    );
+    let poster = rig.app("poster", json!({ "name": name }));
+    assert!(poster.is_err(), "no GPU work while inactive");
+    rig.engine.set_active(false);
+    assert!(rig.engine.render_parked());
+    rig.engine.set_active(true);
+    assert!(eventually(Duration::from_secs(3), || !rig
+        .engine
+        .render_parked()));
+    let p = rig.app("poster", json!({ "name": name })).expect("poster");
+    assert!(std::path::Path::new(p["path"].as_str().expect("path")).is_file());
+}
+
+#[test]
+fn playback_moves_the_playhead_and_stops_at_the_end() {
+    let rig = Rig::new("play");
+    let spec = Spec {
+        mic: None,
+        camera: false,
+        seconds: 2,
+        ..Spec::default()
+    };
+    let dir = make_project(&rig.projects(), &spec);
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    let r = call(&s, "play", json!({ "from_tl_ns": 1_000_000_000 })).expect("play");
+    assert_eq!(
+        r,
+        json!({ "playhead_tl_ns": 1_000_000_000, "playing": true })
+    );
+    assert!(
+        rig.events
+            .wait_for("editor-playhead", Duration::from_secs(5), |v| v["playing"]
+                == true
+                && v["tl_ns"].as_i64().is_some_and(|t| t > 1_100_000_000))
+            .is_some(),
+        "the playhead advances while playing"
+    );
+    assert!(
+        rig.events
+            .wait_for("editor-playhead", Duration::from_secs(5), |v| v["playing"]
+                == false)
+            .is_some(),
+        "playback stops at the end"
+    );
+    s.seek(500_000_000);
+    assert_eq!(state(&s)["playhead_tl_ns"], 500_000_000);
+    let r = call(&s, "pause", json!({})).expect("pause");
+    assert_eq!(r["playing"], false);
+    s.audio_reset();
+    call(&s, "play", json!({})).expect("play again");
+    s.audio_reset();
+    assert_eq!(state(&s)["playing"], true, "audio_reset keeps playing");
+    call(&s, "pause", json!({})).expect("pause");
+}
+
+#[test]
+fn opening_another_project_retires_the_old_session() {
+    let rig = Rig::new("two");
+    let a = make_project(&rig.projects(), &Spec::default());
+    let spec = Spec {
+        folder: "2026-12-01 12.00.00 Other.sc",
+        title: "Other",
+        ..Spec::default()
+    };
+    let b = make_project(&rig.projects(), &spec);
+    let sa = rig
+        .engine
+        .clone()
+        .open_editor(a.to_string_lossy().into())
+        .expect("open a");
+    let sb = rig
+        .engine
+        .clone()
+        .open_editor(b.to_string_lossy().into())
+        .expect("open b");
+    let e = call(&sa, "state", json!({})).expect_err("a is closed");
+    assert!(e.contains("closed"), "{e}");
+    drop(sa);
+    assert_eq!(
+        state(&sb)["title"],
+        "Other",
+        "dropping a stale handle leaves b open"
+    );
+    let sb = Arc::new(sb);
+    sb.close().expect("close");
+    sb.close().expect("closing twice is fine");
+}
+
+#[test]
+fn misc_actions_keep_the_desktop_shapes() {
+    let rig = Rig::new("misc");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    for a in [
+        "captions_status",
+        "captions_audio",
+        "captions_apply",
+        "captions_remove",
+    ] {
+        assert_eq!(
+            call(&s, a, json!({})).expect(a),
+            json!({ "available": false })
+        );
+    }
+    for gone in [
+        "rect",
+        "pick_color",
+        "choose_folder",
+        "copy_file",
+        "open_file",
+        "export_start",
+    ] {
+        assert!(
+            call(&s, gone, json!({})).is_err(),
+            "{gone} is not a phone action"
+        );
+    }
+    let fonts = call(&s, "fonts", json!({})).expect("fonts");
+    assert!(!fonts["bundled"].as_array().expect("bundled").is_empty());
+    assert_eq!(fonts["system"], json!([]));
+    assert!(
+        s.call("state".into(), String::new()).is_ok(),
+        "empty args mean {{}}"
+    );
+    assert!(s.call("state".into(), "{nope".into()).is_err());
+
+    let png = dir.join("bg.png");
+    let img = sc_core::image::RgbaImage {
+        size: sc_geometry::SizePx { w: 4, h: 4 },
+        stride: 16,
+        data: vec![200; 64],
+    };
+    std::fs::write(&png, sc_text::encode_png(&img).expect("png")).expect("write png");
+    let bg = call(
+        &s,
+        "background_image",
+        json!({ "path": png.to_string_lossy() }),
+    )
+    .expect("background");
+    assert_eq!(bg["kind"], "image");
+    assert!(dir.join(bg["asset"].as_str().expect("asset")).is_file());
+}
+
+#[test]
+fn export_options_estimate_and_presets() {
+    let rig = Rig::new("export");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let name = dir
+        .file_name()
+        .expect("name")
+        .to_string_lossy()
+        .into_owned();
+    let o = rig
+        .app("export_options", json!({ "name": name }))
+        .expect("options from the library");
+    assert_eq!(o["available"]["video"]["hevc"]["best"], true);
+    assert_eq!(o["available"]["video"]["av1"]["best"], false);
+    assert_eq!(o["formats"], json!(["mp4", "mov", "gif"]));
+    assert!(
+        rig.app("export_options", json!({})).is_err(),
+        "no editor open"
+    );
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    let o = call(&s, "export_options", json!({})).expect("options");
+    assert_eq!(o["recording_fps"], 30);
+    let mp4 = sc_export::settings::ExportSettings::for_format(sc_export::settings::Format::Mp4);
+    let e = call(&s, "export_estimate", json!({ "settings": mp4 })).expect("estimate");
+    assert_eq!(e["frames"], 90);
+    assert!(e["bytes_high"].as_u64().expect("bytes") > 0);
+    let webm = sc_export::settings::ExportSettings::for_format(sc_export::settings::Format::Webm);
+    assert!(call(&s, "export_estimate", json!({ "settings": webm })).is_err());
+    let st = rig
+        .app(
+            "export_preset_save",
+            json!({ "name": "Small", "settings": mp4 }),
+        )
+        .expect("save");
+    assert_eq!(st["presets"][0]["name"], "Small");
+    let st = rig
+        .app("export_preset_delete", json!({ "name": "Small" }))
+        .expect("delete");
+    assert_eq!(st["presets"], json!([]));
+    let bad = s.start_export(
+        serde_json::to_string(&webm).expect("json"),
+        rig.tmp.path().join("x.webm").to_string_lossy().into(),
+    );
+    assert!(bad.is_err(), "WebM is refused before planning");
+}
+
+#[test]
+fn memory_warning_keeps_the_session_usable() {
+    let rig = Rig::new("memory");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    call(&s, "silences", json!({})).expect("silences");
+    rig.engine.memory_warning();
+    call(
+        &s,
+        "edit",
+        json!({ "op": EditOp::Split { at_tl_ns: 1_000_000_000, track: None } }),
+    )
+    .expect("edit after a memory warning");
+    call(&s, "silences", json!({})).expect("silences after a memory warning");
+}
+
+#[test]
+fn a_memory_warning_during_playback_reopens_the_decoders_once_paused() {
+    let rig = Rig::new("memplay");
+    let spec = Spec {
+        mic: None,
+        camera: false,
+        seconds: 3,
+        ..Spec::default()
+    };
+    let dir = make_project(&rig.projects(), &spec);
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    assert!(
+        eventually(Duration::from_secs(5), || rig.engine.preview_opens() >= 1),
+        "the preview opens its decoders"
+    );
+    let opened = rig.engine.preview_opens();
+    call(&s, "play", json!({})).expect("play");
+    rig.engine.memory_warning();
+    std::thread::sleep(Duration::from_millis(400));
+    call(&s, "pause", json!({})).expect("pause");
+    assert!(
+        eventually(Duration::from_secs(5), || rig.engine.preview_opens()
+            > opened),
+        "the trim waits for a paused pass instead of being lost"
+    );
+}
+
+#[test]
+fn set_active_false_waits_for_a_fresh_park_each_time() {
+    let rig = Rig::new("toggle");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let _s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    for i in 0..30 {
+        rig.engine.set_active(false);
+        assert!(rig.engine.render_parked(), "parked on return ({i})");
+        rig.engine.set_active(true);
+        assert!(
+            !rig.engine.render_parked(),
+            "set_active(true) clears the old park ({i})"
+        );
+    }
+    rig.engine.set_active(false);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(rig.engine.render_parked(), "stays parked while inactive");
+    rig.engine.set_active(true);
+}
+
+#[test]
+fn a_stale_handle_dropped_during_open_never_closes_the_new_project() {
+    let rig = Rig::new("stale");
+    let a = make_project(&rig.projects(), &Spec::default());
+    let spec = Spec {
+        folder: "2026-12-01 12.00.00 Other.sc",
+        title: "Other",
+        ..Spec::default()
+    };
+    let b = make_project(&rig.projects(), &spec);
+    for i in 0..20 {
+        let old = rig
+            .engine
+            .clone()
+            .open_editor(a.to_string_lossy().into())
+            .expect("open a");
+        let dropper = std::thread::spawn(move || drop(old));
+        let new = rig
+            .engine
+            .clone()
+            .open_editor(b.to_string_lossy().into())
+            .expect("open b");
+        dropper.join().expect("drop thread");
+        assert_eq!(
+            state(&new)["title"],
+            "Other",
+            "the new project stays open ({i})"
+        );
+        new.close().expect("close");
+    }
+}

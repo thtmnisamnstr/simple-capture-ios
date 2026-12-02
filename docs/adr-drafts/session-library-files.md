@@ -1,0 +1,8 @@
+## ADR-XXX: Library and editor files the desktop served over `sc://`
+
+- **Status:** Proposed (2026-12-01). Fills in docs/PLAN.md G.2 (`poster` in `Engine::app`) and D.4 (`library.rs`, `about.rs`).
+- **Context:** The desktop UI loads posters, timeline thumbnails and waveforms through the `sc://poster`, `sc://thumb`, `sc://cthumb` and `sc://peaks` protocol (engine/app/src/protocol.rs), which D.4 does not port. G.2 lists `poster` as an app action without a reply shape. The desktop's `library` reply has `free_bytes` from the platform layer, which `sc-mobile` does not have.
+- **Evidence:** protocol.rs `editor_file` and the poster branch; `about.rs` `library` uses `platform.free_disk_bytes`.
+- **Decision:** `app("poster", {name})` renders (or reuses) `<dir>/thumbs/poster-v1.png` and replies `{"path": …}`. Thumbnails and waveforms are read by Swift straight from `<dir>/thumbs/` under the desktop's file names, using the `step_ms`/`count`/`ready` of the `editor-media` events. `library.free_bytes` is always `null`; Swift reads the volume's available capacity itself. `library_trash` deletes with `remove_dir_all` after a `ProjectLock` check, as D.4 says. Two read-only actions are added: `recovery_report` (the launch scan, desktop command `recovery_report`) and `default_camera_key` (desktop `settings.rs`).
+- **Alternatives:** Returning PNG bytes over the FFI (copies, and Swift would cache them again); computing free space in Rust (needs `libc` as a direct dependency of `sc-mobile`).
+- **Consequences:** Swift owns image caching. The file names stay shared with the Mac, so a copied project's caches stay valid.

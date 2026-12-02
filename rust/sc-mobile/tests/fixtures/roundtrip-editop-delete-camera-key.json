@@ -1,0 +1,5 @@
+{
+  "op": "delete_camera_key",
+  "overlay_id": "cam0",
+  "t_rec_ns": 1500000000
+}

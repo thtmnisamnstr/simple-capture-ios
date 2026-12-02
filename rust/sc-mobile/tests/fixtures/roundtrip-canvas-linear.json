@@ -1,0 +1,32 @@
+{
+  "aspect": "9:16",
+  "background": {
+    "angle_deg": 135.0,
+    "kind": "linear",
+    "stops": [
+      {
+        "at": 0.0,
+        "color": [
+          1.0,
+          0.2,
+          0.1,
+          1.0
+        ]
+      },
+      {
+        "at": 1.0,
+        "color": [
+          0.1,
+          0.2,
+          1.0,
+          1.0
+        ]
+      }
+    ]
+  },
+  "fit": "cover",
+  "ratio": {
+    "den": 16,
+    "num": 9
+  }
+}

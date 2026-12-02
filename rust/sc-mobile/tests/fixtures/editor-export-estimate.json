@@ -1,0 +1,20 @@
+{
+  "audio": true,
+  "bytes_high": 148824,
+  "bytes_low": 41340,
+  "canvas": {
+    "h": 180,
+    "w": 320
+  },
+  "duration_ns": 3000000000,
+  "file": "/var/mobile/Containers/Data/Application/APP/tmp/export.mp4",
+  "fps": 30,
+  "frames": 90,
+  "less_compatible": null,
+  "seconds": 0.013157894736842105,
+  "size_preview": {
+    "h": 180,
+    "w": 320
+  },
+  "too_large_for_fast": false
+}

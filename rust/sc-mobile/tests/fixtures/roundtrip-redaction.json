@@ -1,0 +1,12 @@
+{
+  "end_rec_ns": 1300000000,
+  "id": "blur-1",
+  "rect_norm": {
+    "h": 0.25,
+    "w": 0.3,
+    "x": 0.1,
+    "y": 0.2
+  },
+  "start_rec_ns": 300000000,
+  "style": "black"
+}

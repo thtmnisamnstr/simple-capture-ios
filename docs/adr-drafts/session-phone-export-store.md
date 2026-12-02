@@ -1,0 +1,8 @@
+## ADR-XXX: The export store on the phone
+
+- **Status:** Proposed (2026-12-01). Fills in docs/PLAN.md D.4 (`exports.rs`) and G.2 (format whitelist, `export_options` in `Engine::app`).
+- **Context:** The desktop's `export_options` needs an open editor and reports encoder availability from an FFmpeg probe and `gifski`, neither of which exist on the phone. G.2 lists `export_options` as an app action and allows only MP4/MOV with H.264 or HEVC plus AAC, and GIF.
+- **Evidence:** engine/app/src/exports.rs `availability` and `export_action`; `ExportSettings::for_format(Mov)` is ProRes with PCM.
+- **Decision:** `export_options` takes an optional `name` (a Library folder) and falls back to the open editor's project. `available.video` is true for `h264` and `hevc` (both `best` and `fast`: AVFoundation is the only encoder), false for the rest, and `gifski` is false. A `formats` key lists `mp4`, `mov`, `gif`. `export_estimate` and `start_export` reject anything outside the whitelist (AAC or no sound) with a sentence naming what is allowed, so the desktop's MOV default (ProRes + PCM) is refused until Swift picks H.264 or HEVC and AAC. `export_estimate` accepts an optional `out_path` so the estimate names the file Swift will write. The store stays `data_dir/export.json` without folder bookmarks.
+- **Alternatives:** A phone-only settings type (a second schema Swift must mirror); silently mapping ProRes to HEVC (surprises a user who chose a desktop preset).
+- **Consequences:** The Swift export sheet must set MOV's codecs itself; desktop presets copied to the phone that use other formats fail with a clear message.
