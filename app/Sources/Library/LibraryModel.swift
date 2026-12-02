@@ -1,0 +1,271 @@
+import Foundation
+import Observation
+
+/// What the Library needs from the engine (`Engine.app` library actions, docs/FFI.md). The app
+/// uses `EngineLibraryBackend`; unit tests use a fake.
+nonisolated protocol LibraryBackend: Sendable {
+    func library() async throws -> Library
+    /// `library_rename`: returns the folder after the move.
+    func rename(name: String, title: String) async throws -> String
+    /// `library_trash`: deletes the folder for good.
+    func trash(name: String) async throws
+    /// `poster`: the path of the poster PNG.
+    func poster(name: String) async throws -> String
+}
+
+nonisolated struct EngineLibraryBackend: LibraryBackend {
+    let client: EngineClient
+
+    func library() async throws -> Library {
+        let data = try await client.app("library", argsJSON: EngineArgs.none)
+        return try EngineJSON.decode(Library.self, from: data)
+    }
+
+    func rename(name: String, title: String) async throws -> String {
+        let data = try await client.app(
+            "library_rename", argsJSON: EngineArgs.libraryRename(name: name, title: title))
+        return try EngineJSON.decode(LibraryRenameResult.self, from: data).dir
+    }
+
+    func trash(name: String) async throws {
+        _ = try await client.app("library_trash", argsJSON: EngineArgs.libraryTrash(name: name))
+    }
+
+    func poster(name: String) async throws -> String {
+        let data = try await client.app("poster", argsJSON: EngineArgs.poster(name: name))
+        return try EngineJSON.decode(PosterReply.self, from: data).path
+    }
+}
+
+/// Used when the engine did not start; the app shows the startup error instead of the Library.
+nonisolated struct NoEngineLibraryBackend: LibraryBackend {
+    var reason: String?
+
+    struct Unavailable: LocalizedError {
+        var errorDescription: String?
+    }
+
+    private var failure: Unavailable { Unavailable(errorDescription: reason ?? "The engine did not start.") }
+
+    func library() async throws -> Library { throw failure }
+    func rename(name: String, title: String) async throws -> String { throw failure }
+    func trash(name: String) async throws { throw failure }
+    func poster(name: String) async throws -> String { throw failure }
+}
+
+/// The Library's ordering (desktop `sortItems(…, 'newest')`, engine/ui/src/lib/appinfo.ts).
+nonisolated enum LibraryOrder {
+    /// Newest `created_at` first; ties by folder path so the order is stable.
+    static func newestFirst(_ items: [ProjectSummary]) -> [ProjectSummary] {
+        items.sorted { a, b in
+            let da = LibraryFormat.date(a.created_at)
+            let db = LibraryFormat.date(b.created_at)
+            switch (da, db) {
+            case (let x?, let y?) where x != y: return x > y
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default:
+                if a.created_at != b.created_at { return a.created_at > b.created_at }
+                return a.dir < b.dir
+            }
+        }
+    }
+}
+
+/// A badge on a Library poster. Each has a text label and a symbol, never colour alone.
+nonisolated enum LibraryBadge: String, Hashable, Sendable, CaseIterable, Identifiable {
+    case recording
+    case recovered
+    case damaged
+    case onMac
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .recording: "Recording"
+        case .recovered: "Recovered"
+        case .damaged: "Damaged"
+        case .onMac: "On your Mac"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .recording: "record.circle"
+        case .recovered: "arrow.counterclockwise.circle"
+        case .damaged: "exclamationmark.triangle"
+        case .onMac: "laptopcomputer"
+        }
+    }
+
+    /// The badges for a project, in display order. The state badges follow the desktop Library
+    /// ("Recording", "Recovered", "Damaged"); "On your Mac" shows only when the summary says so.
+    static func badges(for item: ProjectSummary) -> [LibraryBadge] {
+        var out: [LibraryBadge] = []
+        switch item.state {
+        case .recording: out.append(.recording)
+        case .recovered: out.append(.recovered)
+        case .damaged: out.append(.damaged)
+        case .finalized: break
+        }
+        if item.on_mac == true { out.append(.onMac) }
+        return out
+    }
+}
+
+/// What the Library may do with a project.
+nonisolated enum LibraryActions {
+    /// A take still being written cannot be opened, renamed, exported or deleted (desktop
+    /// `editable`).
+    static func canEdit(_ item: ProjectSummary) -> Bool { item.state != .recording }
+
+    /// "Add yourself afterward" needs a project without a camera track (docs/FFI_RECORDING.md
+    /// `add_tracks` preconditions).
+    static func canAddYourself(_ item: ProjectSummary) -> Bool {
+        canEdit(item) && item.state != .damaged && !item.has_camera
+    }
+
+    /// The desktop's rename field allows 100 characters.
+    static let maxTitleLength = 100
+
+    /// The title to send for `draft`, or nil when nothing should change.
+    static func renameTitle(_ draft: String, current: String) -> String? {
+        let t = String(draft.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxTitleLength))
+        return t.isEmpty || t == current ? nil : t
+    }
+}
+
+/// Text for lengths and dates, ported from the desktop's `formatElapsed` and `whenLabel`.
+nonisolated enum LibraryFormat {
+    /// `0:06`, `12:34`, `1:02:03`.
+    static func length(ns: Int64) -> String {
+        let total = max(0, ns / 1_000_000_000)
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        let ss = s < 10 ? "0\(s)" : "\(s)"
+        if h > 0 { return "\(h):\(m < 10 ? "0\(m)" : "\(m)"):\(ss)" }
+        return "\(m):\(ss)"
+    }
+
+    /// The length for VoiceOver: "6 seconds", "1 minute, 2 seconds".
+    static func spokenLength(ns: Int64) -> String {
+        let f = DateComponentsFormatter()
+        f.unitsStyle = .full
+        f.allowedUnits = [.hour, .minute, .second]
+        f.zeroFormattingBehavior = .dropAll
+        let seconds = TimeInterval(max(0, ns / 1_000_000_000))
+        return seconds < 1 ? "0 seconds" : (f.string(from: seconds) ?? length(ns: ns))
+    }
+
+    /// RFC 3339 → Date (with or without fractional seconds).
+    static func date(_ rfc3339: String) -> Date? {
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        if let d = plain.date(from: rfc3339) { return d }
+        let frac = ISO8601DateFormatter()
+        frac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return frac.date(from: rfc3339)
+    }
+
+    /// "Today 10:00", "Yesterday 10:00", or "Dec 1, 2026 10:00" (desktop `whenLabel`).
+    static func when(
+        _ rfc3339: String, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current
+    ) -> String {
+        guard let d = date(rfc3339) else { return rfc3339 }
+        let time = DateFormatter()
+        time.locale = locale
+        time.timeZone = calendar.timeZone
+        time.dateStyle = .none
+        time.timeStyle = .short
+        let t = time.string(from: d)
+        let days =
+            calendar.dateComponents(
+                [.day], from: calendar.startOfDay(for: d), to: calendar.startOfDay(for: now)
+            ).day
+            ?? 0
+        if days == 0 { return "Today \(t)" }
+        if days == 1 { return "Yesterday \(t)" }
+        let day = DateFormatter()
+        day.locale = locale
+        day.timeZone = calendar.timeZone
+        day.dateStyle = .medium
+        day.timeStyle = .none
+        return "\(day.string(from: d)) \(t)"
+    }
+
+    /// The VoiceOver label of a Library item.
+    static func accessibilityLabel(_ item: ProjectSummary, now: Date = Date()) -> String {
+        var parts = [item.title, spokenLength(ns: item.length_ns), when(item.created_at, now: now)]
+        parts += LibraryBadge.badges(for: item).map(\.label)
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// The Library screen's state: the projects, newest first, and the actions on them.
+@Observable
+final class LibraryModel {
+    private(set) var items: [ProjectSummary] = []
+    /// False until the first load finished (the empty state waits for it).
+    private(set) var loaded = false
+    /// The last error, shown above the grid until the next successful action.
+    var error: String?
+    private(set) var busy = false
+
+    let backend: any LibraryBackend
+    private var generation = 0
+
+    init(backend: any LibraryBackend) {
+        self.backend = backend
+    }
+
+    /// Reloads the list. Overlapping loads are fine: only the newest one's result is kept.
+    func load() async {
+        generation += 1
+        let mine = generation
+        do {
+            let lib = try await backend.library()
+            guard mine == generation else { return }
+            items = LibraryOrder.newestFirst(lib.items)
+            error = nil
+        } catch {
+            guard mine == generation else { return }
+            self.error = Self.message(error)
+        }
+        loaded = true
+    }
+
+    /// Renames `item` to `draft` (trimmed). Returns false when it failed.
+    @discardableResult
+    func rename(_ item: ProjectSummary, to draft: String) async -> Bool {
+        guard let title = LibraryActions.renameTitle(draft, current: item.title) else { return true }
+        return await run { try await self.backend.rename(name: item.folderName, title: title) }
+    }
+
+    /// Deletes `item` for good (the screen asks first). Returns false when it failed.
+    @discardableResult
+    func delete(_ item: ProjectSummary) async -> Bool {
+        let ok = await run { try await self.backend.trash(name: item.folderName) }
+        if ok { items.removeAll { $0.dir == item.dir } }
+        return ok
+    }
+
+    private func run(_ action: @escaping () async throws -> some Sendable) async -> Bool {
+        busy = true
+        defer { busy = false }
+        do {
+            _ = try await action()
+            error = nil
+            await load()
+            return true
+        } catch {
+            let text = Self.message(error)
+            await load()
+            self.error = text
+            return false
+        }
+    }
+
+    static func message(_ error: any Error) -> String { EngineErrorText.of(error) }
+}

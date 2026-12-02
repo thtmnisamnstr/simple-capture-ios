@@ -31,6 +31,11 @@ actor EngineClient {
         return Data(reply.utf8)
     }
 
+    /// `app` with arguments that are already JSON text (`EngineArgs`).
+    func app(_ action: String, argsJSON: String) throws -> Data {
+        Data(try engine.app(action: action, argsJson: argsJSON).utf8)
+    }
+
     func appDecoded<T: Decodable>(_ action: String, _ args: [String: Any] = [:], as: T.Type) throws -> T {
         try JSONDecoder().decode(T.self, from: app(action, args))
     }
@@ -123,5 +128,14 @@ nonisolated enum JSONArgs {
             let data = try? JSONSerialization.data(withJSONObject: args, options: [.sortedKeys])
         else { return "{}" }
         return String(decoding: data, as: UTF8.self)
+    }
+}
+
+/// User-facing text for an error from the engine: the desktop's English (`ScError.Message`)
+/// rather than UniFFI's `String(reflecting:)` description, else the system's text.
+nonisolated enum EngineErrorText {
+    static func of(_ error: any Error) -> String {
+        if case .Message(let text) = error as? ScError { return text }
+        return error.localizedDescription
     }
 }

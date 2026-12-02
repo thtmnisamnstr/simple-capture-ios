@@ -73,8 +73,8 @@ enum EventSamples {
     }
 
     @Test func unknownNameKeepsThePayload() throws {
-        let e = try EngineEvent.decode(name: "editor-open", json: #"{"project_dir":"/p"}"#)
-        #expect(e == .other(name: "editor-open", payload: ["project_dir": "/p"]))
+        let e = try EngineEvent.decode(name: "future-event", json: #"{"project_dir":"/p"}"#)
+        #expect(e == .other(name: "future-event", payload: ["project_dir": "/p"]))
     }
 
     @Test func malformedPayloadThrows() {

@@ -1,0 +1,183 @@
+import XCTest
+
+/// docs/PLAN.md M1.4: the demo appears, is renamed and deleted (with confirmation), and the empty
+/// state shows. Each test starts from an empty Library (`-scFresh 1`).
+final class LibraryUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    private func launch(_ args: [String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-scFresh", "1"] + args
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    private func item(_ app: XCUIApplication, _ title: String) -> XCUIElement {
+        app.descendants(matching: .any)["library.item.\(title)"]
+    }
+
+    @MainActor
+    private func openMenu(_ element: XCUIElement) {
+        element.press(forDuration: 2.0)
+    }
+
+    /// A context-menu item. The query can match more than one element while the menu animates
+    /// in; the hittable one is the menu's.
+    @MainActor
+    private func menuButton(_ app: XCUIApplication, _ label: String) throws -> XCUIElement {
+        let query = app.buttons.matching(identifier: label)
+        XCTAssertTrue(query.firstMatch.waitForExistence(timeout: 15), app.debugDescription)
+        _ = waitUntil { query.allElementsBoundByIndex.contains { $0.isHittable } }
+        return try XCTUnwrap(query.allElementsBoundByIndex.first { $0.isHittable }, app.debugDescription)
+    }
+
+    @MainActor
+    func testEmptyStateExplainsRecordAndImport() throws {
+        let app = launch([])
+        let empty = app.descendants(matching: .any)["library.empty"]
+        XCTAssertTrue(empty.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["No recordings yet"].exists)
+        let record = app.buttons["library.record"]
+        let importButton = app.buttons["library.import"]
+        XCTAssertTrue(record.isHittable && importButton.isHittable)
+        for b in [record, importButton] {
+            XCTAssertGreaterThanOrEqual(b.frame.width, 44, "\(b.identifier) \(b.frame)")
+            XCTAssertGreaterThanOrEqual(b.frame.height, 44, "\(b.identifier) \(b.frame)")
+        }
+        // A toolbar button's accessibility frame is its content (at most 36 pt high on iOS 26);
+        // its glass platter, which takes the touches, is 44 pt. Prove the 44 pt target by tapping
+        // 3 pt above and 3 pt below the accessibility frame.
+        let settings = app.buttons["library.settings"]
+        XCTAssertGreaterThanOrEqual(settings.frame.width, 44, "\(settings.frame)")
+        for dy in [-3.0, settings.frame.height + 3] {
+            let point = settings.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: settings.frame.width / 2, dy: dy))
+            point.tap()
+            let done = app.buttons["settings-done"]
+            XCTAssertTrue(done.waitForExistence(timeout: 10), "a tap \(dy) pt from the top missed Settings")
+            done.tap()
+            XCTAssertTrue(waitUntil { record.isHittable }, "Settings did not close")
+        }
+    }
+
+    @MainActor
+    func testDemoAppearsThenRenameAndDelete() throws {
+        let app = launch(["-scDemo", "1"])
+        let demo = item(app, "Demo")
+        XCTAssertTrue(demo.waitForExistence(timeout: 120), "the demo project did not appear")
+        XCTAssertTrue(demo.label.hasPrefix("Demo, "), demo.label)
+        // Let the Library settle (the demo notice goes away and the list reloads) before the
+        // long press, so the press is not split by a reload.
+        let making = app.descendants(matching: .any)["library.demo.making"]
+        XCTAssertTrue(waitUntil(timeout: 60) { !making.exists }, "the demo notice stayed")
+        // The poster is rendered by the engine and decoded off the main actor; wait for it too.
+        XCTAssertTrue(
+            demo.descendants(matching: .image)["library.poster"].waitForExistence(timeout: 60),
+            "the demo's poster did not load: \(app.debugDescription)")
+
+        // Rename through the long-press menu and the alert.
+        openMenu(demo)
+        try menuButton(app, "Rename").tap()
+        let alert = app.alerts["Rename Recording"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        let field = alert.textFields.firstMatch
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12) + "Morning walk")
+        try XCTUnwrap(
+            alert.buttons.matching(identifier: "Rename").allElementsBoundByIndex.first { $0.isHittable }
+        ).tap()
+        let renamed = item(app, "Morning walk")
+        XCTAssertTrue(renamed.waitForExistence(timeout: 20), "the renamed project did not appear")
+        XCTAssertFalse(demo.exists)
+
+        // Delete asks first; Cancel keeps the project.
+        openMenu(renamed)
+        try menuButton(app, "Delete").tap()
+        XCTAssertTrue(app.staticTexts["Delete “Morning walk”?"].waitForExistence(timeout: 5))
+        cancelDialog(app, title: "Delete “Morning walk”?")
+        XCTAssertTrue(renamed.waitForExistence(timeout: 5))
+
+        openMenu(renamed)
+        try menuButton(app, "Delete").tap()
+        XCTAssertTrue(app.staticTexts["Delete “Morning walk”?"].waitForExistence(timeout: 5))
+        try confirmButton(app, "Delete").tap()
+        XCTAssertTrue(app.descendants(matching: .any)["library.empty"].waitForExistence(timeout: 20))
+        XCTAssertFalse(renamed.exists)
+    }
+
+    @MainActor
+    private func waitUntil(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return condition()
+    }
+
+    /// The confirmation dialog's button (an action sheet on older layouts, a popover from the
+    /// card on iOS 26). Its query can match a hidden copy too; the hittable one is the dialog's.
+    @MainActor
+    private func confirmButton(_ app: XCUIApplication, _ label: String) throws -> XCUIElement {
+        let query = app.buttons.matching(NSPredicate(format: "label == %@", label))
+        _ = waitUntil(timeout: 5) { query.allElementsBoundByIndex.contains { $0.isHittable } }
+        return try XCTUnwrap(query.allElementsBoundByIndex.last { $0.isHittable }, app.debugDescription)
+    }
+
+    /// Cancels the confirmation dialog. On iOS 26 the dialog grows out of the card and has no
+    /// Cancel button (a tap outside the popover cancels); older layouts show one.
+    @MainActor
+    private func cancelDialog(_ app: XCUIApplication, title: String) {
+        let cancel = app.buttons.matching(NSPredicate(format: "label == %@", "Cancel"))
+            .allElementsBoundByIndex.first { $0.isHittable }
+        let outside = app.otherElements["PopoverDismissRegion"]
+        if let cancel {
+            cancel.tap()
+        } else if outside.exists {
+            outside.tap()
+        } else {
+            XCTFail("no way to cancel the dialog: \(app.debugDescription)")
+        }
+        XCTAssertTrue(
+            waitUntil { !app.staticTexts[title].exists },
+            "the delete dialog did not close: \(app.debugDescription)")
+    }
+
+    @MainActor
+    func testToolbarAndBottomBarOpenTheirScreens() throws {
+        let app = launch([])
+        let record = app.buttons["library.record"]
+        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 30))
+        app.buttons["library.settings"].tap()
+        XCTAssertTrue(waitUntil { !record.isHittable }, "Settings did not cover the Library")
+        let done = app.buttons["settings-done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 10))
+        done.tap()
+        XCTAssertTrue(waitUntil { record.isHittable }, "Settings did not close")
+
+        app.buttons["library.import"].tap()
+        XCTAssertTrue(waitUntil { !record.isHittable }, "Import did not open")
+        // Drag the sheet down from inside it (medium detent: the lower half of the screen).
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            .press(
+                forDuration: 0.05,
+                thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1.0)))
+        XCTAssertTrue(waitUntil { record.isHittable }, "Import did not close")
+    }
+
+    @MainActor
+    func testLibraryPassesTheAccessibilityAudit() throws {
+        let app = launch(["-scDemo", "1"])
+        XCTAssertTrue(item(app, "Demo").waitForExistence(timeout: 120))
+        try app.performAccessibilityAudit { issue in
+            print(
+                "audit issue: \(issue.compactDescription) | \(issue.detailedDescription) | \(String(describing: issue.element))"
+            )
+            return false
+        }
+    }
+}

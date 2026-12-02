@@ -1,10 +1,386 @@
 import SwiftUI
+import UIKit
 
-/// STUB with the fixed initializer other screens use; its stream replaces the body.
+/// The Library, the app's root (docs/PLAN.md D.8): a grid of the projects, newest first, with
+/// Record and Import at the bottom and Settings in the toolbar. Two columns at compact width
+/// (one at accessibility text sizes, so titles never clip), an adaptive grid at regular width.
 struct LibraryScreen: View {
     let app: AppModel
+    @State private var model: LibraryModel
+    @State private var renaming: ProjectSummary?
+    @State private var draft = ""
+    @State private var deleting: ProjectSummary?
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(app: AppModel) {
+        self.app = app
+        _model = State(initialValue: LibraryModel(backend: app.libraryBackend))
+    }
+
+    private var router: AppRouter { app.router }
 
     var body: some View {
-        Text("Library")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                notices
+                if model.loaded && model.items.isEmpty {
+                    emptyState
+                } else {
+                    grid
+                }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+        }
+        .refreshable { await model.load() }
+        .navigationTitle("Library")
+        .toolbar { toolbar }
+        .safeAreaInset(edge: .bottom) { bottomBar }
+        .task {
+            // Runs on every appearance, so returning from the editor refreshes the list.
+            await model.load()
+            for await event in app.hub.events() {
+                switch event {
+                case .libraryChanged:
+                    await model.load()
+                case .projectRenamed(let r):
+                    router.projectMoved(from: r.from, to: r.to)
+                    await model.load()
+                default:
+                    break
+                }
+            }
+        }
+        .onChange(of: app.demo) { _, _ in Task { await model.load() } }
+        .alert(
+            "Rename Recording",
+            isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
+            presenting: renaming
+        ) { item in
+            TextField("Name", text: $draft)
+                .accessibilityIdentifier("library.rename.field")
+            Button("Cancel", role: .cancel) { renaming = nil }
+            Button("Rename") {
+                let text = draft
+                renaming = nil
+                Task { await model.rename(item, to: text) }
+            }
+            .accessibilityIdentifier("library.rename.confirm")
+        } message: { _ in
+            Text("The project folder is renamed to match.")
+        }
+        .confirmationDialog(
+            deleting.map { "Delete “\($0.title)”?" } ?? "Delete?",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            titleVisibility: .visible,
+            presenting: deleting
+        ) { item in
+            Button("Delete", role: .destructive) {
+                deleting = nil
+                Task { await model.delete(item) }
+            }
+            .accessibilityIdentifier("library.delete.confirm")
+            Button("Cancel", role: .cancel) { deleting = nil }
+        } message: { _ in
+            Text(
+                "Its recording and edits are deleted from this device. This can’t be undone. Videos you exported are kept."
+            )
+        }
+    }
+
+    // MARK: content
+
+    @ViewBuilder private var notices: some View {
+        if app.demo == .making {
+            HStack(spacing: 12) {
+                ProgressView()
+                Text("Making the demo project…")
+                    .font(.callout)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("library.demo.making")
+        }
+        if case .failed(let text) = app.demo {
+            Notice(text: "The demo project could not be made: \(text)")
+        }
+        if let error = model.error {
+            Notice(text: error)
+                .accessibilityIdentifier("library.error")
+        }
+    }
+
+    private var columns: [GridItem] {
+        if sizeClass == .regular {
+            let minimum: CGFloat = typeSize.isAccessibilitySize ? 320 : 220
+            return [GridItem(.adaptive(minimum: minimum), spacing: 16, alignment: .top)]
+        }
+        if typeSize.isAccessibilitySize { return [GridItem(.flexible(), alignment: .top)] }
+        return Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 2)
+    }
+
+    private var grid: some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
+            ForEach(model.items) { item in
+                // A Button, not a tap gesture: with `contextMenu` a tap gesture can also fire at
+                // the end of the long press and open the editor under the menu.
+                Button {
+                    open(item)
+                } label: {
+                    LibraryCard(item: item, backend: model.backend)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .contextMenu { menu(for: item) }
+                .accessibilityLabel(LibraryFormat.accessibilityLabel(item))
+                .accessibilityHint(LibraryActions.canEdit(item) ? "Opens the editor." : "")
+                .accessibilityIdentifier("library.item.\(item.title)")
+                .accessibilityActions { accessibilityActions(for: item) }
+            }
+        }
+        .accessibilityIdentifier("library.grid")
+    }
+
+    private var emptyState: some View {
+        ContentUnavailableView {
+            Label("No recordings yet", systemImage: "film.stack")
+        } description: {
+            Text(
+                "Tap Record to film with the back camera, with yourself in a bubble from the front camera. Tap Import to bring in a screen recording or a video from Photos."
+            )
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 40)
+        .accessibilityIdentifier("library.empty")
+    }
+
+    // MARK: actions
+
+    private func open(_ item: ProjectSummary) {
+        guard LibraryActions.canEdit(item) else { return }
+        router.openEditor(item.dir)
+    }
+
+    private func startRename(_ item: ProjectSummary) {
+        draft = item.title
+        renaming = item
+    }
+
+    @ViewBuilder private func menu(for item: ProjectSummary) -> some View {
+        let editable = LibraryActions.canEdit(item)
+        Button {
+            open(item)
+        } label: {
+            Label("Edit", systemImage: "slider.horizontal.3")
+        }
+        .disabled(!editable)
+        Button {
+            router.present(.export(projectDir: item.dir))
+        } label: {
+            Label("Export", systemImage: "square.and.arrow.up")
+        }
+        .disabled(!editable)
+        Button {
+            startRename(item)
+        } label: {
+            Label("Rename", systemImage: "pencil")
+        }
+        .disabled(!editable)
+        Button {
+            router.present(.addYourself(projectDir: item.dir))
+        } label: {
+            Label("Add Yourself", systemImage: "person.crop.square.badge.camera")
+        }
+        .disabled(!LibraryActions.canAddYourself(item))
+        Divider()
+        Button(role: .destructive) {
+            deleting = item
+        } label: {
+            Label("Delete", systemImage: "trash")
+        }
+        .disabled(!editable)
+    }
+
+    @ViewBuilder private func accessibilityActions(for item: ProjectSummary) -> some View {
+        if LibraryActions.canEdit(item) {
+            Button("Export") { router.present(.export(projectDir: item.dir)) }
+            Button("Rename") { startRename(item) }
+            if LibraryActions.canAddYourself(item) {
+                Button("Add Yourself") { router.present(.addYourself(projectDir: item.dir)) }
+            }
+            Button("Delete") { deleting = item }
+        }
+    }
+
+    // MARK: bars
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                router.present(.settings)
+            } label: {
+                // The toolbar drops a frame set on a Label; a framed image keeps 44 x 44 pt.
+                Image(systemName: "gearshape")
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .accessibilityLabel("Settings")
+            .accessibilityIdentifier("library.settings")
+        }
+        #if DEBUG
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    router.present(.lab)
+                } label: {
+                    Image(systemName: "flask")
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .accessibilityLabel("Lab")
+                .accessibilityIdentifier("library.lab")
+            }
+        #endif
+    }
+
+    private var bottomBar: some View {
+        let layout =
+            typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            Button {
+                router.present(.importer)
+            } label: {
+                // Outlined, primary text: the red accent on a light fill is under 4.5:1, and a
+                // light fill on the bar fails the contrast audit.
+                Label("Import", systemImage: "square.and.arrow.down")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.primary)
+                    .padding(.horizontal, 20)
+                    .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, minHeight: 52)
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.4), lineWidth: 1.5))
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Brings in a screen recording or a video from Photos.")
+            .accessibilityIdentifier("library.import")
+
+            Button {
+                router.present(.record)
+            } label: {
+                Label("Record", systemImage: "record.circle")
+                    .font(.title3.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 52)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.red)
+            .controlSize(.large)
+            .accessibilityHint("Opens the camera.")
+            .accessibilityIdentifier("library.record")
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+        .frame(maxWidth: 640)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+    }
+}
+
+/// One project in the grid: poster with its length, title, date and badges.
+private struct LibraryCard: View {
+    let item: ProjectSummary
+    let backend: any LibraryBackend
+    @State private var poster: UIImage?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            posterView
+            Text(item.title)
+                .font(.headline)
+                .lineLimit(3)
+                .multilineTextAlignment(.leading)
+            // Not `.secondary`: grey subheadline text on white is under 4.5:1.
+            Text(LibraryFormat.when(item.created_at))
+                .font(.subheadline)
+                .foregroundStyle(Color(uiColor: .label).opacity(0.72))
+            let badges = LibraryBadge.badges(for: item)
+            if !badges.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(badges) { BadgeView(badge: $0) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: PosterCache.key(for: item)) {
+            poster = PosterCache.shared.cached(item)
+            if poster == nil {
+                poster = await PosterCache.shared.poster(for: item, backend: backend)
+            }
+        }
+    }
+
+    private var posterView: some View {
+        Color.black
+            .aspectRatio(16 / 10, contentMode: .fit)
+            .overlay {
+                if let poster {
+                    Image(uiImage: poster)
+                        .resizable()
+                        .scaledToFit()
+                        .accessibilityIdentifier("library.poster")
+                } else {
+                    Image(systemName: item.state == .recording ? "record.circle" : "film")
+                        .font(.title)
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                Text(LibraryFormat.length(ns: item.length_ns))
+                    .font(.caption.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(.black.opacity(0.65), in: .capsule)
+                    .padding(6)
+            }
+            .clipShape(.rect(cornerRadius: 10))
+    }
+}
+
+private struct BadgeView: View {
+    let badge: LibraryBadge
+
+    var body: some View {
+        Label {
+            Text(badge.label).foregroundStyle(.primary)
+        } icon: {
+            Image(systemName: badge.symbol).foregroundStyle(tint)
+        }
+        .font(.caption.weight(.semibold))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(tint.opacity(0.15), in: .capsule)
+    }
+
+    private var tint: Color {
+        switch badge {
+        case .recording: .red
+        case .recovered: .orange
+        case .damaged: .red
+        case .onMac: .blue
+        }
+    }
+}
+
+/// An error or warning line above the grid.
+private struct Notice: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle")
+            .font(.callout)
+            .foregroundStyle(.primary)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.orange.opacity(0.15), in: .rect(cornerRadius: 10))
     }
 }
