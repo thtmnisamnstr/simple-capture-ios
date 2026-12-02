@@ -47,6 +47,7 @@ struct EditorScreen: View {
                 .presentationDetents(tool.detents)
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .presentationContentInteraction(.scrolls)
+                .launchStyle(app.launch)
         }
         .sheet(isPresented: $exporting) {
             ExportSheet(app: app, projectDir: projectDir) { exporting = false }
@@ -65,6 +66,7 @@ struct EditorScreen: View {
     private var compactLayout: some View {
         VStack(spacing: 0) {
             EditorPreviewArea(model: model)
+                .overlay { TextBlurOverlay(model: model) }
                 .frame(maxWidth: .infinity, minHeight: 120, maxHeight: .infinity)
                 .layoutPriority(-1)
             EditorTransport(model: model)
@@ -79,6 +81,7 @@ struct EditorScreen: View {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     EditorPreviewArea(model: model)
+                        .overlay { TextBlurOverlay(model: model) }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     EditorTransport(model: model)
                 }
