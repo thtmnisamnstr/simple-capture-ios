@@ -35,8 +35,13 @@ final class RecordModel {
 
     private(set) var phase: Phase = .checking
     private(set) var mode: CameraCaptureSource.Mode
-    private(set) var microphoneOn = true
+    private(set) var microphoneOn: Bool
     private(set) var microphoneDenied = false
+    /// Frames per second of the next take (Settings; not changed on this screen).
+    let fps: Int
+    /// The microphone choice saved as the default: changed only by the microphone button, never
+    /// by a refusal.
+    private var microphoneWanted: Bool
     /// Recording time: frozen while paused.
     private(set) var elapsedNs: Int64 = 0
     /// Microphone level, 0…1.
@@ -62,11 +67,20 @@ final class RecordModel {
     init(services: RecordServices, onDone: @escaping (String?) -> Void) {
         self.services = services
         self.onDone = onDone
-        self.mode = services.multiCamSupported ? .both : .back
+        let d = services.defaults
+        let fallback: CameraCaptureSource.Mode = services.multiCamSupported ? .both : .back
+        self.mode = Self.modes(multiCam: services.multiCamSupported).contains(d.mode) ? d.mode : fallback
+        self.microphoneOn = d.microphone
+        self.microphoneWanted = d.microphone
+        self.fps = d.fps
+    }
+
+    static func modes(multiCam: Bool) -> [CameraCaptureSource.Mode] {
+        multiCam ? [.both, .back, .front] : [.back, .front]
     }
 
     var availableModes: [CameraCaptureSource.Mode] {
-        services.multiCamSupported ? [.both, .back, .front] : [.back, .front]
+        Self.modes(multiCam: services.multiCamSupported)
     }
 
     /// A take exists and is not finished yet: Close is hidden and settings are fixed.
@@ -162,7 +176,7 @@ final class RecordModel {
                 notice = "The microphone could not be set up: \(error.localizedDescription)"
             }
         }
-        let src = services.makeSource(mode, microphoneOn)
+        let src = services.makeSource(.init(mode: mode, microphone: microphoneOn, fps: fps))
         do {
             _ = try await src.prepare()
             try await src.start(sink: feed, queue: feed.queue)
@@ -197,12 +211,15 @@ final class RecordModel {
         guard phase == .ready, m != mode, availableModes.contains(m) else { return }
         mode = m
         notice = nil
+        rememberChoices()
         await prepare()
     }
 
     func setMicrophone(_ on: Bool) async {
         guard phase == .ready, on != microphoneOn else { return }
         notice = nil
+        microphoneWanted = on
+        rememberChoices()
         if !on {
             microphoneOn = false
             await prepare()
@@ -221,6 +238,13 @@ final class RecordModel {
             microphoneOn = true
             await prepare()
         }
+    }
+
+    /// The user's own camera and microphone choices become the Settings defaults, as the
+    /// desktop's recording panel saves its choices. A microphone turned off by a refusal or by
+    /// "Record Without Sound" is not a choice and is not saved.
+    private func rememberChoices() {
+        services.saveDefaults(RecordingDefaults(mode: mode, microphone: microphoneWanted, fps: fps))
     }
 
     // MARK: Take

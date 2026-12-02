@@ -33,14 +33,14 @@ final class RecordFlowTests: XCTestCase {
         let toggle = app.buttons["record.toggle"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 30))
         XCTAssertTrue(waitForLabel(toggle, "Record"))
-        XCTAssertTrue(app.buttons["record.mode.both"].exists, "Both is offered with two cameras")
-        XCTAssertTrue(app.buttons["record.mic"].exists)
-        XCTAssertTrue(app.otherElements["record.bubble"].exists, "the other camera is a bubble")
-
         let enabled = NSPredicate(format: "isEnabled == true")
         XCTAssertEqual(
             XCTWaiter().wait(for: [expectation(for: enabled, evaluatedWith: toggle)], timeout: 30), .completed
         )
+        XCTAssertTrue(app.buttons["record.mode.both"].exists, "Both is offered with two cameras")
+        XCTAssertTrue(app.buttons["record.mic"].exists)
+        let bubble = app.descendants(matching: .any).matching(identifier: "record.bubble").firstMatch
+        XCTAssertTrue(bubble.waitForExistence(timeout: 10), "the other camera is a bubble")
         toggle.tap()
         let status = app.staticTexts["record.status"]
         XCTAssertTrue(status.waitForExistence(timeout: 20))
@@ -99,6 +99,25 @@ final class RecordFlowTests: XCTestCase {
         }
         XCTAssertEqual(try take.state(), "recovered", "the launch's recovery scan marks it for the Library")
         again.terminate()
+    }
+
+    /// The Settings default (`recording.mode`, here from the launch arguments' UserDefaults
+    /// domain, which is not saved) chooses the cameras the screen opens with.
+    @MainActor
+    func testTheScreenOpensWithTheSettingsCameras() throws {
+        let app = launch(["-recording.mode", "back"])
+        let toggle = app.buttons["record.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 30))
+        let enabled = NSPredicate(format: "isEnabled == true")
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [expectation(for: enabled, evaluatedWith: toggle)], timeout: 30), .completed
+        )
+        XCTAssertTrue(app.buttons["record.mode.back"].isSelected, "Back camera, as Settings says")
+        XCTAssertFalse(app.buttons["record.mode.both"].isSelected)
+        XCTAssertFalse(
+            app.descendants(matching: .any).matching(identifier: "record.bubble").firstMatch.exists,
+            "one camera: no bubble")
+        app.terminate()
     }
 
     @MainActor

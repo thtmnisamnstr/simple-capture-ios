@@ -61,20 +61,37 @@ struct RecordContent: View {
     let model: RecordModel
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var bubbleCorner: BubbleCorner = .topTrailing
-    /// Height of the warning and notice banners, kept clear of the bubble.
-    @State private var bannerHeight: CGFloat = 0
+    /// Heights of the controls at the top (bar and banners) and at the bottom, measured so the
+    /// bubble stays clear of them at every text size.
+    @State private var chrome = ControlsChrome()
 
     private var regular: Bool { horizontalSizeClass == .regular }
 
     var body: some View {
-        ZStack {
-            RecordPreviewArea(
-                model: model, corner: $bubbleCorner,
-                reserved: regular
-                    ? EdgeInsets(top: 72 + bannerHeight, leading: 0, bottom: 0, trailing: 140)
-                    : EdgeInsets(top: 72 + bannerHeight, leading: 0, bottom: 200, trailing: 0)
-            )
-            .ignoresSafeArea()
+        GeometryReader { outer in
+            ZStack {
+                RecordPreviewArea(
+                    model: model, corner: $bubbleCorner,
+                    reserved: reserved(safeArea: outer.safeAreaInsets)
+                )
+                .ignoresSafeArea()
+                phaseContent
+            }
+        }
+    }
+
+    /// What the bubble keeps clear of, measured from the screen edges: the safe area (the preview
+    /// ignores it, so its own geometry reports none) plus the controls.
+    private func reserved(safeArea s: EdgeInsets) -> EdgeInsets {
+        EdgeInsets(
+            top: s.top + RecordControls.padding + chrome.top, leading: s.leading,
+            bottom: s.bottom + RecordControls.padding + chrome.bottom,
+            trailing: s.trailing + (regular ? 140 : 0))
+    }
+
+    @ViewBuilder
+    private var phaseContent: some View {
+        Group {
             switch model.phase {
             case .explain(let kind):
                 CardScroll { PermissionExplainer(kind: kind, model: model) }
@@ -87,7 +104,7 @@ struct RecordContent: View {
             case .checking, .done:
                 EmptyView()
             default:
-                RecordControls(model: model, regular: regular, bannerHeight: $bannerHeight)
+                RecordControls(model: model, regular: regular, chrome: $chrome)
             }
         }
     }
@@ -95,21 +112,48 @@ struct RecordContent: View {
 
 // MARK: Controls
 
+struct ControlsChrome: Equatable {
+    var top: CGFloat = 60
+    var bottom: CGFloat = 200
+}
+
 struct RecordControls: View {
+    static let padding: CGFloat = 16
+
     let model: RecordModel
     let regular: Bool
-    @Binding var bannerHeight: CGFloat
+    @Binding var chrome: ControlsChrome
 
     var body: some View {
         VStack(spacing: 12) {
-            RecordTopBar(model: model)
-            RecordBanners(model: model)
+            VStack(spacing: 12) {
+                RecordTopBar(model: model)
+                RecordBanners(model: model)
+            }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                chrome.top = $0
+            }
+            Spacer(minLength: 0)
+            bottom
                 .onGeometryChange(for: CGFloat.self) {
                     $0.size.height
                 } action: {
-                    bannerHeight = $0
+                    chrome.bottom = $0
                 }
-            Spacer(minLength: 0)
+        }
+        .padding(Self.padding)
+        .overlay {
+            if model.phase == .preparing || model.phase == .finishing {
+                BusyCard(text: model.phase == .finishing ? "Saving…" : "Starting the camera…")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var bottom: some View {
+        Group {
             if regular {
                 HStack(alignment: .bottom) {
                     if !model.isTakeActive { ModePicker(model: model) }
@@ -138,20 +182,15 @@ struct RecordControls: View {
                 }
             }
         }
-        .padding(16)
-        .overlay {
-            if model.phase == .preparing || model.phase == .finishing {
-                BusyCard(text: model.phase == .finishing ? "Saving…" : "Starting the camera…")
-            }
-        }
     }
 }
 
 struct RecordTopBar: View {
     let model: RecordModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(alignment: .top) {
+        HStack(alignment: .top, spacing: 8) {
             if model.isTakeActive {
                 Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
             } else {
@@ -161,7 +200,7 @@ struct RecordTopBar: View {
                     Image(systemName: "xmark")
                         .font(.system(size: 17, weight: .semibold))
                         .frame(width: 44, height: 44)
-                        .background(.ultraThinMaterial, in: Circle())
+                        .background(.regularMaterial, in: Circle())
                 }
                 .foregroundStyle(.primary)
                 .accessibilityShowsLargeContentViewer()
@@ -169,10 +208,13 @@ struct RecordTopBar: View {
                 .accessibilityHint("Leaves without recording.")
                 .accessibilityIdentifier("record.close")
             }
-            Spacer(minLength: 8)
             StatusPill(model: model)
-            Spacer(minLength: 8)
-            Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
+                .frame(maxWidth: .infinity)
+            // Balances the Close button so the pill is centred; at accessibility text sizes the
+            // pill takes the room instead.
+            if !dynamicTypeSize.isAccessibilitySize {
+                Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
+            }
         }
     }
 }
@@ -191,7 +233,7 @@ struct StatusPill: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        RowOrColumn(spacing: 8) {
             if let status {
                 Image(systemName: model.isPaused ? "pause.circle.fill" : "record.circle")
                     .foregroundStyle(model.phase == .recording ? .red : .primary)
@@ -207,8 +249,9 @@ struct StatusPill: View {
                 .accessibilityIdentifier("record.elapsed")
         }
         .padding(.horizontal, 14)
+        .padding(.vertical, 4)
         .frame(minHeight: 44)
-        .background(.ultraThinMaterial, in: Capsule())
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
 
@@ -335,7 +378,9 @@ struct MicrophoneControl: View {
             .accessibilityShowsLargeContentViewer()
             .disabled(model.phase != .ready)
             .accessibilityLabel("Microphone")
-            .accessibilityValue(model.microphoneOn ? "On" : "Off")
+            .accessibilityValue(
+                model.microphoneOn ? "On, level \(LevelMeter.percent(model.level)) percent" : "Off"
+            )
             .accessibilityHint(
                 model.isTakeActive ? "Can be changed before recording." : "Turns sound recording on or off."
             )
@@ -348,6 +393,8 @@ struct MicrophoneControl: View {
 }
 
 /// A vertical bar that fills with the microphone level; the fill height carries the meaning.
+/// VoiceOver reads the level as part of the microphone button's value (a separate 8-point-wide
+/// element would be too small to touch).
 struct LevelMeter: View {
     let level: Double
 
@@ -361,10 +408,64 @@ struct LevelMeter: View {
         }
         .frame(width: 8, height: 44)
         .animation(.linear(duration: 0.1), value: level)
-        .accessibilityElement()
-        .accessibilityLabel("Microphone level")
-        .accessibilityValue("\(Int((level * 100).rounded())) percent")
-        .accessibilityIdentifier("record.level")
+        .accessibilityHidden(true)
+    }
+
+    static func percent(_ level: Double) -> Int {
+        Int((min(max(level, 0), 1) * 100).rounded())
+    }
+}
+
+/// Lays its children out in a row when the row fits the offered width, otherwise in a centred
+/// column. Unlike `ViewThatFits` it keeps one set of children, so a button keeps its identity
+/// (and its accessibility element) when the text size changes the layout.
+struct RowOrColumn: Layout {
+    var spacing: CGFloat
+
+    private func idealSizes(_ subviews: Subviews) -> [CGSize] {
+        subviews.map { $0.sizeThatFits(.unspecified) }
+    }
+
+    /// In a column each child gets at most the offered width, so long text wraps by words.
+    private func columnSizes(_ subviews: Subviews, width: CGFloat?) -> [CGSize] {
+        subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+    }
+
+    private func fitsInRow(_ sizes: [CGSize], width: CGFloat?) -> Bool {
+        guard let width else { return true }
+        let row = sizes.reduce(0) { $0 + $1.width } + spacing * CGFloat(max(sizes.count - 1, 0))
+        return row <= width + 0.5
+    }
+
+    private func gaps(_ n: Int) -> CGFloat { spacing * CGFloat(max(n - 1, 0)) }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let ideal = idealSizes(subviews)
+        if fitsInRow(ideal, width: proposal.width) {
+            return CGSize(
+                width: ideal.reduce(0) { $0 + $1.width } + gaps(ideal.count),
+                height: ideal.map(\.height).max() ?? 0)
+        }
+        let s = columnSizes(subviews, width: proposal.width)
+        return CGSize(
+            width: s.map(\.width).max() ?? 0, height: s.reduce(0) { $0 + $1.height } + gaps(s.count))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let ideal = idealSizes(subviews)
+        if fitsInRow(ideal, width: bounds.width) {
+            var x = bounds.minX
+            for (v, size) in zip(subviews, ideal) {
+                v.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            return
+        }
+        var y = bounds.minY
+        for (v, size) in zip(subviews, columnSizes(subviews, width: bounds.width)) {
+            v.place(at: CGPoint(x: bounds.midX, y: y), anchor: .top, proposal: ProposedViewSize(size))
+            y += size.height + spacing
+        }
     }
 }
 
@@ -372,14 +473,11 @@ struct ModePicker: View {
     let model: RecordModel
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { buttons }
-            VStack(spacing: 8) { buttons }
-        }
-        .padding(6)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Cameras")
+        RowOrColumn(spacing: 8) { buttons }
+            .padding(6)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Cameras")
     }
 
     @ViewBuilder
@@ -464,7 +562,7 @@ struct Card<Buttons: View>: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28))
+        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 28))
     }
 }
 

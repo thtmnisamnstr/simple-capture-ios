@@ -108,7 +108,7 @@ struct SyntheticPreview: UIViewRepresentable {
 struct RecordPreviewArea: View {
     let model: RecordModel
     @Binding var corner: BubbleCorner
-    /// Room the controls take at the top and bottom, kept clear of the bubble.
+    /// Room the safe area and the controls take at each edge, kept clear of the bubble.
     var reserved: EdgeInsets
 
     var body: some View {
@@ -123,11 +123,7 @@ struct RecordPreviewArea: View {
                 if hasBubble {
                     DraggableBubble(
                         corner: $corner, area: geo.size,
-                        insets: EdgeInsets(
-                            top: geo.safeAreaInsets.top + reserved.top,
-                            leading: geo.safeAreaInsets.leading + reserved.leading,
-                            bottom: geo.safeAreaInsets.bottom + reserved.bottom,
-                            trailing: geo.safeAreaInsets.trailing + reserved.trailing)
+                        insets: reserved
                     ) {
                         preview(branch: .camera)
                     }

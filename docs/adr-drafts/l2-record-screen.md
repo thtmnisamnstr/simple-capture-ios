@@ -41,7 +41,13 @@
      `CameraCaptureSource.attachPreview` (explicit connections in a multi-cam session; the front
      preview mirrored) and rotated by an `AVCaptureDevice.RotationCoordinator` per layer. The
      other camera is a circular bubble dragged to the nearest corner, with a VoiceOver action
-     "Move to next corner".
+     "Move to next corner". The level meter is hidden from VoiceOver (an 8-point bar fails the
+     44-point hit-area audit); VoiceOver reads the level in the microphone button's value
+     ("On, level 40 percent"). The bubble keeps clear of the safe area and of the controls, whose
+     heights are measured (they grow with the text size). The mode picker and the status pill
+     use one layout (`RowOrColumn`) that is a row when it fits and a column otherwise, so their
+     buttons keep their identity when the text size changes (`ViewThatFits` swaps whole
+     subtrees, which the Dynamic Type accessibility audit reports as unsupported).
   6. **Audio session.** No app-wide audio session coordinator exists yet, so
      `Record/RecordAudioSession.swift` sets `.playAndRecord` with `.videoRecording` while the
      screen has the microphone on and restores the previous category on leaving. The capture
@@ -60,6 +66,16 @@
      512×288, a 192×192 bubble) so the simulator's software HEVC encoder keeps up. DEBUG
      arguments `-scRecordStart 1` (start once ready) and `-scRecordPermissions explain|denied`
      (fake answers) make every state reachable for screenshots and UI tests.
+  9. **Settings defaults.** The screen starts from the recording defaults Settings stores
+     (`RecordingDefaults`, UserDefaults keys `recording.mode`, `recording.microphone`,
+     `recording.fps`), read once when the screen opens. A saved Both on a device without
+     multi-cam starts on Back. Microphone off in Settings means no microphone explainer or
+     prompt until the user turns the microphone on here. The frame rate is used for every
+     source (camera and synthetic) and is not changed on this screen. A camera or microphone
+     choice made with the Record screen's own buttons is saved back as the new default, as the
+     desktop's recording panel saves its choices (`engine/ui/src/routes/Panel.svelte`,
+     `api.setSettings`); a microphone turned off by a refusal or by "Record Without Sound" is
+     not a choice and is not saved.
 - **Alternatives:** opening the editor straight after an automatic stop (the message would be
   lost); requiring the microphone (a refused microphone would block recording entirely); letting
   the capture session configure the audio session (it would override `.videoRecording` and fight

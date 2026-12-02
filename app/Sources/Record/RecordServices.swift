@@ -58,8 +58,8 @@ struct RecordServices {
     /// Bytes free for new takes, or nil when unknown.
     var freeBytes: () -> Int64?
     var thermalState: () -> ProcessInfo.ThermalState
-    /// A capture source for the mode and microphone choice.
-    var makeSource: (CameraCaptureSource.Mode, _ microphone: Bool) -> any CaptureSource
+    /// A capture source for the cameras, microphone and frame rate of the next take.
+    var makeSource: (CameraCaptureSource.Options) -> any CaptureSource
     /// nil when the engine failed to start; the screen then shows `startupError`.
     var backend: (any RecordingBackend)?
     var startupError: String?
@@ -71,6 +71,10 @@ struct RecordServices {
     var setIdleTimerDisabled: (Bool) -> Void
     /// Start a take as soon as the screen is ready (`-scRecordStart 1`).
     var autostart: Bool
+    /// What Settings chose (cameras, microphone, frame rate); the screen starts from it.
+    var defaults = RecordingDefaults()
+    /// Stores the user's choices made on the Record screen as the new defaults.
+    var saveDefaults: (RecordingDefaults) -> Void = { _ in }
 
     static func live(app: AppModel, options: RecordLaunchOptions = .current) -> RecordServices {
         let synthetic = options.synthetic
@@ -106,9 +110,9 @@ struct RecordServices {
             },
             freeBytes: { app.paths.freeBytes() },
             thermalState: { ProcessInfo.processInfo.thermalState },
-            makeSource: { mode, microphone -> any CaptureSource in
-                if synthetic { return Self.syntheticSource(mode: mode, microphone: microphone) }
-                return CameraCaptureSource(options: .init(mode: mode, microphone: microphone))
+            makeSource: { options -> any CaptureSource in
+                if synthetic { return Self.syntheticSource(options) }
+                return CameraCaptureSource(options: options)
             },
             backend: app.client.map { EngineRecordingBackend(client: $0) },
             startupError: app.startupError,
@@ -120,7 +124,9 @@ struct RecordServices {
                 return { task.end() }
             },
             setIdleTimerDisabled: { UIApplication.shared.isIdleTimerDisabled = $0 },
-            autostart: options.autostart)
+            autostart: options.autostart,
+            defaults: RecordingDefaults.load(),
+            saveDefaults: { $0.save() })
     }
 
     static func systemStatus(_ kind: CapturePermissionKind) -> CapturePermissionStatus {
@@ -133,13 +139,14 @@ struct RecordServices {
 
     /// The simulator has no camera: generated frames, sized for the interface orientation so the
     /// preview fills the screen, small enough for the simulator's software HEVC encoder.
-    static func syntheticSource(mode: CameraCaptureSource.Mode, microphone: Bool) -> SyntheticCaptureSource {
+    static func syntheticSource(_ options: CameraCaptureSource.Options) -> SyntheticCaptureSource {
         var o = SyntheticCaptureSource.Options()
         let portrait = OrientationLock.currentInterfaceOrientation().isPortrait
         o.mainWidth = portrait ? 288 : 512
         o.mainHeight = portrait ? 512 : 288
-        o.cameraSize = mode == .both ? (192, 192) : nil
-        o.microphone = microphone
+        o.cameraSize = options.mode == .both ? (192, 192) : nil
+        o.microphone = options.microphone
+        o.fps = options.fps
         return SyntheticCaptureSource(options: o)
     }
 }

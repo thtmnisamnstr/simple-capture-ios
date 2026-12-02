@@ -52,6 +52,8 @@ final class RecordRig {
     var free: Int64 = 10_000_000_000
     var thermal: ProcessInfo.ThermalState = .nominal
     var multiCam = true
+    var defaults = RecordingDefaults()
+    var saved: [RecordingDefaults] = []
     var sources: [SyntheticCaptureSource] = []
     var backgroundBegun = 0
     var backgroundEnded = 0
@@ -92,12 +94,13 @@ final class RecordRig {
             openSettings: { [weak self] in self?.settingsOpened += 1 },
             freeBytes: { [weak self] in self?.free },
             thermalState: { [weak self] in self?.thermal ?? .nominal },
-            makeSource: { [weak self] mode, mic in
+            makeSource: { [weak self] options in
                 var o = SyntheticCaptureSource.Options()
                 o.mainWidth = 320
                 o.mainHeight = 180
-                o.cameraSize = mode == .both ? (192, 112) : nil
-                o.microphone = mic
+                o.cameraSize = options.mode == .both ? (192, 112) : nil
+                o.microphone = options.microphone
+                o.fps = options.fps
                 let s = SyntheticCaptureSource(options: o)
                 self?.sources.append(s)
                 return s
@@ -113,7 +116,9 @@ final class RecordRig {
                 return { [weak self] in self?.backgroundEnded += 1 }
             },
             setIdleTimerDisabled: { [weak self] in self?.idleTimerDisabled = $0 },
-            autostart: false)
+            autostart: false,
+            defaults: defaults,
+            saveDefaults: { [weak self] in self?.saved.append($0) })
     }
 
     func model(backend: (any RecordingBackend)? = nil, noBackend: Bool = false) -> RecordModel {

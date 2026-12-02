@@ -116,6 +116,53 @@ import Testing
         await m.close()
     }
 
+    @Test func theScreenStartsFromTheSettingsDefaults() async throws {
+        let rig = try RecordRig()
+        rig.defaults = RecordingDefaults(mode: .front, microphone: false, fps: 60)
+        rig.microphone = .notDetermined
+        let m = rig.model()
+        #expect(m.mode == .front)
+        #expect(!m.microphoneOn)
+        #expect(m.fps == 60)
+        await m.appear()
+        #expect(m.phase == .ready, "microphone off in Settings: no microphone explainer")
+        #expect(rig.requested.isEmpty)
+        #expect(!rig.audio.active)
+        let source = try #require(rig.sources.last)
+        #expect(source.options.cameraSize == nil, "front camera only")
+        #expect(!source.options.microphone)
+        #expect(source.options.fps == 60)
+        await m.close()
+    }
+
+    @Test func bothCamerasInSettingsFallsBackToTheBackCameraWithoutMultiCam() async throws {
+        let rig = try RecordRig()
+        rig.multiCam = false
+        rig.defaults = RecordingDefaults(mode: .both, microphone: true, fps: 30)
+        let m = rig.model()
+        #expect(m.mode == .back)
+        #expect(m.microphoneOn)
+    }
+
+    @Test func choicesMadeHereBecomeTheDefaultsButRefusalsDoNot() async throws {
+        let rig = try RecordRig()
+        rig.defaults = RecordingDefaults(mode: .both, microphone: true, fps: 60)
+        rig.microphone = .denied
+        let m = rig.model()
+        await m.appear()
+        #expect(!m.microphoneOn)
+        #expect(rig.saved.isEmpty, "a refused microphone is not saved as a choice")
+        await m.setMode(.back)
+        #expect(rig.saved.last == RecordingDefaults(mode: .back, microphone: true, fps: 60))
+        rig.microphone = .granted
+        await m.setMicrophone(true)
+        #expect(m.microphoneOn)
+        await m.setMicrophone(false)
+        #expect(rig.saved.last == RecordingDefaults(mode: .back, microphone: false, fps: 60))
+        #expect(rig.saved.count == 3)
+        await m.close()
+    }
+
     @Test func lowStorageRefusesToStart() async throws {
         let rig = try RecordRig()
         rig.free = 100 * 1_000_000
