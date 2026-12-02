@@ -1,0 +1,8 @@
+build/
+rust/target/
+app/*.xcodeproj
+app/Sources/EngineFFI/*.swift
+.DS_Store
+*.xcuserstate
+xcuserdata/
+app/Info.plist

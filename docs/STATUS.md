@@ -1,0 +1,105 @@
+# Status
+
+Plan: [PLAN.md](PLAN.md) (frozen). Owner instruction 2026-12-01: carry on past ★ gates without
+stopping; gates stay open until the owner runs them on a device.
+
+**Next task:** M0.5 (and M0.6/M0.7 Skia build)
+
+## Notes on the plan vs this machine (2026-12-01)
+
+- Part J's "no simulator runtime" and "xcode-select points at the Command Line Tools" are out of date: Xcode 27.2 is selected and the iOS 27.2 runtime is installed.
+- The repo had no LICENSE (Part A.1 expected `gh repo create --license mit` to add one); M0.1 adds it with the desktop's copyright line.
+- `sc-iphone` is created from the `iPhone 18 Pro` device type on the newest installed iOS runtime.
+
+## Tasks
+
+- [x] M0.1 Repo skeleton: `just doctor` exits 0 (creates sc-iphone from iPhone 18 Pro on iOS 27.2; warns on the provisional pin)
+- [x] M0.2 Engine submodule: engine at c994776 (D1.3 branch tip, provisional, ADR-001); `test -f engine/crates/av-apple/Cargo.toml` passes; not yet on desktop main
+- [x] M0.3 Spike S1: Cargo wiring: `cargo tree -p sc-mobile` shows simple-capture-core from engine/crates/core; host test passes; check-lock ok (ADR-002)
+- [x] M0.4 Spike S4: UniFFI, xcframework, app skeleton: `just build` succeeds; `just test-sim` runs the three FFI tests (function, object, callback from a Rust thread) and the launch UI test, all pass; `just sim-shot hello` shows `sc-mobile 0.1.0`; ADR-003
+- [ ] M0.5 CI
+- [ ] M0.6 Spike S2: Skia and text
+- [ ] M0.7 Spike S3: time-stretch library
+- [ ] M0.8 Spike S5: wgpu on a `CAMetalLayer`
+- [ ] M0.9 Spike S7: audio clock
+- [ ] M0.10 Spike S9: in-process export
+- [ ] M0.11 Spike S6: decode on a device
+- [ ] M0.12 Spike S8: two cameras
+- [ ] M0.13 Spike S10: signing under the shared bundle ID
+- [ ] M1.1 Port the session layer
+- [ ] M1.2 Demo project
+- [ ] M1.3 Swift engine layer
+- [ ] M1.4 Library screen
+- [ ] M1.5 Player
+- [ ] M1.6 Library and Playback sections of MANUAL_TEST
+- [ ] M2.1 `assemble.rs`
+- [ ] M2.2 `RecordingClock`
+- [ ] M2.3 `TrackWriter`
+- [ ] M2.4 Recorder
+- [ ] M2.5 `CameraCaptureSource`
+- [ ] M2.6 Record screen
+- [ ] M2.7 Recovery in the UI
+- [ ] M2.8 `just fixture`
+- [ ] M3.1 Editor shell
+- [ ] M3.2 Timeline view
+- [ ] M3.3 Clip edits
+- [ ] M3.4 Editor section of MANUAL_TEST
+- [ ] M4.1 Camera bubble
+- [ ] M4.2 Frame panel
+- [ ] M4.3 Sound panel
+- [ ] M5.1 Text
+- [ ] M5.2 Blur and black boxes
+- [ ] M5.3 Remove Silences
+- [ ] M6.1 `export_run.rs`
+- [ ] M6.2 Swift writers
+- [ ] M6.3 Export sheet
+- [ ] M6.4 Last-used settings per format and named presets
+- [ ] M7.1 Import transcoder
+- [ ] M7.2 Import sheet
+- [ ] M7.3 `add_tracks`
+- [ ] M7.4 Add Yourself flow
+- [ ] M8.1 Regular-width editor layout
+- [ ] M8.2 Hardware keyboard shortcuts and pointer hover
+- [ ] M8.3 Any window size
+- [ ] M8.4 Accessibility
+- [ ] M8.5 Settings (defaults, Storage, About with licenses)
+- [ ] M8.6 App icon, launch screen, display name
+- [ ] M9.1 Engine bump to the M9 pin, SimpleCaptureKit package, netcheck
+- [ ] M9.2 `ProjectProvider`
+- [ ] M9.3 Link service and UI
+- [ ] M9.4 Tests
+- [ ] M10.1 Engine bump for captions, port the caption actions
+- [ ] M10.2 Speech-permission check on a real run
+- [ ] M10.3 Captions panel
+- [ ] M10.4 Caption tests with a fake transcript
+- [ ] M11.1 PrivacyInfo.xcprivacy and export compliance
+- [ ] M11.2 Version, README, CHANGELOG, MANUAL_TEST, RELEASING
+- [ ] M11.3 Store text and screenshots
+- [ ] M11.4 `just archive` and `just export-ipa`
+- [ ] M12 iCloud outbox (optional)
+
+## ★ Gates
+
+| Gate | What the owner checks | Result |
+|---|---|---|
+| M0 | Lab on iPhone: Render, Audio clock, Decode, Two cameras, Export; `just device` signs `com.simplecapture.desktop` (M0.13) | open |
+| M1 | Demo project plays with sound; rotate; leave and return; rename and delete | open |
+| M2 | Recording with two cameras, pauses, interruptions, recovery, Mac round trip | open |
+| M3 | Timeline and clip edits | open |
+| M4 | Camera, frame, sound | open |
+| M5 | Whole editor checklist in MANUAL_TEST | open |
+| M6 | Exports to Photos and Files, speed | open |
+| M7 | Imports and Add Yourself | open |
+| M8 | iPad layout, keyboard, any window size | open |
+| M9 / D6 | Copy to Mac | open |
+| M10 / D7 | Captions | open |
+| M11 | TestFlight and submission | open |
+| M12 / D9 | iCloud outbox (optional) | open |
+
+## Questions for the owner
+
+(none yet)
+
+## Blocked
+
+(none)

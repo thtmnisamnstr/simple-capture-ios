@@ -1,0 +1,20 @@
+[package]
+name = "sc-mobile"
+description = "simple-capture engine for the iPhone and iPad app (UniFFI)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "sc_mobile"
+crate-type = ["staticlib", "lib"]
+
+[dependencies]
+simple-capture-core = { path = "../../engine/crates/core" }
+uniffi = "=0.33.0"
+
+
+[lints]
+workspace = true

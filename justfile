@@ -1,0 +1,83 @@
+# simple-capture for iPhone and iPad. Every recipe sets DEVELOPER_DIR and runs cargo from rust/
+# with --locked (docs/PLAN.md D.3).
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+export DEVELOPER_DIR := env_var_or_default("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
+
+default:
+    @just --list
+
+# Toolchain, simulator device sc-iphone, engine submodule
+doctor:
+    scripts/doctor.sh
+
+# Build libsc_mobile.a, the Swift bindings and build/ScMobile.xcframework (sim | device | all)
+rust MODE="sim":
+    scripts/build-rust.sh {{MODE}}
+
+# Copy the bundled fonts and generate app/SimpleCapture.xcodeproj
+gen:
+    scripts/gen-xcode.sh
+
+# Rust for the simulator, generate, xcodebuild build
+build: (rust "sim") gen
+    scripts/xcbuild.sh build
+
+# Host tests of the Rust crate (most logic is tested here)
+test-rust:
+    cd rust && cargo test --locked -p sc-mobile
+
+# Unit and UI tests on the sc-iphone simulator, headless
+test-sim:
+    scripts/xcbuild.sh test
+
+# Unit tests only (faster)
+test-unit:
+    scripts/xcbuild.sh test-unit
+
+# Boot sc-iphone headless, install and launch with launch arguments
+sim-run *ARGS:
+    scripts/sim.sh run {{ARGS}}
+
+# sim-run, wait for the screen to settle, save build/shots/NAME.png
+sim-shot NAME *ARGS:
+    scripts/sim.sh shot {{NAME}} {{ARGS}}
+
+fmt:
+    cd rust && cargo fmt --all
+    xcrun swift-format format --in-place --recursive --configuration .swift-format app/Sources/App app/Sources/Engine app/Sources/Capture app/Sources/Library app/Sources/Record app/Sources/Editor app/Sources/Export app/Sources/Import app/Sources/Settings app/Sources/Lab app/Sources/Common app/Tests app/UITests
+
+lint:
+    cd rust && cargo fmt --all --check
+    cd rust && cargo clippy --locked -p sc-mobile --all-targets -- -D warnings
+    xcrun swift-format lint --strict --recursive --configuration .swift-format app/Sources/App app/Sources/Engine app/Sources/Capture app/Sources/Library app/Sources/Record app/Sources/Editor app/Sources/Export app/Sources/Import app/Sources/Settings app/Sources/Lab app/Sources/Common app/Tests app/UITests
+
+deny:
+    cd rust && cargo deny check
+
+# Networking APIs only under app/Sources/Link/
+netcheck:
+    scripts/netcheck.sh
+
+# The merge bar
+check: lint deny netcheck test-rust build test-sim
+    scripts/check-engine.sh
+
+# Build for the connected device with automatic signing, install and launch (owner)
+device:
+    scripts/device.sh
+
+# Move the engine pin to a commit on desktop main (docs/PLAN.md D.3)
+engine-bump SHA:
+    scripts/engine-bump.sh {{SHA}}
+
+# build/fixtures/phone-v1.sc for desktop task D5.3
+fixture:
+    cd rust && cargo test --locked -p sc-mobile --test fixture make_phone_fixture -- --ignored --nocapture
+
+# Release archive for generic iOS (owner uploads)
+archive:
+    scripts/archive.sh archive
+
+export-ipa:
+    scripts/archive.sh export

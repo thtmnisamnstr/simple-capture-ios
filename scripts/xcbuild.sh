@@ -1,0 +1,31 @@
+#!/bin/bash
+# xcodebuild wrapper: build | test | test-unit | test-ui on the sc-iphone simulator, headless,
+# derived data in build/dd. Extra args after the mode go to xcodebuild (e.g. -only-testing:...).
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+MODE="${1:-build}"; shift || true
+UDID=$(xcrun simctl list devices -j | python3 -I -c '
+import json,sys
+d=json.load(sys.stdin)["devices"]
+print(next((x["udid"] for v in d.values() for x in v if x["name"]=="sc-iphone" and x.get("isAvailable")),""))')
+[ -n "$UDID" ] || { echo "xcbuild: no sc-iphone simulator; run just doctor" >&2; exit 1; }
+COMMON=(-project app/SimpleCapture.xcodeproj -scheme SimpleCapture -configuration Debug
+  -destination "id=$UDID" -derivedDataPath build/dd -skipPackagePluginValidation)
+LOG="build/xcodebuild-$MODE.log"
+run() {
+  if xcodebuild "$@" >"$LOG" 2>&1; then
+    grep -E 'Executed [0-9]+ tests?|\*\* (BUILD|TEST) SUCCEEDED' "$LOG" | tail -3
+  else
+    grep -E 'error:|failed|FAILED|XCTAssert|Fatal|crash' "$LOG" | grep -v '^\s*$' | head -60
+    echo "xcbuild: $MODE failed (full log: $LOG)" >&2
+    exit 1
+  fi
+}
+case "$MODE" in
+  build) run build "${COMMON[@]}" "$@" ;;
+  test) run test "${COMMON[@]}" "$@" ;;
+  test-unit) run test "${COMMON[@]}" -only-testing:SimpleCaptureTests "$@" ;;
+  test-ui) run test "${COMMON[@]}" -only-testing:SimpleCaptureUITests "$@" ;;
+  *) echo "usage: xcbuild.sh build|test|test-unit|test-ui" >&2; exit 2 ;;
+esac
