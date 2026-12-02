@@ -80,6 +80,7 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
     private var autoStopMessage: String?
     private var thermalWarned = false
     private var onEvent: (@Sendable (Event) -> Void)?
+    private var tapValue: (any CaptureSink)?
     private var dirValue: String?
     private var lastResultValue: RecordingResult?
 
@@ -126,6 +127,15 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
     func setEventHandler(_ handler: (@Sendable (Event) -> Void)?) {
         lock.withLock { onEvent = handler }
     }
+
+    /// A sink that sees every video frame and audio buffer the source delivers, before the clock
+    /// judges it (the Record screen's preview and level meter). Called on the recorder's queue;
+    /// it must not block.
+    func setTap(_ tap: (any CaptureSink)?) {
+        lock.withLock { tapValue = tap }
+    }
+
+    private var tap: (any CaptureSink)? { lock.withLock { tapValue } }
 
     private func emit(_ e: Event) {
         let h = lock.withLock { onEvent }
@@ -209,11 +219,14 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
 
     // MARK: Pause, resume
 
+    /// Pause, resume and stop read the host clock while holding the lock that `captureVideo`
+    /// and `captureAudio` take to judge a sample. A sample judged before the pause therefore has
+    /// a host time before the pause start (a sample is delivered after it is presented), so no
+    /// frame presented after the press slips in at the edge.
     func pause() {
-        let now = HostTime.nowNs()
         let changed = lock.withLock { () -> Bool in
             guard case .recording = stateValue else { return false }
-            clockValue.pause(atHostNs: now)
+            clockValue.pause(atHostNs: HostTime.nowNs())
             stateValue = .paused
             return true
         }
@@ -221,10 +234,9 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
     }
 
     func resume() {
-        let now = HostTime.nowNs()
         let changed = lock.withLock { () -> Bool in
             guard case .paused = stateValue else { return false }
-            clockValue.resume(atHostNs: now)
+            clockValue.resume(atHostNs: HostTime.nowNs())
             stateValue = .recording
             return true
         }
@@ -241,14 +253,13 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
     }
 
     private func stopTaskOrStart(message: String?) throws -> Task<RecordingSummary, any Error> {
-        let now = HostTime.nowNs()
-        return try lock.withLock {
+        try lock.withLock {
             if let stopTask { return stopTask }
             switch stateValue {
             case .recording, .paused: break
             default: throw CaptureError.message("not recording")
             }
-            clockValue.stop(atHostNs: now)
+            clockValue.stop(atHostNs: HostTime.nowNs())
             stateValue = .finishing
             if let message { autoStopMessage = message }
             let task = Task { try await self.finalize(message: message) }
@@ -360,6 +371,7 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
     // MARK: CaptureSink (on `queue`)
 
     func captureVideo(_ pixelBuffer: CVPixelBuffer, trackID: String, hostNs: Int64) {
+        tap?.captureVideo(pixelBuffer, trackID: trackID, hostNs: hostNs)
         guard acceptingSamples, let w = writers[trackID] else { return }
         let rec = lock.withLock { () -> Int64? in
             if trackID == RecordingTrackID.main { clockValue.offerMainVideo(hostNs: hostNs) }
@@ -370,6 +382,7 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
     }
 
     func captureAudio(_ sampleBuffer: CMSampleBuffer, trackID: String, hostNs: Int64) {
+        tap?.captureAudio(sampleBuffer, trackID: trackID, hostNs: hostNs)
         guard acceptingSamples, let w = writers[trackID],
             let asbd = SampleBuffers.asbd(of: sampleBuffer), asbd.mSampleRate > 0
         else { return }
