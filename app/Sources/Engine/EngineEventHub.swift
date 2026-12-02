@@ -1,5 +1,4 @@
 import Dispatch
-import EngineFFI
 import Foundation
 import os
 
@@ -13,7 +12,8 @@ import os
 final class EngineEventHub {
     typealias Handler = @MainActor (EngineEvent) -> Void
 
-    /// The hub the app hands to `Engine.new` as its `EngineEvents`.
+    /// The app's hub. The FFI entry point is `EngineEventSink` (app/Sources/Bridge), whose single
+    /// subscriber forwards to `post(name:json:)`; the hub itself is not an `EngineEvents`.
     nonisolated static let shared = EngineEventHub()
 
     private nonisolated static let log = Logger(subsystem: "com.simplecapture.desktop", category: "events")
@@ -66,17 +66,20 @@ final class EngineEventHub {
         return EngineEventSubscription(hub: self, id: id)
     }
 
-    /// Every event from now on, for `for await` loops; ends when the consuming task is cancelled.
-    func events(bufferingNewest limit: Int = 256) -> AsyncStream<EngineEvent> {
+    /// Every event from now on, for `for await` loops. The registration ends when the consuming
+    /// task is cancelled, or when the loop exits (`break`, `return`) and its iterator is released;
+    /// the hub never keeps a stream alive on its own.
+    func events(bufferingNewest limit: Int = 256) -> EngineEventStream {
         nextID += 1
         let id = nextID
         let (stream, continuation) = AsyncStream<EngineEvent>.makeStream(
             bufferingPolicy: .bufferingNewest(limit))
         streams[id] = continuation
-        continuation.onTermination = { [weak self] _ in
+        let release: @Sendable () -> Void = { [weak self] in
             Task { @MainActor in self?.remove(id) }
         }
-        return stream
+        continuation.onTermination = { _ in release() }
+        return EngineEventStream(base: stream, release: release)
     }
 
     var subscriberCount: Int { handlers.count + streams.count }
@@ -84,6 +87,46 @@ final class EngineEventHub {
     fileprivate func remove(_ id: UInt64) {
         handlers.removeAll { $0.id == id }
         streams.removeValue(forKey: id)?.finish()
+    }
+}
+
+/// The sequence `EngineEventHub.events()` returns. Only its iterator holds the lease whose release
+/// unregisters the stream, so leaving a `for await` loop early unregisters it even while the
+/// sequence value is still in scope. A sequence dropped without being iterated ends through
+/// `AsyncStream`'s own termination. Single consumer, like `AsyncStream`.
+nonisolated struct EngineEventStream: AsyncSequence, Sendable {
+    typealias Element = EngineEvent
+    typealias Failure = Never
+
+    final class Lease: Sendable {
+        private let release: @Sendable () -> Void
+
+        init(_ release: @escaping @Sendable () -> Void) { self.release = release }
+
+        deinit { release() }
+    }
+
+    struct Iterator: AsyncIteratorProtocol {
+        typealias Element = EngineEvent
+        typealias Failure = Never
+
+        var base: AsyncStream<EngineEvent>.Iterator
+        let lease: Lease
+
+        mutating func next() async -> EngineEvent? {
+            await base.next()
+        }
+
+        mutating func next(isolation actor: isolated (any Actor)?) async -> EngineEvent? {
+            await base.next(isolation: actor)
+        }
+    }
+
+    let base: AsyncStream<EngineEvent>
+    let release: @Sendable () -> Void
+
+    func makeAsyncIterator() -> Iterator {
+        Iterator(base: base.makeAsyncIterator(), lease: Lease(release))
     }
 }
 
@@ -101,12 +144,5 @@ final class EngineEventSubscription {
     func cancel() {
         hub?.remove(id)
         hub = nil
-    }
-}
-
-/// The hub is what Swift passes to `Engine.new(cfg, events)`; Rust calls `onEvent` on its threads.
-extension EngineEventHub: nonisolated EngineEvents {
-    nonisolated func onEvent(name: String, json: String) {
-        post(name: name, json: json)
     }
 }

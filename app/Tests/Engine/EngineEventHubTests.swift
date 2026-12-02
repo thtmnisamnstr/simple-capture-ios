@@ -159,8 +159,8 @@ enum EventSamples {
         let stream = hub.events()
         #expect(hub.subscriberCount == 1)
         DispatchQueue.global().async {
-            hub.onEvent(name: "export-progress", json: EventSamples.byName[8].1)
-            hub.onEvent(name: "library-changed", json: "{}")
+            hub.post(name: "export-progress", json: EventSamples.byName[8].1)
+            hub.post(name: "library-changed", json: "{}")
         }
         var seen: [String] = []
         for await event in stream {
@@ -168,5 +168,41 @@ enum EventSamples {
             if seen.count == 2 { break }
         }
         #expect(seen == ["export-progress", "library-changed"])
+        // `stream` stays alive until the end; breaking out of the loop alone must unregister it.
+        try await waitUntil { hub.subscriberCount == 0 }
+        #expect(hub.subscriberCount == 0)
+        withExtendedLifetime(stream) {}
+    }
+
+    @Test func returningFromTheLoopUnregistersTheStream() async throws {
+        let hub = EngineEventHub()
+        func firstEvent() async -> EngineEvent? {
+            for await event in hub.events() { return event }
+            return nil
+        }
+        DispatchQueue.global().async { hub.post(name: "library-changed", json: "{}") }
+        #expect(await firstEvent() == .libraryChanged)
+        try await waitUntil { hub.subscriberCount == 0 }
+        #expect(hub.subscriberCount == 0)
+    }
+
+    @Test func cancellingTheConsumerUnregistersTheStream() async throws {
+        let hub = EngineEventHub()
+        let stream = hub.events()
+        let consumer = Task { @MainActor in
+            for await _ in stream {}
+        }
+        #expect(hub.subscriberCount == 1)
+        consumer.cancel()
+        _ = await consumer.value
+        try await waitUntil { hub.subscriberCount == 0 }
+        #expect(hub.subscriberCount == 0)
+    }
+
+    @Test func droppedStreamThatWasNeverIteratedUnregisters() async throws {
+        let hub = EngineEventHub()
+        do { _ = hub.events() }
+        try await waitUntil { hub.subscriberCount == 0 }
+        #expect(hub.subscriberCount == 0)
     }
 }
