@@ -35,8 +35,17 @@
      with "Recording stopped: less than 500 MB of storage is left."; a capture-session
      interruption or runtime error stops with "Recording stopped: the camera was needed
      elsewhere.". All of these finalize the take; `stopMessage` and an `autoStopped` event carry
-     the text. Scene-background handling (D.6 "stop and finalize") is the Record screen's job: it
-     calls `stop()`.
+     the text. The interruption reason decides the message: `.videoDeviceNotAvailableInBackground`
+     is D.6's "Scene entered background", an ordinary stop with no message and no `autoStopped`
+     event (`CaptureInterruption.appInBackground`); every other reason (camera or microphone in use
+     by another client, multiple foreground apps, system pressure, none given) and runtime errors
+     use the interruption message. The Record screen still calls `stop()` when the scene enters
+     the background; whichever comes first wins and the other awaits the same result.
+  6a. **Failed takes.** When the recorder itself deletes a take (begin succeeded but the source
+     could not start, or no video arrived), it forgets the folder (`projectDir` becomes nil), so a
+     later `discard()` from the UI only resets the recorder to `idle` and never asks Rust to delete
+     a folder that is already gone. If that internal delete fails, the folder is kept and the UI's
+     `discard()` retries it.
   7. **Events and threads.** `Recorder` is a `final class … @unchecked Sendable`; sink callbacks,
      writers and counters live on one serial queue, state and clock behind a lock. Events
      (`state`, `warning`, `autoStopped`) are delivered off the main thread; the UI hops to the
@@ -47,10 +56,15 @@
      (`420v` preferred, `420f` accepted since the output is forced to `420v`), HDR off
      (`automaticallyAdjustsVideoHDREnabled = false`, `isVideoHDREnabled = false`), colour space
      sRGB (the BT.709 one) when offered, `automaticallyConfiguresCaptureDeviceForWideColor =
-     false`. Upright frames via `videoRotationAngle` from
-     `AVCaptureDevice.RotationCoordinator.videoRotationAngleForHorizonLevelCapture` at prepare
-     time (or an angle the UI passes, since orientation locks when recording starts); track sizes
-     are the rotated sizes. Video mirroring is off on every connection (the `cam0` overlay
+     false`. Upright frames via `videoRotationAngle` from a long-lived
+     `AVCaptureDevice.RotationCoordinator` per camera (`videoRotationAngleForHorizonLevelCapture`),
+     or an angle the UI sets with `setRotationAngle(_:)`. Every `prepare()` while no take is
+     recording re-applies the current angle to each data connection and returns track sizes
+     rotated to match; the `Recorder` calls `prepare()` at Record, so rotating the phone between
+     opening the Record screen (preview) and pressing Record still gives an upright take with the
+     right declared sizes. `start()` does not re-orient (the sizes were already sent to
+     `recording_begin`) and the angle is frozen until `stop()`, matching the UI's orientation
+     lock while recording. Preview layers own their connections and are oriented by the UI. Video mirroring is off on every connection (the `cam0` overlay
      mirrors). The microphone uses the back-facing mic port in the multi-cam session and the
      default input otherwise; its track is declared 48 kHz mono and AVAssetWriter converts if the
      hardware rate differs. Timestamps are converted from the session's `synchronizationClock` to

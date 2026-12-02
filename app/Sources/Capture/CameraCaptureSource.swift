@@ -17,6 +17,12 @@ import Foundation
 /// off and the sRGB/BT.709 colour space where the format offers it (trap 10). The front camera is
 /// written unmirrored: the project's `cam0` overlay is the one that mirrors.
 ///
+/// Orientation follows the device until a take starts: every `prepare()` while no sink is
+/// attached re-reads the rotation angle (the UI's `setRotationAngle` value, else the
+/// `RotationCoordinator` horizon-level angle), sets it on each data connection and returns
+/// track sizes swapped to match. The `Recorder` calls `prepare()` at Record, so a phone rotated
+/// after the preview opened still records upright. While recording the angle is frozen.
+///
 /// Configuration and start/stop run on a private session queue; samples are delivered on the
 /// recorder's queue. Behaviour on a device is a ★ gate item (M2).
 nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
@@ -38,8 +44,9 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         var mode: Mode = .both
         var microphone = true
         var fps = 30
-        /// The capture rotation angle (0, 90, 180, 270). nil asks
-        /// `AVCaptureDevice.RotationCoordinator` for the horizon-level angle at `prepare`.
+        /// The initial capture rotation angle (0, 90, 180, 270). nil asks
+        /// `AVCaptureDevice.RotationCoordinator` for the horizon-level angle at each `prepare`.
+        /// `setRotationAngle(_:)` changes it later.
         var rotationAngle: CGFloat?
     }
 
@@ -60,6 +67,8 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
     private let lock = NSLock()
     private var sessionValue: AVCaptureSession?
     private var configurationValue: CaptureConfiguration?
+    private var layout: Layout?
+    private var rotationOverride: CGFloat?
     private var sink: (any CaptureSink)?
     private var mainOutput: AVCaptureVideoDataOutput?
     private var cameraOutput: AVCaptureVideoDataOutput?
@@ -70,6 +79,24 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
 
     init(options: Options = Options()) {
         self.options = options
+        self.rotationOverride = options.rotationAngle
+    }
+
+    /// One camera feeding one data output, with its sensor-orientation (landscape) size.
+    private struct Branch {
+        let device: AVCaptureDevice
+        let connection: AVCaptureConnection?
+        let size: Size
+        let coordinator: AVCaptureDevice.RotationCoordinator
+    }
+
+    /// What a successful configuration built, before orientation.
+    private struct Layout {
+        let recordingCase: RecordingCase
+        let device: RecordingDevice
+        let main: Branch
+        let camera: Branch?
+        let microphone: Bool
     }
 
     /// The running session, for preview layers. With two cameras it is an
@@ -85,17 +112,38 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
 
     // MARK: Prepare
 
+    /// Configures the session the first time; every call while no take is recording re-orients
+    /// the data connections for the current rotation angle and returns sizes to match.
     func prepare() async throws -> CaptureConfiguration {
-        if let c = lock.withLock({ configurationValue }) { return c }
-        return try await withCheckedThrowingContinuation { cont in
-            sessionQueue.async {
-                cont.resume(with: Result { try self.configure() })
-            }
+        try await onSessionQueue { try self.configure(reorient: true) }
+    }
+
+    /// Sets the capture rotation angle (0, 90, 180, 270) the next `prepare()` applies, for a UI
+    /// that tracks the interface orientation itself; nil goes back to the `RotationCoordinator`
+    /// horizon-level angle. Has no effect on a take already recording.
+    func setRotationAngle(_ angle: CGFloat?) {
+        lock.withLock { rotationOverride = angle }
+    }
+
+    private func onSessionQueue<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { cont in
+            sessionQueue.async { cont.resume(with: Result { try body() }) }
         }
     }
 
-    private func configure() throws -> CaptureConfiguration {
-        if let c = lock.withLock({ configurationValue }) { return c }
+    /// On the session queue.
+    private func configure(reorient: Bool) throws -> CaptureConfiguration {
+        let (built, current) = lock.withLock { (layout, configurationValue) }
+        if let built {
+            if !reorient, let current { return current }
+            return applyOrientation(built)
+        }
+        let made = try buildLayout()
+        lock.withLock { layout = made }
+        return applyOrientation(made)
+    }
+
+    private func buildLayout() throws -> Layout {
         let mic = options.microphone ? AVCaptureDevice.default(for: .audio) : nil
         if options.microphone && mic == nil {
             throw CaptureError.message("No microphone is available on this device.")
@@ -168,10 +216,55 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         }
     }
 
-    private func rotationAngle(for device: AVCaptureDevice) -> CGFloat {
-        if let a = options.rotationAngle { return a }
-        return AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
-            .videoRotationAngleForHorizonLevelCapture
+    private static func coordinator(for device: AVCaptureDevice) -> AVCaptureDevice.RotationCoordinator {
+        AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
+    }
+
+    /// Sets the current angle on `branch`'s connection and returns the angle it actually has.
+    private func orient(_ branch: Branch, override: CGFloat?) -> CGFloat {
+        let wanted = override ?? branch.coordinator.videoRotationAngleForHorizonLevelCapture
+        guard let conn = branch.connection else { return 0 }
+        orient(conn, angle: wanted)
+        return conn.videoRotationAngle
+    }
+
+    /// On the session queue: applies the current rotation to every data connection and stores
+    /// the configuration with upright sizes. Frozen while a sink is attached (recording).
+    private func applyOrientation(_ layout: Layout) -> CaptureConfiguration {
+        let (recording, override, current) = lock.withLock {
+            (sink != nil, rotationOverride, configurationValue)
+        }
+        if recording, let current { return current }
+        let mainAngle = orient(layout.main, override: override)
+        let cameraAngle = layout.camera.map { orient($0, override: override) }
+        let tracks = Self.trackSpecs(
+            main: layout.main.size, mainAngle: mainAngle, camera: layout.camera?.size,
+            cameraAngle: cameraAngle ?? 0, fps: options.fps, microphone: layout.microphone)
+        let config = CaptureConfiguration(
+            recordingCase: layout.recordingCase, tracks: tracks, device: layout.device)
+        lock.withLock { configurationValue = config }
+        return config
+    }
+
+    /// The tracks a camera layout records, with each video size rotated upright for its angle.
+    static func trackSpecs(
+        main: Size, mainAngle: CGFloat, camera: Size?, cameraAngle: CGFloat, fps: Int, microphone: Bool
+    ) -> [RecordingTrackSpec] {
+        let m = uprightSize(main, angle: mainAngle)
+        var tracks = [
+            RecordingTrackSpec(
+                id: RecordingTrackID.main, kind: .screen,
+                video: RecordingVideoSpec(width: m.width, height: m.height, fps: fps), audio: nil)
+        ]
+        if let camera {
+            let c = uprightSize(camera, angle: cameraAngle)
+            tracks.append(
+                RecordingTrackSpec(
+                    id: RecordingTrackID.camera, kind: .camera,
+                    video: RecordingVideoSpec(width: c.width, height: c.height, fps: fps), audio: nil))
+        }
+        if microphone { tracks.append(micTrack) }
+        return tracks
     }
 
     private func videoOutput() -> AVCaptureVideoDataOutput {
@@ -189,14 +282,14 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         }
     }
 
-    private static func uprightSize(_ s: Size, angle: CGFloat) -> (width: Int, height: Int) {
+    static func uprightSize(_ s: Size, angle: CGFloat) -> (width: Int, height: Int) {
         let quarter = Int((angle / 90).rounded()) & 3
         return quarter % 2 == 1 ? (Int(s.height), Int(s.width)) : (Int(s.width), Int(s.height))
     }
 
     private func configureMultiCam(
         back: AVCaptureDevice, front: AVCaptureDevice, rung: (back: Size, front: Size), mic: AVCaptureDevice?
-    ) throws -> CaptureConfiguration {
+    ) throws -> Layout {
         guard let backFormat = Self.format(for: back, size: rung.back, fps: options.fps, multiCam: true),
             let frontFormat = Self.format(for: front, size: rung.front, fps: options.fps, multiCam: true)
         else { throw CaptureError.message("no multi-cam format at this rung") }
@@ -205,8 +298,6 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         var committed = false
         defer { if !committed { session.commitConfiguration() } }
         session.automaticallyConfiguresCaptureDeviceForWideColor = false
-        let backAngle = rotationAngle(for: back)
-        let frontAngle = rotationAngle(for: front)
 
         let backInput = try AVCaptureDeviceInput(device: back)
         let frontInput = try AVCaptureDeviceInput(device: front)
@@ -238,8 +329,6 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         }
         session.addConnection(backConn)
         session.addConnection(frontConn)
-        orient(backConn, angle: backAngle)
-        orient(frontConn, angle: frontAngle)
 
         var audioOut: AVCaptureAudioDataOutput?
         if let mic {
@@ -271,21 +360,15 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         guard session.hardwareCost <= 1.0 else {
             throw CaptureError.message("hardware cost \(session.hardwareCost) is over 1.0")
         }
-        let main = Self.uprightSize(rung.back, angle: backAngle)
-        let cam = Self.uprightSize(rung.front, angle: frontAngle)
-        var tracks = [
-            RecordingTrackSpec(
-                id: RecordingTrackID.main, kind: .screen,
-                video: RecordingVideoSpec(width: main.width, height: main.height, fps: options.fps),
-                audio: nil),
-            RecordingTrackSpec(
-                id: RecordingTrackID.camera, kind: .camera,
-                video: RecordingVideoSpec(width: cam.width, height: cam.height, fps: options.fps), audio: nil),
-        ]
-        if audioOut != nil { tracks.append(Self.micTrack) }
-        let config = CaptureConfiguration(
-            recordingCase: .twoCameras, tracks: tracks,
-            device: RecordingDevice(id: back.uniqueID, name: back.localizedName))
+        let made = Layout(
+            recordingCase: .twoCameras,
+            device: RecordingDevice(id: back.uniqueID, name: back.localizedName),
+            main: Branch(
+                device: back, connection: backConn, size: rung.back, coordinator: Self.coordinator(for: back)),
+            camera: Branch(
+                device: front, connection: frontConn, size: rung.front,
+                coordinator: Self.coordinator(for: front)),
+            microphone: audioOut != nil)
         lock.withLock {
             sessionValue = session
             mainOutput = backOut
@@ -293,14 +376,11 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
             audioOutput = audioOut
             mainPortValue = backPort
             cameraPortValue = frontPort
-            configurationValue = config
         }
-        return config
+        return made
     }
 
-    private func configureSingle(device: AVCaptureDevice, mic: AVCaptureDevice?) throws
-        -> CaptureConfiguration
-    {
+    private func configureSingle(device: AVCaptureDevice, mic: AVCaptureDevice?) throws -> Layout {
         let size = Self.singleCameraSize
         let format = Self.format(for: device, size: size, fps: options.fps, multiCam: false)
         let session = AVCaptureSession()
@@ -309,14 +389,12 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         defer { if !committed { session.commitConfiguration() } }
         session.automaticallyConfiguresCaptureDeviceForWideColor = false
         session.sessionPreset = format == nil ? .hd1920x1080 : .inputPriority
-        let angle = rotationAngle(for: device)
         let input = try AVCaptureDeviceInput(device: device)
         guard session.canAddInput(input) else { throw CaptureError.message("The camera could not be used.") }
         session.addInput(input)
         let out = videoOutput()
         guard session.canAddOutput(out) else { throw CaptureError.message("The camera could not be used.") }
         session.addOutput(out)
-        if let conn = out.connection(with: .video) { orient(conn, angle: angle) }
         var audioOut: AVCaptureAudioDataOutput?
         if let mic {
             let micInput = try AVCaptureDeviceInput(device: mic)
@@ -332,18 +410,14 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         session.commitConfiguration()
         committed = true
         let dims = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)
-        let upright = Self.uprightSize(
-            format == nil ? Size(width: dims.width, height: dims.height) : size, angle: angle)
-        var tracks = [
-            RecordingTrackSpec(
-                id: RecordingTrackID.main, kind: .screen,
-                video: RecordingVideoSpec(width: upright.width, height: upright.height, fps: options.fps),
-                audio: nil)
-        ]
-        if audioOut != nil { tracks.append(Self.micTrack) }
-        let config = CaptureConfiguration(
-            recordingCase: .oneCamera, tracks: tracks,
-            device: RecordingDevice(id: device.uniqueID, name: device.localizedName))
+        let made = Layout(
+            recordingCase: .oneCamera,
+            device: RecordingDevice(id: device.uniqueID, name: device.localizedName),
+            main: Branch(
+                device: device, connection: out.connection(with: .video),
+                size: format == nil ? Size(width: dims.width, height: dims.height) : size,
+                coordinator: Self.coordinator(for: device)),
+            camera: nil, microphone: audioOut != nil)
         let port = input.ports.first { $0.mediaType == .video }
         lock.withLock {
             sessionValue = session
@@ -352,9 +426,8 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
             audioOutput = audioOut
             mainPortValue = port
             cameraPortValue = nil
-            configurationValue = config
         }
-        return config
+        return made
     }
 
     private static let micTrack = RecordingTrackSpec(
@@ -369,8 +442,10 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         try await runSession()
     }
 
+    /// Starts delivery with the orientation the last `prepare()` set (the `Recorder` declared
+    /// those sizes to `recording_begin`), then freezes it until `stop()`.
     func start(sink: any CaptureSink, queue: DispatchQueue) async throws {
-        _ = try await prepare()
+        _ = try await onSessionQueue { try self.configure(reorient: false) }
         let (main, cam, audio) = lock.withLock {
             () -> (AVCaptureVideoDataOutput?, AVCaptureVideoDataOutput?, AVCaptureAudioDataOutput?) in
             self.sink = sink
@@ -430,12 +505,12 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
             center.addObserver(
                 forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: nil
             ) {
-                [weak self] _ in self?.interrupted("interrupted")
+                [weak self] note in self?.interrupted(Self.interruption(from: note.userInfo))
             },
             center.addObserver(
                 forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: nil
             ) {
-                [weak self] _ in self?.interrupted("runtime error")
+                [weak self] _ in self?.interrupted(.cameraNeeded("runtime error"))
             },
         ]
         lock.withLock { observers = tokens }
@@ -449,9 +524,29 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         for t in tokens { NotificationCenter.default.removeObserver(t) }
     }
 
-    private func interrupted(_ reason: String) {
+    /// Maps a `wasInterruptedNotification` to what the recorder should do. Going to the
+    /// background is an ordinary stop (D.6 "Scene entered background"), not "the camera was
+    /// needed elsewhere"; every other reason (another app or a call took the camera or the
+    /// microphone, Split View, system pressure, or no reason given) is an interruption.
+    static func interruption(from userInfo: [AnyHashable: Any]?) -> CaptureInterruption {
+        let raw = (userInfo?[AVCaptureSessionInterruptionReasonKey] as? NSNumber)?.intValue
+        guard let raw, let reason = AVCaptureSession.InterruptionReason(rawValue: raw) else {
+            return .cameraNeeded("interrupted")
+        }
+        if reason == .videoDeviceNotAvailableInBackground { return .appInBackground }
+        let described: [AVCaptureSession.InterruptionReason: String] = [
+            .audioDeviceInUseByAnotherClient: "microphone in use by another client",
+            .videoDeviceInUseByAnotherClient: "camera in use by another client",
+            .videoDeviceNotAvailableWithMultipleForegroundApps:
+                "camera unavailable with multiple foreground apps",
+            .videoDeviceNotAvailableDueToSystemPressure: "system pressure",
+        ]
+        return .cameraNeeded(described[reason] ?? "interrupted (reason \(raw))")
+    }
+
+    private func interrupted(_ interruption: CaptureInterruption) {
         guard let sink = lock.withLock({ sink }) else { return }
-        sink.captureInterrupted(reason: reason)
+        sink.captureInterrupted(interruption)
     }
 
     // MARK: Delegate (on the recorder's queue)

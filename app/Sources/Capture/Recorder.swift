@@ -175,7 +175,7 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
                 self.writers = [:]
             }
             await source.stop()
-            if let begun { try? await backend.discard(dir: begun.dir) }
+            if let begun, (try? await backend.discard(dir: begun.dir)) != nil { await forgetTake() }
             let text = "Recording could not start: \(error.localizedDescription)"
             setState(.failed(text))
             throw error
@@ -288,7 +288,7 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
             throw fail("Recording could not be saved: \(why)")
         }
         guard let t0, let main = finished[RecordingTrackID.main], main.frames > 0 else {
-            try? await backend.discard(dir: reply.dir)
+            if (try? await backend.discard(dir: reply.dir)) != nil { await forgetTake() }
             throw fail("Recording failed: no video arrived from the camera.")
         }
         var tracks: [String: RecordingTrackResult] = [:]
@@ -316,6 +316,19 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
     }
 
     // MARK: Discard
+
+    /// After the take folder was deleted: forget it, so a later `discard()` only resets state.
+    private func forgetTake() async {
+        lock.withLock {
+            dirValue = nil
+            lastResultValue = nil
+        }
+        await onQueue {
+            self.reply = nil
+            self.configuration = nil
+            self.writers = [:]
+        }
+    }
 
     /// Throws the take away: stops if needed, then deletes the project through the backend.
     func discard() async throws {
@@ -372,8 +385,11 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
         sourceDropped[trackID, default: 0] += Int64(count)
     }
 
-    func captureInterrupted(reason: String) {
-        autoStop(Self.interruptedMessage)
+    func captureInterrupted(_ interruption: CaptureInterruption) {
+        switch interruption {
+        case .cameraNeeded: autoStop(Self.interruptedMessage)
+        case .appInBackground: _ = try? stopTaskOrStart(message: nil)
+        }
     }
 
     private func handle(_ r: TrackWriter.Append, trackID: String) {

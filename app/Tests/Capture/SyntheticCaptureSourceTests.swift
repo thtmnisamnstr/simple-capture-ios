@@ -97,7 +97,7 @@ final class CollectingSink: CaptureSink, @unchecked Sendable {
         var camera: [Int64] = []
         var mainIndexes: [Int] = []
         var audio: [(host: Int64, frames: Int64)] = []
-        var interruptions: [String] = []
+        var interruptions: [CaptureInterruption] = []
     }
 
     private let lock = NSLock()
@@ -124,7 +124,7 @@ final class CollectingSink: CaptureSink, @unchecked Sendable {
 
     func captureDropped(trackID: String, count: Int) {}
 
-    func captureInterrupted(reason: String) {
-        lock.withLock { value.interruptions.append(reason) }
+    func captureInterrupted(_ interruption: CaptureInterruption) {
+        lock.withLock { value.interruptions.append(interruption) }
     }
 }

@@ -117,6 +117,8 @@ enum CaptureTestSupport {
 final class FakeRecordingBackend: RecordingBackend, @unchecked Sendable {
     let root: URL
     var failBegin = false
+    /// Like a `remove_dir_all` that reports NotFound: discarding a folder that is gone throws.
+    var failDiscardOfMissingDir = false
     private let lock = NSLock()
     private var callsValue: [String] = []
     private var specValue: RecordingSpec?
@@ -159,6 +161,9 @@ final class FakeRecordingBackend: RecordingBackend, @unchecked Sendable {
             callsValue.append("discard")
             discardedValue.append(dir)
         }
+        if failDiscardOfMissingDir, !FileManager.default.fileExists(atPath: dir) {
+            throw CaptureError.message("no such folder: \(dir)")
+        }
         try? FileManager.default.removeItem(atPath: dir)
     }
 }
@@ -178,4 +183,36 @@ final class EventLog: @unchecked Sendable {
             return nil
         }
     }
+}
+
+/// A source that declares a main track (and a microphone) but delivers nothing, and can fail
+/// to start.
+final class SilentCaptureSource: CaptureSource, @unchecked Sendable {
+    let failStart: Bool
+
+    init(failStart: Bool = false) {
+        self.failStart = failStart
+    }
+
+    var hardwareCost: Double { 0 }
+
+    func prepare() async throws -> CaptureConfiguration {
+        CaptureConfiguration(
+            recordingCase: .oneCamera,
+            tracks: [
+                RecordingTrackSpec(
+                    id: RecordingTrackID.main, kind: .screen,
+                    video: RecordingVideoSpec(width: 320, height: 180, fps: 30), audio: nil),
+                RecordingTrackSpec(
+                    id: RecordingTrackID.mic, kind: .mic, video: nil,
+                    audio: RecordingAudioSpec(sampleRate: 48_000, channels: 1)),
+            ],
+            device: nil)
+    }
+
+    func start(sink: any CaptureSink, queue: DispatchQueue) async throws {
+        if failStart { throw CaptureError.message("start failed on purpose") }
+    }
+
+    func stop() async {}
 }

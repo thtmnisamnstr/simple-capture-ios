@@ -253,4 +253,72 @@ import Testing
         try await Task.sleep(for: .milliseconds(300))
         _ = try await recorder.stop()
     }
+
+    @Test func discardAfterATakeWithNoVideoOnlyResets() async throws {
+        let root = try CaptureTestSupport.tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let backend = FakeRecordingBackend(root: root)
+        backend.failDiscardOfMissingDir = true
+        let log = EventLog()
+        let recorder = Recorder(
+            source: SilentCaptureSource(), backend: backend, environment: Self.quietEnvironment(),
+            onEvent: { log.append($0) })
+        try await recorder.start()
+        let dir = try #require(recorder.projectDir)
+        try await Task.sleep(for: .milliseconds(200))
+        await #expect(throws: CaptureError.self) { try await recorder.stop() }
+        guard case .failed(let text) = recorder.state else {
+            Issue.record("state \(recorder.state)")
+            return
+        }
+        #expect(text == "Recording failed: no video arrived from the camera.")
+        #expect(recorder.projectDir == nil, "the deleted take is forgotten")
+        #expect(!FileManager.default.fileExists(atPath: dir))
+        try await recorder.discard()
+        #expect(recorder.state == .idle)
+        #expect(backend.calls == ["begin", "discard"])
+        #expect(log.states.last == .idle)
+    }
+
+    @Test func discardAfterAFailedStartOnlyResets() async throws {
+        let root = try CaptureTestSupport.tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let backend = FakeRecordingBackend(root: root)
+        backend.failDiscardOfMissingDir = true
+        let recorder = Recorder(
+            source: SilentCaptureSource(failStart: true), backend: backend,
+            environment: Self.quietEnvironment())
+        await #expect(throws: CaptureError.self) { try await recorder.start() }
+        guard case .failed = recorder.state else {
+            Issue.record("state \(recorder.state)")
+            return
+        }
+        #expect(recorder.projectDir == nil)
+        try await recorder.discard()
+        #expect(recorder.state == .idle)
+        #expect(backend.calls == ["begin", "discard"])
+    }
+
+    @Test func goingToTheBackgroundStopsWithoutTheInterruptionMessage() async throws {
+        let root = try CaptureTestSupport.tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let backend = FakeRecordingBackend(root: root)
+        let log = EventLog()
+        let source = Self.smallSource()
+        let recorder = Recorder(
+            source: source, backend: backend, environment: Self.quietEnvironment(),
+            onEvent: { log.append($0) })
+        try await recorder.start()
+        try await Task.sleep(for: .milliseconds(700))
+        source.simulateInterruption(.appInBackground)
+        let done = try await CaptureTestSupport.waitUntil(timeout: .seconds(30)) {
+            if case .done = recorder.state { return true }
+            return false
+        }
+        #expect(done)
+        #expect(recorder.stopMessage == nil)
+        #expect(!log.events.contains { if case .autoStopped = $0 { true } else { false } })
+        #expect(backend.calls == ["begin", "finish"])
+        #expect((backend.result?.tracks[RecordingTrackID.main]?.frames ?? 0) > 0)
+    }
 }

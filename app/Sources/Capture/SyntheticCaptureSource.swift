@@ -209,12 +209,12 @@ nonisolated final class SyntheticCaptureSource: CaptureSource, @unchecked Sendab
         }
     }
 
-    /// Test hook: behave as if another app took the camera.
-    func simulateInterruption(reason: String = "synthetic interruption") {
+    /// Test hook: behave as if another app took the camera (or the app went to the background).
+    func simulateInterruption(_ interruption: CaptureInterruption = .cameraNeeded("synthetic interruption")) {
         guard let queue = onQueueState() else { return }
         queue.async {
             guard self.running else { return }
-            self.sink?.captureInterrupted(reason: reason)
+            self.sink?.captureInterrupted(interruption)
         }
     }
 
