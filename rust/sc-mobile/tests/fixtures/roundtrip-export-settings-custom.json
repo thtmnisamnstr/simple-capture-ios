@@ -1,0 +1,32 @@
+{
+  "audio": "none",
+  "audio_kbps": 192,
+  "encoder": "fast",
+  "format": "mov",
+  "fps": 60,
+  "gif": {
+    "colors": 128,
+    "dither": false,
+    "lossy": 50,
+    "mode": "palette",
+    "motion_quality": 60,
+    "quality": 70,
+    "repeat": {
+      "kind": "times",
+      "times": 3
+    }
+  },
+  "name": "{title} {date} {size}",
+  "out_dir": "/private/var/mobile/tmp/exports",
+  "quality": {
+    "crf": 23,
+    "kbps": 8000,
+    "tier": "custom"
+  },
+  "size": {
+    "kind": "long",
+    "value": 1080
+  },
+  "upscale": true,
+  "video": "hevc"
+}

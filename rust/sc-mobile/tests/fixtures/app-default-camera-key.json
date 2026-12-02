@@ -1,0 +1,18 @@
+{
+  "center_norm": {
+    "x": 0.91,
+    "y": 0.84
+  },
+  "corner_radius": 0.0,
+  "easing": "linear",
+  "mirror": false,
+  "pan_norm": {
+    "x": 0.0,
+    "y": 0.0
+  },
+  "shape": "circle",
+  "size_norm": 0.26,
+  "t_rec_ns": 0,
+  "visible": true,
+  "zoom": 1.0
+}

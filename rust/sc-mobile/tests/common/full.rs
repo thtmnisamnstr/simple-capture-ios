@@ -1,0 +1,320 @@
+//! Values with every field set away from its default, written as exhaustive struct literals so an
+//! engine bump that adds a field stops compiling here (docs/PLAN.md G.4).
+
+use std::path::PathBuf;
+
+use sc_core::project::{
+    Anim, Background, CameraBorder, CameraKey, CameraShadow, CameraShape, Canvas, Easing, Emphasis,
+    EmphasisKind, Extra, Fit, GradientStop, RectNorm, RedactStyle, Redaction, Rgba, SegmentFraming,
+    Speed, TextAlign, TextAnim, TextBackground, TextBackgroundKind, TextFill, TextGlow, TextItem,
+    TextLinearFill, TextOutline, TextShadow, TextStyle, TextTransform,
+};
+use sc_export::settings::{
+    AudioCodec, Encoder, ExportSettings, Format, GifMode, GifSettings, Loop, Quality, SizeChoice,
+    VideoCodec,
+};
+use sc_geometry::{Aspect, PointF, Ratio};
+use serde_json::json;
+
+fn none() -> Extra {
+    Extra::new()
+}
+
+fn rgba(r: f64, g: f64, b: f64, a: f64) -> Rgba {
+    Rgba([r, g, b, a])
+}
+
+fn p(x: f64, y: f64) -> PointF {
+    PointF { x, y }
+}
+
+/// The `caption` key a generated caption carries (docs/PLAN.md G.7).
+fn caption() -> Extra {
+    let mut e = Extra::new();
+    e.insert(
+        "caption".into(),
+        json!({"v": 1, "track": "mic", "locale": "en-US",
+               "words": [[0, 400_000_000, "Hello"], [450_000_000, 900_000_000, "there"]]}),
+    );
+    e
+}
+
+pub fn text_item(fill: TextFill) -> TextItem {
+    TextItem {
+        id: "text-1".into(),
+        start_tl_ns: 250_000_000,
+        end_tl_ns: 1_750_000_000,
+        layer: 2,
+        content: "Hello there".into(),
+        style: TextStyle {
+            font_family: "Montserrat".into(),
+            size_1080: 96.5,
+            weight: 700,
+            italic: true,
+            uppercase: true,
+            align: TextAlign::Right,
+            line_height: 1.4,
+            letter_spacing: 0.05,
+            opacity: 0.9,
+            fill,
+            outline: Some(TextOutline {
+                width_1080: 4.0,
+                color: rgba(0.0, 0.0, 0.0, 0.8),
+                extra: none(),
+            }),
+            shadow: Some(TextShadow {
+                blur_1080: 12.0,
+                offset_1080: p(3.0, 5.0),
+                color: rgba(0.1, 0.1, 0.1, 0.5),
+                extra: none(),
+            }),
+            glow: Some(TextGlow {
+                radius_1080: 18.0,
+                color: rgba(1.0, 0.9, 0.2, 0.7),
+                extra: none(),
+            }),
+            background: Some(TextBackground {
+                kind: TextBackgroundKind::PerLine,
+                color: rgba(0.2, 0.3, 0.4, 0.6),
+                radius_1080: 10.0,
+                padding_1080: p(14.0, 8.0),
+                extra: none(),
+            }),
+            extra: none(),
+        },
+        transform: TextTransform {
+            center_norm: p(0.3, 0.8),
+            scale: 1.25,
+            rotation_deg: -7.5,
+            extra: none(),
+        },
+        anim: TextAnim {
+            in_: Some(Anim {
+                kind: "words".into(),
+                duration_s: 0.6,
+                easing: "ease_out".into(),
+                extra: none(),
+            }),
+            out: Some(Anim {
+                kind: "fade".into(),
+                duration_s: 0.4,
+                easing: "linear".into(),
+                extra: none(),
+            }),
+            emphasis: Some(Emphasis {
+                kind: EmphasisKind::Wiggle,
+                period_s: 1.5,
+                extra: none(),
+            }),
+            extra: none(),
+        },
+        extra: caption(),
+    }
+}
+
+pub fn linear_fill() -> TextFill {
+    TextFill::Linear(TextLinearFill {
+        stops: [rgba(1.0, 0.2, 0.3, 1.0), rgba(0.1, 0.4, 1.0, 0.9)],
+        angle_deg: 45.0,
+        extra: none(),
+    })
+}
+
+pub fn solid_fill() -> TextFill {
+    TextFill::Solid(rgba(0.95, 0.85, 0.1, 1.0))
+}
+
+pub fn redaction() -> Redaction {
+    Redaction {
+        id: "blur-1".into(),
+        start_rec_ns: 300_000_000,
+        end_rec_ns: 1_300_000_000,
+        rect_norm: RectNorm {
+            x: 0.1,
+            y: 0.2,
+            w: 0.3,
+            h: 0.25,
+        },
+        style: RedactStyle::Black,
+        extra: none(),
+    }
+}
+
+fn stop(at: f64, color: Rgba) -> GradientStop {
+    GradientStop {
+        at,
+        color,
+        extra: none(),
+    }
+}
+
+pub fn backgrounds() -> Vec<(&'static str, Background)> {
+    vec![
+        (
+            "solid",
+            Background::Solid {
+                color: rgba(0.2, 0.4, 0.6, 1.0),
+            },
+        ),
+        (
+            "linear",
+            Background::Linear {
+                stops: vec![
+                    stop(0.0, rgba(1.0, 0.2, 0.1, 1.0)),
+                    stop(1.0, rgba(0.1, 0.2, 1.0, 1.0)),
+                ],
+                angle_deg: 135.0,
+            },
+        ),
+        (
+            "radial",
+            Background::Radial {
+                stops: vec![
+                    stop(0.0, rgba(1.0, 1.0, 0.8, 1.0)),
+                    stop(1.0, rgba(0.1, 0.0, 0.3, 1.0)),
+                ],
+                center_norm: p(0.4, 0.6),
+                radius_norm: 0.7,
+            },
+        ),
+        (
+            "image",
+            Background::Image {
+                asset: "assets/background-0123456789ab.png".into(),
+                sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".into(),
+                fit: Fit::Contain,
+                focus_norm: p(0.25, 0.75),
+            },
+        ),
+    ]
+}
+
+pub fn canvas(background: Background) -> Canvas {
+    Canvas {
+        aspect: Aspect::R9x16,
+        ratio: Ratio { num: 9, den: 16 },
+        fit: Fit::Cover,
+        background,
+        extra: none(),
+    }
+}
+
+pub fn camera_key() -> CameraKey {
+    CameraKey {
+        t_rec_ns: 1_500_000_000,
+        visible: false,
+        shape: CameraShape::Rect4x3,
+        corner_radius: 0.2,
+        center_norm: p(0.2, 0.3),
+        size_norm: 0.33,
+        zoom: 1.5,
+        pan_norm: p(0.1, -0.1),
+        mirror: true,
+        border: Some(CameraBorder {
+            width_px_1080: 6.0,
+            color: rgba(1.0, 1.0, 1.0, 0.9),
+            extra: none(),
+        }),
+        shadow: Some(CameraShadow {
+            strength: 0.6,
+            extra: none(),
+        }),
+        easing: Easing::EaseInOut,
+        extra: none(),
+    }
+}
+
+pub fn segment_framing() -> SegmentFraming {
+    SegmentFraming {
+        fit: Fit::Cover,
+        focus_norm: p(0.25, 0.75),
+        extra: none(),
+    }
+}
+
+pub fn speed() -> Speed {
+    Speed { num: 3, den: 2 }
+}
+
+pub fn export_settings() -> Vec<(&'static str, ExportSettings)> {
+    vec![
+        (
+            "custom",
+            ExportSettings {
+                format: Format::Mov,
+                video: VideoCodec::Hevc,
+                audio: AudioCodec::None,
+                encoder: Encoder::Fast,
+                quality: Quality::Custom {
+                    crf: Some(23),
+                    kbps: Some(8_000),
+                },
+                fps: 60,
+                size: SizeChoice::Long(1080),
+                upscale: true,
+                gif: GifSettings {
+                    mode: GifMode::Palette,
+                    quality: 70,
+                    motion_quality: 60,
+                    lossy: 50,
+                    colors: 128,
+                    dither: false,
+                    repeat: Loop::Times(3),
+                },
+                out_dir: Some(PathBuf::from("/private/var/mobile/tmp/exports")),
+                name: "{title} {date} {size}".into(),
+                audio_kbps: Some(192),
+            },
+        ),
+        (
+            "target-size",
+            ExportSettings {
+                format: Format::Mp4,
+                video: VideoCodec::H264,
+                audio: AudioCodec::Aac,
+                encoder: Encoder::Best,
+                quality: Quality::TargetSize { mb: 25.5 },
+                fps: 24,
+                size: SizeChoice::Width(1280),
+                upscale: false,
+                gif: GifSettings {
+                    mode: GifMode::Gifski,
+                    quality: 90,
+                    motion_quality: 85,
+                    lossy: 100,
+                    colors: 64,
+                    dither: true,
+                    repeat: Loop::Once,
+                },
+                out_dir: None,
+                name: "{title}".into(),
+                audio_kbps: None,
+            },
+        ),
+        (
+            "gif",
+            ExportSettings {
+                format: Format::Gif,
+                video: VideoCodec::Gif,
+                audio: AudioCodec::None,
+                encoder: Encoder::Best,
+                quality: Quality::High,
+                fps: 15,
+                size: SizeChoice::Class(720),
+                upscale: false,
+                gif: GifSettings {
+                    mode: GifMode::Palette,
+                    quality: 80,
+                    motion_quality: 80,
+                    lossy: 100,
+                    colors: 256,
+                    dither: true,
+                    repeat: Loop::Forever,
+                },
+                out_dir: None,
+                name: "{title} {fps}".into(),
+                audio_kbps: None,
+            },
+        ),
+    ]
+}

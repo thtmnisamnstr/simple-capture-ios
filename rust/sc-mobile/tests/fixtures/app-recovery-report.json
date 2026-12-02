@@ -1,0 +1,11 @@
+[
+  {
+    "dir": "/var/mobile/Containers/Data/Application/APP/Documents/2026-12-01 09.00.00 Crashed.sc",
+    "dropped_segments": [],
+    "notes": [
+      "segment s0: no segment_close, ends at 3000000000 (start + measured duration 3000000000 ns)"
+    ],
+    "outcome": "recovered",
+    "segments": 1
+  }
+]

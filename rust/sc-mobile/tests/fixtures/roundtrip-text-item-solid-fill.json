@@ -1,0 +1,112 @@
+{
+  "anim": {
+    "emphasis": {
+      "kind": "wiggle",
+      "period_s": 1.5
+    },
+    "in": {
+      "duration_s": 0.6,
+      "easing": "ease_out",
+      "kind": "words"
+    },
+    "out": {
+      "duration_s": 0.4,
+      "easing": "linear",
+      "kind": "fade"
+    }
+  },
+  "caption": {
+    "locale": "en-US",
+    "track": "mic",
+    "v": 1,
+    "words": [
+      [
+        0,
+        400000000,
+        "Hello"
+      ],
+      [
+        450000000,
+        900000000,
+        "there"
+      ]
+    ]
+  },
+  "content": "Hello there",
+  "end_tl_ns": 1750000000,
+  "id": "text-1",
+  "layer": 2,
+  "start_tl_ns": 250000000,
+  "style": {
+    "align": "right",
+    "background": {
+      "color": [
+        0.2,
+        0.3,
+        0.4,
+        0.6
+      ],
+      "kind": "per_line",
+      "padding_1080": {
+        "x": 14.0,
+        "y": 8.0
+      },
+      "radius_1080": 10.0
+    },
+    "fill": {
+      "solid": [
+        0.95,
+        0.85,
+        0.1,
+        1.0
+      ]
+    },
+    "font_family": "Montserrat",
+    "glow": {
+      "color": [
+        1.0,
+        0.9,
+        0.2,
+        0.7
+      ],
+      "radius_1080": 18.0
+    },
+    "italic": true,
+    "letter_spacing": 0.05,
+    "line_height": 1.4,
+    "opacity": 0.9,
+    "outline": {
+      "color": [
+        0.0,
+        0.0,
+        0.0,
+        0.8
+      ],
+      "width_1080": 4.0
+    },
+    "shadow": {
+      "blur_1080": 12.0,
+      "color": [
+        0.1,
+        0.1,
+        0.1,
+        0.5
+      ],
+      "offset_1080": {
+        "x": 3.0,
+        "y": 5.0
+      }
+    },
+    "size_1080": 96.5,
+    "uppercase": true,
+    "weight": 700
+  },
+  "transform": {
+    "center_norm": {
+      "x": 0.3,
+      "y": 0.8
+    },
+    "rotation_deg": -7.5,
+    "scale": 1.25
+  }
+}

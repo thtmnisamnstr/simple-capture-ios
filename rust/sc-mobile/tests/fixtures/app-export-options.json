@@ -1,0 +1,55 @@
+{
+  "available": {
+    "gifski": false,
+    "video": {
+      "av1": {
+        "best": false,
+        "fast": false
+      },
+      "h264": {
+        "best": true,
+        "fast": true
+      },
+      "hevc": {
+        "best": true,
+        "fast": true
+      },
+      "prores": {
+        "best": false,
+        "fast": false
+      },
+      "vp8": {
+        "best": false,
+        "fast": false
+      },
+      "vp9": {
+        "best": false,
+        "fast": false
+      },
+      "webp": {
+        "best": false,
+        "fast": false
+      }
+    }
+  },
+  "default_dir": "/var/mobile/Containers/Data/Application/APP/Documents",
+  "formats": [
+    "mp4",
+    "mov",
+    "gif"
+  ],
+  "ratio": [
+    16,
+    9
+  ],
+  "recording_fps": 30,
+  "reference": {
+    "h": 180,
+    "w": 320
+  },
+  "store": {
+    "last_format": null,
+    "per_format": {},
+    "presets": []
+  }
+}

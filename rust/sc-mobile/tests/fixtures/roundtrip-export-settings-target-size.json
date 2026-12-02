@@ -1,0 +1,30 @@
+{
+  "audio": "aac",
+  "audio_kbps": null,
+  "encoder": "best",
+  "format": "mp4",
+  "fps": 24,
+  "gif": {
+    "colors": 64,
+    "dither": true,
+    "lossy": 100,
+    "mode": "gifski",
+    "motion_quality": 85,
+    "quality": 90,
+    "repeat": {
+      "kind": "once"
+    }
+  },
+  "name": "{title}",
+  "out_dir": null,
+  "quality": {
+    "mb": 25.5,
+    "tier": "target_size"
+  },
+  "size": {
+    "kind": "width",
+    "value": 1280
+  },
+  "upscale": false,
+  "video": "h264"
+}

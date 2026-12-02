@@ -1,0 +1,372 @@
+{
+  "bundled": [
+    {
+      "default_weight": 700,
+      "faces": [
+        {
+          "file": "Inter[opsz,wght].ttf",
+          "italic": false,
+          "weights": [
+            100,
+            900
+          ]
+        },
+        {
+          "file": "Inter-Italic[opsz,wght].ttf",
+          "italic": true,
+          "weights": [
+            100,
+            900
+          ]
+        }
+      ],
+      "italic": true,
+      "kind": "Modern",
+      "name": "Inter",
+      "static_weights": [
+        100,
+        900
+      ],
+      "variable": true,
+      "weights": [
+        100,
+        900
+      ]
+    },
+    {
+      "default_weight": 800,
+      "faces": [
+        {
+          "file": "Montserrat[wght].ttf",
+          "italic": false,
+          "weights": [
+            100,
+            900
+          ]
+        },
+        {
+          "file": "Montserrat-Italic[wght].ttf",
+          "italic": true,
+          "weights": [
+            100,
+            900
+          ]
+        }
+      ],
+      "italic": true,
+      "kind": "Geometric",
+      "name": "Montserrat",
+      "static_weights": [
+        100,
+        900
+      ],
+      "variable": true,
+      "weights": [
+        100,
+        900
+      ]
+    },
+    {
+      "default_weight": 700,
+      "faces": [
+        {
+          "file": "Oswald[wght].ttf",
+          "italic": false,
+          "weights": [
+            200,
+            700
+          ]
+        }
+      ],
+      "italic": false,
+      "kind": "Bold condensed",
+      "name": "Oswald",
+      "static_weights": [
+        200,
+        700
+      ],
+      "variable": true,
+      "weights": [
+        200,
+        700
+      ]
+    },
+    {
+      "default_weight": 400,
+      "faces": [
+        {
+          "file": "BebasNeue-Regular.ttf",
+          "italic": false,
+          "weights": [
+            400,
+            400
+          ]
+        }
+      ],
+      "italic": false,
+      "kind": "Poster",
+      "name": "Bebas Neue",
+      "static_weights": [
+        400
+      ],
+      "variable": false,
+      "weights": [
+        400,
+        400
+      ]
+    },
+    {
+      "default_weight": 700,
+      "faces": [
+        {
+          "file": "PlayfairDisplay[wght].ttf",
+          "italic": false,
+          "weights": [
+            400,
+            900
+          ]
+        },
+        {
+          "file": "PlayfairDisplay-Italic[wght].ttf",
+          "italic": true,
+          "weights": [
+            400,
+            900
+          ]
+        }
+      ],
+      "italic": true,
+      "kind": "Serif",
+      "name": "Playfair Display",
+      "static_weights": [
+        400,
+        900
+      ],
+      "variable": true,
+      "weights": [
+        400,
+        900
+      ]
+    },
+    {
+      "default_weight": 400,
+      "faces": [
+        {
+          "file": "AbrilFatface-Regular.ttf",
+          "italic": false,
+          "weights": [
+            400,
+            400
+          ]
+        }
+      ],
+      "italic": false,
+      "kind": "Display serif",
+      "name": "Abril Fatface",
+      "static_weights": [
+        400
+      ],
+      "variable": false,
+      "weights": [
+        400,
+        400
+      ]
+    },
+    {
+      "default_weight": 400,
+      "faces": [
+        {
+          "file": "CourierPrime-Regular.ttf",
+          "italic": false,
+          "weights": [
+            400,
+            400
+          ]
+        },
+        {
+          "file": "CourierPrime-Bold.ttf",
+          "italic": false,
+          "weights": [
+            700,
+            700
+          ]
+        },
+        {
+          "file": "CourierPrime-Italic.ttf",
+          "italic": true,
+          "weights": [
+            400,
+            400
+          ]
+        },
+        {
+          "file": "CourierPrime-BoldItalic.ttf",
+          "italic": true,
+          "weights": [
+            700,
+            700
+          ]
+        }
+      ],
+      "italic": true,
+      "kind": "Typewriter",
+      "name": "Courier Prime",
+      "static_weights": [
+        400,
+        700
+      ],
+      "variable": false,
+      "weights": [
+        400,
+        700
+      ]
+    },
+    {
+      "default_weight": 400,
+      "faces": [
+        {
+          "file": "SpecialElite-Regular.ttf",
+          "italic": false,
+          "weights": [
+            400,
+            400
+          ]
+        }
+      ],
+      "italic": false,
+      "kind": "Old typewriter",
+      "name": "Special Elite",
+      "static_weights": [
+        400
+      ],
+      "variable": false,
+      "weights": [
+        400,
+        400
+      ]
+    },
+    {
+      "default_weight": 700,
+      "faces": [
+        {
+          "file": "Caveat[wght].ttf",
+          "italic": false,
+          "weights": [
+            400,
+            700
+          ]
+        }
+      ],
+      "italic": false,
+      "kind": "Handwriting",
+      "name": "Caveat",
+      "static_weights": [
+        400,
+        700
+      ],
+      "variable": true,
+      "weights": [
+        400,
+        700
+      ]
+    },
+    {
+      "default_weight": 400,
+      "faces": [
+        {
+          "file": "SedgwickAveDisplay-Regular.ttf",
+          "italic": false,
+          "weights": [
+            400,
+            400
+          ]
+        }
+      ],
+      "italic": false,
+      "kind": "Marker",
+      "name": "Sedgwick Ave Display",
+      "static_weights": [
+        400
+      ],
+      "variable": false,
+      "weights": [
+        400,
+        400
+      ]
+    },
+    {
+      "default_weight": 400,
+      "faces": [
+        {
+          "file": "Pacifico-Regular.ttf",
+          "italic": false,
+          "weights": [
+            400,
+            400
+          ]
+        }
+      ],
+      "italic": false,
+      "kind": "Script",
+      "name": "Pacifico",
+      "static_weights": [
+        400
+      ],
+      "variable": false,
+      "weights": [
+        400,
+        400
+      ]
+    },
+    {
+      "default_weight": 400,
+      "faces": [
+        {
+          "file": "TiltNeon[XROT,YROT].ttf",
+          "italic": false,
+          "weights": [
+            400,
+            400
+          ]
+        }
+      ],
+      "italic": false,
+      "kind": "Neon",
+      "name": "Tilt Neon",
+      "static_weights": [
+        400
+      ],
+      "variable": false,
+      "weights": [
+        400,
+        400
+      ]
+    },
+    {
+      "default_weight": 700,
+      "faces": [
+        {
+          "file": "Baloo2[wght].ttf",
+          "italic": false,
+          "weights": [
+            400,
+            800
+          ]
+        }
+      ],
+      "italic": false,
+      "kind": "Rounded",
+      "name": "Baloo 2",
+      "static_weights": [
+        400,
+        800
+      ],
+      "variable": true,
+      "weights": [
+        400,
+        800
+      ]
+    }
+  ],
+  "system": []
+}

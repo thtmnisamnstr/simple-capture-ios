@@ -1,0 +1,5 @@
+{
+  "level": "info",
+  "message": "fixture log line project=Synthetic",
+  "target": "json_fixtures"
+}

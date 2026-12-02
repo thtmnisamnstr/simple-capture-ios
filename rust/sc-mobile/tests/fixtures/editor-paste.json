@@ -1,0 +1,279 @@
+{
+  "can_redo": false,
+  "can_undo": true,
+  "doc": {
+    "audio_mix": {
+      "mic": {
+        "gain_db": -3.0,
+        "muted": false
+      }
+    },
+    "camera_edl": {
+      "clips": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "muted": false,
+          "speed": {
+            "den": 1,
+            "num": 1
+          },
+          "src_in_rec_ns": 0,
+          "src_out_rec_ns": 2000000000
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "muted": false,
+          "speed": {
+            "den": 1,
+            "num": 1
+          },
+          "src_in_rec_ns": 2000000000,
+          "src_out_rec_ns": 3000000000
+        }
+      ]
+    },
+    "camera_layout": {
+      "overlays": [
+        {
+          "id": "cam0",
+          "keyframes": [
+            {
+              "border": {
+                "color": [
+                  1.0,
+                  1.0,
+                  1.0,
+                  0.9
+                ],
+                "width_px_1080": 6.0
+              },
+              "center_norm": {
+                "x": 0.2,
+                "y": 0.3
+              },
+              "corner_radius": 0.2,
+              "easing": "ease_in_out",
+              "mirror": true,
+              "pan_norm": {
+                "x": 0.1,
+                "y": -0.1
+              },
+              "shadow": {
+                "strength": 0.6
+              },
+              "shape": "rect_4_3",
+              "size_norm": 0.33,
+              "t_rec_ns": 0,
+              "visible": true,
+              "zoom": 1.5
+            }
+          ],
+          "track_id": "camera"
+        }
+      ]
+    },
+    "edl": {
+      "clips": [
+        {
+          "id": "c0",
+          "muted": false,
+          "speed": {
+            "den": 1,
+            "num": 1
+          },
+          "src_in_rec_ns": 0,
+          "src_out_rec_ns": 2000000000
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "muted": false,
+          "speed": {
+            "den": 1,
+            "num": 1
+          },
+          "src_in_rec_ns": 2000000000,
+          "src_out_rec_ns": 3000000000
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "muted": false,
+          "speed": {
+            "den": 1,
+            "num": 1
+          },
+          "src_in_rec_ns": 0,
+          "src_out_rec_ns": 500000000
+        }
+      ]
+    },
+    "output": {
+      "canvas": {
+        "aspect": "original",
+        "background": {
+          "color": [
+            0.07,
+            0.07,
+            0.08,
+            1.0
+          ],
+          "kind": "solid"
+        },
+        "fit": "contain",
+        "ratio": {
+          "den": 9,
+          "num": 16
+        }
+      },
+      "segment_framing": {
+        "s0": {
+          "fit": "cover",
+          "focus_norm": {
+            "x": 0.25,
+            "y": 0.75
+          }
+        }
+      }
+    },
+    "redactions": [
+      {
+        "end_rec_ns": 1300000000,
+        "id": "blur-1",
+        "rect_norm": {
+          "h": 0.25,
+          "w": 0.3,
+          "x": 0.1,
+          "y": 0.2
+        },
+        "start_rec_ns": 300000000,
+        "style": "black"
+      }
+    ],
+    "text": [
+      {
+        "anim": {
+          "emphasis": {
+            "kind": "wiggle",
+            "period_s": 1.5
+          },
+          "in": {
+            "duration_s": 0.6,
+            "easing": "ease_out",
+            "kind": "words"
+          },
+          "out": {
+            "duration_s": 0.4,
+            "easing": "linear",
+            "kind": "fade"
+          }
+        },
+        "caption": {
+          "locale": "en-US",
+          "track": "mic",
+          "v": 1,
+          "words": [
+            [
+              0,
+              400000000,
+              "Hello"
+            ],
+            [
+              450000000,
+              900000000,
+              "there"
+            ]
+          ]
+        },
+        "content": "Hello there",
+        "end_tl_ns": 1750000000,
+        "id": "text-1",
+        "layer": 2,
+        "start_tl_ns": 250000000,
+        "style": {
+          "align": "right",
+          "background": {
+            "color": [
+              0.2,
+              0.3,
+              0.4,
+              0.6
+            ],
+            "kind": "per_line",
+            "padding_1080": {
+              "x": 14.0,
+              "y": 8.0
+            },
+            "radius_1080": 10.0
+          },
+          "fill": {
+            "linear": {
+              "angle_deg": 45.0,
+              "stops": [
+                [
+                  1.0,
+                  0.2,
+                  0.3,
+                  1.0
+                ],
+                [
+                  0.1,
+                  0.4,
+                  1.0,
+                  0.9
+                ]
+              ]
+            }
+          },
+          "font_family": "Montserrat",
+          "glow": {
+            "color": [
+              1.0,
+              0.9,
+              0.2,
+              0.7
+            ],
+            "radius_1080": 18.0
+          },
+          "italic": true,
+          "letter_spacing": 0.05,
+          "line_height": 1.4,
+          "opacity": 0.9,
+          "outline": {
+            "color": [
+              0.0,
+              0.0,
+              0.0,
+              0.8
+            ],
+            "width_1080": 4.0
+          },
+          "shadow": {
+            "blur_1080": 12.0,
+            "color": [
+              0.1,
+              0.1,
+              0.1,
+              0.5
+            ],
+            "offset_1080": {
+              "x": 3.0,
+              "y": 5.0
+            }
+          },
+          "size_1080": 96.5,
+          "uppercase": true,
+          "weight": 700
+        },
+        "transform": {
+          "center_norm": {
+            "x": 0.3,
+            "y": 0.8
+          },
+          "rotation_deg": -7.5,
+          "scale": 1.25
+        }
+      }
+    ]
+  },
+  "playhead_tl_ns": 0,
+  "revision": 10
+}

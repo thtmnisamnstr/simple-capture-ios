@@ -1,0 +1,10 @@
+{
+  "ids": [
+    "clip-1"
+  ],
+  "op": "set_speed",
+  "speed": {
+    "den": 2,
+    "num": 3
+  }
+}

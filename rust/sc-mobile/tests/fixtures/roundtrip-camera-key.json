@@ -1,0 +1,30 @@
+{
+  "border": {
+    "color": [
+      1.0,
+      1.0,
+      1.0,
+      0.9
+    ],
+    "width_px_1080": 6.0
+  },
+  "center_norm": {
+    "x": 0.2,
+    "y": 0.3
+  },
+  "corner_radius": 0.2,
+  "easing": "ease_in_out",
+  "mirror": true,
+  "pan_norm": {
+    "x": 0.1,
+    "y": -0.1
+  },
+  "shadow": {
+    "strength": 0.6
+  },
+  "shape": "rect_4_3",
+  "size_norm": 0.33,
+  "t_rec_ns": 1500000000,
+  "visible": false,
+  "zoom": 1.5
+}

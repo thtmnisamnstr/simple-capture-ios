@@ -1,0 +1,11 @@
+{
+  "bytes": 1048576,
+  "created_at": "2026-12-01T10:00:00+00:00",
+  "dir": "/var/mobile/Containers/Data/Application/APP/Documents/2026-12-01 10.00.00 Demo.sc",
+  "duration_ns": 2000000000,
+  "edited_ns": 2000000000,
+  "has_camera": true,
+  "modified_s": 1764583200,
+  "state": "finalized",
+  "title": "Demo"
+}

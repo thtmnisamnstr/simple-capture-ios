@@ -1,0 +1,10 @@
+{
+  "asset": "assets/background-e4022105c6bc.png",
+  "fit": "cover",
+  "focus_norm": {
+    "x": 0.5,
+    "y": 0.5
+  },
+  "kind": "image",
+  "sha256": "e4022105c6bccfe2d9485960e684a8c65c1580652f045017b29280e349e45dae"
+}

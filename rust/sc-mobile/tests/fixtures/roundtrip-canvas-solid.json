@@ -1,0 +1,17 @@
+{
+  "aspect": "9:16",
+  "background": {
+    "color": [
+      0.2,
+      0.4,
+      0.6,
+      1.0
+    ],
+    "kind": "solid"
+  },
+  "fit": "cover",
+  "ratio": {
+    "den": 16,
+    "num": 9
+  }
+}
