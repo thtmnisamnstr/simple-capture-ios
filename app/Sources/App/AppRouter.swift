@@ -14,6 +14,7 @@ final class AppRouter {
         case importer
         case export(projectDir: String)
         case settings
+        case link
         case lab
 
         var id: String {
@@ -21,6 +22,7 @@ final class AppRouter {
             case .importer: "import"
             case .export(let dir): "export:\(dir)"
             case .settings: "settings"
+            case .link: "link"
             case .lab: "lab"
             }
         }
