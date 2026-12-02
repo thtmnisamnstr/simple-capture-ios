@@ -1,0 +1,503 @@
+import EngineFFI
+import Foundation
+import Observation
+
+/// Where a finished export goes. `folder` is the DEBUG `-scExportTo tmp` route used by UI tests.
+enum ExportDestination: Hashable, Sendable {
+    case photos
+    case files
+    case folder(URL)
+}
+
+/// The export sheet's state and actions (docs/PLAN.md D.8 "Export", M6.3, M6.4). It reads the
+/// engine's options and estimate, remembers nothing itself (Rust's export store keeps the last
+/// settings per format and the named presets), and drives one export: `start_export`, the
+/// writer for the kind, the scene rules of D.6, then the destination.
+@MainActor
+@Observable
+final class ExportSheetModel {
+    enum Phase: Equatable {
+        case loading
+        case choosing
+        case exporting
+        /// Adding the file to Photos.
+        case saving
+        /// The file is ready; the Files picker is up (or can be opened again).
+        case awaitingFiles(URL)
+        case finished(String)
+        case failed(String)
+    }
+
+    /// Everything outside the model, so tests can stand in for the system.
+    struct Services {
+        typealias MakeWriter =
+            @MainActor (
+                _ source: any ExportFrameSource, _ url: URL, _ loop: GifRepeat, _ audioBitrate: Int,
+                _ progress: @escaping @Sendable (ExportWriteProgress) -> Void,
+                _ completion: @escaping @Sendable (Result<URL, ExportWriterError>) -> Void
+            ) -> any ExportWriting
+
+        /// Where files are written before they reach their destination.
+        var exportsDir: URL
+        var freeBytes: @MainActor (URL) -> Int64 = { (try? ExportSpaceCheck.availableBytes(at: $0)) ?? 0 }
+        var saveToPhotos: @MainActor (URL) async throws -> Void = {
+            try await PhotosExportDestination.save($0)
+        }
+        var makeWriter: MakeWriter = { source, url, loop, audio, progress, completion in
+            ExportWriters.make(
+                source: source, outputURL: url, gifLoop: loop, audioBitrate: audio, progress: progress,
+                completion: completion)
+        }
+        var setIdleTimerDisabled: @MainActor (Bool) -> Void = { _ in }
+        var estimateDelay: Duration = .milliseconds(150)
+    }
+
+    let backend: any ExportBackend
+    private let services: Services
+
+    private(set) var phase: Phase = .loading
+    private(set) var options: ExportOptions?
+    var settings: ExportSettings = ExportChoices.defaults(for: .mp4)
+    private(set) var estimate: ExportEstimate?
+    private(set) var estimateError: String?
+    /// A note under the form: not enough space, the export was canceled, a preset problem.
+    var notice: String?
+    var destination: ExportDestination = .photos
+    var presetName = ""
+
+    /// Exporting: 0…1, the time left, and "Finishing…" once every frame is written.
+    private(set) var fraction: Double = 0
+    private(set) var etaSeconds: Double?
+    private(set) var restarts = 0
+    /// Typed custom size, kept in step with the frame's aspect ratio.
+    private(set) var customWidth = 0
+    private(set) var customHeight = 0
+
+    private var estimateTask: Task<Void, Never>?
+    private var estimateSerial = 0
+    private var estimatedFor: ExportSettings?
+    private var writer: (any ExportWriting)?
+    private var outputURL: URL?
+    private var cancelRequested = false
+    private var active = true
+    private var startedAt: Date?
+
+    init(backend: any ExportBackend, services: Services, destination: ExportDestination = .photos) {
+        self.backend = backend
+        self.services = services
+        self.destination = destination
+    }
+
+    // MARK: Derived
+
+    var presets: [NamedSettings] { options?.store.presets ?? [] }
+    var recordingFPS: Int { options?.recording_fps ?? 30 }
+    var isGif: Bool { settings.format == .gif }
+    var fpsChoices: [Int] { ExportChoices.fpsChoices(format: settings.format, recordingFPS: recordingFPS) }
+    var sizeOptions: [ExportChoices.SizeOption] {
+        ExportChoices.sizeOptions(format: settings.format, reference: options?.reference)
+    }
+    var sizeKey: String { ExportChoices.sizeKey(settings.size) }
+    var madeFor: ExportChoices.MadeFor? { ExportChoices.madeFor(of: settings) }
+    var isFinishing: Bool { phase == .exporting && fraction >= 1 }
+
+    /// The estimate matches what is on screen.
+    var estimateIsCurrent: Bool { estimate != nil && estimatedFor == settings }
+
+    var blocker: String? {
+        guard let estimate else { return nil }
+        return ExportChoices.blocker(settings, estimate: estimate)
+    }
+
+    var canStart: Bool { phase == .choosing && estimateIsCurrent && blocker == nil }
+
+    var isExporting: Bool {
+        switch phase {
+        case .exporting, .saving: true
+        default: false
+        }
+    }
+
+    var progressLine: String {
+        ExportChoices.progressLine(fraction: fraction, etaSeconds: etaSeconds, finishing: isFinishing)
+    }
+
+    private var ratio: Double {
+        guard let r = options?.ratio, r.count == 2, r[1] > 0 else { return 16.0 / 9.0 }
+        return Double(r[0]) / Double(r[1])
+    }
+
+    // MARK: Loading and estimating
+
+    func load() async {
+        phase = .loading
+        do {
+            let opts = try await backend.loadOptions()
+            options = opts
+            settings = coerced(ExportChoices.initialSettings(store: opts.store))
+            phase = .choosing
+            await refreshEstimate()
+        } catch {
+            phase = .failed("The export options could not be read: \(Self.describe(error))")
+        }
+    }
+
+    /// Call after any change to `settings`; the estimate follows after a short pause.
+    func settingsChanged() {
+        let fixed = coerced(settings)
+        if fixed != settings { settings = fixed }
+        estimateTask?.cancel()
+        let delay = services.estimateDelay
+        estimateTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            await self?.refreshEstimate()
+        }
+    }
+
+    func refreshEstimate() async {
+        estimateSerial += 1
+        let serial = estimateSerial
+        let asked = settings
+        do {
+            let e = try await backend.estimate(asked)
+            guard serial == estimateSerial else { return }
+            estimate = e
+            estimatedFor = asked
+            estimateError = nil
+            if !ExportChoices.isCustomSize(asked.size) {
+                customWidth = e.canvas.w
+                customHeight = e.canvas.h
+            }
+        } catch {
+            guard serial == estimateSerial else { return }
+            estimate = nil
+            estimatedFor = nil
+            estimateError = Self.describe(error)
+        }
+    }
+
+    /// Frame rate within the recording's, inside the whitelist.
+    private func coerced(_ s: ExportSettings) -> ExportSettings {
+        var out = ExportChoices.phoneSettings(s)
+        out.fps = ExportChoices.effectiveFPS(out.fps, format: out.format, recordingFPS: recordingFPS)
+        return out
+    }
+
+    // MARK: Choices
+
+    func setFormat(_ format: ExportFormat) {
+        guard format != settings.format else { return }
+        let store = options?.store ?? ExportStore()
+        settings = coerced(ExportChoices.settings(for: format, store: store))
+        settingsChanged()
+    }
+
+    func setSizeKey(_ key: String) {
+        let width = customWidth > 0 ? customWidth : (estimate?.canvas.w ?? 1280)
+        settings.size = ExportChoices.size(forKey: key, customWidth: width)
+        if key == "custom" {
+            customWidth = width
+            customHeight = Int((Double(width) / ratio).rounded())
+        } else {
+            settings.upscale = false
+        }
+        settingsChanged()
+    }
+
+    func setCustomWidth(_ w: Int) {
+        guard w > 0 else { return }
+        customWidth = w
+        customHeight = Int((Double(w) / ratio).rounded())
+        settings.size = .width(w)
+        settingsChanged()
+    }
+
+    func setCustomHeight(_ h: Int) {
+        guard h > 0 else { return }
+        customHeight = h
+        customWidth = Int((Double(h) * ratio).rounded())
+        settings.size = .height(h)
+        settingsChanged()
+    }
+
+    func setQualityTier(_ tier: ExportChoices.QualityTier) {
+        guard ExportChoices.tier(of: settings.quality) != tier else { return }
+        settings.quality = ExportChoices.quality(for: tier)
+        settingsChanged()
+    }
+
+    func use(_ d: ExportChoices.MadeFor) {
+        let name = settings.name
+        var s = d.settings()
+        s.name = name
+        settings = coerced(s)
+        settingsChanged()
+    }
+
+    // MARK: Presets (M6.4)
+
+    func applyPreset(named name: String) {
+        guard let p = presets.first(where: { $0.name == name }) else { return }
+        settings = coerced(p.settings)
+        notice = nil
+        settingsChanged()
+    }
+
+    func savePreset() async {
+        let name = presetName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        do {
+            let store = try await backend.savePreset(name: name, settings: settings)
+            options?.store = store
+            presetName = ""
+            notice = "Saved the preset “\(name)”."
+        } catch {
+            notice = "The preset could not be saved: \(Self.describe(error))"
+        }
+    }
+
+    func deletePreset(named name: String) async {
+        do {
+            let store = try await backend.deletePreset(name: name)
+            options?.store = store
+            notice = "Deleted the preset “\(name)”."
+        } catch {
+            notice = "The preset could not be deleted: \(Self.describe(error))"
+        }
+    }
+
+    // MARK: Exporting
+
+    func start() async {
+        guard canStart, let estimate else { return }
+        notice = nil
+        switch ExportSpaceCheck.verdict(
+            availableBytes: services.freeBytes(services.exportsDir), estimatedBytes: estimate.bytes_high)
+        {
+        case .insufficient(let needed):
+            notice = ExportSpaceCheck.message(neededBytes: needed)
+            return
+        case .enough:
+            break
+        }
+        let fm = FileManager.default
+        try? fm.createDirectory(at: services.exportsDir, withIntermediateDirectories: true)
+        let url = services.exportsDir.appendingPathComponent(
+            ExportChoices.outputFileName(estimateFile: estimate.file, format: settings.format))
+        try? fm.removeItem(at: url)
+        outputURL = url
+        phase = .exporting
+        fraction = 0
+        etaSeconds = nil
+        restarts = 0
+        cancelRequested = false
+        startedAt = Date()
+        services.setIdleTimerDisabled(true)
+
+        let chosen = settings
+        let source: any ExportFrameSource
+        do {
+            source = try await backend.startExport(chosen, outURL: url)
+        } catch {
+            services.setIdleTimerDisabled(false)
+            phase = .failed("Export failed: \(Self.describe(error))")
+            return
+        }
+        if cancelRequested {
+            source.cancel()
+            exportEnded(.failure(.cancelled))
+            return
+        }
+        let throttle = ExportProgressThrottle()
+        let w = services.makeWriter(
+            source, url, ExportChoices.gifRepeat(chosen.gif.repeat_),
+            ExportChoices.audioBitrate(chosen, durationNs: estimate.duration_ns),
+            { [weak self] p in
+                guard throttle.shouldReport(p) else { return }
+                Task { @MainActor in self?.report(p) }
+            },
+            { [weak self] result in
+                Task { @MainActor in self?.exportEnded(result) }
+            })
+        writer = w
+        w.start()
+        if !active { w.pause() }
+    }
+
+    func cancel() {
+        guard phase == .exporting else { return }
+        cancelRequested = true
+        writer?.cancel()
+    }
+
+    /// D.6: stop pulling frames when the scene resigns active, carry on when it is active again.
+    /// The writer itself restarts from frame 0 when it failed while the app was away.
+    func sceneActiveChanged(_ isActive: Bool) {
+        guard isActive != active else { return }
+        active = isActive
+        guard let writer, phase == .exporting else { return }
+        if isActive {
+            writer.resume()
+        } else {
+            writer.pause()
+        }
+    }
+
+    private func report(_ p: ExportWriteProgress) {
+        guard phase == .exporting else { return }
+        if p.restarts != restarts {
+            restarts = p.restarts
+            startedAt = Date()
+        }
+        fraction = p.fraction
+        if let startedAt, p.framesDone > 0, p.framesDone < p.framesTotal {
+            let elapsed = Date().timeIntervalSince(startedAt)
+            let perFrame = elapsed / Double(p.framesDone)
+            etaSeconds = perFrame * Double(p.framesTotal - p.framesDone)
+        } else {
+            etaSeconds = nil
+        }
+    }
+
+    private func exportEnded(_ result: Result<URL, ExportWriterError>) {
+        guard phase == .exporting else { return }
+        writer = nil
+        services.setIdleTimerDisabled(false)
+        switch result {
+        case .success(let url):
+            fraction = 1
+            deliver(url)
+        case .failure(.cancelled):
+            removeOutput()
+            phase = .choosing
+            notice = "Export canceled."
+        case .failure(let e):
+            removeOutput()
+            phase = .failed("Export failed: \(e.message)")
+        }
+    }
+
+    private func deliver(_ url: URL) {
+        switch destination {
+        case .photos:
+            phase = .saving
+            Task {
+                do {
+                    try await services.saveToPhotos(url)
+                    removeOutput()
+                    phase = .finished("Saved to Photos")
+                } catch {
+                    removeOutput()
+                    phase = .failed(Self.describe(error))
+                }
+            }
+        case .files:
+            phase = .awaitingFiles(url)
+        case .folder(let dir):
+            do {
+                let fm = FileManager.default
+                try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                let target = dir.appendingPathComponent(url.lastPathComponent)
+                if target != url {
+                    try? fm.removeItem(at: target)
+                    try fm.moveItem(at: url, to: target)
+                }
+                outputURL = nil
+                phase = .finished("Saved to \(target.lastPathComponent)")
+            } catch {
+                removeOutput()
+                phase = .failed("The export could not be saved: \(Self.describe(error))")
+            }
+        }
+    }
+
+    /// The Files picker closed.
+    func filesFinished(_ outcome: FilesExportPicker.Outcome) {
+        guard case .awaitingFiles = phase else { return }
+        switch outcome {
+        case .saved:
+            removeOutput()
+            phase = .finished("Saved to Files")
+        case .cancelled:
+            notice = "The export is ready but not saved yet."
+        }
+    }
+
+    /// Back to the choices after a failure.
+    func tryAgain() {
+        phase = options == nil ? .loading : .choosing
+        if options == nil {
+            Task { await load() }
+        }
+    }
+
+    /// The sheet is going away: stop any export, delete leftovers, close what the sheet opened.
+    func close() async {
+        estimateTask?.cancel()
+        if phase == .exporting {
+            cancelRequested = true
+            writer?.cancel()
+        }
+        writer = nil
+        services.setIdleTimerDisabled(false)
+        removeOutput()
+        await backend.close()
+    }
+
+    private func removeOutput() {
+        if let url = outputURL { try? FileManager.default.removeItem(at: url) }
+        outputURL = nil
+    }
+
+    #if DEBUG
+        /// `-scExportPhase`: shows a state with fixed numbers for screenshots; no export runs.
+        func debugPreview(_ name: String) async {
+            await load()
+            switch name {
+            case "progress":
+                phase = .exporting
+                fraction = 0.45
+                etaSeconds = 12
+            case "done":
+                phase = .finished("Saved to Photos")
+            case "failed":
+                phase = .failed("Export failed: the writer stopped")
+            default:
+                break
+            }
+        }
+    #endif
+
+    /// The user-facing text of an engine or system error.
+    nonisolated static func describe(_ error: any Error) -> String {
+        if let e = error as? ScError, case .Message(let text) = e { return text }
+        if let e = error as? ExportWriterError { return e.message }
+        return error.localizedDescription
+    }
+}
+
+/// Passes on at most one progress report every 100 ms, plus the last frame (writer queues).
+nonisolated final class ExportProgressThrottle: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last: Date?
+    private let every: TimeInterval
+
+    init(every: TimeInterval = 0.1) {
+        self.every = every
+    }
+
+    func shouldReport(_ p: ExportWriteProgress) -> Bool {
+        lock.withLock {
+            let now = Date()
+            if p.framesDone >= p.framesTotal || p.framesDone <= 1
+                || last.map({ now.timeIntervalSince($0) >= every })
+                    ?? true
+            {
+                last = now
+                return true
+            }
+            return false
+        }
+    }
+}
