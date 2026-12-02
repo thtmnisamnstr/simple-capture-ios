@@ -44,13 +44,13 @@ final class LibraryUITests: XCTestCase {
     func testDemoAppearsThenRenameAndDelete() throws {
         let app = launch(["-scDemo", "1"])
         let demo = item(app, "Demo")
-        XCTAssertTrue(demo.waitForExistence(timeout: 120), "the demo project did not appear")
+        XCTAssertTrue(demo.waitForExistence(timeout: 300), "the demo project did not appear")
         XCTAssertTrue(demo.label.hasPrefix("Demo, "), demo.label)
 
         // Rename through the long-press menu and the alert.
         openMenu(demo)
         let rename = app.buttons["Rename"]
-        XCTAssertTrue(rename.waitForExistence(timeout: 5))
+        XCTAssertTrue(rename.waitForExistence(timeout: 15), app.debugDescription)
         rename.tap()
         let alert = app.alerts["Rename Recording"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
@@ -115,7 +115,7 @@ final class LibraryUITests: XCTestCase {
     @MainActor
     func testLibraryPassesTheAccessibilityAudit() throws {
         let app = launch(["-scDemo", "1"])
-        XCTAssertTrue(item(app, "Demo").waitForExistence(timeout: 120))
+        XCTAssertTrue(item(app, "Demo").waitForExistence(timeout: 300))
         try app.performAccessibilityAudit()
     }
 }

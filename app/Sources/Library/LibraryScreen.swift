@@ -217,6 +217,7 @@ struct LibraryScreen: View {
                 router.present(.settings)
             } label: {
                 Label("Settings", systemImage: "gearshape")
+                    .frame(minWidth: 44, minHeight: 44)
             }
             .accessibilityIdentifier("library.settings")
         }
@@ -226,6 +227,7 @@ struct LibraryScreen: View {
                     router.present(.lab)
                 } label: {
                     Label("Lab", systemImage: "flask")
+                        .frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityIdentifier("library.lab")
             }
