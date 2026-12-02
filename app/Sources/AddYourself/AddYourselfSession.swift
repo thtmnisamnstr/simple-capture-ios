@@ -1,0 +1,157 @@
+import AVFoundation
+import Foundation
+
+/// One "Add yourself afterward" take (docs/PLAN.md D.7, M7.4, G.3): close the editor, play the
+/// project's clip from a known host time `T` while the front camera and microphone record with
+/// `t0 = T`, then `add_tracks`. The screen drives it; tests drive it with the synthetic source.
+final class AddYourselfSession {
+    /// How far ahead of "now" the clip and the clock start, so the player and camera are both
+    /// running at `T`.
+    static let startLeadNs: Int64 = 350_000_000
+    /// After the clip's end, how long frames already in the pipeline may still arrive.
+    static let tailNs: Int64 = 200_000_000
+
+    let client: EngineClient
+    let projectDir: String
+    let clip: AddYourselfClip
+    let recorder: AddYourselfRecorder
+    let player = ClipPlayer()
+    /// When true the clip plays aloud (headphones), else muted.
+    private(set) var audible = false
+    private(set) var t0HostNs: Int64?
+    private var savedAudio: AudioRoute.Saved?
+    private var routeObserver: (any NSObjectProtocol)?
+    private var finished = false
+
+    init(
+        client: EngineClient, projectDir: String, clip: AddYourselfClip, source: any CaptureSource,
+        workDir: URL
+    ) {
+        self.client = client
+        self.projectDir = projectDir
+        self.clip = clip
+        self.recorder = AddYourselfRecorder(source: source, workDir: workDir)
+    }
+
+    var durationNs: Int64 { clip.durationNs }
+
+    /// The host time the clip ends, once started.
+    var endHostNs: Int64? { t0HostNs.map { $0 + clip.durationNs } }
+
+    var elapsedNs: Int64 { min(recorder.elapsedNs, clip.durationNs) }
+
+    /// Starts playback and recording. Returns once both run (the clip starts at `T`, a moment
+    /// later).
+    func start() async throws {
+        await client.closeEditor()
+        do {
+            savedAudio = try AudioRoute.beginRecording()
+        } catch {
+            savedAudio = nil
+        }
+        do {
+            try await recorder.start()
+            try await player.load(clip)
+        } catch {
+            await abandon()
+            throw error
+        }
+        applyRoute()
+        routeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyRoute() }
+        }
+        let t = HostTime.nowNs() + Self.startLeadNs
+        recorder.arm(t0HostNs: t, durationNs: clip.durationNs)
+        player.start(atHostNs: t)
+        t0HostNs = t
+    }
+
+    /// The headphone rule, re-applied whenever the audio route changes (headphones unplugged
+    /// mid-take mute the clip at once).
+    private func applyRoute() {
+        audible = AudioRoute.headphonesConnected
+        player.isMuted = !audible
+    }
+
+    /// Waits until the clip has played to its end (or `finish`/`cancel` was called).
+    func waitForClipEnd() async {
+        guard let end = endHostNs else { return }
+        while !finished {
+            let left = end + Self.tailNs - HostTime.nowNs()
+            if left <= 0 { return }
+            try? await Task.sleep(for: .nanoseconds(min(left, 50_000_000)))
+        }
+    }
+
+    /// Stops recording (at the clip's end at the latest), writes the files and appends them to
+    /// the project with `add_tracks`.
+    func finish() async throws -> RecordingSummary {
+        guard !finished else { throw CaptureError.message("This take has already ended.") }
+        finished = true
+        let stop = HostTime.nowNs()
+        player.stop()
+        endAudio()
+        do {
+            let spec = try await recorder.finish(stopHostNs: stop)
+            let json = try await client.addTracks(dir: projectDir, specJSON: try RecordingJSON.encode(spec))
+            recorder.removeFiles()
+            return try RecordingJSON.decode(RecordingSummary.self, from: json)
+        } catch {
+            await recorder.cancel()
+            throw error
+        }
+    }
+
+    /// Throws the take away; the project is unchanged.
+    func cancel() async {
+        guard !finished else { return }
+        finished = true
+        await abandon()
+    }
+
+    private func abandon() async {
+        player.stop()
+        endAudio()
+        await recorder.cancel()
+    }
+
+    private func endAudio() {
+        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
+        routeObserver = nil
+        AudioRoute.end(savedAudio)
+        savedAudio = nil
+    }
+
+    /// The front camera on a device; the synthetic source in the simulator, which has no camera.
+    nonisolated static func makeSource() -> any CaptureSource {
+        #if targetEnvironment(simulator)
+            syntheticSource()
+        #else
+            CameraCaptureSource(options: .init(mode: .front, microphone: true, fps: 30))
+        #endif
+    }
+
+    /// A small portrait picture (the simulator encodes HEVC in software) and the click track.
+    nonisolated static func syntheticSource() -> SyntheticCaptureSource {
+        SyntheticCaptureSource(
+            options: .init(
+                mainWidth: 288, mainHeight: 512, cameraSize: nil, fps: 30, microphone: true,
+                sampleRate: 48_000, cameraOffsetNs: 0))
+    }
+
+    /// Camera and microphone access, asked for when first needed. Returns a message to show when
+    /// access is denied.
+    static func requestAccess(for source: any CaptureSource) async -> String? {
+        guard source is CameraCaptureSource else { return nil }
+        if !(await AVCaptureDevice.requestAccess(for: .video)) {
+            return "simple-capture can't use the camera. Allow Camera access in Settings to add yourself."
+        }
+        if !(await AVCaptureDevice.requestAccess(for: .audio)) {
+            return
+                "simple-capture can't use the microphone. Allow Microphone access in Settings to add yourself."
+        }
+        return nil
+    }
+}
