@@ -67,10 +67,7 @@ struct ChoiceRow<T: Hashable>: View {
             if !title.isEmpty {
                 Text(title).accessibilityHidden(true)
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) { buttons }
-                VStack(alignment: .leading, spacing: 6) { buttons }
-            }
+            AdaptiveStack { buttons }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
@@ -205,12 +202,13 @@ struct MenuRow<T: Hashable>: View {
     let onPick: @MainActor (T) -> Void
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
+        SizeSwitch {
             HStack {
                 Text(title)
                 Spacer(minLength: 8)
                 picker
             }
+        } narrow: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                 picker
@@ -292,5 +290,32 @@ struct ColumnsLayout: Layout {
             }
             y += rowHeight + spacing
         }
+    }
+}
+
+/// Side by side at ordinary text sizes, stacked at the accessibility sizes. Chosen from the
+/// text size rather than by measuring, so no candidate layout is ever drawn truncated.
+struct AdaptiveStack<Content: View>: View {
+    var spacing: CGFloat = 8
+    @ViewBuilder var content: () -> Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: spacing) { content() }
+        } else {
+            HStack(spacing: spacing) { content() }
+        }
+    }
+}
+
+/// `wide` at ordinary text sizes, `narrow` at the accessibility sizes (see `AdaptiveStack`).
+struct SizeSwitch<Wide: View, Narrow: View>: View {
+    @ViewBuilder var wide: () -> Wide
+    @ViewBuilder var narrow: () -> Narrow
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize { narrow() } else { wide() }
     }
 }

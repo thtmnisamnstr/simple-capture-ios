@@ -193,15 +193,20 @@ private struct TextBoxView: View {
             if selected && !editing {
                 handles(w: w, h: h)
             } else if selected && editing {
-                Button("Done") { session.editingTextID = nil }
-                    .font(.footnote.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .frame(minWidth: 44, minHeight: 36)
-                    .background(.regularMaterial, in: Capsule())
-                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                    .fixedSize()
-                    .position(x: w / 2, y: h / 2 - (box.h + 12) / 2 - 28)
-                    .accessibilityIdentifier("text-inline-done")
+                Button {
+                    session.editingTextID = nil
+                } label: {
+                    Text("Done")
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .background(.regularMaterial, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .fixedSize()
+                .position(x: w / 2, y: h / 2 - (box.h + 12) / 2 - 32)
+                .accessibilityIdentifier("text-inline-done")
             }
         }
         .rotationEffect(.radians(box.angle))
@@ -464,8 +469,8 @@ private struct BlurBoxView: View {
                     bar
                         .position(
                             x: r.midX,
-                            y: r.minY - 30 > geo.canvas.minY
-                                ? r.minY - 30 : min(r.maxY + 30, geo.canvas.maxY - 22))
+                            y: r.minY - 34 > geo.canvas.minY
+                                ? r.minY - 34 : min(r.maxY + 34, geo.canvas.maxY - 26))
                 }
             }
         }
@@ -506,13 +511,18 @@ private struct BlurBoxView: View {
         HStack(spacing: 2) {
             ForEach([RedactStyle.pixelate, .black], id: \.self) { st in
                 let on = box.style == st
-                Button(st == .black ? "Black" : "Blur") {
+                Button {
                     if let op = BlurEdits.setStyle(box, st) { session.live.send(op) }
+                } label: {
+                    Text(st == .black ? "Black" : "Blur")
+                        .font(.footnote.weight(on ? .semibold : .regular))
+                        .padding(.horizontal, 8)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .background(
+                            on ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear), in: Capsule()
+                        )
+                        .contentShape(Capsule())
                 }
-                .font(.footnote.weight(on ? .semibold : .regular))
-                .padding(.horizontal, 8)
-                .frame(minWidth: 44, minHeight: 36)
-                .background(on ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear), in: Capsule())
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier("preview-blur-style-\(st.rawValue)")
             }
@@ -520,7 +530,7 @@ private struct BlurBoxView: View {
                 model.selection = []
                 session.live.send(BlurEdits.delete(box.id))
             } label: {
-                Image(systemName: "trash").frame(minWidth: 36, minHeight: 36)
+                Image(systemName: "trash").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .accessibilityLabel("Delete Box")
             .accessibilityIdentifier("preview-blur-delete")

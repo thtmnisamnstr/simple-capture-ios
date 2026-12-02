@@ -47,7 +47,7 @@ struct TextPanel: View {
                     Button {
                         model.selection = [.text(t.id)]
                     } label: {
-                        ViewThatFits(in: .horizontal) {
+                        SizeSwitch {
                             HStack {
                                 Text(TextEdits.title(t)).lineLimit(1)
                                 Spacer()
@@ -55,6 +55,7 @@ struct TextPanel: View {
                                     .monospacedDigit()
                                     .foregroundStyle(.secondary)
                             }
+                        } narrow: {
                             VStack(alignment: .leading) {
                                 Text(TextEdits.title(t)).lineLimit(2)
                                 Text(TimelineMath.formatTime(t.start_tl_ns))
@@ -140,29 +141,26 @@ private struct TextInspector: View {
 
     // MARK: Sections
 
+    /// Back to the list, and Add; side by side when they fit, wrapping at large text sizes.
     private var header: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack { headerButtons }
-            VStack(alignment: .leading) { headerButtons }
+        ColumnsLayout(minWidth: 150) {
+            Button {
+                model.selection = []
+            } label: {
+                Label("All Text", systemImage: "list.bullet")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .accessibilityIdentifier("text-all")
+            Button {
+                TextPanel.add(model: model, session: session)
+            } label: {
+                Label("Add Text", systemImage: "plus")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .accessibilityIdentifier("text-add")
         }
-    }
-
-    @ViewBuilder private var headerButtons: some View {
-        Button {
-            model.selection = []
-        } label: {
-            Label("All Text", systemImage: "list.bullet")
-                .frame(minHeight: 44)
-        }
-        .accessibilityIdentifier("text-all")
-        Spacer(minLength: 0)
-        Button {
-            TextPanel.add(model: model, session: session)
-        } label: {
-            Label("Add Text", systemImage: "plus")
-                .frame(minHeight: 44)
-        }
-        .accessibilityIdentifier("text-add")
     }
 
     private var content: some View {
@@ -529,12 +527,13 @@ private struct TextInspector: View {
     }
 
     private var timing: some View {
-        ViewThatFits(in: .horizontal) {
+        SizeSwitch {
             HStack {
                 Text("Shows")
                 Spacer()
                 times
             }
+        } narrow: {
             VStack(alignment: .leading) {
                 Text("Shows")
                 times

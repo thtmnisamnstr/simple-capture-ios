@@ -47,6 +47,7 @@ struct EditorScreen: View {
                 .presentationDetents(tool.detents)
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .presentationContentInteraction(.scrolls)
+                .launchStyle(app.launch)
         }
         .sheet(isPresented: $exporting) {
             ExportSheet(app: app, projectDir: projectDir) { exporting = false }

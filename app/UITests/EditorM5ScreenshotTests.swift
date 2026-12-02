@@ -28,13 +28,23 @@ final class EditorM5ScreenshotTests: EditorM5TestCase {
         tapInPanel("text-add")
         waitFor("quads") { $0 == "1" }
         try shot("text")
-        let sheet = app.descendants(matching: .any)["panel-text"].firstMatch
         if app.buttons["panel-done"].exists {
-            sheet.swipeUp(velocity: .slow)
-            try shot("text-large")
-            sheet.swipeUp(velocity: .slow)
-            sheet.swipeUp(velocity: .slow)
-            try shot("text-large-lower")
+            // Scroll by the panel's left margin, away from the sliders.
+            func scrollPanel() {
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.95))
+                from.press(
+                    forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -400)),
+                    withVelocity: .slow,
+                    thenHoldForDuration: 0.3)
+            }
+            scrollPanel()
+            try shot("text-2")
+            scrollPanel()
+            scrollPanel()
+            try shot("text-3")
+            scrollPanel()
+            scrollPanel()
+            try shot("text-4")
             app.buttons["panel-done"].tap()
         }
 

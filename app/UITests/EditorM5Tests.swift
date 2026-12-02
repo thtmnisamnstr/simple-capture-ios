@@ -278,4 +278,42 @@ final class EditorM5Tests: EditorM5TestCase {
         waitFor("duration_ns", in: .summary) { Int64($0) == before }
         waitFor("clips", in: .summary) { $0 == "1" }
     }
+
+    // MARK: Accessibility
+
+    /// The text, blur and silences panels (and the preview boxes) pass the audit. Issues on the
+    /// rest of the editor (tool strip, transport, timeline) belong to other parts of the app and
+    /// are printed, not failed, here.
+    @MainActor
+    func testPanelsPassTheAccessibilityAudit() throws {
+        launchEditor()
+        waitForFirstFrame()
+        let mine = ["text-", "blur-", "silences-", "preview-text-", "preview-blur-", "m5-state"]
+        func audit() throws {
+            try app.performAccessibilityAudit(for: [.dynamicType, .hitRegion, .sufficientElementDescription])
+            {
+                issue in
+                let id = issue.element?.identifier ?? ""
+                let ours = mine.contains { id.hasPrefix($0) }
+                print(
+                    "audit issue (\(ours ? "ours" : "elsewhere")): \(issue.compactDescription) | \(id) | \(issue.element?.label ?? "")"
+                )
+                return !ours && !id.isEmpty
+            }
+        }
+        openTool("text")
+        tapInPanel("text-add")
+        waitFor("quads") { $0 == "1" }
+        try audit()
+        if app.buttons["panel-done"].exists { app.buttons["panel-done"].tap() }
+        openTool("blur")
+        tapInPanel("blur-add")
+        waitFor("blur_sel") { $0 == "1" }
+        try audit()
+        if app.buttons["panel-done"].exists { app.buttons["panel-done"].tap() }
+        openTool("silences")
+        tapInPanel("silences-min-500")
+        waitFor("marks") { (Int($0) ?? 0) > 0 }
+        try audit()
+    }
 }

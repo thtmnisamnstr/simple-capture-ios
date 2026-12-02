@@ -55,5 +55,7 @@
   camera bubble when the inspector switches tools); a separate colour picker with its own
   screen sampling (needs screen capture the app does not otherwise do).
 - **Consequences:** The overlay is mounted on the preview by one modifier in EditorScreen (at
-  both the compact and regular preview). Debug builds expose an `m5-state` accessibility
+  both the compact and regular preview), and the compact tool sheet now takes the debug launch
+  style (`.launchStyle(app.launch)`, as every other sheet does) so `-scTextSize xxxl`
+  screenshots and audits reach the panels. Debug builds expose an `m5-state` accessibility
   element with the text, blur and mark state for UI tests.

@@ -36,10 +36,7 @@ struct BlurPanel: View {
     }
 
     private var addButtons: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { addButtonContent }
-            VStack(alignment: .leading, spacing: 8) { addButtonContent }
-        }
+        AdaptiveStack { addButtonContent }
     }
 
     @ViewBuilder private var addButtonContent: some View {
@@ -93,12 +90,13 @@ struct BlurPanel: View {
                 if let op = BlurEdits.setStyle(box, style) { session.live.send(op) }
             }
             if let span = model.doc.flatMap({ BlurEdits.firstSpan(box, doc: $0) }) {
-                ViewThatFits(in: .horizontal) {
+                SizeSwitch {
                     HStack {
                         Text("Shows")
                         Spacer()
                         times(span)
                     }
+                } narrow: {
                     VStack(alignment: .leading) {
                         Text("Shows")
                         times(span)
