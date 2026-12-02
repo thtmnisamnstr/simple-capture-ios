@@ -122,17 +122,20 @@ struct LibraryScreen: View {
     private var grid: some View {
         LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
             ForEach(model.items) { item in
-                LibraryCard(item: item, backend: model.backend)
-                    .contentShape(.rect)
-                    .onTapGesture { open(item) }
-                    .contextMenu { menu(for: item) }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(LibraryFormat.accessibilityLabel(item))
-                    .accessibilityHint(LibraryActions.canEdit(item) ? "Opens the editor." : "")
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityIdentifier("library.item.\(item.title)")
-                    .accessibilityAction { open(item) }
-                    .accessibilityActions { accessibilityActions(for: item) }
+                // A Button, not a tap gesture: with `contextMenu` a tap gesture can also fire at
+                // the end of the long press and open the editor under the menu.
+                Button {
+                    open(item)
+                } label: {
+                    LibraryCard(item: item, backend: model.backend)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .contextMenu { menu(for: item) }
+                .accessibilityLabel(LibraryFormat.accessibilityLabel(item))
+                .accessibilityHint(LibraryActions.canEdit(item) ? "Opens the editor." : "")
+                .accessibilityIdentifier("library.item.\(item.title)")
+                .accessibilityActions { accessibilityActions(for: item) }
             }
         }
         .accessibilityIdentifier("library.grid")
@@ -216,9 +219,12 @@ struct LibraryScreen: View {
             Button {
                 router.present(.settings)
             } label: {
-                Label("Settings", systemImage: "gearshape")
-                    .frame(minWidth: 44, minHeight: 44)
+                // The toolbar drops a frame set on a Label; a framed image keeps 44 x 44 pt.
+                Image(systemName: "gearshape")
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
             }
+            .accessibilityLabel("Settings")
             .accessibilityIdentifier("library.settings")
         }
         #if DEBUG
@@ -226,9 +232,11 @@ struct LibraryScreen: View {
                 Button {
                     router.present(.lab)
                 } label: {
-                    Label("Lab", systemImage: "flask")
-                        .frame(minWidth: 44, minHeight: 44)
+                    Image(systemName: "flask")
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
                 }
+                .accessibilityLabel("Lab")
                 .accessibilityIdentifier("library.lab")
             }
         #endif
@@ -242,11 +250,17 @@ struct LibraryScreen: View {
             Button {
                 router.present(.importer)
             } label: {
+                // Outlined, primary text: the red accent on a light fill is under 4.5:1, and a
+                // light fill on the bar fails the contrast audit.
                 Label("Import", systemImage: "square.and.arrow.down")
-                    .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, minHeight: 44)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.primary)
+                    .padding(.horizontal, 20)
+                    .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, minHeight: 52)
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.4), lineWidth: 1.5))
+                    .contentShape(.capsule)
             }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
+            .buttonStyle(.plain)
             .accessibilityHint("Brings in a screen recording or a video from Photos.")
             .accessibilityIdentifier("library.import")
 
@@ -284,9 +298,10 @@ private struct LibraryCard: View {
                 .font(.headline)
                 .lineLimit(3)
                 .multilineTextAlignment(.leading)
+            // Not `.secondary`: grey subheadline text on white is under 4.5:1.
             Text(LibraryFormat.when(item.created_at))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color(uiColor: .label).opacity(0.72))
             let badges = LibraryBadge.badges(for: item)
             if !badges.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
@@ -311,6 +326,7 @@ private struct LibraryCard: View {
                     Image(uiImage: poster)
                         .resizable()
                         .scaledToFit()
+                        .accessibilityIdentifier("library.poster")
                 } else {
                     Image(systemName: item.state == .recording ? "record.circle" : "film")
                         .font(.title)

@@ -7,16 +7,18 @@
   …) written by six parallel streams. D.3 lists `-scScreen link`, but there is no Link screen
   before M9. M1.4's UI test must rename and delete the demo, and a UI test cannot uninstall the
   app between runs, so leftovers from earlier runs change what the Library shows.
-- **Evidence:** app/Sources/App/{AppRouter,RootView,AppModel}.swift; app/UITests/LibraryUITests.swift.
+- **Evidence:** app/Sources/App/{AppRouter,RootView,AppModel}.swift; app/UITests/LibraryUITests.swift;
+  engine/app/src/core.rs `after_recording`.
 - **Decision:**
   - One `@Observable AppRouter` on `AppModel` (`app.router`) holds the `NavigationStack` path
     (`.editor(projectDir:)`), at most one sheet (Import, Export, Settings, Lab) and at most one
     full-screen cover (Record, Add Yourself). Opening one presentation closes the other, because
     SwiftUI shows one at a time. Any screen can call `app.router.openEditor(dir)`,
     `present(.export(projectDir:))` and so on; `RootView` renders the state.
-  - When Record, Import or Add Yourself finish, the cover or sheet closes and the Library shows the
-    new or changed project first (newest first), as the desktop returns to its Library. The
-    editor is not opened automatically.
+  - When Record, Import or Add Yourself finish with a project (`onDone(projectDir)`), the cover or
+    sheet closes and the editor opens on that project, as the desktop does after a recording
+    (`after_recording` in engine/app/src/core.rs opens the editor by default). `onDone(nil)`
+    (cancelled, discarded) only closes it and returns to where the user was.
   - Sheets: Import and Export use the medium and large detents, Settings the large one; all three
     use `.presentationSizing(.form)` so they are form sheets on iPad. Lab (debug builds) uses the
     large detent.
@@ -61,6 +63,15 @@
     emit the key under that name (or change this mirror field).
   - Dates use the desktop's "Today 10:00" / "Yesterday 10:00" / "Dec 1, 2026 10:00"; lengths use
     `formatElapsed` (`0:06`, `1:02:03`). VoiceOver reads "title, 6 seconds, date, badges".
+  - Contrast and targets (checked by `performAccessibilityAudit`): the app's red accent is under
+    4.5:1 on white for body text, so Import is an outlined capsule with primary-colour text
+    beside the filled red Record button (white semibold title3 text, large text, 3:1), and the
+    date line uses the label colour at 72 % rather than `.secondary`. Settings and Lab are
+    framed 44 pt images in the toolbar; on iOS 26 the toolbar reports a 36 pt high content
+    frame inside a 44 pt glass platter, so the UI test proves the 44 pt target by tapping 3 pt
+    outside that frame.
+  - Each card is a plain-style `Button` with the context menu, not a tap gesture: with a tap
+    gesture the end of a long press could also open the editor under the menu.
   - Long-press menu: Edit, Export, Rename, Add Yourself, Delete. All but Delete's confirmation
     are disabled while a take is being written; Add Yourself is disabled when the project already
     has a camera track or is damaged (the `add_tracks` preconditions). The same actions are

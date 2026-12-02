@@ -117,6 +117,18 @@ final class CallCounter: @unchecked Sendable {
         #expect(r.path.isEmpty)
     }
 
+    @Test func finishingWithAProjectOpensTheEditorAndNilJustCloses() {
+        let r = AppRouter()
+        r.present(.record)
+        r.finished(with: "/p/take.sc")
+        #expect(r.cover == nil && r.path == [.editor(projectDir: "/p/take.sc")])
+
+        r.showLibrary()
+        r.present(.importer)
+        r.finished(with: nil)
+        #expect(r.sheet == nil && r.cover == nil && r.path.isEmpty)
+    }
+
     @Test func renamesFollowPresentationsButNotTheOpenEditor() {
         let r = AppRouter()
         r.openEditor("/p/a.sc")

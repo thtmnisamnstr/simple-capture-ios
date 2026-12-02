@@ -64,6 +64,17 @@ final class AppRouter {
         self.cover = cover
     }
 
+    /// Record, Import and Add Yourself end here: with a project the editor opens on it (the
+    /// desktop's `after_recording`); with nil (cancelled, discarded) the presentation just closes.
+    func finished(with projectDir: String?) {
+        if let projectDir {
+            openEditor(projectDir)
+        } else {
+            sheet = nil
+            cover = nil
+        }
+    }
+
     func dismissSheet() { sheet = nil }
 
     func dismissCover() { cover = nil }

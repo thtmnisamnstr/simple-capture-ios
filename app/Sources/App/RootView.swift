@@ -35,9 +35,9 @@ private struct RootNavigation: View {
         .fullScreenCover(item: $router.cover) { cover in
             switch cover {
             case .record:
-                RecordScreen(app: app) { _ in router.dismissCover() }
+                RecordScreen(app: app) { router.finished(with: $0) }
             case .addYourself(let dir):
-                AddYourselfScreen(app: app, projectDir: dir) { _ in router.dismissCover() }
+                AddYourselfScreen(app: app, projectDir: dir) { router.finished(with: $0) }
             }
         }
         .task { await app.startLaunch() }
@@ -46,7 +46,7 @@ private struct RootNavigation: View {
     @ViewBuilder private func sheetContent(_ sheet: AppRouter.Sheet) -> some View {
         switch sheet {
         case .importer:
-            ImportSheet(app: app) { _ in router.dismissSheet() }
+            ImportSheet(app: app) { router.finished(with: $0) }
                 .presentationDetents([.medium, .large])
                 .presentationSizing(.form)
         case .export(let dir):
