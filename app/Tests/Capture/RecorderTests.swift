@@ -19,6 +19,41 @@ import Testing
             thermalState: { .nominal }, freeBytes: { _ in 10_000_000_000 }, checkIntervalMs: 50)
     }
 
+    /// The synthetic main frames are presented on the grid `t0 + k × frameNs` (t0 is frame 0).
+    /// The recorder keeps exactly the frames in `[t0, pause start)`, `[pause end, next pause
+    /// start)` … `[last pause end, stop)`. Counting grid points per kept span is exact;
+    /// `floor((stop − t0 − paused) / frameNs)` is not: each span rounds up on its own, so a take
+    /// with one pause keeps up to two frames more than the floor of the summed length.
+    static func gridFramesKept(clock: RecordingClock, frameNs: Int64) -> Int64 {
+        guard let t0 = clock.t0HostNs, let stop = clock.stopHostNs else { return 0 }
+        func ceilDiv(_ a: Int64, _ b: Int64) -> Int64 { a <= 0 ? -((-a) / b) : (a + b - 1) / b }
+        func points(from a: Int64, to b: Int64) -> Int64 {
+            guard b > a else { return 0 }
+            return max(0, ceilDiv(b - t0, frameNs) - ceilDiv(max(a, t0) - t0, frameNs))
+        }
+        var total: Int64 = 0
+        var from = t0
+        for p in clock.pauses {
+            total += points(from: from, to: p.startHostNs)
+            from = max(from, p.endHostNs ?? stop)
+        }
+        return total + points(from: from, to: stop)
+    }
+
+    @Test func gridModelCountsEachSpanOnItsOwn() {
+        var clock = RecordingClock()
+        clock.offerMainVideo(hostNs: 1_000)
+        // Spans of 2.1 and 2.1 frames: 3 + 3 grid points, though floor(4.2) = 4.
+        clock.pause(atHostNs: 1_000 + 210)
+        clock.resume(atHostNs: 1_000 + 500)
+        clock.stop(atHostNs: 1_000 + 500 + 210)
+        #expect(Self.gridFramesKept(clock: clock, frameNs: 100) == 6)
+        var plain = RecordingClock()
+        plain.offerMainVideo(hostNs: 0)
+        plain.stop(atHostNs: 1_000)
+        #expect(Self.gridFramesKept(clock: plain, frameNs: 100) == 10, "the frame at the stop is dropped")
+    }
+
     @Test func recordsWithAPauseAndFinishes() async throws {
         let root = try CaptureTestSupport.tempDir()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -71,9 +106,10 @@ import Testing
         #expect(camera.firstSampleRecNs >= 0)
         #expect(mic.firstSampleRecNs >= 0)
         let frameNs = source.frameNs
-        let gridFrames = expectedNs / frameNs
-        #expect(main.frames + main.dropped >= gridFrames - 1)
-        #expect(main.frames + main.dropped <= gridFrames + 1)
+        let gridFrames = Self.gridFramesKept(clock: clock, frameNs: frameNs)
+        #expect(
+            main.frames + main.dropped == gridFrames,
+            "every grid frame outside the pause is written or counted dropped, and no other")
         #expect(main.frames > 30)
         #expect(mic.frames > 48_000)
 

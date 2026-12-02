@@ -106,6 +106,46 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
     var mainVideoPort: AVCaptureInput.Port? { lock.withLock { mainPortValue } }
     var cameraVideoPort: AVCaptureInput.Port? { lock.withLock { cameraPortValue } }
 
+    /// The main camera and, with two cameras, the front camera (for preview rotation).
+    var mainDevice: AVCaptureDevice? { lock.withLock { layout?.main.device } }
+    var cameraDevice: AVCaptureDevice? { lock.withLock { layout?.camera?.device } }
+
+    enum PreviewBranch: Sendable {
+        case main
+        case camera
+    }
+
+    /// Connects a preview layer to the running session: the main camera, or the front camera of
+    /// a two-camera session. A multi-cam session needs an explicit connection per layer
+    /// (`AVCaptureConnection(inputPort:videoPreviewLayer:)`); a one-camera session connects the
+    /// layer itself. The front camera's preview is mirrored, like the `cam0` overlay.
+    func attachPreview(_ box: PreviewLayerHandle, branch: PreviewBranch) async throws {
+        try await onSessionQueue {
+            let (session, port) = self.lock.withLock {
+                (self.sessionValue, branch == .main ? self.mainPortValue : self.cameraPortValue)
+            }
+            guard let session else { throw CaptureError.message("The camera is not configured.") }
+            guard let multi = session as? AVCaptureMultiCamSession else {
+                guard branch == .main else { throw CaptureError.message("There is no second camera.") }
+                box.layer.session = session
+                return
+            }
+            guard let port else { throw CaptureError.message("There is no second camera.") }
+            box.layer.setSessionWithNoConnection(multi)
+            let conn = AVCaptureConnection(inputPort: port, videoPreviewLayer: box.layer)
+            multi.beginConfiguration()
+            defer { multi.commitConfiguration() }
+            guard multi.canAddConnection(conn) else {
+                throw CaptureError.message("The camera preview could not be connected.")
+            }
+            multi.addConnection(conn)
+            if branch == .camera, conn.isVideoMirroringSupported {
+                conn.automaticallyAdjustsVideoMirroring = false
+                conn.isVideoMirrored = true
+            }
+        }
+    }
+
     var hardwareCost: Double {
         Double((session as? AVCaptureMultiCamSession)?.hardwareCost ?? 0)
     }
@@ -298,6 +338,7 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         var committed = false
         defer { if !committed { session.commitConfiguration() } }
         session.automaticallyConfiguresCaptureDeviceForWideColor = false
+        Self.useAppAudioSession(session)
 
         let backInput = try AVCaptureDeviceInput(device: back)
         let frontInput = try AVCaptureDeviceInput(device: front)
@@ -388,6 +429,7 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         var committed = false
         defer { if !committed { session.commitConfiguration() } }
         session.automaticallyConfiguresCaptureDeviceForWideColor = false
+        Self.useAppAudioSession(session)
         session.sessionPreset = format == nil ? .hd1920x1080 : .inputPriority
         let input = try AVCaptureDeviceInput(device: device)
         guard session.canAddInput(input) else { throw CaptureError.message("The camera could not be used.") }
@@ -428,6 +470,14 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
             cameraPortValue = nil
         }
         return made
+    }
+
+    /// Only Swift's own code configures `AVAudioSession` (D.6): the capture session records
+    /// through the app's session, which the Record screen sets to `.playAndRecord` with the
+    /// `.videoRecording` mode, and never changes its category itself.
+    private static func useAppAudioSession(_ session: AVCaptureSession) {
+        session.usesApplicationAudioSession = true
+        session.automaticallyConfiguresApplicationAudioSession = false
     }
 
     private static let micTrack = RecordingTrackSpec(
@@ -586,4 +636,10 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         guard let sink = lock.withLock({ sink }), let id = trackID(for: output) else { return }
         sink.captureDropped(trackID: id, count: 1)
     }
+}
+
+/// Carries a preview layer onto the session queue; the layer is only touched there while the
+/// connection is made.
+nonisolated struct PreviewLayerHandle: @unchecked Sendable {
+    let layer: AVCaptureVideoPreviewLayer
 }
