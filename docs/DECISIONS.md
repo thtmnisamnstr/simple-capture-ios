@@ -37,3 +37,15 @@ replaces or fills in.
 - **Decision:** `build-rust.sh` generates the module map without `--xcframework`
   (`module sc_mobileFFI`), with `--metadata-no-deps`, reading the metadata straight from the
   simulator `libsc_mobile.a`.
+
+## ADR-004: UniFFI's MPL-2.0 licence and where deny.toml lives
+
+- **Status:** Accepted (2026-12-01). Fills in docs/PLAN.md M0.5.
+- **Context:** `deny.toml` is copied from the engine (targets changed to the three Apple
+  targets). UniFFI and its eight sub-crates are MPL-2.0, which the engine's allow-list only
+  permits per crate (as it does for Tauri's MPL dependencies, ADR-004 of the desktop repo).
+- **Decision:** Allow MPL-2.0 for exactly `uniffi`, `uniffi_bindgen`, `uniffi_core`,
+  `uniffi_internal_macros`, `uniffi_macros`, `uniffi_meta`, `uniffi_parse_rs`,
+  `uniffi_pipeline` and `uniffi_udl`, used unmodified (file-level copyleft). The file lives at
+  `rust/deny.toml` because cargo-deny runs from the Rust workspace (`just deny`).
+- **Consequences:** The licences list in Settings → About (M8.5) names UniFFI under MPL-2.0.

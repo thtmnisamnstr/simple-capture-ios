@@ -1,0 +1,58 @@
+name: ci
+
+# docs/PLAN.md M0.5: `just doctor` then `just check` (lint, cargo-deny, netcheck, Rust host tests,
+# simulator build, unit and UI tests on the simulator, clean engine submodule on desktop main).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  check:
+    runs-on: macos-26
+    # A cold Skia build for the host and the simulator takes 20-40 min each on a hosted runner.
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0
+      - name: Fetch the engine's history (the pin must be on desktop main)
+        run: git -C engine fetch --quiet origin main
+      - name: Select the newest installed Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC/Contents/Developer"
+          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"
+          xcodebuild -version
+      - name: Tools (xcodegen, just, cargo-deny)
+        run: |
+          brew install xcodegen just
+          cargo install --locked cargo-deny@0.22.1
+      - name: Rust targets
+        working-directory: rust
+        run: rustup show active-toolchain
+      - id: engine
+        run: echo "sha=$(git -C engine rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: rust/target
+          key: rust-target-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml') }}-${{ steps.engine.outputs.sha }}
+          restore-keys: |
+            rust-target-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml') }}-
+            rust-target-${{ runner.os }}-
+      - run: just doctor
+      - run: just check

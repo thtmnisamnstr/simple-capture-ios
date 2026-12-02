@@ -19,8 +19,8 @@ fi
 RUNTIME=$(xcrun simctl list runtimes -j 2>/dev/null | python3 -I -c '
 import json,sys
 rs=[r for r in json.load(sys.stdin)["runtimes"] if r.get("platform")=="iOS" and r.get("isAvailable")
-    and any(t.get("name")=="iPhone 18 Pro" for t in r.get("supportedDeviceTypes",[]))]
-rs.sort(key=lambda r: [int(x) for x in r["version"].split(".")])
+    and any(t.get("productFamily")=="iPhone" for t in r.get("supportedDeviceTypes",[]))]
+rs.sort(key=lambda r: ([int(x) for x in r["version"].split(".")], -len(r["identifier"])))
 print(rs[-1]["identifier"] if rs else "")')
 if [ -n "$RUNTIME" ]; then ok "iOS simulator runtime: $RUNTIME"; else
   bad "no iOS simulator runtime" "xcodebuild -downloadPlatform iOS (docs/PLAN.md A.1 step 4)"; fi
@@ -36,7 +36,14 @@ sys.exit(0 if any(x["name"]=="sc-iphone" and x.get("isAvailable") for v in d.val
 import json,sys
 ts=[t["identifier"] for t in json.load(sys.stdin)["devicetypes"] if t["name"]=="iPhone 18 Pro"]
 print(ts[0] if ts else "")')
-    [ -n "$TYPE" ] || TYPE="com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro"
+    if [ -z "$TYPE" ]; then
+      TYPE=$(xcrun simctl list runtimes -j | python3 -I -c '
+import json,sys
+rt=sys.argv[1]
+r=[x for x in json.load(sys.stdin)["runtimes"] if x["identifier"]==rt][0]
+ts=[t["identifier"] for t in r.get("supportedDeviceTypes",[]) if t.get("productFamily")=="iPhone"]
+print(ts[-1] if ts else "")' "$RUNTIME")
+    fi
     if xcrun simctl create sc-iphone "$TYPE" "$RUNTIME" >/dev/null; then ok "created simulator device sc-iphone ($TYPE)"
     else bad "could not create sc-iphone" "xcrun simctl create sc-iphone \"$TYPE\" \"$RUNTIME\""; fi
   fi
