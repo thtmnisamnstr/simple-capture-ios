@@ -44,9 +44,7 @@ pub fn text_smoke(fonts_dir: String) -> ScResult<TextSmoke> {
         (0..img.size.h as usize)
             .flat_map(|y| {
                 let row = &img.data[y * img.stride..y * img.stride + w * 4];
-                row.chunks_exact(4)
-                    .map(|p| [p[0], p[1], p[2], p[3]])
-                    .collect::<Vec<_>>()
+                row.as_chunks::<4>().0.to_vec()
             })
             .collect()
     };

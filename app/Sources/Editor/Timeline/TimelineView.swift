@@ -12,7 +12,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         /// selection (Command-click with a pointer).
         var select: (_ item: TimelineItemRef?, _ additive: Bool) -> Void = { _, _ in }
         /// Trim a clip edge to a recording time (the desktop `trim` op's `rec_ns`).
-        var trim: (_ clip: TimelineItemRef, _ edge: TrimEdge, _ recNs: Int64) -> Void = { _, _, _ in }
+        var trim: (_ clip: TimelineItemRef, _ edge: TimelineEdge, _ recNs: Int64) -> Void = { _, _, _ in }
         /// Move a clip to a new index (the `move_clip` op).
         var move: (_ clip: TimelineItemRef, _ toIndex: Int) -> Void = { _, _ in }
         /// Slide a clip in time while the screen and camera are separate (the `slide_clip` op).
@@ -69,7 +69,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
     private enum Drag {
         case scroll
         case scrub
-        case trim(item: TimelinePlacedItem, edge: TrimEdge, startX: Double)
+        case trim(item: TimelinePlacedItem, edge: TimelineEdge, startX: Double)
         case span(item: TimelinePlacedItem, part: TimelineMath.SpanPart, startX: Double, moved: Bool)
         case move(item: TimelinePlacedItem, startX: Double)
     }
@@ -439,7 +439,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         }
     }
 
-    private func trimRec(_ it: TimelinePlacedItem, edge: TrimEdge, dx: Double) -> Int64 {
+    private func trimRec(_ it: TimelinePlacedItem, edge: TimelineEdge, dx: Double) -> Int64 {
         let clips = model.clips(for: it.ref.kind)
         let st = it.ref.kind == .cameraClip ? scene.cameraStarts : scene.starts
         let targets = snapTargets(excluding: nil).filter {

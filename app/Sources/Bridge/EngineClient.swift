@@ -12,6 +12,7 @@ actor EngineClient {
 
     init(paths: AppPaths, appVersion: String) throws {
         let sink = EngineEventSink()
+        sink.subscribe { name, json in EngineEventHub.shared.post(name: name, json: json) }
         let cfg = EngineConfig(
             projectsDir: paths.projects.path,
             dataDir: paths.data.path,
