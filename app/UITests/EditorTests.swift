@@ -28,6 +28,7 @@ final class EditorTests: XCTestCase {
         XCTAssertTrue(summary.waitForExistence(timeout: 300), "editor never showed")
         waitFor("phase", timeout: 300) { $0 == "ready" }
         waitFor("clips") { $0 == "1" }
+        if let first = clips().first { waitUntilSettled(first) }
         return app
     }
 
@@ -68,18 +69,24 @@ final class EditorTests: XCTestCase {
         XCTFail("\(key) never matched; state \(last)", file: file, line: line)
     }
 
-    /// Taps a button, scrolling the tool strip until it is on screen.
+    /// Taps a button, scrolling the tool strip until it is on screen. The strip is dragged
+    /// slowly by the distance the button is off centre (a swipe flings it and can overshoot).
     @MainActor
     func tap(_ id: String) {
         let b = app.buttons[id]
         XCTAssertTrue(b.waitForExistence(timeout: 30), "\(id) missing")
         let strip = app.scrollViews["editor-tools"]
         if strip.exists {
-            for _ in 0..<6 {
+            for _ in 0..<8 {
                 let f = b.frame
                 let visible = strip.frame
                 if f.minX >= visible.minX - 1 && f.maxX <= visible.maxX + 1 { break }
-                if f.midX > visible.midX { strip.swipeLeft() } else { strip.swipeRight() }
+                let dx = max(min(visible.midX - f.midX, visible.width * 0.4), -visible.width * 0.4)
+                let from = strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                from.press(
+                    forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: dx, dy: 0)),
+                    withVelocity: .slow,
+                    thenHoldForDuration: 0.2)
             }
         }
         b.tap()
@@ -99,24 +106,28 @@ final class EditorTests: XCTestCase {
         return q.allElementsBoundByIndex.sorted { $0.frame.minX < $1.frame.minX }
     }
 
-    /// Moves the playhead to a fraction of the timeline with the scrubber. A synthesized slider
-    /// drag can land well short of the asked position on a busy machine, so it tries again until
-    /// the playhead is within a tenth of the timeline of it.
+    /// Moves the playhead to a fraction of the timeline. Zero uses Go to Start; anything else
+    /// taps the video lane there, which seeks to the time under the finger (and selects that
+    /// clip). XCUITest's `adjust(toNormalizedSliderPosition:)` on the transport slider landed
+    /// anywhere from 0.1 to 0.55 when asked for 0.25 on a loaded machine, so tests do not use it.
     @MainActor
     func scrub(to fraction: CGFloat) {
-        let s = app.sliders["editor-scrubber"]
-        XCTAssertTrue(s.waitForExistence(timeout: 30))
-        let duration = Double(int("duration_ns"))
-        for _ in 0..<4 {
-            s.adjust(toNormalizedSliderPosition: fraction)
-            let end = Date().addingTimeInterval(3)
-            while Date() < end {
-                let at = Double(int("playhead_ns")) / max(duration, 1)
-                if abs(at - Double(fraction)) <= 0.1 { return }
-                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-            }
+        if fraction == 0 {
+            tap("editor-start")
+            waitFor("playhead_ns") { $0 == "0" }
+            return
         }
-        XCTFail("the scrubber never reached \(fraction); state \(state())")
+        let c = clips()
+        guard let first = c.first, let last = c.last else {
+            XCTFail("no clips on the timeline")
+            return
+        }
+        waitUntilSettled(first)
+        let x = first.frame.minX + (last.frame.maxX - first.frame.minX) * fraction
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: x, dy: first.frame.midY)).tap()
+        let duration = Double(int("duration_ns"))
+        waitFor("playhead_ns") { abs(Double(Int64($0) ?? -1) / max(duration, 1) - Double(fraction)) <= 0.05 }
     }
 
     /// Plays and waits until the playhead has moved `seconds` of timeline. On a loaded
@@ -136,6 +147,21 @@ final class EditorTests: XCTestCase {
         waitFor("playhead_ns") { (Int64($0) ?? 0) > 2_000_000_000 }
         tap("tool-split")
         waitFor("clips") { $0 == "2" }
+    }
+
+    /// Waits until `element` stops moving: the timeline fits its zoom to the width once the
+    /// project is open, and a drag measured before that starts in the wrong place.
+    @MainActor
+    func waitUntilSettled(_ element: XCUIElement, timeout: TimeInterval = 20) {
+        let end = Date().addingTimeInterval(timeout)
+        var last = element.frame
+        while Date() < end {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            let now = element.frame
+            if now == last { return }
+            last = now
+        }
+        XCTFail("\(element) never stopped moving")
     }
 
     @MainActor
@@ -295,6 +321,7 @@ final class EditorTests: XCTestCase {
         launchEditor()
         selectClip(0)
         let clip = clips()[0]
+        waitUntilSettled(clip)
         let from = clip.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5))
         let to = from.withOffset(CGVector(dx: -clip.frame.width / 3, dy: 0))
         from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
