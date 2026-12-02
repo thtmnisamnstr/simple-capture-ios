@@ -38,7 +38,8 @@ nonisolated enum EditorTimelineMapping {
         m.linked = doc.linked
         m.text = doc.text.map {
             TimelineSpanItem(
-                id: $0.id, ownerID: $0.id, startTlNs: $0.start_tl_ns, endTlNs: $0.end_tl_ns, label: $0.content,
+                id: $0.id, ownerID: $0.id, startTlNs: $0.start_tl_ns, endTlNs: $0.end_tl_ns,
+                label: $0.content,
                 style: .text)
         }
         m.blurs = doc.redactions.flatMap {
@@ -70,7 +71,8 @@ nonisolated enum EditorTimelineMapping {
             guard !audio.isEmpty else { return [] }
             return [
                 TimelineAudioLane(
-                    id: "all", title: "Sound", peaks: media.peaksAll, follows: .main, muted: muted(audio.map(\.id)))
+                    id: "all", title: "Sound", peaks: media.peaksAll, follows: .main,
+                    muted: muted(audio.map(\.id)))
             ]
         }
         var out: [TimelineAudioLane] = []
@@ -85,7 +87,8 @@ nonisolated enum EditorTimelineMapping {
         if !mic.isEmpty {
             out.append(
                 TimelineAudioLane(
-                    id: "mic", title: "Microphone", peaks: media.peaksMic, follows: .camera, muted: muted(mic)))
+                    id: "mic", title: "Microphone", peaks: media.peaksMic, follows: .camera, muted: muted(mic)
+                ))
         }
         return out
     }

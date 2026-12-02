@@ -51,7 +51,9 @@ nonisolated final class EditorMediaLoader: @unchecked Sendable {
                     ok.append(i)
                     continue
                 }
-                guard let img = Self.decodeImage(at: thumbnailURL(lane, stepMs: stepMs, index: i)) else { continue }
+                guard let img = Self.decodeImage(at: thumbnailURL(lane, stepMs: stepMs, index: i)) else {
+                    continue
+                }
                 let cost = Int(img.size.width * img.size.height * img.scale * img.scale * 4)
                 cache.setObject(img, forKey: key, cost: cost)
                 ok.append(i)
@@ -70,7 +72,9 @@ nonisolated final class EditorMediaLoader: @unchecked Sendable {
     }
 
     /// Reads the three peak files off the main thread.
-    func loadPeaks(done: @escaping @MainActor @Sendable (_ all: [UInt8], _ mic: [UInt8], _ system: [UInt8]) -> Void) {
+    func loadPeaks(
+        done: @escaping @MainActor @Sendable (_ all: [UInt8], _ mic: [UInt8], _ system: [UInt8]) -> Void
+    ) {
         queue.async { [dir] in
             func read(_ name: String) -> [UInt8] {
                 (try? Data(contentsOf: dir.appendingPathComponent(name))).map { [UInt8]($0) } ?? []

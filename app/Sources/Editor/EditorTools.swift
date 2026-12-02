@@ -164,9 +164,13 @@ struct EditorToolStrip: View {
                     }
                 }
                 if hasClip {
-                    item("Duplicate", "plus.square.on.square", id: "duplicate") { Task { await model.duplicate() } }
-                    item(EditorTool.clip.stripTitle, EditorTool.clip.symbol, id: "speed", selected: activeTool == .clip)
-                    { onTool(.clip) }
+                    item("Duplicate", "plus.square.on.square", id: "duplicate") {
+                        Task { await model.duplicate() }
+                    }
+                    item(
+                        EditorTool.clip.stripTitle, EditorTool.clip.symbol, id: "speed",
+                        selected: activeTool == .clip
+                    ) { onTool(.clip) }
                     let muted = !model.selectedClips.isEmpty && model.selectedClips.allSatisfy(\.muted)
                     item(muted ? "Unmute" : "Mute", muted ? "speaker.wave.2" : "speaker.slash", id: "mute") {
                         Task { await model.toggleMute() }
@@ -217,8 +221,10 @@ struct EditorToolStrip: View {
             }
             .frame(minWidth: 60, minHeight: 48)
             .padding(.horizontal, 2)
-            .background(selected ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.clear),
-                in: RoundedRectangle(cornerRadius: 8))
+            .background(
+                selected ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.clear),
+                in: RoundedRectangle(cornerRadius: 8)
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

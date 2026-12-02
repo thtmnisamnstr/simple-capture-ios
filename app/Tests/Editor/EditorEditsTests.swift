@@ -25,7 +25,9 @@ private let NS: Int64 = 1_000_000_000
     }
 
     /// `args` (the JSON `EditorSession.call("edit", …)` receives) equals `expected`.
-    static func expectEdit(_ op: EditOp?, _ expected: String, sourceLocation: SourceLocation = #_sourceLocation)
+    static func expectEdit(
+        _ op: EditOp?, _ expected: String, sourceLocation: SourceLocation = #_sourceLocation
+    )
         throws
     {
         let op = try #require(op, sourceLocation: sourceLocation)
@@ -119,7 +121,9 @@ private let NS: Int64 = 1_000_000_000
     @Test func copyCutAndPasteRequests() throws {
         let ids = try #require(EditorEdits.target(selection: [.clip("b")], range: nil))
         let a = try EngineArgs.copy(ids)
-        #expect(MirrorCheck.difference(try MirrorCheck.tree(#"{"range":{"ids":["b"]}}"#), try MirrorCheck.tree(a)) == nil)
+        #expect(
+            MirrorCheck.difference(try MirrorCheck.tree(#"{"range":{"ids":["b"]}}"#), try MirrorCheck.tree(a))
+                == nil)
         let span = try #require(
             EditorEdits.target(selection: [], range: TimelineRange(startNs: 2 * NS, endNs: NS)))
         let b = try EngineArgs.cut(span)
@@ -128,7 +132,9 @@ private let NS: Int64 = 1_000_000_000
                 try MirrorCheck.tree(#"{"range":{"a_tl_ns":1000000000,"b_tl_ns":2000000000}}"#),
                 try MirrorCheck.tree(b)) == nil, "\(b)")
         let p = try EngineArgs.paste(at: 4 * NS)
-        #expect(MirrorCheck.difference(try MirrorCheck.tree(#"{"at_tl_ns":4000000000}"#), try MirrorCheck.tree(p)) == nil)
+        #expect(
+            MirrorCheck.difference(try MirrorCheck.tree(#"{"at_tl_ns":4000000000}"#), try MirrorCheck.tree(p))
+                == nil)
     }
 
     @Test func markInAndOutFollowTheDesktopKeys() {
@@ -138,7 +144,8 @@ private let NS: Int64 = 1_000_000_000
         let b = EditorEdits.markOut(range: a, playheadNs: 4 * NS)
         #expect(b == TimelineRange(startNs: 2 * NS, endNs: 4 * NS))
         // O with no range: from the start. I after the end keeps the playhead as both ends.
-        #expect(EditorEdits.markOut(range: nil, playheadNs: 3 * NS) == TimelineRange(startNs: 0, endNs: 3 * NS))
+        #expect(
+            EditorEdits.markOut(range: nil, playheadNs: 3 * NS) == TimelineRange(startNs: 0, endNs: 3 * NS))
         #expect(
             EditorEdits.markIn(range: b, playheadNs: 5 * NS, durationNs: 6 * NS)
                 == TimelineRange(startNs: 5 * NS, endNs: 5 * NS))

@@ -11,16 +11,22 @@ struct ClipPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if chosen.isEmpty && gaps > 0 {
-                Text(gaps == 1 ? "A gap: nothing shows or plays here. Delete closes it up." : "\(gaps) gaps: nothing shows or plays here. Delete closes them up.")
-                    .foregroundStyle(.secondary)
+                Text(
+                    gaps == 1
+                        ? "A gap: nothing shows or plays here. Delete closes it up."
+                        : "\(gaps) gaps: nothing shows or plays here. Delete closes them up."
+                )
+                .foregroundStyle(.secondary)
                 Button("Close Gap", role: .destructive) { Task { await model.deleteSelection() } }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("clip-close-gap")
             } else if chosen.isEmpty {
-                Text("Select a clip on the timeline to change its speed or mute it. Split at the playhead with Split.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Select a clip on the timeline to change its speed or mute it. Split at the playhead with Split."
+                )
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
                 row("Clips", "\(model.doc?.edl.clips.count ?? 0)")
                 row("Length", TimelineMath.formatTime(model.durationNs))
             } else {
@@ -28,9 +34,10 @@ struct ClipPanel: View {
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 speed
-                Toggle(isOn: Binding(
-                    get: { chosen.allSatisfy(\.muted) },
-                    set: { on in Task { await model.setMuted(on) } })
+                Toggle(
+                    isOn: Binding(
+                        get: { chosen.allSatisfy(\.muted) },
+                        set: { on in Task { await model.setMuted(on) } })
                 ) {
                     Text("Mute Clip")
                 }
@@ -42,7 +49,8 @@ struct ClipPanel: View {
                     row("Length", TimelineMath.formatTime(len) + at)
                     row(
                         "From the recording",
-                        "\(TimelineMath.formatTime(c.src_in_rec_ns)) – \(TimelineMath.formatTime(c.src_out_rec_ns))")
+                        "\(TimelineMath.formatTime(c.src_in_rec_ns)) – \(TimelineMath.formatTime(c.src_out_rec_ns))"
+                    )
                 }
             }
         }
@@ -50,7 +58,9 @@ struct ClipPanel: View {
     }
 
     private var heading: String {
-        guard chosen.count == 1, let c = chosen.first, let doc = model.doc else { return "\(chosen.count) clips" }
+        guard chosen.count == 1, let c = chosen.first, let doc = model.doc else {
+            return "\(chosen.count) clips"
+        }
         if EditorEdits.track(of: c.id, in: doc) == .camera { return "Camera clip" }
         return doc.camera_edl != nil ? "Screen clip" : "Clip"
     }
@@ -58,7 +68,9 @@ struct ClipPanel: View {
     private var speed: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Speed").font(.subheadline.weight(.semibold))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], alignment: .leading, spacing: 8) {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], alignment: .leading, spacing: 8
+            ) {
                 ForEach(EditorEdits.speeds, id: \.label) { s in
                     let on = chosen.allSatisfy { same($0.speed, s.speed) }
                     Button {
