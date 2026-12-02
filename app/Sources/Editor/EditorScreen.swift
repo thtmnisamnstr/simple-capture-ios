@@ -68,6 +68,7 @@ struct EditorScreen: View {
             EditorPreviewArea(model: model)
                 .overlay { TextBlurOverlay(model: model) }
                 .frame(maxWidth: .infinity, minHeight: 120, maxHeight: .infinity)
+                .overlay { CameraBubbleOverlay(model: model) }
                 .layoutPriority(-1)
             EditorTransport(model: model)
             Divider()
@@ -83,6 +84,7 @@ struct EditorScreen: View {
                     EditorPreviewArea(model: model)
                         .overlay { TextBlurOverlay(model: model) }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay { CameraBubbleOverlay(model: model) }
                     EditorTransport(model: model)
                 }
                 Divider()

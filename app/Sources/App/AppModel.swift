@@ -81,7 +81,8 @@ final class AppModel {
                     return
                 }
                 let item = try await client.appDecoded(
-                    "debug_make_demo", ["title": Self.demoTitle], as: ProjectSummary.self)
+                    "debug_make_demo", ["title": Self.demoTitle, "camera": launch.demoCamera],
+                    as: ProjectSummary.self)
                 demo = .ready(projectDir: item.dir)
             } catch {
                 demo = .failed(EngineErrorText.of(error))

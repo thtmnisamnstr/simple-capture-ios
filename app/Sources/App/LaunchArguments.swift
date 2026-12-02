@@ -12,6 +12,8 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
 
     var screen: Screen?
     var demo = false
+    /// `-scDemo camera`: the demo project also has a camera track (camera bubble UI tests).
+    var demoCamera = false
     var appearance: ColorScheme?
     var largestText = false
     /// `-scLab <item>` runs one Lab item on launch (UI tests).
@@ -28,7 +30,8 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
                 return args[i + 1]
             }
             out.screen = value("-scScreen").flatMap(Screen.init(rawValue:))
-            out.demo = value("-scDemo") == "1"
+            out.demo = value("-scDemo") == "1" || value("-scDemo") == "camera"
+            out.demoCamera = value("-scDemo") == "camera"
             switch value("-scAppearance") {
             case "light": out.appearance = .light
             case "dark": out.appearance = .dark
