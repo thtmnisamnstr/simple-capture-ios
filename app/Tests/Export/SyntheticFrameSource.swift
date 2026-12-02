@@ -4,6 +4,8 @@ import Foundation
 
 /// A stand-in for the Rust `ExportRun`: NV12 frames split into four flat quadrants whose BT.709
 /// limited-range values are known, a 1 kHz tone at 48 kHz stereo, and flat-colour RGBA GIF frames.
+/// The top-left quadrant's luma also carries the frame index (`markerY`), so decoding the first
+/// frame of a file shows whether it is the source's frame 0.
 final class SyntheticFrameSource: ExportFrameSource, @unchecked Sendable {
     struct YCbCr: Equatable {
         var y: UInt8
@@ -32,6 +34,9 @@ final class SyntheticFrameSource: ExportFrameSource, @unchecked Sendable {
     private var audioSent: UInt64 = 0
     private var gifIndex: UInt64 = 0
     private var regressPending = false
+    private var holdPending = false
+    private var holding = false
+    private let holdRelease = DispatchSemaphore(value: 0)
     private var cancelled = false
     private var pulls = 0
     private var restartCalls = 0
@@ -76,6 +81,22 @@ final class SyntheticFrameSource: ExportFrameSource, @unchecked Sendable {
     var restarts: Int { lock.withLock { restartCalls } }
     var cancels: Int { lock.withLock { cancelCalls } }
     var finishes: [String?] { lock.withLock { finishCalls } }
+    var isHolding: Bool { lock.withLock { holding } }
+
+    /// The next video pull takes its frame index, then blocks inside `nextVideo` until
+    /// `releaseHold()`, as a slow render would.
+    func holdNextVideo() {
+        lock.withLock { holdPending = true }
+    }
+
+    func releaseHold() {
+        holdRelease.signal()
+    }
+
+    /// Top-left luma for frame `index`: 60 for frame 0, 8 levels more per frame up to 180.
+    static func markerY(_ index: UInt64) -> UInt8 {
+        UInt8(60 + 8 * min(index, 15))
+    }
 
     /// The next video pull hands back frame 0 again, a timestamp that goes backwards, which makes
     /// AVAssetWriter fail.
@@ -121,19 +142,39 @@ final class SyntheticFrameSource: ExportFrameSource, @unchecked Sendable {
 
     func nextVideo() throws -> VideoFrameValue? {
         if pullDelay > 0 { Thread.sleep(forTimeInterval: pullDelay) }
-        let next = lock.withLock { () -> UInt64? in
+        let (next, hold) = lock.withLock { () -> (UInt64?, Bool) in
             pulls += 1
-            if cancelled || videoIndex >= exportInfo.frames { return nil }
+            if cancelled || videoIndex >= exportInfo.frames { return (nil, false) }
+            let hold = holdPending
+            holdPending = false
+            holding = hold
             if regressPending {
                 regressPending = false
-                return 0
+                return (0, hold)
             }
             defer { videoIndex += 1 }
-            return videoIndex
+            return (videoIndex, hold)
+        }
+        if hold {
+            holdRelease.wait()
+            lock.withLock { holding = false }
         }
         guard let next else { return nil }
-        return VideoFrameValue(
-            index: next, nv12: frameBytes)
+        return VideoFrameValue(index: next, nv12: frame(next))
+    }
+
+    private func frame(_ index: UInt64) -> Data {
+        guard index > 0 else { return frameBytes }
+        var data = frameBytes
+        let width = Int(exportInfo.width)
+        let marker = Self.markerY(index)
+        data.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) in
+            guard let base = raw.baseAddress else { return }
+            for row in 0..<(Int(exportInfo.height) / 2) {
+                (base + row * width).initializeMemory(as: UInt8.self, repeating: marker, count: width / 2)
+            }
+        }
+        return data
     }
 
     func nextAudio(maxFrames: UInt32) throws -> AudioBlockValue? {
@@ -229,6 +270,17 @@ final class ExportCompletionBox: @unchecked Sendable {
             try? await Task.sleep(for: .milliseconds(10))
         }
         return nil
+    }
+}
+
+final class ExportFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    var isSet: Bool { lock.withLock { value } }
+
+    func set() {
+        lock.withLock { value = true }
     }
 }
 

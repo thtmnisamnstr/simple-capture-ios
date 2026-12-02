@@ -61,6 +61,12 @@ nonisolated final class VideoExportWriter: @unchecked Sendable {
 
     var isPaused: Bool { gate.isPaused }
 
+    /// The AVAssetWriter attempt being written; a restart replaces it.
+    var currentAttempt: VideoExportAttempt? { lock.withLock { current } }
+
+    /// Rises when an attempt begins and again when a restart starts tearing the old one down.
+    var attemptGeneration: Int { gate.generation }
+
     func start() {
         control.async { self.startOnControl() }
     }
@@ -171,7 +177,7 @@ nonisolated final class VideoExportWriter: @unchecked Sendable {
 
     private func finishedWriting(_ attempt: VideoExportAttempt) {
         guard isCurrent(attempt) else { return }
-        guard attempt.writer.status == .completed else {
+        guard attempt.status == .completed else {
             handleWriterFailure(attempt)
             return
         }
@@ -188,10 +194,7 @@ nonisolated final class VideoExportWriter: @unchecked Sendable {
         let away = gate.wasAwayThisGeneration
         let canRestart = lock.withLock { restarts < maxRestarts }
         guard away, canRestart else {
-            let reason =
-                attempt.writer.error?.localizedDescription
-                ?? "writer status \(attempt.writer.status.rawValue)"
-            finishFailure(.writer(reason))
+            finishFailure(.writer(attempt.failureReason))
             return
         }
         if gate.isPaused {
@@ -223,7 +226,7 @@ nonisolated final class VideoExportWriter: @unchecked Sendable {
 
     private func checkFailed() {
         guard !gate.isPaused, let attempt = lock.withLock({ current }), isCurrent(attempt) else { return }
-        if attempt.writer.status == .failed { handleWriterFailure(attempt) }
+        if attempt.status == .failed { handleWriterFailure(attempt) }
     }
 
     private func finishFailure(_ error: ExportWriterError) {
@@ -300,7 +303,7 @@ nonisolated final class VideoExportWriter: @unchecked Sendable {
     }
 
     private func videoStep(_ attempt: VideoExportAttempt) -> Step {
-        guard attempt.writer.status == .writing else {
+        guard attempt.status == .writing else {
             control.async { self.handleWriterFailure(attempt) }
             return .stop
         }
@@ -309,6 +312,10 @@ nonisolated final class VideoExportWriter: @unchecked Sendable {
             frame = try source.nextVideo()
         } catch {
             control.async { self.finishFailure(.source("\(error)")) }
+            return .stop
+        }
+        guard attempt.status == .writing else {
+            control.async { self.handleWriterFailure(attempt) }
             return .stop
         }
         guard let frame else {
@@ -351,7 +358,7 @@ nonisolated final class VideoExportWriter: @unchecked Sendable {
     private func audioStep(
         _ attempt: VideoExportAttempt, input: AVAssetWriterInput, format: CMAudioFormatDescription
     ) -> Bool {
-        guard attempt.writer.status == .writing else {
+        guard attempt.status == .writing else {
             control.async { self.handleWriterFailure(attempt) }
             return false
         }
@@ -360,6 +367,10 @@ nonisolated final class VideoExportWriter: @unchecked Sendable {
             block = try source.nextAudio(maxFrames: Self.audioBlockFrames)
         } catch {
             control.async { self.finishFailure(.source("\(error)")) }
+            return false
+        }
+        guard attempt.status == .writing else {
+            control.async { self.handleWriterFailure(attempt) }
             return false
         }
         guard let block else {
@@ -405,6 +416,26 @@ nonisolated final class VideoExportAttempt: @unchecked Sendable {
     // Video queue only until the video input is finished; read on the control queue after.
     var framesWritten: UInt64 = 0
     var videoEndIndex: UInt64 = 0
+
+    private let failureLock = NSLock()
+    private var forcedFailure: String?
+
+    /// The writer's status, or `.failed` once `forceFailure(_:)` was called.
+    var status: AVAssetWriter.Status {
+        failureLock.withLock { forcedFailure } == nil ? writer.status : .failed
+    }
+
+    var failureReason: String {
+        failureLock.withLock { forcedFailure }
+            ?? writer.error?.localizedDescription ?? "writer status \(writer.status.rawValue)"
+    }
+
+    /// Treats the attempt as failed from now on, as AVAssetWriter reports a failure it hits on its
+    /// own threads (an encoder or media-services error while the app is away). Tests use it to fail
+    /// a writer at a chosen moment; a backwards timestamp only fails it some frames later.
+    func forceFailure(_ reason: String) {
+        failureLock.withLock { forcedFailure = forcedFailure ?? reason }
+    }
 
     init(generation: Int, info: ExportInfoValue, url: URL, audioBitrate: Int) throws {
         self.generation = generation

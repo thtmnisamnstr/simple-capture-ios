@@ -2,14 +2,37 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
+import os
 
-/// Pulls RGBA8 frames from an `ExportFrameSource` into an ImageIO GIF that loops forever, each
-/// frame carrying its own delay (docs/PLAN.md D.7 "Export"). Runs on its own serial queue;
-/// `pause()` stops pulling until `resume()`.
+/// How often a GIF plays, as the desktop's `GifSettings.repeat` (`Loop`) and its export sheet
+/// say it: `times(n)` plays n times in all.
+nonisolated enum GifRepeat: Equatable, Sendable {
+    case forever
+    case once
+    case times(UInt32)
+
+    /// ImageIO counts plays in all: 0 loops forever, 1 writes no NETSCAPE extension, n writes n − 1.
+    var imageIOLoopCount: Int {
+        switch self {
+        case .forever: 0
+        case .once: 1
+        case .times(let n): Int(min(max(n, 1), UInt32(UInt16.max)))
+        }
+    }
+}
+
+/// Pulls RGBA8 frames from an `ExportFrameSource` into an ImageIO GIF, each frame carrying its own
+/// delay (docs/PLAN.md D.7 "Export"). Runs on its own serial queue; `pause()` stops pulling until
+/// `resume()`. ImageIO keeps every added frame uncompressed until it finalizes, so an export whose
+/// frames would not fit `memoryBudget()` is refused before the first pull.
 nonisolated final class GifExportWriter: @unchecked Sendable {
+    static let fallbackMemoryBudget: UInt64 = 600 << 20
+
     let outputURL: URL
+    let loop: GifRepeat
     private let source: any ExportFrameSource
     private let info: ExportInfoValue
+    private let memoryBudget: UInt64
     private let progress: @Sendable (ExportWriteProgress) -> Void
     private let completion: @Sendable (Result<URL, ExportWriterError>) -> Void
 
@@ -22,12 +45,16 @@ nonisolated final class GifExportWriter: @unchecked Sendable {
     init(
         source: any ExportFrameSource,
         outputURL: URL,
+        loop: GifRepeat = .forever,
+        memoryBudget: UInt64 = GifExportWriter.memoryBudget(),
         progress: @escaping @Sendable (ExportWriteProgress) -> Void = { _ in },
         completion: @escaping @Sendable (Result<URL, ExportWriterError>) -> Void
     ) {
         self.source = source
         self.info = source.info()
         self.outputURL = outputURL
+        self.loop = loop
+        self.memoryBudget = memoryBudget
         self.progress = progress
         self.completion = completion
     }
@@ -74,16 +101,39 @@ nonisolated final class GifExportWriter: @unchecked Sendable {
         }
     }
 
-    static func validate(_ info: ExportInfoValue) -> String? {
+    /// Bytes ImageIO holds before `CGImageDestinationFinalize`: every frame as RGBA8.
+    static func memoryEstimate(_ info: ExportInfoValue) -> UInt64 {
+        let frame = UInt64(info.width).multipliedReportingOverflow(by: UInt64(info.height) * 4)
+        let all = frame.partialValue.multipliedReportingOverflow(by: info.frames)
+        return frame.overflow || all.overflow ? .max : all.partialValue
+    }
+
+    /// Half of what this process may still allocate before the system ends it, or
+    /// `fallbackMemoryBudget` where the system does not say (the simulator, macOS).
+    static func memoryBudget() -> UInt64 {
+        let available = UInt64(os_proc_available_memory())
+        return available > 0 ? available / 2 : fallbackMemoryBudget
+    }
+
+    static func validate(_ info: ExportInfoValue, memoryBudget: UInt64 = GifExportWriter.memoryBudget())
+        -> String?
+    {
         guard info.kind == .gif else { return "a video export needs the video writer" }
         guard info.width > 0, info.height > 0, info.frames > 0 else {
             return "\(info.width)x\(info.height), \(info.frames) frames"
+        }
+        let need = memoryEstimate(info)
+        guard need <= memoryBudget else {
+            return
+                "a \(info.width)x\(info.height) GIF of \(info.frames) frames needs about \((need >> 20) + 1) MB of memory "
+                + "while it is written, and about \(memoryBudget >> 20) MB can be used; "
+                + "pick a smaller size or a shorter range"
         }
         return nil
     }
 
     private func run(generation: Int) {
-        if let problem = Self.validate(info) {
+        if let problem = Self.validate(info, memoryBudget: memoryBudget) {
             fail(.unsupported(problem))
             return
         }
@@ -96,7 +146,9 @@ nonisolated final class GifExportWriter: @unchecked Sendable {
             return
         }
         let fileProperties: [String: Any] = [
-            kCGImagePropertyGIFDictionary as String: [kCGImagePropertyGIFLoopCount as String: 0]
+            kCGImagePropertyGIFDictionary as String: [
+                kCGImagePropertyGIFLoopCount as String: loop.imageIOLoopCount
+            ]
         ]
         CGImageDestinationSetProperties(destination, fileProperties as CFDictionary)
 

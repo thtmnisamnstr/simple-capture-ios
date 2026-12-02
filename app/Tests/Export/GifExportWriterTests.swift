@@ -97,6 +97,61 @@ struct GifExportWriterTests {
         }
     }
 
+    /// The desktop's Forever / Play once / Several times (n plays in all) reach the file: ImageIO
+    /// writes no NETSCAPE loop extension for one play and n − 1 repeats for n.
+    @Test(arguments: [
+        (GifRepeat.forever, 0, UInt16?(0)), (.once, 1, nil), (.times(3), 3, 2), (.times(2), 2, 1),
+    ])
+    func loopSettingReachesTheFile(loop: GifRepeat, imageIOCount: Int, netscape: UInt16?) async throws {
+        #expect(loop.imageIOLoopCount == imageIOCount)
+        let source = SyntheticFrameSource.gif(width: 16, height: 16, delays: [50, 50])
+        let box = ExportCompletionBox()
+        let url = scratchURL("loop.gif")
+        let writer = GifExportWriter(
+            source: source, outputURL: url, loop: loop, completion: { box.complete($0) })
+        writer.start()
+        let result = try #require(await box.wait())
+        #expect((try? result.get()) == url)
+        let image = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let file = try #require(CGImageSourceCopyProperties(image, nil) as? [String: Any])
+        let fileGif = try #require(file[kCGImagePropertyGIFDictionary as String] as? [String: Any])
+        #expect(fileGif[kCGImagePropertyGIFLoopCount as String] as? Int == imageIOCount)
+        let bytes = try Data(contentsOf: url)
+        let found = bytes.range(of: Data("NETSCAPE2.0".utf8)).map { range -> UInt16 in
+            let at = range.upperBound + 2
+            return UInt16(bytes[at]) | UInt16(bytes[at + 1]) << 8
+        }
+        #expect(found == netscape)
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    @Test func memoryEstimateCountsEveryRGBAFrame() {
+        let info = SyntheticFrameSource.gif(
+            width: 960, height: 540, delays: Array(repeating: 66, count: 150)
+        ).info()
+        #expect(GifExportWriter.memoryEstimate(info) == 960 * 540 * 4 * 150)
+        #expect(GifExportWriter.validate(info, memoryBudget: 960 * 540 * 4 * 150) == nil)
+        #expect(GifExportWriter.validate(info, memoryBudget: 200 << 20) != nil)
+        #expect(GifExportWriter.memoryBudget() > 0)
+    }
+
+    @Test func aGifOverTheMemoryBudgetIsRefusedBeforeAnyPull() async throws {
+        let source = SyntheticFrameSource.gif(width: 64, height: 48, delays: Array(repeating: 50, count: 10))
+        let box = ExportCompletionBox()
+        let url = scratchURL("big.gif")
+        let writer = GifExportWriter(
+            source: source, outputURL: url, memoryBudget: 64 * 48 * 4 * 9, completion: { box.complete($0) })
+        writer.start()
+        let result = try #require(await box.wait())
+        guard case .failure(.unsupported(let message)) = result else {
+            Issue.record("expected unsupported, got \(result)")
+            return
+        }
+        #expect(message.contains("MB"))
+        #expect(source.videoPulls == 0)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
     private func centrePixel(_ image: CGImage) throws -> (UInt8, UInt8, UInt8) {
         var pixel = [UInt8](repeating: 0, count: 4)
         let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))

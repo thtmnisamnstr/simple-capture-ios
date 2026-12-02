@@ -115,6 +115,125 @@ struct VideoExportWriterTests {
         try? FileManager.default.removeItem(at: url)
     }
 
+    /// D.6 on a device: the writer fails while a render is in flight as the scene resigns active,
+    /// so the pull finds the failure while paused. Nothing restarts until `resume()`, then the
+    /// export starts again from the source's frame 0.
+    @Test func writerFailureFoundWhilePausedRestartsOnlyAfterResume() async throws {
+        let source = SyntheticFrameSource.video(
+            width: 320, height: 180, fps: 30, frames: 90, codec: "h264", container: "mp4", pullDelay: 0.005)
+        let box = ExportCompletionBox()
+        let url = scratchURL("restart-paused.mp4")
+        let writer = VideoExportWriter(source: source, outputURL: url, completion: { box.complete($0) })
+        writer.start()
+        #expect(await waitUntil { source.videoPulls >= 10 })
+        source.holdNextVideo()
+        #expect(await waitUntil { source.isHolding })
+
+        let paused = ExportFlag()
+        DispatchQueue.global().async {
+            writer.pause()
+            paused.set()
+        }
+        #expect(await waitUntil { writer.isPaused })
+        #expect(!paused.isSet)
+        let attempt = try #require(writer.currentAttempt)
+        attempt.forceFailure("encoder failed in the background")
+        source.releaseHold()
+        #expect(await waitUntil { paused.isSet })
+
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(source.restarts == 0)
+        #expect(writer.restartCount == 0)
+        #expect(box.callCount == 0)
+        #expect(writer.currentAttempt === attempt)
+
+        writer.resume()
+        let result = try #require(await box.wait())
+        #expect((try? result.get()) == url)
+        #expect(writer.restartCount == 1)
+        #expect(source.restarts == 1)
+        #expect(source.finishes == [nil])
+        #expect(writer.currentAttempt !== attempt)
+        try await checkVideoFile(url, source: source, codec: kCMVideoCodecType_H264)
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    /// The writer fails while paused with no pull running: neither the watchdog nor anything else
+    /// restarts it while paused; `resume()` finds it and starts again from frame 0.
+    @Test func writerFailureWhileIdleAndPausedIsFoundOnResume() async throws {
+        let source = SyntheticFrameSource.video(
+            width: 320, height: 180, fps: 30, frames: 90, codec: "h264", container: "mp4", pullDelay: 0.005)
+        let box = ExportCompletionBox()
+        let url = scratchURL("restart-idle.mp4")
+        let writer = VideoExportWriter(source: source, outputURL: url, completion: { box.complete($0) })
+        writer.start()
+        #expect(await waitUntil { source.videoPulls >= 10 })
+        writer.pause()
+        let attempt = try #require(writer.currentAttempt)
+        attempt.forceFailure("media services were reset")
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(source.restarts == 0)
+        #expect(box.callCount == 0)
+
+        writer.resume()
+        let result = try #require(await box.wait())
+        #expect((try? result.get()) == url)
+        #expect(writer.restartCount == 1)
+        #expect(source.restarts == 1)
+        try await checkVideoFile(url, source: source, codec: kCMVideoCodecType_H264)
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    /// A writer that fails while no pull is running (the only input is stuck in a slow render) is
+    /// found by the control queue's watchdog, which restarts the export once the render returns.
+    @Test func watchdogFindsAFailureNoPullSees() async throws {
+        let source = SyntheticFrameSource.video(
+            width: 320, height: 180, fps: 30, frames: 90, codec: "h264", container: "mp4", hasAudio: false,
+            pullDelay: 0.005)
+        let box = ExportCompletionBox()
+        let url = scratchURL("watchdog.mp4")
+        let writer = VideoExportWriter(source: source, outputURL: url, completion: { box.complete($0) })
+        writer.start()
+        #expect(await waitUntil { source.videoPulls >= 5 })
+        writer.pause()
+        writer.resume()
+        let resumedAt = source.videoPulls
+        #expect(await waitUntil { source.videoPulls >= resumedAt + 5 })
+        source.holdNextVideo()
+        #expect(await waitUntil { source.isHolding })
+
+        let attempt = try #require(writer.currentAttempt)
+        let generation = writer.attemptGeneration
+        attempt.forceFailure("encoder failed")
+        #expect(await waitUntil(seconds: 3) { writer.attemptGeneration > generation })
+        #expect(source.isHolding)
+        source.releaseHold()
+
+        let result = try #require(await box.wait())
+        #expect((try? result.get()) == url)
+        #expect(writer.restartCount == 1)
+        #expect(source.restarts == 1)
+        #expect(source.finishes == [nil])
+        try await checkVideoFile(url, source: source, codec: kCMVideoCodecType_H264)
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    @Test func forcedFailureWithoutPauseIsAnError() async throws {
+        let source = SyntheticFrameSource.video(
+            width: 320, height: 180, fps: 30, frames: 90, codec: "h264", container: "mp4", pullDelay: 0.005)
+        let box = ExportCompletionBox()
+        let url = scratchURL("forced.mp4")
+        let writer = VideoExportWriter(source: source, outputURL: url, completion: { box.complete($0) })
+        writer.start()
+        #expect(await waitUntil { source.videoPulls >= 10 })
+        try #require(writer.currentAttempt).forceFailure("encoder failed")
+        let result = try #require(await box.wait())
+        #expect(result == .failure(.writer("encoder failed")))
+        #expect(source.restarts == 0)
+        #expect(source.finishes == [ExportWriterError.writer("encoder failed").message])
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
     @Test func writerFailureWithoutPauseIsAnError() async throws {
         let source = SyntheticFrameSource.video(
             width: 320, height: 180, fps: 30, frames: 90, codec: "h264", container: "mp4", pullDelay: 0.005)
@@ -278,7 +397,8 @@ struct VideoExportWriterTests {
         CMFormatDescriptionGetExtension(format, extensionKey: key) as? String
     }
 
-    /// Decodes frame 0 to 420v and compares each quadrant's centre with the source values.
+    /// Decodes the first frame to 420v and compares each quadrant's centre with the source's frame 0
+    /// (the top-left luma would be at least 8 levels higher for any later frame).
     private func checkFrameZero(asset: AVURLAsset, track: AVAssetTrack, info: ExportInfoValue) async throws {
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(
@@ -321,7 +441,8 @@ struct VideoExportWriterTests {
                     crSum += Int(c[row + col + 1])
                 }
             }
-            let want = SyntheticFrameSource.quadrants[i]
+            var want = SyntheticFrameSource.quadrants[i]
+            if i == 0 { want.y = SyntheticFrameSource.markerY(0) }
             let got = (y: Double(ySum) / 64, cb: Double(cbSum) / 16, cr: Double(crSum) / 16)
             #expect(abs(got.y - Double(want.y)) <= 4, "quadrant \(i) Y \(got.y) vs \(want.y)")
             #expect(abs(got.cb - Double(want.cb)) <= 4, "quadrant \(i) Cb \(got.cb) vs \(want.cb)")
