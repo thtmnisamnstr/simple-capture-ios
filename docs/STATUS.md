@@ -17,15 +17,15 @@ stopping; gates stay open until the owner runs them on a device.
 - [x] M0.2 Engine submodule: engine at c994776 (D1.3 branch tip, provisional, ADR-001); `test -f engine/crates/av-apple/Cargo.toml` passes; not yet on desktop main
 - [x] M0.3 Spike S1: Cargo wiring: `cargo tree -p sc-mobile` shows simple-capture-core from engine/crates/core; host test passes; check-lock ok (ADR-002)
 - [x] M0.4 Spike S4: UniFFI, xcframework, app skeleton: `just build` succeeds; `just test-sim` runs the three FFI tests (function, object, callback from a Rust thread) and the launch UI test, all pass; `just sim-shot hello` shows `sc-mobile 0.1.0`; ADR-003
-- [ ] M0.5 CI
-- [ ] M0.6 Spike S2: Skia and text
-- [ ] M0.7 Spike S3: time-stretch library
+- [~] M0.5 CI: workflow and rust/deny.toml written (ADR-004); `cargo deny check` passes locally; not yet green on GitHub (waits for the engine pin to reach desktop main)
+- [x] M0.6 Spike S2: Skia and text: `text_smoke` renders Latin ink and colour emoji in the simulator (Swift test) and on the host; Skia args.gn for ios-sim and ios show skia_use_freetype=true and skia_enable_fontmgr_custom_empty=true (the later assignment wins, as on the desktop); sc-mobile builds for aarch64-apple-ios and -sim
+- [x] M0.7 Spike S3: time-stretch library: sc-mobile with simple-capture-player (output) builds for aarch64-apple-ios-sim and aarch64-apple-ios (signalsmith-stretch through bindgen) with the BINDGEN_EXTRA_CLANG_ARGS line
 - [ ] M0.8 Spike S5: wgpu on a `CAMetalLayer`
 - [ ] M0.9 Spike S7: audio clock
 - [ ] M0.10 Spike S9: in-process export
 - [ ] M0.11 Spike S6: decode on a device
 - [ ] M0.12 Spike S8: two cameras
-- [ ] M0.13 Spike S10: signing under the shared bundle ID
+- [x] M0.13 Spike S10: signing under the shared bundle ID: with the owner's go-ahead (2026-12-01, iPad Pro 11-inch, iPadOS 26.7.2) `xcodebuild -allowProvisioningUpdates -allowProvisioningDeviceRegistration` created an Apple Development identity and \"iOS Team Provisioning Profile: com.simplecapture.desktop\", registered the iPad, and the M0.6 build installed and launched (devicectl: process running). Still to do at the gate: an iPhone
 - [ ] M1.1 Port the session layer
 - [ ] M1.2 Demo project
 - [ ] M1.3 Swift engine layer

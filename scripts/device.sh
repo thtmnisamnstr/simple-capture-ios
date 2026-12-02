@@ -15,7 +15,7 @@ ok=[x for x in d if x.get("connectionProperties",{}).get("tunnelState")!="unavai
 print(ok[0]["hardwareProperties"]["udid"] if ok else "")')
 [ -n "$DEV" ] || { echo "device: no connected iPhone or iPad (docs/PLAN.md A.2 step 7)" >&2; exit 1; }
 xcodebuild build -project app/SimpleCapture.xcodeproj -scheme SimpleCapture -configuration Release \
-  -destination "id=$DEV" -derivedDataPath build/dd-device -allowProvisioningUpdates
+  -destination "id=$DEV" -derivedDataPath build/dd-device -allowProvisioningUpdates -allowProvisioningDeviceRegistration
 APP=build/dd-device/Build/Products/Release-iphoneos/SimpleCapture.app
 xcrun devicectl device install app --device "$DEV" "$APP"
 xcrun devicectl device process launch --device "$DEV" com.simplecapture.desktop

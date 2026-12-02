@@ -9,6 +9,7 @@ MODE="${1:-sim}"
 PROFILE="${PROFILE:-debug}"
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 cd "$ROOT/rust"
+TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/rust/target}"
 
 case "$MODE" in
   sim) TARGETS=(aarch64-apple-ios-sim) ;;
@@ -28,8 +29,8 @@ echo "build-rust: uniffi-bindgen"
 cargo build --locked -q -p uniffi-bindgen
 GEN="$ROOT/build/uniffi"
 rm -rf "$GEN" && mkdir -p "$GEN"
-LIB="$ROOT/rust/target/${TARGETS[0]}/$PROFILE/libsc_mobile.a"
-"$ROOT/rust/target/debug/uniffi-bindgen" --swift-sources --headers --modulemap \
+LIB="$TARGET_DIR/${TARGETS[0]}/$PROFILE/libsc_mobile.a"
+"$TARGET_DIR/debug/uniffi-bindgen" --swift-sources --headers --modulemap \
   --module-name sc_mobileFFI --modulemap-filename module.modulemap --metadata-no-deps \
   "$LIB" "$GEN"
 
@@ -44,7 +45,7 @@ XCF="$ROOT/build/ScMobile.xcframework"
 rm -rf "$XCF"
 ARGS=()
 for t in "${TARGETS[@]}"; do
-  ARGS+=(-library "$ROOT/rust/target/$t/$PROFILE/libsc_mobile.a" -headers "$HDR")
+  ARGS+=(-library "$TARGET_DIR/$t/$PROFILE/libsc_mobile.a" -headers "$HDR")
 done
 xcodebuild -create-xcframework "${ARGS[@]}" -output "$XCF" >/dev/null
 echo "build-rust: $XCF"
