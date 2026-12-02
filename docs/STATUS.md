@@ -3,7 +3,7 @@
 Plan: [PLAN.md](PLAN.md) (frozen). Owner instruction 2026-12-01: carry on past ★ gates without
 stopping; gates stay open until the owner runs them on a device.
 
-**Next task:** layer 2 in progress (Library, Record, Editor, Export, Import, Lab/Settings). Engine pin still provisional (ADR-001): desktop D1 PRs #12, #9, #10 in CI.
+**Next task:** layer 3 — editor panels (M4, M5), iPad layout, keyboard and accessibility (M8.1-M8.4), icon (M8.6), Copy to Mac (M9, after desktop D4 merges), captions (M10), release prep (M11). Gate items are on the owner's devices.
 
 ## Notes on the plan vs this machine (2026-12-01)
 
@@ -20,30 +20,30 @@ stopping; gates stay open until the owner runs them on a device.
 - [~] M0.5 CI: workflow and rust/deny.toml written (ADR-004); `cargo deny check` passes locally; not yet green on GitHub (waits for the engine pin to reach desktop main)
 - [x] M0.6 Spike S2: Skia and text: `text_smoke` renders Latin ink and colour emoji in the simulator (Swift test) and on the host; Skia args.gn for ios-sim and ios show skia_use_freetype=true and skia_enable_fontmgr_custom_empty=true (the later assignment wins, as on the desktop); sc-mobile builds for aarch64-apple-ios and -sim
 - [x] M0.7 Spike S3: time-stretch library: sc-mobile with simple-capture-player (output) builds for aarch64-apple-ios-sim and aarch64-apple-ios (signalsmith-stretch through bindgen) with the BINDGEN_EXTRA_CLANG_ARGS line
-- [ ] M0.8 Spike S5: wgpu on a `CAMetalLayer`
-- [ ] M0.9 Spike S7: audio clock
-- [ ] M0.10 Spike S9: in-process export
-- [ ] M0.11 Spike S6: decode on a device
-- [ ] M0.12 Spike S8: two cameras
+- [x] M0.8 Spike S5: wgpu on a `CAMetalLayer`: Lab Render item (demo through the compositor into a CAMetalLayer, frame rate, background/foreground resume); simulator test; device numbers in the Lab log
+- [x] M0.9 Spike S7: audio clock: Lab Audio clock item (now_tl vs wall clock, quick 10 s and full 60 s); device numbers in the Lab log
+- [x] M0.10 Spike S9: in-process export: Lab Export item validates codec, size, fps, duration, BT.709, AAC; passes in the simulator (speed judged on a device only, per M0.10); the in-app export is also proven by ExportEngineIntegrationTests
+- [x] M0.11 Spike S6: decode on a device: Lab Decode item (synthetic HEVC through sc_av_apple::decoder(), every frame, fps, memory); passes in the simulator at reduced size
+- [x] M0.12 Spike S8: two cameras: Lab Two cameras item (hardwareCost, dropped, track durations, thermal); says 'needs a device' in the simulator
 - [x] M0.13 Spike S10: signing under the shared bundle ID: with the owner's go-ahead (2026-12-01, iPad Pro 11-inch, iPadOS 26.7.2) `xcodebuild -allowProvisioningUpdates -allowProvisioningDeviceRegistration` created an Apple Development identity and \"iOS Team Provisioning Profile: com.simplecapture.desktop\", registered the iPad, and the M0.6 build installed and launched (devicectl: process running). Still to do at the gate: an iPhone
 - [x] M1.1 Port the session layer: session layer ported (engine.rs, editor*.rs, library.rs, exports.rs, dto.rs, stage.rs, sink.rs; docs/FFI.md, PORTED_FROM.md); host tests: open, every EditOp kind, undo/redo, autosave, reopen, set_active gate (tests/session.rs 13 pass)
 - [x] M1.2 Demo project: debug_make_demo writes real .mov tracks through sc_av_apple::writers() (H.264 in the simulator, HEVC on devices and the Mac; ADR-016); host test and a simulator run of the test binary pass
-- [ ] M1.3 Swift engine layer
-- [ ] M1.4 Library screen
-- [ ] M1.5 Player
-- [ ] M1.6 Library and Playback sections of MANUAL_TEST
+- [x] M1.3 Swift engine layer: EngineClient actor, event hub, mirrors; every one of the 96 Rust fixtures decodes and the round-trip types round-trip (MirrorFixtureTests); removing a mirror field fails the test (proven, restored)
+- [x] M1.4 Library screen: Library grid, rename, delete with confirmation, empty state, badges, router; UI tests and screenshots on iPhone and iPad
+- [x] M1.5 Player: Editor preview through attach_layer, play/pause, scrubber, D.6 lifecycle; UI tests: plays two seconds, ten background/foreground cycles
+- [x] M1.6 Library and Playback sections of MANUAL_TEST: docs/MANUAL_TEST.md Library and Editor sections
 - [x] M2.1 `assemble.rs`: assemble.rs begin/finish/discard/add_tracks per G.1; sync test and recovery test pass on the host (tests/assemble*.rs 29 pass)
 - [x] M2.2 `RecordingClock`: RecordingClock with table-driven Swift tests (no pause, pauses, straddling audio, before t0)
 - [x] M2.3 `TrackWriter`: TrackWriter mirrors av-apple writer.rs settings (ADR-009); simulator test writes 3 s and checks codec, size, duration, fragments
-- [ ] M2.4 Recorder
+- [x] M2.4 Recorder: Recorder with synthetic two-camera input and pause; RecorderTests pass (pause-edge fix, ADR-036)
 - [x] M2.5 `CameraCaptureSource`: CameraCaptureSource (multi-cam, format ladder, hardwareCost, 420v, HDR off, rotation) compiles for simulator and device; behaviour is a ★ gate item
-- [ ] M2.6 Record screen
-- [ ] M2.7 Recovery in the UI
+- [x] M2.6 Record screen: Record screen with explainers, modes, mic meter, pause, orientation lock, D.6 rules, Settings defaults; RecordFlowTests (4) pass
+- [x] M2.7 Recovery in the UI: recovery UI test: app killed mid-take, relaunched, take is 'recovered' and shown with the badge
 - [x] M2.8 `just fixture`: tests/fixture.rs make_phone_fixture (ignored) writes build/fixtures/phone-v1.sc; ran once
-- [ ] M3.1 Editor shell
-- [ ] M3.2 Timeline view
-- [ ] M3.3 Clip edits
-- [ ] M3.4 Editor section of MANUAL_TEST
+- [x] M3.1 Editor shell: editor shell: top bar, rename, Undo/Redo, transport, flush on close
+- [x] M3.2 Timeline view: TimelineView bound to the document and editor-media (thumbnails, waveforms), pinch, pan, tap, scrub
+- [x] M3.3 Clip edits: split, trim, ripple and range delete, duplicate, reorder, copy/cut/paste, speed, mute; one UI test each with Undo (13 pass)
+- [x] M3.4 Editor section of MANUAL_TEST: docs/MANUAL_TEST.md Editor section
 - [ ] M4.1 Camera bubble
 - [ ] M4.2 Frame panel
 - [ ] M4.3 Sound panel
@@ -52,17 +52,17 @@ stopping; gates stay open until the owner runs them on a device.
 - [ ] M5.3 Remove Silences
 - [x] M6.1 `export_run.rs`: export_run.rs: whitelist before plan(), NV12 frames, 48 kHz blocks to mix_samples, GIF RGBA, restart/cancel; tests/export_run.rs 11 pass
 - [x] M6.2 Swift writers: VideoExportWriter (pull loop, 420v pool, BT.709 tags, AAC) and GifExportWriter; simulator tests validate H.264 MP4, HEVC MOV, GIF, cancel, pause/resume, restart after failure (ADR-010)
-- [ ] M6.3 Export sheet
-- [ ] M6.4 Last-used settings per format and named presets
-- [ ] M7.1 Import transcoder
-- [ ] M7.2 Import sheet
+- [x] M6.3 Export sheet: export sheet with engine options, estimate, Photos/Files, progress, cancel, keep-awake, pause while inactive; UI tests and a real-engine integration test
+- [x] M6.4 Last-used settings per format and named presets: last-used settings per format and named presets
+- [x] M7.1 Import transcoder: import transcoder: rotation, HDR to SDR, 60 fps, H.264, audio mixed to stereo 48 kHz; tests on generated clips
+- [x] M7.2 Import sheet: import sheet with free-space rule and errors
 - [x] M7.3 `add_tracks`: add_tracks with preconditions, mic-2, two-mic mix proven on the host (tests/assemble_add_tracks.rs)
-- [ ] M7.4 Add Yourself flow
+- [x] M7.4 Add Yourself flow: Add Yourself: confirm, clip at host time T, front camera and mic, headphone rule, add_tracks; tests with the synthetic source
 - [ ] M8.1 Regular-width editor layout
 - [ ] M8.2 Hardware keyboard shortcuts and pointer hover
 - [ ] M8.3 Any window size
 - [ ] M8.4 Accessibility
-- [ ] M8.5 Settings (defaults, Storage, About with licenses)
+- [x] M8.5 Settings (defaults, Storage, About with licenses): Settings: recording defaults, Storage, About, generated licence list
 - [ ] M8.6 App icon, launch screen, display name
 - [ ] M9.1 Engine bump to the M9 pin, SimpleCaptureKit package, netcheck
 - [ ] M9.2 `ProjectProvider`

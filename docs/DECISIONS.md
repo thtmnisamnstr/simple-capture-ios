@@ -596,3 +596,641 @@ replaces or fills in.
   ruled out by D.8.
 - **Consequences:** Trimming takes two steps on touch (select, then drag an edge). The maths and its
   tests stay identical to the desktop, so a future desktop change ports line by line.
+
+## ADR-024: Editor preview layer calls go through the EngineClient actor in a serial chain
+
+- **Status:** Draft (layer-2 editor stream, 2026-12-01)
+- **Context:** `attach_layer` blocks until the render thread has made the surface (up to 5 s) and
+  `detach_layer` until it has dropped it (docs/FFI.md). D.5 lists only `seek`, `resize` and
+  `set_active` as main-thread safe. `EngineClient` (Bridge, not owned by this stream) exposes no
+  layer methods, and `MetalLayerView` reports attach, resize and detach from UIKit layout, which
+  can happen before the session is open and in quick succession (a size change right after the
+  first attach).
+- **Evidence:** `rust/sc-mobile/src/editor.rs` `editor_attach_layer` waits on the render thread;
+  `editor_resize` only updates a pending request, so a resize that reaches Rust before the attach
+  it follows is lost. `MetalLayerView.detach()` is called from `didMoveToWindow(nil)` and from
+  `dismantleUIView`, after which UIKit may release the view.
+- **Decision:** An `extension EngineClient` in `Editor/EditorEngine.swift` adds
+  `attachLayer(_:layer:widthPx:heightPx:)` and `detachLayer(_:)`, taking the session handle
+  `openEditor` returned, so the blocking calls run on the actor like every other FFI call.
+  `EditorModel` runs attach, resize and detach one after another in a single task chain, holding
+  the `MetalLayerView` (and so its layer) in a keep-alive box until the call that uses it has
+  returned. A layout before the session is open is remembered; the model re-attaches once the
+  session is ready. `close()` waits for the chain, then closes the session.
+- **Alternatives:** Calling `attachLayer` on the main thread (blocks the UI up to 5 s);
+  detaching synchronously on the main thread (not listed as main-thread safe); editing
+  `EngineClient` (owned by another stream; the integrator may move these two methods there).
+- **Consequences:** The preview appears only after the session is open. On the simulator the
+  first frame also waits for Metal shader compilation (about 20–30 s on a cold simulator), so
+  screenshots wait 25 s; a device does not.
+
+## ADR-025: Editor re-attach notification and launch route
+
+- **Status:** Draft (layer-2 editor stream, 2026-12-02)
+- **Context:** D.6 says the app-wide handler calls `setActive(true)`, `audioReset()` and
+  re-attaches the preview on becoming active. The handler and the `-scScreen editor` route belong
+  to the library (app shell) stream and are not in this worktree. The library stream's worktree
+  defines `Notification.Name.scReattachPreview` = `"sc.reattachPreview"` in
+  `Common/AppNotifications.swift`, posted by `AppLifecycle.didBecomeActive()` right after
+  `setActive(true)`, and routes `-scScreen editor` to the newest project after `-scDemo 1` made
+  the demo.
+- **Evidence:** `.worktrees/library/app/Sources/Common/AppNotifications.swift`,
+  `.worktrees/library/app/Sources/App/AppLifecycle.swift`, `AppModel.route(to:)` there.
+- **Decision:** The editor observes `Notification.Name.editorReattachPreview`, declared in
+  `Editor/EditorEngine.swift` with the same string `"sc.reattachPreview"`, so it works with the
+  library's poster after the merge without a duplicate symbol; it then calls
+  `MetalLayerView.reattach()`, which attaches again at the current size. The editor does not
+  observe `UIApplication.didBecomeActiveNotification` itself, because an attach that reaches Rust
+  before `setActive(true)` waits 5 s on the parked render thread. It does observe
+  `UIApplication.didReceiveMemoryWarningNotification` to drop its own thumbnail cache (D.6 "drop
+  Swift image caches"); the engine call is the app's. `EditorLaunchRoute(app:)` (debug only)
+  stands in for the library's route while this stream is tested alone: it makes the demo
+  project with `debug_make_demo` when `-scDemo 1` is given, otherwise opens the newest project.
+  It is unused once the library's router is merged and may be deleted then. The UI tests also
+  pass `-scFresh 1` (the library's "start with no projects" argument) so they start from a new
+  demo after the merge too.
+- **Alternatives:** Re-attaching from `scenePhase` inside the editor (ordering against the
+  app-wide `setActive(true)` is not guaranteed); defining `scReattachPreview` here (two
+  definitions of one symbol would not compile after the merge).
+- **Consequences:** Until the merge the branch's `RootView` is the library stub, so
+  `-scScreen editor` and the re-attach only work with the integrator's wiring (or the local test
+  harness this stream used, described in its report).
+
+## ADR-026: Touch range selection with Mark In / Mark Out; tool panels as one view each
+
+- **Status:** Draft (layer-2 editor stream, 2026-12-01)
+- **Context:** The desktop selects a timeline range with Shift-drag or the I and O keys. The
+  timeline view (`Editor/Timeline`) has no range gesture; a plain drag already scrolls, scrubs or
+  trims. M3.3 needs range delete; later streams need a place for their panels.
+- **Evidence:** `engine/ui/src/routes/Editor.svelte` `case 'i'` / `case 'o'`; `TimelineView`
+  gestures.
+- **Decision:** The tool strip has Mark In and Mark Out buttons that set the range exactly as the
+  desktop's I and O keys (`EditorEdits.markIn/markOut`), and Clear Range. Delete, Cut and Copy act
+  on a non-empty range first, then on the selected clips, as on the desktop. Each tool panel is
+  one SwiftUI view in `Editor/Panels/<Tool>Panel.swift` taking only `model: EditorModel`;
+  `EditorPanel` switches on `EditorTool`. Compact width shows it in a sheet with detents
+  `[.height(300), .medium, .large]` and background interaction up to medium; regular width shows
+  the same view in the inspector column. Speed opens the Clip panel (speed and mute, the
+  desktop inspector's Clip tab); Mute toggles directly from the strip.
+- **Alternatives:** A two-finger drag for ranges (conflicts with pinch zoom); a single shared
+  panels file (every later stream would edit it).
+- **Consequences:** Later streams replace only their own panel file. Single-key and Command
+  shortcuts other than ⌘E are left to M8.2, because a text field in the inspector would otherwise
+  lose Space, ⌘Z and ⌘C to the editor.
+
+## ADR-027: What the phone's export sheet offers, and how it hands the file over
+
+- **Status:** Proposed (stream l2/export: D.8 Export row, M6.3, M6.4, M0.10 app side).
+- **Context:** docs/PLAN.md D.8 lists the export sheet's contents (format, codec, size, quality,
+  estimate, destination, progress with Cancel) and G.2 limits the phone to MP4 and MOV with H.264
+  or HEVC plus AAC, and GIF. The desktop sheet (`engine/ui/src/components/editor/ExportSheet.svelte`)
+  also offers WebM, WebP, ProRes, PCM/Opus/FLAC/ALAC audio, "No audio", a Best/Fast encoder switch,
+  constant quality (CRF), gifski sliders, palette colours and dither, a "Made for" row with a
+  vertical 9:16 destination that switches the frame, a folder chooser and a file-name template.
+  The plan does not say which of these the phone keeps, where the file is written before it is
+  handed to Photos or Files, or how the sheet is reached by the debug router.
+- **Evidence:** `rust/sc-mobile/src/export_run.rs` `check_format` accepts MP4/MOV only with AAC
+  (its host test `every_format_outside_the_whitelist_is_refused_before_planning` asserts that
+  `none` is refused), while `exports.rs` `phone_format_ok` and docs/FFI.md also allow "no sound";
+  `start_export` runs both, so "no sound" fails at start. `video_bitrate` turns quality tiers,
+  a size limit (via `plan`'s `target_bitrate`) and a custom kbps into an average bitrate, but a
+  CRF has no meaning for AVAssetWriter (it falls back to the Balanced bitrate). `availability()`
+  reports `best` and `fast` alike for H.264 and HEVC and `gifski: false`. `GifExportWriter`
+  (ImageIO) ignores colours, dither and the gifski sliders. ExportInfo carries no audio bitrate.
+  The simulator renders a 640×360 export at about 0.7 s per frame while the build machine is
+  heavily loaded (M0.10 integration test), so device speed is a gate item, not an agent claim.
+- **Decision:**
+  - Formats MP4, MOV, GIF (segmented control; a menu at accessibility text sizes). Video codec
+    H.264 or HEVC; audio is always AAC (G.2 "plus AAC"; no "No audio" choice until
+    `check_format` and `phone_format_ok` agree). MOV starts as H.264 + AAC (the desktop's
+    ProRes + PCM default cannot be written).
+  - Quality: Small, Balanced, High, Size Limit (MB) and Custom Bitrate (kbps). CRF is not offered;
+    a stored CRF becomes 8,000 kbps. No Best/Fast switch: every phone encoder is AVFoundation's;
+    settings are always sent with `encoder: "best"`. GIF shows Loop (Forever, Play once, Several
+    times with a count) and always sends `gif.mode: "palette"` (the desktop sheet makes the same
+    switch when gifski is missing). Colours, dither and gifski sliders are not shown.
+  - Frame rates are the desktop lists, cut to those not above the project's recording rate
+    (the desktop disables them; a menu cannot show disabled rows reliably). Sizes are the desktop
+    list plus Custom (width/height kept to the frame's ratio, with Allow upscaling).
+  - "Made for": Email, Slack & Teams, YouTube and GIF from the desktop's DESTINATIONS, with their
+    hints. The vertical "TikTok, Reels & Shorts" entry is left out because it changes the frame,
+    which belongs to the editor's Frame tool.
+  - Estimate: the desktop's wording ("1280 × 720 · 30 fps · about 41 KB–149 KB · about 1 s"),
+    the engine's `less_compatible` note, plus two phone blockers that disable Export: H.264 over
+    4096 px on the long side (the hardware encoder's limit; the engine only flags it for `fast`)
+    and a GIF over `GifExportWriter`'s memory budget.
+  - AAC bitrate: `audio_kbps` when set; for Size Limit the share sc_export's `target_bitrate`
+    gives audio (48/96/128 kbps); otherwise the desktop's 128/160/256 kbps by tier; clamped to
+    64–320 kbps for AVFoundation's encoder. Passed to the writer through a new
+    `ExportWriters.make(…, audioBitrate:)` parameter.
+  - The file is written to `<tmp>/simple-capture/exports/<plan file name>` (the name comes from
+    the estimate's `file`, so the `{title}` template still names it). Photos: add-only access,
+    then the temporary file is deleted; "Saved to Photos". Files: the existing document picker
+    (copy); cancelling the picker keeps the file and offers "Save to Files…" again; "Saved to
+    Files". Closing the sheet deletes any leftover file. The file-name field is shown only for
+    Files.
+  - Per-format memory and presets are the engine's (`start_export` remembers the settings per
+    format; `export_preset_save` / `export_preset_delete`); the sheet opens with `last_format` as
+    it was last used, and a preset from a format the phone does not write is brought into the
+    whitelist when applied.
+  - Lifecycle: the sheet pauses the writer on `UIApplication.willResignActiveNotification`
+    (posted synchronously, before the scene stops being active; a SwiftUI `scenePhase` change
+    arrives later) and resumes it on `didBecomeActiveNotification`; `pause()` returns once no
+    frame is being rendered or appended (trap 16). The writer restarts from frame 0 after a
+    failure while away (exportw ADR). The idle timer is off while exporting; the sheet cannot be
+    swiped away while exporting.
+  - If the sheet opened the project in the editor session it closes it again when it goes away.
+  - Debug launch arguments: `-scExportTo tmp` sends the finished file to
+    `<tmp>/simple-capture/exported/` (UI tests); `-scExportPhase progress|done|failed` shows a
+    state with fixed numbers (screenshots). Both are parsed in `ExportLaunchOptions` so
+    `LaunchArguments` does not change. `-scScreen export` itself is the app router's (Library
+    stream): it presents `ExportSheet(app:projectDir:onDone:)` on the newest project.
+  - The Lab's Export self-test (M0.10) stays the Lab's own runner; the sheet adds no second probe.
+- **Alternatives:** offering every desktop control and letting Rust refuse (confusing errors);
+  writing the export straight into Documents (it would show in the Files app's project folder
+  and in Finder's file sharing next to projects); a separate "Share" destination through the
+  share sheet (not in the plan's D.8 list).
+- **Consequences:** a phone export never has "no sound" until the two Rust checks agree (one line
+  in `export_run.rs` `check_format` and its test, or a docs/FFI.md change). If `ExportInfo` grows
+  an audio bitrate, the sheet's own computation goes away.
+
+## ADR-028: Import re-encode and "Add yourself afterward" choices the plan leaves open
+
+- **Status:** Accepted (agent draft, layer-2 import stream; numbered by the integrator).
+- **Context:** docs/PLAN.md D.7, D.8, G.1 (import rows), G.3 (last bullet), M7.1, M7.2, M7.4 and
+  traps 9 and 10 fix what import and Add Yourself must produce but leave open: the output frame
+  rate and size, how timestamps are re-based, the project title, what happens to a failed
+  import, how Photos' screen-recording subtype is read without a Photos permission, what the
+  player plays during Add Yourself, and how the start host time is chosen. The desktop app has
+  no import or add-yourself feature to copy.
+- **Evidence:** `AVVideoComposition` renders at `frameDuration` and converts colour to the
+  composition's primaries, transfer function and matrix, tone-mapping HDR when they are SDR
+  BT.709. `AVMutableVideoComposition` and its instruction classes are deprecated in the iOS 26
+  SDK (the deployment target), so the `AVVideoComposition.Configuration` API is used.
+  `PHAsset.fetchAssets(withLocalIdentifiers:)` returns nothing without Photos read access; the
+  photo picker gives an item identifier only with `photoLibrary: .shared()`. A phone project's
+  track files all have file time equal to recording time (G.3; docs/adr-drafts/assemble-offsets.md).
+  The simulator tests in app/Tests/Import and app/Tests/AddYourself exercise every rule below.
+- **Decision:**
+  1. **Constant frame rate.** Imports come out at the clip's nominal rate rounded to a whole
+     number, clamped to 1…60 (30 when unknown). Variable-rate screen recordings become 60 fps;
+     slow-motion clips play at 60.
+  2. **Size.** The upright size of the clip (the `preferredTransform` applied and moved back to
+     the origin), rounded down to even numbers, scaled down so the long side is at most 3840
+     (4K UHD). `ScreenSettings.resolution` stays `native`.
+  3. **Colour.** The composition carries BT.709 primaries, transfer function and matrix; the
+     reader asks for `420v`; every frame is tagged BT.709 before the HEVC `TrackWriter`. HDR is
+     tone-mapped by AVFoundation.
+  4. **Timestamps.** The first video frame's time is file time zero for both tracks; audio
+     before it is trimmed. The reader's time range ends at the video track's end, which is the
+     project's length. `t0_host_ns` is the host time when the re-encode started (it has no other
+     meaning for an import).
+  5. **Audio.** Every audio track mixed by `AVAssetReaderAudioMixOutput` to 48 kHz stereo float
+     LPCM, written by the AAC `TrackWriter` (`device_audio`, 192 kbit/s). A clip without sound
+     has no `device_audio` track.
+  6. **Title.** Imported projects are titled "Screen recording" or "Video".
+  7. **Failure.** A failed or cancelled import calls `recording_discard`, so nothing is left for
+     the recovery scan. Leaving the app during an import cancels it with a message (the encoder
+     cannot run in the background).
+  8. **Free space.** The export rule (`ExportSpaceCheck`): 500 MB plus the estimated size of the
+     re-encoded tracks (recorder bitrate × length), with the shortfall in the message.
+  9. **Screen recording or video.** Photos' `videoScreenRecording` subtype decides when the app
+     already has Photos read access; otherwise the button the user chose. The app never asks for
+     Photos read access for this.
+  10. **Add Yourself playback.** The player plays an `AVMutableComposition` of the main video and
+      every playable sound track, each inserted at its own file time, over the whole recording
+      (not the edited timeline: tracks are in recording time). `.sctrk` projects cannot be played.
+  11. **Start time.** `T` = now + 350 ms after the camera has started and the player has
+      prerolled; `recorder.arm(t0 = T)` then `setRate(1, time: .zero, atHostTime: T)`. Samples
+      before `T` and after `T + clip length` are dropped. Stop is allowed early.
+  12. **Headphones.** Wired, Bluetooth A2DP, LE and HFP outputs count as headphones. The audio
+      session is play-and-record (`.videoRecording`, A2DP allowed) during the take and restored
+      after; a route change during the take re-applies the rule at once.
+  13. **Simulator.** The synthetic source at 288×512 stands in for the front camera.
+  14. **Leaving the app during Add Yourself** stops the take and adds what was recorded (as a
+      recording does on "scene entered background", D.6); a camera interruption does the same.
+- **Alternatives:** Keeping the clip's own frame timing (variable rate): rejected, the plan asks
+  for constant project conventions. A custom compositor for tone mapping: unnecessary.
+  `AVAssetExportSession`: cannot write through the recorder's `TrackWriter`. Asking for Photos
+  read access to detect screen recordings: the plan says no Photos permission.
+- **Consequences:** Imports always cost a full re-encode (slow for long 4K clips; a ★ gate item).
+  Add Yourself records against the unedited recording.
+
+## ADR-029: How the Lab measures the audio clock, export, decode and two cameras
+
+- **Status:** Proposed (2026-12-01). Fills in docs/PLAN.md M0.9 to M0.12 and D.3 "Lab".
+- **Context:** The plan gives each Lab item a pass criterion but not how to measure it unattended
+  on a phone, where the results go, or what the simulator does.
+- **Evidence:** `editor-playhead` events carry only `{tl_ns, playing}` and reach Swift through
+  the event hub's hop to the main queue, so each reading carries delivery jitter of a few
+  milliseconds. The demo maker writes real `.mov` tracks at about real time in the simulator but
+  `.sctrk` tracks at once (`sctrk: true`). `ExportSettings.forFormat(.mp4)` with
+  `size: .long(1920)` and `upscale: true` plans 1920×1080 from the 1280×720 demo.
+  `EditorSession.start_export` remembers the settings in the export store. The simulator has no
+  cameras.
+- **Decision:**
+  (1) Audio clock: a `.sctrk` demo of the run length plus 3 s, `AVAudioSession` category
+  `.playback` and active, `audio_reset()`, `play` from 0; every `editor-playhead` with
+  `playing: true` is stamped with `DispatchTime` on arrival. Each reading's error is (playhead
+  moved) − (wall clock moved) since the first reading; readings are grouped into one-second
+  windows and the drift is the largest distance between a window's median and the first
+  window's (PASS within ±20 ms, with at least 5 readings a second). The 95th percentile of
+  readings around their window's median is shown as jitter, for information.
+  (2) Export: a real `.mov` demo (6 s in quick mode, 20 s otherwise), MP4/H.264/AAC at 30 fps,
+  1080p on a device and the demo's own 720p in the simulator, through `ExportRun`,
+  `ExportRunSource` and `ExportWriters.make`; speed is planned duration ÷ wall time from writer
+  start to completion. The file is checked with `AVURLAsset` against `ExportRun.info()`. The demo
+  project and the file are deleted afterwards. The "frame 0 within 4/255 of the engine's RGBA
+  render" check of M0.10 is not part of the item yet (no RGBA render of a single export frame is
+  exposed to Swift).
+  (3) Decode: 300 synthetic frames (`SyntheticFrameCode`, 30 fps, 10 s) written through the
+  recording `TrackWriter` (HEVC, BT.709) at 1920×1080 on a device and 640×360 in the simulator,
+  then `lab_decode(path)` in `lab.rs` opens it with `sc_av_apple::decoder()` and reads every
+  frame; PASS when all 300 decode at 30 fps or more. Peak memory (`phys_footprint`, sampled every
+  50 ms) is shown for information. `lab_decode` and `text_smoke` are free functions that touch no
+  engine state, so the Lab calls them from a detached task rather than through `EngineClient`.
+  (4) Two cameras: `CameraCaptureSource(.both, microphone, 30 fps)` through the real `Recorder`
+  and `EngineRecordingBackend`; hardware cost read right after start, the worst thermal state
+  sampled every second, track durations from `AVURLAsset` on each file in `tracks/`, frames and
+  dropped counts from the recorder's result. The take is deleted afterwards. In the simulator the
+  item reports NEEDS A DEVICE without running.
+  (5) Results: every run writes `Documents/Lab/<yyyy-MM-dd HH.mm.ss> <item or all>.json` (app
+  version, build, device model, iOS version, quick mode and each result with its numbers),
+  visible in the Files app.
+  (6) Quick mode shortens Audio clock and Two cameras to 10 s and Export to a 6 s demo;
+  `-scLab <item|all>` runs in quick mode.
+- **Alternatives:** Polling `state` for `playhead_tl_ns` (also crosses an actor hop, and blocks the
+  actor); a Rust-side wall-clock stamp in the event (changes a shared JSON shape, C.6); writing the
+  decode clip with the engine's Rust writers (the brief asks for TrackWriter/AVAssetWriter).
+- **Consequences:** The Export item changes the remembered export settings (as any export does).
+  The thermal criterion of M0.12 ("below serious after 5 minutes") is checked over the run length
+  only; the owner runs the full 60 s item five times or records for 5 minutes on the Record
+  screen to cover it.
+
+## ADR-030: The Lab's Render item draws its own 60 fps pattern instead of playing the demo
+
+- **Status:** Proposed (2026-12-01). Fills in docs/PLAN.md M0.8 (Spike S5, Lab item "Render").
+- **Context:** M0.8 asks for "an animated test pattern at 60 fps through the engine's compositor
+  into the Metal view of G.2" and the layer-2 brief passes at 55 fps or more for 5 s. The
+  suggested simplest path was to open the demo project in an `EditorSession`, attach the layer
+  and play.
+- **Evidence:** The demo project (`debug_make_demo`, `rust/sc-mobile/src/engine.rs`) is 30 fps
+  (`demo::FPS = 30`) and the editor's render loop (`editor_render.rs`) draws a new frame only when
+  the shown frame index `tl * fps / 1e9` changes, so playing it presents at most 30 frames a
+  second. Counting `frames_presented` or `editor-frame` events on that path can never reach 55
+  and the item would fail on every device.
+- **Decision:** `rust/sc-mobile/src/lab.rs` exports a `LabRender` object with its own render
+  thread and its own `Compositor` (`Backend::Auto`). It opens the same native `Sink` on the
+  `CAMetalLayer` that the editor uses and composites, every frame, an NV12 1280×720 screen layer
+  generated for that frame (a bar sweeping once a second and a flashing top band) plus an RGBA
+  square moved by an affine map, over a canvas-sized background, paced to at most 60 frames a
+  second (the surface is Fifo, so a 60 Hz display paces it too). `set_active(false)` returns once
+  the thread is parked; `detach` returns once the surface is dropped. The Lab measures five
+  one-second windows (PASS when the slowest is at least 55 fps), then parks the renderer exactly
+  as the resign-active path does, checks that no frame is presented for a second while parked
+  and that frames resume after `set_active(true)`. The Lab screen forwards
+  `willResignActive`/`didBecomeActive` to the renderer, keeps the pattern on screen after a
+  single Render run so the owner can rotate the device and leave and return, and counts those
+  cycles. The UI test backgrounds and foregrounds the app ten times and checks that the counter
+  still advances.
+- **Alternatives:** Playing the demo through the editor session (capped at 30 fps, see Evidence);
+  lowering the threshold to the project's frame rate (C.2 forbids weakening a check); adding an
+  `fps` argument to `debug_make_demo` (engine.rs belongs to another stream, and a 60 fps demo would
+  measure decoding as much as presenting).
+- **Consequences:** The Render item proves the compositor and the Metal surface at 60 fps and the
+  park/resume gate; decoding speed is proven separately by the Decode item. The renderer uses a
+  second GPU device while it runs; the Lab hides the pattern before the next item when running
+  all items.
+
+## ADR-031: Settings storage keys, resolution, and the generated licence list
+
+- **Status:** Proposed (2026-12-01). Fills in docs/PLAN.md D.8 "Settings" and M8.5.
+- **Context:** D.8 lists recording defaults, storage per project and About with licences and a
+  privacy policy, but not where the defaults live, which choices exist, or the licence file
+  format. Desktop `engine/docs/LICENSES.md` §2.2 generates notices with cargo-about as a release
+  artifact that is not checked in.
+- **Evidence:** `CameraCaptureSource.Options` has `mode` (both, back, front), `microphone` and
+  `fps`; frame sizes are fixed (1920×1080, front 1280×720 on the second rung of the two-camera
+  ladder), so resolution is not a choice the capture stack offers. `format(for:size:fps:multiCam:)`
+  accepts any frame rate the camera format supports. cargo-about 0.9.3 has a `json` template
+  helper and `--frozen`. `engine/assets/fonts` has 13 OFL texts and one Apache-2.0 text
+  (Special Elite). The sc-mobile graph for `aarch64-apple-ios` pulls in `uniffi`, `uniffi_core`,
+  `uniffi_macros`, `uniffi_internal_macros`, `uniffi_meta` and `uniffi_pipeline`, all MPL-2.0.
+- **Decision:** (1) Recording defaults are in `UserDefaults.standard`: `recording.mode` (String
+  `both`/`back`/`front`, default `both`), `recording.microphone` (Bool, default true),
+  `recording.fps` (Int 30 or 60, default 30); `RecordingDefaults.load()` turns them into
+  `CameraCaptureSource.Options` for the Record screen, reading missing or unknown values as the
+  defaults. Resolution is shown as "1080p HD", not stored. (2) Copy to Mac and Captions are rows
+  saying "Coming in a later version" until M9 and M10. (3) Storage lists each project's `bytes`
+  from the engine's `library` reply, largest first, a total, and
+  `volumeAvailableCapacityForImportantUsage`. (4) `scripts/licenses.sh` writes
+  `app/Resources/Licenses/licenses.json`, which is committed (the phone app has no CI release
+  staging step to make it): cargo-about runs offline with `scripts/licenses/about.toml` (the
+  rust/deny.toml allow list plus the six UniFFI crates under MPL-2.0) on sc-mobile for
+  `aarch64-apple-ios`, and the font licences are added from `engine/assets/fonts`. Texts are
+  stored once and indexed. The script fails if FFmpeg or gifski appears or UniFFI is missing.
+  (5) The privacy policy is the desktop's, rewritten for the phone: no network, recordings stay
+  on the device unless exported or copied, device backups include the app's documents.
+- **Alternatives:** A JSON blob under one key (harder for the record stream to read); a
+  resolution picker with one choice; generating the licence list at build time (cargo-about
+  takes about a minute and the Xcode build does not run cargo).
+- **Consequences:** `scripts/licenses.sh` must be re-run after an engine bump or any
+  `rust/Cargo.lock` change; the Settings unit test checks the bundled file has the fonts and
+  UniFFI and no FFmpeg or gifski. Native libraries compiled inside crates (Skia, FreeType,
+  HarfBuzz) are not in the list, as on the desktop (LICENSES.md §2.4).
+
+## ADR-032: The Swift fixture test maps each Rust fixture file by its exact name
+
+- **Status:** Proposed (2026-12-01). Fills in docs/PLAN.md G.4 and M1.3; replaces the key scheme
+  of docs/adr-drafts/mirrors-fixture-names.md, which the Rust tests did not follow.
+- **Context:** The Rust tests (`json_fixtures.rs`, `assemble_contract.rs`) write 96 fixtures under
+  the names docs/FFI.md and docs/FFI_RECORDING.md list (`app-library-item.json`,
+  `event-export-state-failed.json`, `roundtrip-editop-split.json`, `recording_begin_spec.json`).
+  The earlier Swift table keyed fixtures by `<key>[.<variant>]` and by Rust type name, so 81 of
+  them had no entry, and it still required the deleted `_placeholder.json`.
+- **Evidence:** `ls rust/sc-mobile/tests/fixtures | wc -l` is 96; before this change the fixture
+  suite reported 82 issues.
+- **Decision:** `MirrorFixtureTests.table` maps every fixture file name (without `.json`) to one
+  check: decode as a mirror type, decode as an event through `EngineEvent.decode` (an unknown
+  event fails), `null` for actions that reply nothing, or a strict round trip (decode with unknown
+  keys refused, encode, compare trees) for everything Swift sends back: `roundtrip-*`,
+  `app-default-camera-key` and `editor-background-image` (both are later sent inside ops), and the
+  recording specs (`recording_begin_spec`, `recording_begin_import_spec`,
+  `recording_finish_result`, `add_tracks_spec`). A fixture with no entry fails, and an entry with
+  no fixture fails, so the table and the folder stay equal. New mirrors for shapes that had none:
+  `PosterReply {path}`, `EditorOpen {project_dir}`, `ProjectRenamed {from,to,title}`,
+  `CaptionsAvailability {available}`; `editor-open` and `project-renamed` became typed
+  `EngineEvent` cases. Two recording mirrors live in `app/Sources/Capture/RecordingJSON.swift`,
+  which the Library stream does not own, and miss optional fields (`RecordingTrackSpec.device`,
+  `AddTracksTrack.video`/`audio`). Their fixtures run under `withKnownIssue`, which fails the
+  test as soon as the mirror is fixed, so the entry cannot outlive the gap.
+- **Alternatives:** Prefix rules (`roundtrip-editop-*` → `EditOp`): shorter, but a new fixture
+  would be checked by a guess instead of failing until someone chooses its mirror. Renaming the
+  Rust fixtures to the old key scheme: churn in Rust and docs for no gain.
+- **Consequences:** Adding a fixture in Rust means adding one line here in the same change. The
+  check was proven once: removing `border` from `CameraKey`'s coding keys failed
+  `roundtrip-camera-key`, `roundtrip-editop-set-camera-key` and
+  `roundtrip-editop-set-camera-static`.
+
+## ADR-033: App shell navigation, launch router and debug launch arguments
+
+- **Status:** Proposed (2026-12-02). Fills in docs/PLAN.md D.3 (launch-argument router), D.8
+  (Library row) and M1.4 where they are silent.
+- **Context:** D.8 names the screens and how each is presented but not who owns the navigation
+  state; the screens have fixed initializers (`LibraryScreen(app:)`, `RecordScreen(app:onDone:)`,
+  …) written by six parallel streams. D.3 lists `-scScreen link`, but there is no Link screen
+  before M9. M1.4's UI test must rename and delete the demo, and a UI test cannot uninstall the
+  app between runs, so leftovers from earlier runs change what the Library shows.
+- **Evidence:** app/Sources/App/{AppRouter,RootView,AppModel}.swift; app/UITests/LibraryUITests.swift;
+  engine/app/src/core.rs `after_recording`.
+- **Decision:**
+  - One `@Observable AppRouter` on `AppModel` (`app.router`) holds the `NavigationStack` path
+    (`.editor(projectDir:)`), at most one sheet (Import, Export, Settings, Lab) and at most one
+    full-screen cover (Record, Add Yourself). Opening one presentation closes the other, because
+    SwiftUI shows one at a time. Any screen can call `app.router.openEditor(dir)`,
+    `present(.export(projectDir:))` and so on; `RootView` renders the state.
+  - When Record, Import or Add Yourself finish with a project (`onDone(projectDir)`), the cover or
+    sheet closes and the editor opens on that project, as the desktop does after a recording
+    (`after_recording` in engine/app/src/core.rs opens the editor by default). `onDone(nil)`
+    (cancelled, discarded) only closes it and returns to where the user was.
+  - Sheets: Import and Export use the medium and large detents, Settings the large one; all three
+    use `.presentationSizing(.form)` so they are form sheets on iPad. Lab (debug builds) uses the
+    large detent.
+  - `-scScreen link` opens Settings, where D.8 puts "Copy to Mac", until M9 adds its own screen.
+    `-scScreen editor|export` open the newest project that is not still recording, after the demo
+    is made when `-scDemo 1` is also given; with no project they stay on the Library.
+  - `-scDemo 1` calls `debug_make_demo` with `{"title":"Demo"}` once, on the `EngineClient`
+    actor, unless a project titled "Demo" already exists. The default demo has no camera track,
+    so Add Yourself can be tried on it.
+  - New debug-only argument `-scFresh 1`: deletes every `.sc` folder in the projects folder before
+    the engine starts, so each UI test starts from an empty Library.
+  - The startup error (`AppModel.startupError`) replaces the whole UI with a
+    `ContentUnavailableView` that shows the engine's message.
+  - `-scTextSize` is applied only when given; before, the app pinned every other launch to the
+    `.large` text size, which ignored the user's Dynamic Type setting.
+- **Alternatives:** Navigation state inside `RootView` with closures passed down (every fixed
+  initializer would need new parameters); `NavigationSplitView` on iPad (D.8 keeps one stack and
+  changes only the grid); deleting projects through the engine in UI tests (needs the app running
+  first, and races the demo).
+- **Consequences:** Other streams present screens through `app.router` rather than their own
+  `.sheet` on the Library. `-scFresh 1` destroys data and exists only in debug builds.
+
+## ADR-034: Library layout, posters and wording on the phone
+
+- **Status:** Proposed (2026-12-02). Fills in docs/PLAN.md D.8 (Library) and D.6 (memory warning).
+- **Context:** D.8 asks for a two-column grid on compact width with title, length, date and the
+  badges "Recovered" and "On your Mac", a long-press menu and a delete confirmation. It is silent
+  on the poster shape, what happens at accessibility text sizes, how "On your Mac" is known
+  before M9, and the wording; the desktop Library (engine/ui/src/routes/Library.svelte) is the
+  reference.
+- **Evidence:** desktop `.poster { aspect-ratio: 16 / 10; object-fit: contain }`, `whenLabel`,
+  `formatElapsed`, the "Recording"/"Recovered"/"Damaged" state labels and the "Move to Trash"
+  dialog; docs/FFI.md (`library_trash` deletes for good, `poster` fails while inactive).
+- **Decision:**
+  - Grid: two flexible columns at compact width, one column at accessibility text sizes (two
+    columns of 170 pt cannot hold a title at the largest size without clipping), adaptive columns
+    of at least 220 pt (320 pt at accessibility sizes) at regular width. Posters are 16:10, the
+    picture fitted on black, the length in a capsule in the corner, as on the desktop.
+  - Badges sit under the title as capsules with a symbol and a word: "Recording", "Recovered",
+    "Damaged" (the desktop's states) and "On your Mac". "On your Mac" reads an optional `on_mac`
+    key of the library item; nothing writes it before M9, so it is hidden until then. M9 must
+    emit the key under that name (or change this mirror field).
+  - Dates use the desktop's "Today 10:00" / "Yesterday 10:00" / "Dec 1, 2026 10:00"; lengths use
+    `formatElapsed` (`0:06`, `1:02:03`). VoiceOver reads "title, 6 seconds, date, badges".
+  - Contrast and targets (checked by `performAccessibilityAudit`): the app's red accent is under
+    4.5:1 on white for body text, so Import is an outlined capsule with primary-colour text
+    beside the filled red Record button (white semibold title3 text, large text, 3:1), and the
+    date line uses the label colour at 72 % rather than `.secondary`. Settings and Lab are
+    framed 44 pt images in the toolbar; on iOS 26 the toolbar reports a 36 pt high content
+    frame inside a 44 pt glass platter, so the UI test proves the 44 pt target by tapping 3 pt
+    outside that frame.
+  - Each card is a plain-style `Button` with the context menu, not a tap gesture: with a tap
+    gesture the end of a long press could also open the editor under the menu.
+  - Long-press menu: Edit, Export, Rename, Add Yourself, Delete. All but Delete's confirmation
+    are disabled while a take is being written; Add Yourself is disabled when the project already
+    has a camera track or is damaged (the `add_tracks` preconditions). The same actions are
+    VoiceOver custom actions.
+  - Rename: an alert with a text field ("Rename Recording"), trimmed, at most 100 characters (the
+    desktop field's limit); an empty or unchanged name does nothing.
+  - Delete: a confirmation dialog "Delete “title”?" with "Its recording and edits are deleted
+    from this device. This can’t be undone. Videos you exported are kept." The phone has no
+    Trash, so the desktop's "Move to Trash" wording would be untrue.
+  - Posters: `app("poster")` gives the PNG path; Swift decodes it off the main actor
+    (`preparingForDisplay`) and keeps it in an `NSCache` keyed by folder, `modified_s`, state and
+    length. While the app is inactive the engine refuses to render, and the earlier
+    `thumbs/poster-v1.png` is used if it exists. The cache empties on `.scDropImageCaches`.
+  - The list reloads on `library-changed` and `project-renamed`, every time the screen appears
+    (returning from the editor), on pull to refresh, and after each action.
+- **Alternatives:** Badges over the poster (they cover the picture and clip at large sizes);
+  square posters (most canvases are 16:9 or 9:16, and the desktop uses 16:10); an action sheet
+  for rename (no text field).
+- **Consequences:** M9 owns writing `on_mac`. Engine error text (`ScError.Message`) is shown as
+  is; `EngineErrorText.of` unwraps it, because UniFFI's `errorDescription` is a debug dump.
+
+## ADR-035: Scene lifecycle through UIKit notifications, audio session in one coordinator
+
+- **Status:** Proposed (2026-12-02). Fills in docs/PLAN.md D.6 and trap 18.
+- **Context:** D.6 requires `set_active(false)` to return before the scene finishes resigning
+  active, `set_active(true)` + `audio_reset()` + a re-attach when it becomes active,
+  `memory_warning()` plus dropping Swift caches on a memory warning, and `audio_reset()` after
+  an interruption or route change; only Swift touches `AVAudioSession`, and the recorder needs
+  `.playAndRecord` while recording.
+- **Evidence:** SwiftUI's `scenePhase` changes arrive through a later view update, while
+  `UIApplication.willResignActiveNotification` is posted synchronously on the main thread before
+  the app resigns; the app declares one scene (`UIApplicationSupportsMultipleScenes` false).
+  docs/FFI.md says `set_active` is main-thread safe.
+- **Decision:** `AppLifecycle` (App/) observes the three UIApplication notifications with
+  `queue: nil`, so `set_active(false)` runs synchronously inside will-resign-active. Became active:
+  `set_active(true)`, `audio_reset()` (on the `EngineClient` actor), then
+  `Notification.Name.scReattachPreview`, which preview owners use to re-attach or resize their
+  `MetalLayerView`. Memory warning: `memory_warning()`, then `.scDropImageCaches`.
+  `AudioSessionCoordinator.shared` (Common/) sets `.playback` / `.default` at launch without
+  activating the session (opening the app never stops other audio), resets audio on interruption
+  end, route changes (except category changes it made itself) and media-services reset, and
+  offers `beginRecording()` (`.playAndRecord`, `.videoRecording`, speaker and Bluetooth A2DP) and
+  `endRecording()` for the recorder and Add Yourself, plus `headphonesConnected`.
+- **Alternatives:** `scenePhase` (asynchronous, too late for trap 16); each stream configuring
+  `AVAudioSession` itself (the categories would fight).
+- **Consequences:** The Record and Add Yourself streams call `beginRecording()`/`endRecording()`
+  instead of setting the category. Background handling (finalize a take, pause export, stop the
+  link) stays in those streams, which observe `didEnterBackgroundNotification` themselves.
+
+## ADR-036: Pause, resume and stop read the clock inside the recorder's lock
+
+- **Status:** Accepted (agent draft, layer 2 record stream; numbered by the integrator).
+- **Context:** `RecorderTests.recordsWithAPauseAndFinishes` failed under machine load:
+  `main.frames + main.dropped` was 63 where the test allowed at most
+  `floor((stop − t0 − paused) / frameNs) + 1 = 62`.
+- **Evidence:** two separate causes.
+  1. *Code.* `Recorder.pause()`, `resume()` and the stop read `HostTime.nowNs()` before taking the
+     lock that `captureVideo`/`captureAudio` hold while judging a sample. Under load the recorder
+     queue could judge a frame presented after the press but before the pause was recorded: the
+     frame was kept with `rec = h − t0` and the next frame after Resume got an earlier `rec`
+     (the writer then counted it dropped), so one extra frame was counted at the pause edge.
+     Resume had the mirror race (a frame after the resume dropped as "paused").
+  2. *Test model.* The synthetic main frames sit on the grid `t0 + k × frameNs`, and the recorder
+     keeps exactly the grid points in `[t0, pause start)` and `[pause end, stop)`. Each span
+     rounds up on its own, so the correct count is between `floor(total)` and
+     `floor(total) + 2`; the test's `± 1` around `floor` was wrong even with a perfect recorder
+     (spans of 30.1 and 30.1 frames keep 31 + 31 = 62 frames, `floor(60.2) + 1 = 61`).
+- **Decision:** pause, resume and stop now read the host clock while holding the lock. A sample
+  judged before the press therefore has a presentation time before the press (samples are
+  delivered after they are presented), so no sample crosses an edge. The test computes the exact
+  number of grid points in each kept span (`RecorderTests.gridFramesKept`, itself unit-tested)
+  and requires `frames + dropped` to equal it, with no tolerance.
+- **Alternatives:** widening the tolerance to `+ 2` (hides the race); stamping the pause with the
+  host time of the last judged frame (couples the clock to one track).
+- **Consequences:** the pause edge is exact to the nanosecond of the press for every track; a
+  regression shows up as a count mismatch, not a flake.
+
+## ADR-037: How a crashed take reaches the Library, and how it is tested
+
+- **Status:** Accepted (agent draft, layer 2 record stream; numbered by the integrator).
+- **Context:** docs/PLAN.md M2.7: a take interrupted by a crash appears in the Library with
+  "Recovered"; the check is a simulator test that kills the app mid-take and relaunches.
+- **Evidence:** `assemble::begin` writes `project.json` in state `recording` before the first
+  frame; `Engine::start` removes stale `.lock` files and runs `sc_record::recovery::scan`, which
+  rewrites the state to `recovered`; `library` reports `state` from `project.json`, and docs/FFI.md
+  says to badge "Recovered" when `state == "recovered"`. The phone's track files are fragmented
+  QuickTime with one-second fragments, so a killed writer leaves every finished fragment
+  readable. `RecordEngineTests.aTakeCutShortByACrashIsRecoveredAtTheNextLaunch` (real engine,
+  writers never finished, a second `Engine` on the same folders) and the UI test
+  `RecordFlowTests.testATakeCutShortByKillingTheAppIsRecovered` (`XCUIApplication.terminate()`
+  mid-take, relaunch) both find the take `recovered`.
+- **Decision:** no Rust change: the existing launch scan already marks the Library JSON. The
+  Record screen does nothing at launch. The UI test reads the app's `project.json` from the
+  simulator's container (the runner finds the app's container by its metadata plist), so it does
+  not depend on the Library screen's accessibility identifiers.
+- **Alternatives:** a debug launch argument that lists the Library on the Record screen (test
+  code in the product); a Rust journal for recovery (not needed, G.1).
+- **Consequences:** the "Recovered" badge itself is the Library screen's job; what this stream
+  guarantees is that the item's `state` is `recovered`. Up to the last second of a crashed take
+  (the unfinished fragment) is lost.
+
+## ADR-038: Record screen behaviour the plan leaves open
+
+- **Status:** Accepted (agent draft, layer 2 record stream; numbered by the integrator).
+- **Context:** docs/PLAN.md D.6, D.8 (Record row) and M2.6 fix the Record screen's controls and
+  the lifecycle rules, but not: what happens when the camera or microphone is refused, what the
+  user sees after an automatic stop, how the preview and level meter get samples, who configures
+  `AVAudioSession`, how the orientation lock reaches UIKit, and how the simulator records.
+- **Evidence:** the desktop recording bar (`engine/ui/src/routes/Bar.svelte`) uses "Recording",
+  "Paused", "Pause recording", "Resume recording", "Stop recording" and `formatElapsed`
+  (`engine/ui/src/lib/format.ts`); its onboarding treats camera and microphone as separate,
+  optional permissions. AVFoundation's capture session reconfigures the app audio session unless
+  `automaticallyConfiguresApplicationAudioSession` is false. iPadOS ignores
+  `requestGeometryUpdate` orientation masks for resizable windows. `UIApplication` asks the app
+  delegate's `application(_:supportedInterfaceOrientationsFor:)` for the allowed orientations;
+  a SwiftUI `App` has no delegate unless one is adapted. app/Tests/Record/RecordModelTests.swift
+  and RecordEngineTests.swift exercise each rule below.
+- **Decision:**
+  1. **Permissions.** An explainer card comes before each system prompt (camera, then
+     microphone). The camera is required: refusing shows "Camera access is off" with Open
+     Settings (`UIApplication.openSettingsURLString`) and Close; "Not Now" on the camera
+     explainer closes the screen. The microphone is optional: "Record Without Sound" or a refusal
+     records without a `mic` track, the microphone toggle stays off and tapping it explains how
+     to allow it in Settings.
+  2. **Modes.** Both, Back, Front; Both only when `AVCaptureMultiCamSession.isMultiCamSupported`
+     (the synthetic source always offers it). Mode and microphone are chosen before a take and
+     fixed during it (each change builds a new capture source).
+  3. **Refusals before a take.** Under 500 MB free (`Recorder.minimumFreeBytes`) Record shows
+     "Not enough storage to record. At least 500 MB must be free; N is free now." and does not
+     start; thermal `.critical` shows "Your device is too hot to record. Let it cool down, then
+     try again.". During a take the recorder's own rules apply (ADR capture-recorder).
+  4. **After the take.** A user stop, and a stop because the scene entered the background (inside
+     a `UIApplication` background task), call `onDone(dir)` at once. An automatic stop
+     (interruption, heat, storage) shows its message on a "Your take is saved" card with Open
+     Recording, which then calls `onDone(dir)`, so the message is read before the editor opens.
+     Close is hidden while a take runs; leaving the screen mid-take stops and saves it. A failure
+     while saving leaves the take for the recovery scan and says so.
+  5. **Preview and level.** Before a take, a `PreviewFeed` is the source's sink (synthetic frames
+     to an `AVSampleBufferDisplayLayer`, microphone peaks to the meter); Record stops the source
+     and the recorder starts it again with itself as sink and the feed as its tap
+     (`Recorder.setTap`). Camera previews are `AVCaptureVideoPreviewLayer`s connected by
+     `CameraCaptureSource.attachPreview` (explicit connections in a multi-cam session; the front
+     preview mirrored) and rotated by an `AVCaptureDevice.RotationCoordinator` per layer. The
+     other camera is a circular bubble dragged to the nearest corner, with a VoiceOver action
+     "Move to next corner". The level meter is hidden from VoiceOver (an 8-point bar fails the
+     44-point hit-area audit); VoiceOver reads the level in the microphone button's value
+     ("On, level 40 percent"). The bubble keeps clear of the safe area and of the controls, whose
+     heights are measured (they grow with the text size). The mode picker and the status pill
+     use one layout (`RowOrColumn`) that is a row when it fits and a column otherwise, so their
+     buttons keep their identity when the text size changes (`ViewThatFits` swaps whole
+     subtrees, which the Dynamic Type accessibility audit reports as unsupported).
+  6. **Audio session.** No app-wide audio session coordinator exists yet, so
+     `Record/RecordAudioSession.swift` sets `.playAndRecord` with `.videoRecording` while the
+     screen has the microphone on and restores the previous category on leaving. The capture
+     sessions use the app's audio session and never configure it
+     (`automaticallyConfiguresApplicationAudioSession = false`). With the synthetic source the
+     audio session is left alone (no microphone prompt in the simulator).
+  7. **Orientation lock.** `OrientationLock` locks to the current interface orientation when
+     Record is pressed and unlocks when the take ends or fails. It asks the scene to re-read its
+     orientations (`setNeedsUpdateOfSupportedInterfaceOrientations`,
+     `requestGeometryUpdate`), and `OrientationLockAppDelegate` returns the lock from
+     `application(_:supportedInterfaceOrientationsFor:)`; the app adopts it with
+     `@UIApplicationDelegateAdaptor`. Where iPadOS ignores the request (resizable windows) the
+     take is still upright, because the capture rotation is frozen while recording.
+  8. **Simulator.** The simulator always uses `SyntheticCaptureSource` (device builds with the
+     DEBUG argument `-scSyntheticCamera 1` too), sized for the interface orientation (288×512 or
+     512×288, a 192×192 bubble) so the simulator's software HEVC encoder keeps up. DEBUG
+     arguments `-scRecordStart 1` (start once ready) and `-scRecordPermissions explain|denied`
+     (fake answers) make every state reachable for screenshots and UI tests.
+  9. **Settings defaults.** The screen starts from the recording defaults Settings stores
+     (`RecordingDefaults`, UserDefaults keys `recording.mode`, `recording.microphone`,
+     `recording.fps`), read once when the screen opens. A saved Both on a device without
+     multi-cam starts on Back. Microphone off in Settings means no microphone explainer or
+     prompt until the user turns the microphone on here. The frame rate is used for every
+     source (camera and synthetic) and is not changed on this screen. A camera or microphone
+     choice made with the Record screen's own buttons is saved back as the new default, as the
+     desktop's recording panel saves its choices (`engine/ui/src/routes/Panel.svelte`,
+     `api.setSettings`); a microphone turned off by a refusal or by "Record Without Sound" is
+     not a choice and is not saved.
+- **Alternatives:** opening the editor straight after an automatic stop (the message would be
+  lost); requiring the microphone (a refused microphone would block recording entirely); letting
+  the capture session configure the audio session (it would override `.videoRecording` and fight
+  the editor's playback session); locking orientation with a custom hosting controller (the
+  screen is presented by SwiftUI, whose hosting controller is not ours to subclass).
+- **Consequences:** the orientation lock only holds once `SimpleCaptureApp` adopts
+  `OrientationLockAppDelegate`. When an app-wide audio session coordinator lands,
+  `RecordAudioSession` should delegate to it. Camera preview, rotation and the microphone level
+  on real hardware are ★ gate items (M2).
