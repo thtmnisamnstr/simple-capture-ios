@@ -106,6 +106,9 @@ targets:
     platform: iOS
     sources:
       - path: Tests
+      - path: ../rust/sc-mobile/tests/fixtures
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: SimpleCapture
     settings:
