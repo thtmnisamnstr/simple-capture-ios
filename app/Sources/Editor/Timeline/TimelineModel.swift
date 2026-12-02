@@ -1,0 +1,138 @@
+import Foundation
+
+/// What the timeline view draws. It is independent of the engine document: the editor maps the
+/// engine's `Doc` and `editor-media` state onto it, and the view reports intents back instead of
+/// changing it.
+nonisolated struct TimelineModel: Equatable, Sendable {
+    /// Clips of the main (screen or video) track, in order.
+    var clips: [TimelineClip] = []
+    /// Clips of the camera track, or nil when the project has no camera overlay. While the
+    /// screen and camera are linked these are the same clips as `clips`.
+    var cameraClips: [TimelineClip]?
+    /// Whether cuts and moves apply to the screen and camera together.
+    var linked = true
+    var text: [TimelineSpanItem] = []
+    /// One item per place a blur or black box shows on the timeline (see `TimelineMath.onTimeline`).
+    var blurs: [TimelineSpanItem] = []
+    var audio: [TimelineAudioLane] = []
+    var thumbs: TimelineThumbs?
+    var cameraThumbs: TimelineThumbs?
+    /// Timeline positions of camera keyframes.
+    var cameraKeyMarks: [Int64] = []
+    /// Shaded spans, such as the silences the Remove Silences panel found.
+    var marks: [TimelineRange] = []
+    /// A selected time range, if any.
+    var range: TimelineRange?
+    var selection: Set<TimelineItemRef> = []
+    var playheadNs: Int64 = 0
+    /// Zoom in points per second of timeline.
+    var pxPerSec: Double = 40
+    var snapping = true
+    /// The lane the compact layout shows besides video and sound (for example `.text` while the
+    /// text tool is open). When nil, the lane of the selection is shown.
+    var focusLane: TimelineLaneKind?
+
+    var starts: [Int64] { TimelineMath.starts(clips) }
+    var cameraStarts: [Int64] { cameraClips.map(TimelineMath.starts) ?? [] }
+    var durationNs: Int64 { starts.last ?? 0 }
+
+    func clips(for kind: TimelineItemKind) -> [TimelineClip] {
+        kind == .cameraClip ? (cameraClips ?? []) : clips
+    }
+
+    func isSelected(_ ref: TimelineItemRef) -> Bool { selection.contains(ref) }
+}
+
+nonisolated struct TimelineRange: Hashable, Sendable {
+    var startNs: Int64
+    var endNs: Int64
+}
+
+nonisolated enum TimelineItemKind: String, Hashable, Sendable {
+    case clip
+    case cameraClip
+    case text
+    case blur
+}
+
+/// Names one thing on the timeline. Blur items name the blur box, not its appearance.
+nonisolated struct TimelineItemRef: Hashable, Sendable {
+    var kind: TimelineItemKind
+    var id: String
+
+    static func clip(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .clip, id: id) }
+    static func cameraClip(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .cameraClip, id: id) }
+    static func text(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .text, id: id) }
+    static func blur(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .blur, id: id) }
+}
+
+/// A text item or one appearance of a blur box, in timeline time.
+nonisolated struct TimelineSpanItem: Hashable, Sendable, Identifiable {
+    nonisolated enum Style: String, Hashable, Sendable {
+        case text
+        case blur
+        case black
+    }
+
+    /// Unique among the lane's items (a blur box shown twice has ids `box#0` and `box#1`).
+    var id: String
+    /// The text item or blur box this is part of; selection and edits name this.
+    var ownerID: String
+    var startTlNs: Int64
+    var endTlNs: Int64
+    /// Text content (first line is shown); empty for blur boxes.
+    var label: String = ""
+    var style: Style = .text
+
+    /// Items for each place blur box `id` shows on the timeline, as the desktop lane does.
+    static func blurItems(
+        id: String, startRecNs: Int64, endRecNs: Int64, black: Bool, clips: [TimelineClip]
+    ) -> [TimelineSpanItem] {
+        TimelineMath.onTimeline(clips, startRecNs: startRecNs, endRecNs: endRecNs).enumerated().map {
+            k, span in
+            TimelineSpanItem(
+                id: "\(id)#\(k)", ownerID: id, startTlNs: span.0, endTlNs: span.1,
+                style: black ? .black : .blur)
+        }
+    }
+}
+
+/// Which thumbnails exist (the desktop `Thumbs`): one every `stepMs` of recording time,
+/// `count` in all, each `w` by `h` pixels; `ready` lists the ones written so far.
+nonisolated struct TimelineThumbs: Hashable, Sendable {
+    var stepMs: Int
+    var count: Int
+    var w: Int
+    var h: Int
+    var ready: Set<Int>
+}
+
+/// A sound lane: waveform peaks (0...255, one per 10 ms of recording time) drawn under the
+/// clips of the track it plays with.
+nonisolated struct TimelineAudioLane: Hashable, Sendable, Identifiable {
+    nonisolated enum Follows: Hashable, Sendable {
+        case main
+        case camera
+    }
+
+    var id: String
+    var title: String
+    var peaks: [UInt8]
+    var follows: Follows = .main
+    var muted = false
+}
+
+nonisolated enum TimelineLaneKind: Hashable, Sendable {
+    case text
+    case blur
+    case video
+    case camera
+    case audio(String)
+}
+
+/// Compact for iPhone-width windows (video, sound, and the lane in focus); tall for regular
+/// width (every lane at once).
+nonisolated enum TimelineLayoutStyle: Hashable, Sendable {
+    case compact
+    case tall
+}
