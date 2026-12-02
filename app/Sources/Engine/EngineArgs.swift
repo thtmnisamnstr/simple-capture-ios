@@ -1,0 +1,73 @@
+import Foundation
+
+/// Argument objects for `Engine.app(action, args_json)` and `EditorSession.call(action,
+/// args_json)`, in the shapes the desktop dispatchers read (engine/app/src/editor.rs, about.rs,
+/// exports.rs). Each returns JSON text; times are whole nanoseconds.
+nonisolated enum EngineArgs {
+    static let none = "{}"
+
+    // MARK: app
+
+    static func libraryItem(name: String) throws -> String {
+        try EngineJSON.args(["name": name])
+    }
+
+    static func libraryRename(name: String, title: String) throws -> String {
+        try EngineJSON.args(["name": name, "title": title])
+    }
+
+    static func libraryTrash(name: String) throws -> String {
+        try EngineJSON.args(["name": name])
+    }
+
+    static func poster(name: String) throws -> String {
+        try EngineJSON.args(["name": name])
+    }
+
+    static func exportPresetSave(name: String, settings: ExportSettings) throws -> String {
+        try EngineJSON.args(["name": name, "settings": settings])
+    }
+
+    static func exportPresetDelete(name: String) throws -> String {
+        try EngineJSON.args(["name": name])
+    }
+
+    // MARK: editor session
+
+    /// `coalesce`: edits with the same key merge into one undo step (a drag).
+    static func edit(_ op: EditOp, coalesce: String? = nil) throws -> String {
+        try EngineJSON.args(["op": op, "coalesce": coalesce])
+    }
+
+    static func copy(_ range: Selection) throws -> String {
+        try EngineJSON.args(["range": range])
+    }
+
+    static func cut(_ range: Selection) throws -> String {
+        try EngineJSON.args(["range": range])
+    }
+
+    static func paste(at tl_ns: Int64) throws -> String {
+        try EngineJSON.args(["at_tl_ns": tl_ns])
+    }
+
+    static func play(from tl_ns: Int64? = nil) throws -> String {
+        try EngineJSON.args(["from_tl_ns": tl_ns])
+    }
+
+    static func silences(threshold_db: Double?, min_ms: Int64, pad_ms: Int64? = nil) throws -> String {
+        try EngineJSON.args(["threshold_db": threshold_db, "min_ms": min_ms, "pad_ms": pad_ms])
+    }
+
+    static func rename(title: String) throws -> String {
+        try EngineJSON.args(["title": title])
+    }
+
+    static func backgroundImage(path: String) throws -> String {
+        try EngineJSON.args(["path": path])
+    }
+
+    static func exportEstimate(_ settings: ExportSettings) throws -> String {
+        try EngineJSON.args(["settings": settings])
+    }
+}

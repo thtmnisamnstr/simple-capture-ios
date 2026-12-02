@@ -1,0 +1,382 @@
+import Foundation
+
+// The editor's document and the `EditorSession.call` shapes, ported from
+// engine/ui/src/lib/editor.ts and checked against sc_core::edit (engine/crates/core/src/edit.rs)
+// and the desktop session (engine/app/src/editor.rs, editor_render.rs, editor_media.rs).
+
+// MARK: - Document
+
+/// The editable part of a project (sc_core::edit::Doc). Swift never re-serializes a whole Doc to
+/// Rust (trap 13); it sends `EditOp`s.
+nonisolated struct Doc: Hashable, Sendable {
+    var edl: Edl
+    /// The camera's own clips once unlinked from the screen; `nil` while it follows `edl`.
+    var camera_edl: Edl? = nil
+    var text: [TextItem]
+    var redactions: [Redaction] = []
+    var camera_layout: CameraLayout
+    var audio_mix: [String: AudioMixEntry]
+    var output: Output
+
+    /// True while the camera follows the screen's clips.
+    var linked: Bool { camera_edl == nil }
+
+    /// The clips the camera and the microphone play.
+    var cameraClips: Edl { camera_edl ?? edl }
+}
+
+nonisolated extension Doc: Codable {
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case edl, camera_edl, text, redactions, camera_layout, audio_mix, output
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        edl = try c.decode(Edl.self, forKey: .edl)
+        camera_edl = try c.decodeIfPresent(Edl.self, forKey: .camera_edl)
+        text = try c.decode([TextItem].self, forKey: .text)
+        redactions = try c.decodeIfPresent([Redaction].self, forKey: .redactions) ?? []
+        camera_layout = try c.decode(CameraLayout.self, forKey: .camera_layout)
+        audio_mix = try c.decode([String: AudioMixEntry].self, forKey: .audio_mix)
+        output = try c.decode(Output.self, forKey: .output)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(edl, forKey: .edl)
+        try c.encode(camera_edl, forKey: .camera_edl)
+        try c.encode(text, forKey: .text)
+        try c.encode(redactions, forKey: .redactions)
+        try c.encode(camera_layout, forKey: .camera_layout)
+        try c.encode(audio_mix, forKey: .audio_mix)
+        try c.encode(output, forKey: .output)
+    }
+}
+
+// MARK: - Edit operations
+
+/// One of the two picture tracks (sc_core::edit::Track; TypeScript `Track`).
+nonisolated enum Track: String, Codable, Hashable, Sendable, CaseIterable {
+    case screen
+    case camera
+}
+
+/// Which end of a clip a trim moves (sc_core::edit::Edge; not `Edge`, which SwiftUI owns).
+nonisolated enum TrimEdge: String, Codable, Hashable, Sendable, CaseIterable {
+    case start
+    case end
+}
+
+/// Clips and text lifted out by copy or cut (sc_core::edit::Clipboard). Text times are relative
+/// to the start of the copied piece.
+nonisolated struct Clipboard: Hashable, Sendable {
+    var clips: [Clip]
+    var text: [TextItem]
+    var track: Track? = nil
+}
+
+nonisolated extension Clipboard: Codable {
+    enum CodingKeys: String, CodingKey { case clips, text, track }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        clips = try c.decode([Clip].self, forKey: .clips)
+        text = try c.decode([TextItem].self, forKey: .text)
+        track = try c.decodeIfPresent(Track.self, forKey: .track)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(clips, forKey: .clips)
+        try c.encode(text, forKey: .text)
+        try c.encodeIfPresent(track, forKey: .track)
+    }
+}
+
+/// One user edit, in the serde shape of sc_core::edit::EditOp: internally tagged by `"op"`
+/// (`{"op":"split","at_tl_ns":…,"track":null}`). Associated-value labels are the JSON keys.
+nonisolated enum EditOp: Hashable, Sendable {
+    /// Splits every track at the time, or only `track` once the camera is unlinked.
+    case split(at_tl_ns: Int64, track: Track? = nil)
+    case trim(clip_id: String, edge: TrimEdge, rec_ns: Int64)
+    case deleteRange(a_tl_ns: Int64, b_tl_ns: Int64)
+    /// Ripple-deletes every `(start, end)` timeline range at once, as one edit.
+    case deleteRanges(ranges: [TimeSpanNs])
+    case deleteClips(ids: [String])
+    /// Sent by Rust's own `paste` action; Swift uses the `paste` action instead.
+    case paste(at_tl_ns: Int64, clipboard: Clipboard)
+    case duplicate(ids: [String])
+    case moveClip(id: String, to_index: Int)
+    case setSpeed(ids: [String], speed: Speed)
+    case setMuted(ids: [String], muted: Bool)
+    case setCameraKey(overlay_id: String, key: CameraKey)
+    case deleteCameraKey(overlay_id: String, t_rec_ns: Int64)
+    /// One fixed placement, `key` at time 0, for the whole recording.
+    case setCameraStatic(overlay_id: String, key: CameraKey)
+    case setTrackMix(track_id: String, gain_db: Double, muted: Bool)
+    case setCanvas(canvas: ProjectCanvas)
+    case upsertText(item: TextItem)
+    case deleteText(ids: [String])
+    case upsertRedaction(item: Redaction)
+    case deleteRedactions(ids: [String])
+    /// Linking drops the camera's own clips; unlinking gives the camera a copy to edit alone.
+    case setLinked(linked: Bool)
+    /// Moves an unlinked clip along its track, as far as its neighbours allow.
+    case slideClip(id: String, by_tl_ns: Int64)
+    /// One recorded section's own framing; `nil` goes back to the canvas default.
+    case setSegmentFraming(segment_id: String, framing: SegmentFraming?)
+
+    /// The `"op"` tag.
+    var op: String {
+        switch self {
+        case .split: "split"
+        case .trim: "trim"
+        case .deleteRange: "delete_range"
+        case .deleteRanges: "delete_ranges"
+        case .deleteClips: "delete_clips"
+        case .paste: "paste"
+        case .duplicate: "duplicate"
+        case .moveClip: "move_clip"
+        case .setSpeed: "set_speed"
+        case .setMuted: "set_muted"
+        case .setCameraKey: "set_camera_key"
+        case .deleteCameraKey: "delete_camera_key"
+        case .setCameraStatic: "set_camera_static"
+        case .setTrackMix: "set_track_mix"
+        case .setCanvas: "set_canvas"
+        case .upsertText: "upsert_text"
+        case .deleteText: "delete_text"
+        case .upsertRedaction: "upsert_redaction"
+        case .deleteRedactions: "delete_redactions"
+        case .setLinked: "set_linked"
+        case .slideClip: "slide_clip"
+        case .setSegmentFraming: "set_segment_framing"
+        }
+    }
+}
+
+nonisolated extension EditOp: Codable {
+    enum CodingKeys: String, CodingKey {
+        case op, at_tl_ns, track, clip_id, edge, rec_ns, a_tl_ns, b_tl_ns, ranges, ids, clipboard
+        case id, to_index, speed, muted, overlay_id, key, t_rec_ns, track_id, gain_db, canvas, item
+        case linked, by_tl_ns, segment_id, framing
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func v<T: Decodable>(_ k: CodingKeys) throws -> T { try c.decode(T.self, forKey: k) }
+        switch try c.decode(String.self, forKey: .op) {
+        case "split":
+            self = .split(
+                at_tl_ns: try v(.at_tl_ns), track: try c.decodeIfPresent(Track.self, forKey: .track))
+        case "trim": self = .trim(clip_id: try v(.clip_id), edge: try v(.edge), rec_ns: try v(.rec_ns))
+        case "delete_range": self = .deleteRange(a_tl_ns: try v(.a_tl_ns), b_tl_ns: try v(.b_tl_ns))
+        case "delete_ranges": self = .deleteRanges(ranges: try v(.ranges))
+        case "delete_clips": self = .deleteClips(ids: try v(.ids))
+        case "paste": self = .paste(at_tl_ns: try v(.at_tl_ns), clipboard: try v(.clipboard))
+        case "duplicate": self = .duplicate(ids: try v(.ids))
+        case "move_clip": self = .moveClip(id: try v(.id), to_index: try v(.to_index))
+        case "set_speed": self = .setSpeed(ids: try v(.ids), speed: try v(.speed))
+        case "set_muted": self = .setMuted(ids: try v(.ids), muted: try v(.muted))
+        case "set_camera_key": self = .setCameraKey(overlay_id: try v(.overlay_id), key: try v(.key))
+        case "delete_camera_key":
+            self = .deleteCameraKey(overlay_id: try v(.overlay_id), t_rec_ns: try v(.t_rec_ns))
+        case "set_camera_static": self = .setCameraStatic(overlay_id: try v(.overlay_id), key: try v(.key))
+        case "set_track_mix":
+            self = .setTrackMix(track_id: try v(.track_id), gain_db: try v(.gain_db), muted: try v(.muted))
+        case "set_canvas": self = .setCanvas(canvas: try v(.canvas))
+        case "upsert_text": self = .upsertText(item: try v(.item))
+        case "delete_text": self = .deleteText(ids: try v(.ids))
+        case "upsert_redaction": self = .upsertRedaction(item: try v(.item))
+        case "delete_redactions": self = .deleteRedactions(ids: try v(.ids))
+        case "set_linked": self = .setLinked(linked: try v(.linked))
+        case "slide_clip": self = .slideClip(id: try v(.id), by_tl_ns: try v(.by_tl_ns))
+        case "set_segment_framing":
+            self = .setSegmentFraming(
+                segment_id: try v(.segment_id),
+                framing: try c.decodeIfPresent(SegmentFraming.self, forKey: .framing))
+        case let other:
+            throw DecodingError.dataCorruptedError(
+                forKey: .op, in: c, debugDescription: "unknown edit op \(other)")
+        }
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(op, forKey: .op)
+        switch self {
+        case .split(let at, let track):
+            try c.encode(at, forKey: .at_tl_ns)
+            try c.encode(track, forKey: .track)
+        case .trim(let clip, let edge, let rec):
+            try c.encode(clip, forKey: .clip_id)
+            try c.encode(edge, forKey: .edge)
+            try c.encode(rec, forKey: .rec_ns)
+        case .deleteRange(let a, let b):
+            try c.encode(a, forKey: .a_tl_ns)
+            try c.encode(b, forKey: .b_tl_ns)
+        case .deleteRanges(let ranges):
+            try c.encode(ranges, forKey: .ranges)
+        case .deleteClips(let ids), .duplicate(let ids), .deleteText(let ids), .deleteRedactions(let ids):
+            try c.encode(ids, forKey: .ids)
+        case .paste(let at, let clipboard):
+            try c.encode(at, forKey: .at_tl_ns)
+            try c.encode(clipboard, forKey: .clipboard)
+        case .moveClip(let id, let to):
+            try c.encode(id, forKey: .id)
+            try c.encode(to, forKey: .to_index)
+        case .setSpeed(let ids, let speed):
+            try c.encode(ids, forKey: .ids)
+            try c.encode(speed, forKey: .speed)
+        case .setMuted(let ids, let muted):
+            try c.encode(ids, forKey: .ids)
+            try c.encode(muted, forKey: .muted)
+        case .setCameraKey(let overlay, let key), .setCameraStatic(let overlay, let key):
+            try c.encode(overlay, forKey: .overlay_id)
+            try c.encode(key, forKey: .key)
+        case .deleteCameraKey(let overlay, let t):
+            try c.encode(overlay, forKey: .overlay_id)
+            try c.encode(t, forKey: .t_rec_ns)
+        case .setTrackMix(let track, let gain, let muted):
+            try c.encode(track, forKey: .track_id)
+            try c.encode(gain, forKey: .gain_db)
+            try c.encode(muted, forKey: .muted)
+        case .setCanvas(let canvas):
+            try c.encode(canvas, forKey: .canvas)
+        case .upsertText(let item):
+            try c.encode(item, forKey: .item)
+        case .upsertRedaction(let item):
+            try c.encode(item, forKey: .item)
+        case .setLinked(let linked):
+            try c.encode(linked, forKey: .linked)
+        case .slideClip(let id, let by):
+            try c.encode(id, forKey: .id)
+            try c.encode(by, forKey: .by_tl_ns)
+        case .setSegmentFraming(let segment, let framing):
+            try c.encode(segment, forKey: .segment_id)
+            try c.encode(framing, forKey: .framing)
+        }
+    }
+}
+
+// MARK: - Session state
+
+nonisolated enum TrackKind: String, Codable, Hashable, Sendable, CaseIterable {
+    case screen
+    case camera
+    case mic
+    case systemAudio = "system_audio"
+    /// The sound of a recorded device (an imported clip's audio on the phone).
+    case deviceAudio = "device_audio"
+
+    var isAudio: Bool { self == .mic || self == .systemAudio || self == .deviceAudio }
+}
+
+nonisolated struct EditorTrack: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var kind: TrackKind
+}
+
+nonisolated struct EditorSegment: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var start_rec_ns: Int64
+    var end_rec_ns: Int64?
+}
+
+/// Reply of `open` and `state`.
+nonisolated struct EditorState: Codable, Hashable, Sendable {
+    var project_dir: String
+    var title: String
+    var rec_len_ns: Int64
+    var fps: Int
+    var tracks: [EditorTrack]
+    var segments: [EditorSegment]
+    var doc: Doc
+    var revision: Int64
+    var can_undo: Bool
+    var can_redo: Bool
+    var playhead_tl_ns: Int64
+    var playing: Bool
+    var clipboard_ns: Int64
+    var frames_presented: Int64? = nil
+    var first_frame_ms: Int64? = nil
+}
+
+/// The `editor-doc` event and the reply of `edit`, `undo`, `redo`, `seal`, `copy`, `cut` and
+/// `paste`. Every field is optional: an edit that changed nothing answers `{revision}`, and `copy`
+/// answers `{clipboard_ns}` alone.
+nonisolated struct DocUpdate: Codable, Hashable, Sendable {
+    var doc: Doc? = nil
+    var revision: Int64? = nil
+    var can_undo: Bool? = nil
+    var can_redo: Bool? = nil
+    var playhead_tl_ns: Int64? = nil
+    var clipboard_ns: Int64? = nil
+}
+
+/// Reply of `play` and `pause`.
+nonisolated struct PlayState: Codable, Hashable, Sendable {
+    var playhead_tl_ns: Int64
+    var playing: Bool
+}
+
+/// The `editor-playhead` event.
+nonisolated struct EditorPlayhead: Codable, Hashable, Sendable {
+    var tl_ns: Int64
+    var playing: Bool
+}
+
+nonisolated struct FrameText: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    /// Four corners `[x, y]` in points of the preview.
+    var quad: [[Double]]
+    /// Characters no bundled font could draw.
+    var unresolved: Int
+}
+
+/// The `editor-frame` event: where things were drawn in the last preview frame, in points.
+nonisolated struct EditorFrame: Codable, Hashable, Sendable {
+    var text: [FrameText]? = nil
+    var native: Bool
+    var canvas_px: SizePx
+    var rect: RectF
+    var camera: RectF?
+    var screen: RectF? = nil
+    var rec_ns: Int64
+    var camera_rec_ns: Int64? = nil
+    var segment: String? = nil
+}
+
+/// Thumbnails of one lane that are ready on disk.
+nonisolated struct ThumbsReady: Codable, Hashable, Sendable {
+    var step_ms: Int64
+    var count: Int
+    var w: Int
+    var h: Int
+    var ready: [Int64]
+}
+
+/// The `editor-media` event: peaks or thumbnails became ready for editor session `session`.
+nonisolated struct EditorMedia: Codable, Hashable, Sendable {
+    var session: Int64
+    var peaks: Bool? = nil
+    var peaks_per_s: Int? = nil
+    var thumbs: ThumbsReady? = nil
+    var camera_thumbs: ThumbsReady? = nil
+}
+
+/// Reply of `silences`: timeline ranges the pause finder would remove.
+nonisolated struct Silences: Codable, Hashable, Sendable {
+    var ranges: [TimeSpanNs]
+    var removed_ns: Int64
+    var duration_ns: Int64
+    var threshold_db: Double
+    var suggested_db: Double
+}
+
+/// The `range` argument of `copy` and `cut`: clip ids, or a timeline range.
+nonisolated struct Selection: Codable, Hashable, Sendable {
+    var ids: [String]? = nil
+    var a_tl_ns: Int64? = nil
+    var b_tl_ns: Int64? = nil
+}

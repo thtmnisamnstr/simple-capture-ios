@@ -1,0 +1,78 @@
+import Foundation
+
+// The Library (`app` actions `library`, `library_item`, `library_rename`), ported from
+// engine/ui/src/lib/appinfo.ts and checked against engine/app/src/library.rs and dto.rs.
+
+nonisolated enum ProjectState: String, Codable, Hashable, Sendable, CaseIterable {
+    case recording
+    case finalized
+    case recovered
+    case damaged
+}
+
+nonisolated struct RecoveryDrop: Codable, Hashable, Sendable {
+    var track_id: String? = nil
+    var segment_id: String? = nil
+    var reason: String? = nil
+}
+
+/// What crash recovery dropped and noted (`recording.extra["recovery"]`).
+nonisolated struct RecoveryInfo: Codable, Hashable, Sendable {
+    var dropped: [RecoveryDrop]? = nil
+    var notes: [String]? = nil
+}
+
+/// One project in the Library (desktop `ProjectSummary`, TypeScript `LibraryItem`).
+nonisolated struct ProjectSummary: Codable, Hashable, Sendable, Identifiable {
+    var dir: String
+    var title: String
+    /// RFC 3339.
+    var created_at: String
+    var state: ProjectState
+    var duration_ns: Int64?
+    /// Length of the edited timeline; 0 before any edit.
+    var edited_ns: Int64
+    var bytes: Int64
+    var has_camera: Bool
+    var modified_s: Int64
+    var recovery: RecoveryInfo? = nil
+
+    var id: String { dir }
+
+    /// The folder's name, which the `library_*` actions take as `name`.
+    var folderName: String { (dir as NSString).lastPathComponent }
+
+    /// Edited length when there is one, else the recording's length.
+    var length_ns: Int64 { edited_ns > 0 ? edited_ns : (duration_ns ?? 0) }
+}
+
+typealias LibraryItem = ProjectSummary
+
+/// Reply of `library`.
+nonisolated struct Library: Codable, Hashable, Sendable {
+    var root: String
+    var free_bytes: Int64?
+    var items: [ProjectSummary]
+}
+
+/// Reply of `library_rename` (the folder moves to follow the title).
+nonisolated struct LibraryRenameResult: Codable, Hashable, Sendable {
+    var dir: String
+}
+
+nonisolated enum RecoveryOutcome: String, Codable, Hashable, Sendable, CaseIterable {
+    case recovered
+    case damaged
+    case alreadyFinal = "already_final"
+    case locked
+    case notAProject = "not_a_project"
+}
+
+/// One project the start-up recovery scan looked at (desktop dto.rs `recovery`).
+nonisolated struct RecoveryReport: Codable, Hashable, Sendable {
+    var dir: String
+    var outcome: RecoveryOutcome
+    var segments: Int
+    var dropped_segments: [String]
+    var notes: [String]
+}
