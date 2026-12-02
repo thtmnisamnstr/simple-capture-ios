@@ -39,7 +39,9 @@ final class LabUITests: XCTestCase {
         ).firstMatch
         guard label.exists else { return -1 }
         // "Frames: 2,432": drop the grouping separators before reading the number.
-        let digits = label.label.dropFirst("Frames: ".count).prefix { $0.isNumber || $0 == "," || $0 == "." || $0 == "\u{202F}" || $0 == " " }
+        let digits = label.label.dropFirst("Frames: ".count).prefix {
+            $0.isNumber || $0 == "," || $0 == "." || $0 == "\u{202F}" || $0 == " "
+        }
         return Int(digits.filter(\.isNumber)) ?? -1
     }
 
@@ -58,7 +60,9 @@ final class LabUITests: XCTestCase {
         }
         XCTAssertTrue(result.exists, "the Render item finished")
         XCTAssertTrue(["PASS", "FAIL"].contains(result.label), result.label)
-        for _ in 0..<6 where !app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Frames: '")).firstMatch.exists {
+        for _ in 0..<6
+        where !app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Frames: '")).firstMatch.exists
+        {
             app.swipeDown()
         }
         let before = frames(app)
