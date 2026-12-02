@@ -1,0 +1,421 @@
+import Foundation
+
+/// A playback speed as a fraction (mirrors `sc_core::edit::Speed`).
+nonisolated struct TimelineSpeed: Hashable, Sendable {
+    var num: Int64
+    var den: Int64
+
+    static let normal = TimelineSpeed(num: 1, den: 1)
+}
+
+/// The part of a clip the timeline maths needs (mirrors the desktop `Clip` in
+/// `engine/ui/src/lib/editor.ts`).
+nonisolated struct TimelineClip: Hashable, Sendable, Identifiable {
+    var id: String
+    var srcInRecNs: Int64
+    var srcOutRecNs: Int64
+    var speed: TimelineSpeed = .normal
+    var muted: Bool = false
+    var hidden: Bool = false
+}
+
+/// A clip found at a timeline time: its index, timeline span and the recording time shown.
+nonisolated struct TimelineLocated: Hashable, Sendable {
+    var index: Int
+    var start: Int64
+    var end: Int64
+    var recNs: Int64
+}
+
+nonisolated enum TrimEdge: String, Hashable, Sendable {
+    case start
+    case end
+}
+
+/// Pixel/time maths and snapping ported from `engine/ui/src/lib/editor.ts` and
+/// `engine/ui/src/components/editor/Timeline.svelte`. Times are whole nanoseconds.
+nonisolated enum TimelineMath {
+    static let ns: Int64 = 1_000_000_000
+    /// Space before time zero and after the end, in points (desktop `PAD`).
+    static let pad: Double = 16
+    /// Shortest clip a trim may leave (desktop `MIN_CLIP_NS`).
+    static let minClipNs: Int64 = 10_000_000
+    /// Shortest text or blur item (desktop `MIN_TEXT_NS`).
+    static let minTextNs: Int64 = 100_000_000
+    static let minPxPerSec: Double = 2
+    static let maxPxPerSec: Double = 600
+    /// Waveform peak bins are 10 ms of recording time (`editor_media.rs`).
+    static let peakBinNs: Int64 = 10_000_000
+
+    // MARK: Integer helpers matching JavaScript's Math.floor / Math.round on exact quotients
+
+    static func floorDiv(_ a: Int64, _ b: Int64) -> Int64 {
+        let q = a / b
+        return (a % b != 0 && ((a < 0) != (b < 0))) ? q - 1 : q
+    }
+
+    /// `Math.round(a / b)`: halves round toward positive infinity.
+    static func roundDiv(_ a: Int64, _ b: Int64) -> Int64 {
+        b < 0 ? floorDiv(-2 * a - b, -2 * b) : floorDiv(2 * a + b, 2 * b)
+    }
+
+    /// `Math.round` for doubles (halves toward positive infinity), as a whole nanosecond.
+    static func jsRound(_ v: Double) -> Int64 {
+        Int64((v + 0.5).rounded(.down))
+    }
+
+    // MARK: Speeds
+
+    static let speeds: [(speed: TimelineSpeed, label: String)] = [
+        (TimelineSpeed(num: 1, den: 2), "0.5×"),
+        (TimelineSpeed(num: 1, den: 1), "1×"),
+        (TimelineSpeed(num: 3, den: 2), "1.5×"),
+        (TimelineSpeed(num: 2, den: 1), "2×"),
+        (TimelineSpeed(num: 4, den: 1), "4×"),
+    ]
+
+    static func sameSpeed(_ a: TimelineSpeed, _ b: TimelineSpeed) -> Bool {
+        a.num * b.den == b.num * a.den
+    }
+
+    static func speedLabel(_ s: TimelineSpeed) -> String {
+        if let hit = speeds.first(where: { sameSpeed($0.speed, s) }) { return hit.label }
+        return String(format: "%.2f×", Double(s.num) / Double(s.den))
+    }
+
+    // MARK: Clips on the timeline (editor.ts)
+
+    static func tlLen(_ c: TimelineClip) -> Int64 {
+        floorDiv((c.srcOutRecNs - c.srcInRecNs) * c.speed.den, c.speed.num)
+    }
+
+    /// Start of each clip, then the total duration (`clips.count + 1` values).
+    static func starts(_ clips: [TimelineClip]) -> [Int64] {
+        var out: [Int64] = [0]
+        out.reserveCapacity(clips.count + 1)
+        var t: Int64 = 0
+        for c in clips {
+            t += tlLen(c)
+            out.append(t)
+        }
+        return out
+    }
+
+    static func locate(_ clips: [TimelineClip], _ st: [Int64], _ tl: Int64) -> TimelineLocated? {
+        let total = st.last ?? 0
+        if tl < 0 || tl >= total || clips.isEmpty { return nil }
+        var lo = 0
+        var hi = clips.count - 1
+        while lo < hi {
+            let mid = (lo + hi + 1) >> 1
+            if st[mid] <= tl { lo = mid } else { hi = mid - 1 }
+        }
+        let c = clips[lo]
+        let rec = min(c.srcInRecNs + floorDiv((tl - st[lo]) * c.speed.num, c.speed.den), c.srcOutRecNs)
+        return TimelineLocated(index: lo, start: st[lo], end: st[lo + 1], recNs: rec)
+    }
+
+    /// Timeline positions where a recording time is shown (one per clip that contains it).
+    static func recToTl(_ clips: [TimelineClip], _ st: [Int64], _ rec: Int64) -> [Int64] {
+        var out: [Int64] = []
+        for (i, c) in clips.enumerated() where rec >= c.srcInRecNs && rec < c.srcOutRecNs {
+            out.append(st[i] + floorDiv((rec - c.srcInRecNs) * c.speed.den, c.speed.num))
+        }
+        return out
+    }
+
+    /// Where a blur box's recording span shows on the timeline: once per clip that plays it.
+    static func onTimeline(_ clips: [TimelineClip], startRecNs: Int64, endRecNs: Int64) -> [(Int64, Int64)] {
+        let st = starts(clips)
+        var out: [(Int64, Int64)] = []
+        for (i, c) in clips.enumerated() {
+            let lo = max(startRecNs, c.srcInRecNs)
+            let hi = min(endRecNs, c.srcOutRecNs)
+            if hi <= lo { continue }
+            func tl(_ r: Int64) -> Int64 { st[i] + floorDiv((r - c.srcInRecNs) * c.speed.den, c.speed.num) }
+            out.append((tl(lo), tl(hi)))
+        }
+        return out
+    }
+
+    /// A box's recording span after its timeline appearance was moved or trimmed to `[s, e)`:
+    /// measured in the clip under `s`, and kept inside it.
+    static func recSpan(_ clips: [TimelineClip], _ s: Int64, _ e: Int64) -> (Int64, Int64)? {
+        let st = starts(clips)
+        guard let at = locate(clips, st, s) else { return nil }
+        let c = clips[at.index]
+        let start = at.recNs
+        let len = roundDiv((e - s) * c.speed.num, c.speed.den)
+        return (start, min(c.srcOutRecNs, start + max(len, 100_000_000)))
+    }
+
+    /// Index of the camera key in effect at `rec`: the last at or before it, else the first.
+    static func keyAt(_ keyTimes: [Int64], _ rec: Int64) -> Int? {
+        guard !keyTimes.isEmpty else { return nil }
+        var k = 0
+        for (i, t) in keyTimes.enumerated() where t <= rec { k = i }
+        return k
+    }
+
+    // MARK: Snapping
+
+    static func snapTo(_ t: Int64, _ targets: [Int64], _ thresholdNs: Int64) -> Int64 {
+        var best = t
+        var dist = thresholdNs
+        for x in targets {
+            let d = abs(x - t)
+            if d <= dist {
+                dist = d
+                best = x
+            }
+        }
+        return best
+    }
+
+    /// Snap threshold for a distance in points at a zoom (desktop uses 8 px).
+    static func snapThresholdNs(px: Double, pxPerSec: Double) -> Int64 {
+        Int64((px / pxPerSec * Double(ns)).rounded())
+    }
+
+    // MARK: Formatting and ruler
+
+    /// `m:ss.t` (tenths), or `m:ss:ff` (frames) when `fps` is given; hours when needed.
+    static func formatTime(_ v: Int64, fps: Double = 0) -> String {
+        let neg = v < 0
+        let t = Double(v.magnitude) / Double(ns)
+        let h = Int((t / 3600).rounded(.down))
+        let m = Int((t.truncatingRemainder(dividingBy: 3600) / 60).rounded(.down))
+        let s = Int(t.truncatingRemainder(dividingBy: 60).rounded(.down))
+        let fracPart = t.truncatingRemainder(dividingBy: 1)
+        let frac =
+            fps > 0
+            ? pad2(Int((fracPart * fps).rounded(.down)))
+            : String(Int((fracPart * 10).rounded(.down)))
+        let sep = fps > 0 ? ":" : "."
+        let body = h != 0 ? "\(h):\(pad2(m)):\(pad2(s))" : "\(m):\(pad2(s))"
+        return "\(neg ? "−" : "")\(body)\(sep)\(frac)"
+    }
+
+    /// `formatTime` without the tenths, as the desktop ruler labels whole-second ticks.
+    static func shortTime(_ v: Int64) -> String {
+        let full = formatTime(v)
+        guard let dot = full.lastIndex(of: ".") else { return full }
+        return String(full[..<dot])
+    }
+
+    private static func pad2(_ n: Int) -> String { n < 10 ? "0\(n)" : String(n) }
+
+    /// Ruler tick spacing (ns) for a zoom, so labels stay at least `minPx` apart.
+    static func tickStep(_ pxPerSec: Double, minPx: Double = 70) -> Int64 {
+        let steps: [Double] = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600]
+        for s in steps where s * pxPerSec >= minPx { return Int64((s * Double(ns)).rounded()) }
+        return 3600 * ns
+    }
+
+    /// Ruler ticks between content x positions `fromX` and `toX`, with their labels.
+    static func ticks(
+        pxPerSec: Double, fromX: Double, toX: Double, duration: Int64, minPx: Double = 70
+    ) -> [(t: Int64, label: String)] {
+        let step = tickStep(pxPerSec, minPx: minPx)
+        let first = max(0, floorDiv(time(atContentX: fromX, pxPerSec: pxPerSec), step) * step)
+        let last = min(duration, time(atContentX: toX, pxPerSec: pxPerSec) + step)
+        var out: [(Int64, String)] = []
+        var v = first
+        while v <= last {
+            out.append((v, step >= ns ? shortTime(v) : formatTime(v)))
+            v += step
+        }
+        return out
+    }
+
+    // MARK: Rows
+
+    /// Rows for timeline items: each goes on the first row that is free at its start, so items
+    /// that overlap in time stack and the rest share row 0.
+    static func stackRows(_ items: [(id: String, start: Int64, end: Int64)]) -> (
+        rows: Int, row: [String: Int]
+    ) {
+        let sorted = items.enumerated().sorted { a, b in
+            if a.element.start != b.element.start { return a.element.start < b.element.start }
+            if a.element.end != b.element.end { return a.element.end < b.element.end }
+            return a.offset < b.offset
+        }
+        var ends: [Int64] = []
+        var row: [String: Int] = [:]
+        for (_, it) in sorted {
+            var r = ends.firstIndex(where: { $0 <= it.start }) ?? -1
+            if r < 0 {
+                ends.append(0)
+                r = ends.count - 1
+            }
+            ends[r] = it.end
+            row[it.id] = r
+        }
+        return (max(1, ends.count), row)
+    }
+
+    // MARK: Pixels and time (Timeline.svelte `x` and `t`)
+
+    /// Content x (points from the left of the whole timeline) for a timeline time.
+    static func contentX(_ t: Int64, pxPerSec: Double) -> Double {
+        pad + Double(t) / Double(ns) * pxPerSec
+    }
+
+    /// Timeline time for a content x.
+    static func time(atContentX px: Double, pxPerSec: Double) -> Int64 {
+        Int64(((px - pad) / pxPerSec * Double(ns)).rounded())
+    }
+
+    /// Width of the whole timeline content (desktop `contentW`).
+    static func contentWidth(duration: Int64, pxPerSec: Double) -> Double {
+        pad * 2 + Double(duration) / Double(ns) * pxPerSec
+    }
+
+    static func clampZoom(_ pxPerSec: Double) -> Double {
+        min(max(pxPerSec, minPxPerSec), maxPxPerSec)
+    }
+
+    /// The zoom that fits the whole timeline in `trackWidth` points (desktop `fitZoom`: the
+    /// timeline element's width less the 84-point lane headers and 40 points of padding).
+    static func fitPxPerSec(trackWidth: Double, duration: Int64) -> Double {
+        guard duration > 0 else { return 40 }
+        return min(max((trackWidth - 40) / (Double(duration) / Double(ns)), 2), 400)
+    }
+
+    /// Scroll offset after zooming to `newPxPerSec` so the time under `anchorX` (a point in the
+    /// visible track area) stays under it (desktop `onwheel`).
+    static func scrollAfterZoom(scrollX: Double, anchorX: Double, oldPxPerSec: Double, newPxPerSec: Double)
+        -> Double
+    {
+        let atT = (scrollX + anchorX - pad) / oldPxPerSec
+        return max(0, pad + atT * newPxPerSec - anchorX)
+    }
+
+    /// Largest scroll offset for a viewport `width` wide.
+    static func maxScroll(duration: Int64, pxPerSec: Double, width: Double) -> Double {
+        max(0, contentWidth(duration: duration, pxPerSec: pxPerSec) - width)
+    }
+
+    /// The scroll offset that keeps the playhead visible (desktop auto-follow effect), or nil
+    /// when no scroll is needed.
+    static func followPlayhead(_ playhead: Int64, scrollX: Double, width: Double, pxPerSec: Double) -> Double?
+    {
+        let px = contentX(playhead, pxPerSec: pxPerSec)
+        if px > scrollX + width - 40 { return px - 80 }
+        if px < scrollX { return max(0, px - 80) }
+        return nil
+    }
+
+    // MARK: Trim (Timeline.svelte `trimRec` and the trim ghost)
+
+    /// The recording time a clip edge moves to after dragging it `dxPx` points, snapped to
+    /// `snap` (which returns its argument when nothing is near).
+    static func trimRec(
+        clip c: TimelineClip, index: Int, starts st: [Int64], edge: TrimEdge, dxPx: Double, pxPerSec: Double,
+        snap: (Int64) -> Int64
+    ) -> Int64 {
+        let dTl = dxPx / pxPerSec * Double(ns)
+        let dRec = dTl * Double(c.speed.num) / Double(c.speed.den)
+        let base = edge == .start ? st[index] : st[index + 1]
+        let raw = Int64((Double(base) + dTl).rounded())
+        let snapped = snap(raw)
+        let srcEdge = edge == .start ? c.srcInRecNs : c.srcOutRecNs
+        let rec: Int64 =
+            snapped != raw
+            ? srcEdge + roundDiv((snapped - base) * c.speed.num, c.speed.den)
+            : srcEdge + jsRound(dRec)
+        if edge == .start { return min(max(rec, 0), c.srcOutRecNs - minClipNs) }
+        return max(rec, c.srcInRecNs + minClipNs)
+    }
+
+    /// Where a clip shows on the timeline while its edge is dragged to `rec`. When the screen
+    /// and camera are linked a start trim pulls the rest of the timeline left, so the clip keeps
+    /// its start; unlinked, it keeps its end.
+    static func trimGhost(
+        clip c: TimelineClip, index: Int, starts st: [Int64], edge: TrimEdge, rec: Int64, linked: Bool
+    ) -> (start: Int64, end: Int64) {
+        func len(_ r0: Int64, _ r1: Int64) -> Int64 { (r1 - r0) * c.speed.den / c.speed.num }
+        switch edge {
+        case .end: return (st[index], st[index] + len(c.srcInRecNs, rec))
+        case .start:
+            return linked
+                ? (st[index], st[index] + len(rec, c.srcOutRecNs))
+                : (st[index] + len(c.srcInRecNs, rec), st[index + 1])
+        }
+    }
+
+    // MARK: Moving clips and items
+
+    /// The clip boundary nearest content x `pointerX` (desktop `dropAt`).
+    static func dropBoundary(starts st: [Int64], pointerX: Double, pxPerSec: Double) -> Int {
+        var best = 0
+        var bestD = Double.infinity
+        for (i, s) in st.enumerated() {
+            let d = abs(contentX(s, pxPerSec: pxPerSec) - pointerX)
+            if d < bestD {
+                bestD = d
+                best = i
+            }
+        }
+        return best
+    }
+
+    /// The `to_index` of a `move_clip` op for a clip dropped at a boundary, or nil for no move.
+    static func moveTarget(from index: Int, boundary: Int) -> Int? {
+        let to = boundary > index ? boundary - 1 : boundary
+        return to == index ? nil : to
+    }
+
+    nonisolated enum SpanPart: Hashable, Sendable {
+        case body
+        case start
+        case end
+    }
+
+    /// A text or blur item's new span after dragging part of it by `dt` (desktop text drag).
+    static func retimeSpan(
+        start s0: Int64, end e0: Int64, part: SpanPart, dt: Int64, duration: Int64, snap: (Int64) -> Int64
+    ) -> (start: Int64, end: Int64) {
+        switch part {
+        case .body:
+            let len = e0 - s0
+            let s = min(max(snap(s0 + dt), 0), max(0, duration - len))
+            return (s, s + len)
+        case .start:
+            return (min(max(snap(s0 + dt), 0), e0 - minTextNs), e0)
+        case .end:
+            return (s0, max(min(snap(e0 + dt), duration), s0 + minTextNs))
+        }
+    }
+
+    /// How far an unlinked camera clip slides (desktop `slide`): never before time zero.
+    static func slideBy(clipStart s0: Int64, dt: Int64, snap: (Int64) -> Int64) -> Int64 {
+        max(0, snap(s0 + dt)) - s0
+    }
+
+    // MARK: Media
+
+    /// Thumbnail index for a recording time.
+    static func thumbIndex(recNs: Int64, stepMs: Int, count: Int) -> Int {
+        let idx = Int(jsRound(Double(recNs) / (Double(stepMs) * 1e6)))
+        return min(count - 1, max(0, idx))
+    }
+
+    /// The loudest peak (0...255) under a waveform column 2 points wide starting at timeline
+    /// time `tl` inside clip `index` (desktop `paint`).
+    static func peak(
+        _ peaks: [UInt8], clips: [TimelineClip], starts st: [Int64], index i: Int, tl: Int64, pxPerSec: Double
+    ) -> UInt8? {
+        guard let loc = locate(clips, st, min(tl, st[i + 1] - 1)) else { return nil }
+        let c = clips[i]
+        let bin = Int(floorDiv(loc.recNs, peakBinNs))
+        let span = max(1, Int((2 / pxPerSec * 100 * Double(c.speed.num) / Double(c.speed.den)).rounded(.up)))
+        var m: UInt8 = 0
+        var b = max(0, bin)
+        while b < bin + span && b < peaks.count {
+            m = max(m, peaks[b])
+            b += 1
+        }
+        return m
+    }
+}
