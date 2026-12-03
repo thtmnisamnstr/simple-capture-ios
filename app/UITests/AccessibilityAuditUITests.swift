@@ -22,13 +22,18 @@ enum Audit {
         // which scales with Dynamic Type (checked at the largest size) but is reported as
         // "partially unsupported".
         "settings-copy-to-mac-value",
+        // Storage values: the same system LabeledContent values (checked at the largest size).
+        "settings-storage-total", "settings-storage-free",
     ]
 
     /// Labels of system-styled text: Form footers and standard row titles.
     static let excusedLabels: Set<String> = [
         "Saves these settings under a name. Your last settings for each format are remembered.",
         "New recordings start with these settings. With both cameras, some devices record the front camera at 720p, and at 60 fps some record one camera at a time.",
-        "Frame rate", "Microphone", "Resolution",
+        "Frame rate", "Microphone", "Resolution", "Record",
+        // Storage rows: a bold "Total" title and "Available", plain LabeledContent rows checked
+        // at the largest text size.
+        "Total", "Available",
         // The Copy to Mac row's title (a standard Label in a Form row, like the titles above).
         "Copy to Mac",
         // A plain Form row in the system body style (Settings > Storage with no projects).

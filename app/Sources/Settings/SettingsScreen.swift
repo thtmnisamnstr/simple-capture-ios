@@ -100,9 +100,8 @@ struct SettingsScreen: View {
             Text("Recording")
         } footer: {
             Text(
-                "New recordings start with these settings. Cameras apply to camera recordings. With both "
-                    + "cameras, some devices record the front camera at 720p, and at 60 fps some record one "
-                    + "camera at a time."
+                "New recordings start with these settings. With both cameras, some devices record the "
+                    + "front camera at 720p, and at 60 fps some record one camera at a time."
             )
         }
     }

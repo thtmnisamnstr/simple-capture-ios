@@ -58,6 +58,7 @@ import Testing
         t["app-library-item"] = decodes(ProjectSummary?.self)
         t["app-library-item-recovered"] = decodes(ProjectSummary?.self)
         t["app-library-rename"] = decodes(LibraryRenameResult.self)
+        t["app-library-land"] = decodes(LibraryLandResult.self)
         t["app-library-trash"] = null
         t["app-poster"] = decodes(PosterReply.self)
         t["app-fonts"] = decodes(FontsResult.self)

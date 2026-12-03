@@ -582,6 +582,24 @@ fn decode_fixtures_for_every_event_and_action() {
             .expect("library with unreadable folders"),
     );
     std::fs::remove_dir_all(&newer).expect("remove newer");
+    let from_mac = Spec {
+        folder: "2026-12-01 11.00.00 From Mac.sc",
+        title: "From Mac",
+        ..Spec::default()
+    };
+    let staged = make_project(
+        &rig.projects().join(".sc-incoming").join("fixture"),
+        &from_mac,
+    );
+    write(
+        "app-library-land",
+        &root,
+        &rig.app(
+            "library_land",
+            json!({ "staged": staged, "name": from_mac.folder }),
+        )
+        .expect("land"),
+    );
     let demo = rig
         .app(
             "debug_make_demo",

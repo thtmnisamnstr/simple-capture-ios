@@ -258,3 +258,76 @@ fn a_project_with_missing_track_files_does_not_open() {
         "{e}"
     );
 }
+
+/// ADR-059: a project a Mac sent lands in the Library; the same content again is `already`;
+/// the same id with other content gets a fresh id and its own folder; a broken copy is refused.
+#[test]
+fn a_project_from_the_mac_lands_once() {
+    let rig = Rig::new("land");
+    let incoming = rig.projects().join(".sc-incoming");
+    let stage = |n: &str| {
+        let dir = make_project(&incoming.join(n), &Spec::default());
+        let mut c = dir.clone();
+        c.pop();
+        (c, dir)
+    };
+    let name = Spec::default().folder;
+    let (_, first) = stage("a");
+    let landed = rig
+        .app("library_land", json!({"staged": first, "name": name}))
+        .expect("land");
+    assert_eq!(landed["already"], false);
+    assert_eq!(landed["name"], name);
+    let lib = rig.app("library", json!({})).expect("library");
+    assert_eq!(
+        lib["items"].as_array().expect("items").len(),
+        1,
+        "staging is not listed"
+    );
+    let original_id = ProjectV1::load(&rig.projects().join(name))
+        .expect("load")
+        .id;
+
+    let (_, again) = stage("b");
+    let same = rig
+        .app("library_land", json!({"staged": again, "name": name}))
+        .expect("land again");
+    assert_eq!(same["already"], true);
+    assert!(!again.exists(), "the duplicate staging is removed");
+
+    let (_, changed) = stage("c");
+    let mut p = ProjectV1::load(&changed).expect("load");
+    p.title = "Edited on the Mac".into();
+    p.save(&changed).expect("save");
+    let other = rig
+        .app("library_land", json!({"staged": changed, "name": name}))
+        .expect("land changed");
+    assert_eq!(other["already"], false);
+    let other_name = other["name"].as_str().expect("name");
+    assert_ne!(other_name, name);
+    assert!(other_name.ends_with(" 2.sc"), "{other_name}");
+    let copy = ProjectV1::load(&rig.projects().join(other_name)).expect("load copy");
+    assert_ne!(copy.id, original_id, "a fresh id");
+    assert_eq!(copy.title, "Edited on the Mac");
+
+    let (_, broken) = stage("d");
+    let track = ProjectV1::load(&broken).expect("load").recording.tracks[0]
+        .file
+        .clone();
+    std::fs::remove_file(broken.join(&track)).expect("remove track");
+    let err = rig
+        .app("library_land", json!({"staged": broken, "name": name}))
+        .expect_err("missing track");
+    assert!(err.contains("missing"), "{err}");
+    assert!(
+        rig.app("library_land", json!({"staged": broken, "name": "../x.sc"}))
+            .is_err()
+    );
+    assert_eq!(
+        rig.app("library", json!({})).expect("library")["items"]
+            .as_array()
+            .expect("items")
+            .len(),
+        2
+    );
+}

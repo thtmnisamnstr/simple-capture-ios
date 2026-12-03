@@ -198,6 +198,116 @@ pub fn poster(
     Ok(file)
 }
 
+/// A project a Mac sent, now in the Library (ADR-059).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Landed {
+    pub dir: PathBuf,
+    pub name: String,
+    /// The Library already had this project with the same content; nothing was added.
+    pub already: bool,
+}
+
+/// The files of a project folder that a copy carries: relative path and size, without dot
+/// files, `.lock` and `thumbs/` (as the device link sends them).
+fn content(dir: &Path) -> Vec<(String, u64)> {
+    let mut out = Vec::new();
+    let mut stack = vec![(dir.to_path_buf(), String::new())];
+    while let Some((d, rel)) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || (rel.is_empty() && name == "thumbs") {
+                continue;
+            }
+            let path = if rel.is_empty() {
+                name.clone()
+            } else {
+                format!("{rel}/{name}")
+            };
+            match e.metadata() {
+                Ok(m) if m.is_dir() => stack.push((e.path(), path)),
+                Ok(m) => out.push((path, m.len())),
+                Err(_) => {}
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+fn same_content(a: &Path, b: &Path) -> bool {
+    content(a) == content(b)
+        && std::fs::read(a.join(ProjectV1::FILE_NAME)).ok()
+            == std::fs::read(b.join(ProjectV1::FILE_NAME)).ok()
+}
+
+/// A free folder name in `root`: `name`, else `<stem> 2.sc`, `<stem> 3.sc`, ….
+fn free_folder_name(root: &Path, name: &str) -> String {
+    if !root.join(name).exists() {
+        return name.to_string();
+    }
+    let stem = name
+        .strip_suffix(sc_core::folder::PROJECT_SUFFIX)
+        .unwrap_or(name);
+    (2..)
+        .map(|n| format!("{stem} {n}{}", sc_core::folder::PROJECT_SUFFIX))
+        .find(|c| !root.join(c).exists())
+        .unwrap_or_else(|| name.to_string())
+}
+
+/// Moves a project folder a Mac sent (`staged`, every file already verified) into the Library
+/// as `name` (ADR-059). The project must load and have every track file. When the Library has
+/// a project with the same id and the same content, nothing is added (`already`); with the same
+/// id and other content the copy gets a fresh id. Never overwrites or merges.
+pub fn land(root: &Path, staged: &Path, name: &str) -> Result<Landed, String> {
+    let named = !name.contains(['/', '\\', '\0'])
+        && name.len() > sc_core::folder::PROJECT_SUFFIX.len()
+        && name.ends_with(sc_core::folder::PROJECT_SUFFIX)
+        && !name.starts_with('.');
+    if !named {
+        return Err(format!("{name:?} is not a project folder name"));
+    }
+    let mut project =
+        ProjectV1::load(staged).map_err(|e| format!("the project can't be read: {e}"))?;
+    let missing = project.missing_files(staged);
+    if !missing.is_empty() {
+        return Err(format!("the project is missing {}", missing.join(", ")));
+    }
+    let twin = list(root)
+        .into_iter()
+        .filter(|s| s.unreadable.is_none())
+        .find(|s| ProjectV1::load(&s.dir).is_ok_and(|p| p.id == project.id));
+    if let Some(t) = twin {
+        if same_content(staged, &t.dir) {
+            let _ = std::fs::remove_dir_all(staged);
+            let name = t
+                .dir
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            return Ok(Landed {
+                dir: t.dir,
+                name,
+                already: true,
+            });
+        }
+        project.id = sc_core::ids::new_id();
+        project
+            .save(staged)
+            .map_err(|e| format!("write project.json: {e}"))?;
+    }
+    let free = free_folder_name(root, name);
+    let dir = root.join(&free);
+    std::fs::rename(staged, &dir).map_err(|e| format!("move into the Library: {e}"))?;
+    Ok(Landed {
+        dir,
+        name: free,
+        already: false,
+    })
+}
+
 /// `name` names a project folder directly inside `root` (no separators, drive prefixes or `..`).
 pub fn project_in(root: &Path, name: &str) -> Option<std::path::PathBuf> {
     let ok = !name.is_empty()

@@ -278,6 +278,22 @@ impl Engine {
                 let to = self.rename_recording(&dir, title)?;
                 Ok(json!({ "dir": to }))
             }
+            "library_land" => {
+                let staged = args
+                    .get("staged")
+                    .and_then(Value::as_str)
+                    .ok_or("missing argument \"staged\"")?;
+                let name = args
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or("missing argument \"name\"")?;
+                let landed =
+                    crate::library::land(&self.projects_dir(), std::path::Path::new(staged), name)?;
+                if !landed.already {
+                    self.emit("library-changed", json!({}));
+                }
+                serde_json::to_value(landed).map_err(|e| e.to_string())
+            }
             "library_trash" => {
                 let dir = self.library_dir(args)?;
                 if self.is_exporting(&dir) {

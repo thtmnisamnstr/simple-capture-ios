@@ -66,6 +66,13 @@ nonisolated struct LibraryRenameResult: Codable, Hashable, Sendable {
     var dir: String
 }
 
+/// `library_land` (ADR-059): where a project a Mac sent went.
+nonisolated struct LibraryLandResult: Codable, Hashable, Sendable {
+    var dir: String
+    var name: String
+    var already: Bool
+}
+
 nonisolated enum RecoveryOutcome: String, Codable, Hashable, Sendable, CaseIterable {
     case recovered
     case damaged
