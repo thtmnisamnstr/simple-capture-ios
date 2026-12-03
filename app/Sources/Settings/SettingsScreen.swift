@@ -19,7 +19,6 @@ struct SettingsScreen: View {
             Form {
                 recording
                 CopyToMacSettingsSection(link: app.link)
-                laterSection("Captions", symbol: "captions.bubble", id: "settings-captions")
                 storageSection
                 about
                 #if DEBUG
@@ -94,19 +93,6 @@ struct SettingsScreen: View {
                 "New recordings start with these settings. With both cameras, some devices record the "
                     + "front camera at 720p, and at 60 fps some record one camera at a time."
             )
-        }
-    }
-
-    private func laterSection(_ title: String, symbol: String, id: String) -> some View {
-        Section(title) {
-            Label {
-                Text("Coming in a later version")
-                    .foregroundStyle(.secondary)
-            } icon: {
-                Image(systemName: symbol)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier(id)
         }
     }
 
