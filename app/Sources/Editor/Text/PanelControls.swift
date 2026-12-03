@@ -168,7 +168,7 @@ struct EffectSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Toggle(isOn: Binding(get: { isOn }, set: onToggle)) { Text(title) }
+            Toggle(isOn: Binding(get: { isOn }, set: { onToggle($0) })) { Text(title) }
                 .frame(minHeight: 44)
                 .accessibilityIdentifier(id)
             if isOn {
