@@ -114,7 +114,10 @@ about real time (6 s by default), so call it from the `EngineClient` actor, neve
 | `export_options` | `{}` | as `app("export_options")` for this project | `editor-export-options.json` |
 | `export_estimate` | `{settings: ExportSettings, out_path?}` | `ExportEstimate` `{canvas, fps, frames, duration_ns, file, bytes_low, bytes_high, seconds, audio, less_compatible, too_large_for_fast, size_preview}`; fails for a format the phone does not write | `editor-export-estimate.json` |
 | `export_preset_save`, `export_preset_delete` | as `app` | the export store | (as `app`) |
-| `captions_status`, `captions_audio`, `captions_apply`, `captions_remove` | any | `{available: false}` until M10 | `editor-captions-*.json` |
+| `captions_status` | `{}` | `CaptionsStatus` `{available: true, track: "mic"/"device_audio"/"system_audio"/null, cached: [locale], count, captions: {v, track, locale, fingerprint} or null, fingerprint, regenerate}`; see Captions below | `editor-captions-status.json` |
+| `captions_audio` | `{track?}` | `{path, track, sample_rate: 16000, duration_ns}`: writes `<dir>/thumbs/speech-<track>.wav` | `editor-captions-audio.json` |
+| `captions_apply` | `{transcript: {v: 1, locale, words: [{start_ns, end_ns, text}]}, track?}` or `{locale, track?}` | `DocUpdate` (or `{revision}` when nothing changed) plus `{count, locale, track}` | `editor-captions-apply.json` |
+| `captions_remove` | `{}` | `DocUpdate` (or `{revision}`) plus `{removed}` | `editor-captions-remove.json` |
 | `close` | `{}` | `null` | `editor-close.json` |
 
 Gone from the desktop list: `open` (use `Engine.open_editor`), `rect` (the layer is the whole
@@ -129,6 +132,39 @@ Thumbnails and waveforms are files Swift reads directly (the desktop served them
   `editor-media` events.
 - Waveforms: `<dir>/thumbs/peaks-v1.bin` (all audio), `peaks-mic-v1.bin`, `peaks-system-v1.bin`
   (device and system audio): one byte per 10 ms of recording time, `sqrt(peak) × 255`.
+
+## Captions
+
+docs/PLAN.md G.7 and M10. A caption is an ordinary `TextItem` whose `extra` holds
+`caption: {v: 1, track, locale, words: [[start_ns, end_ns, text]]}` (word times relative to the
+item); the output's `extra` holds `captions: {v: 1, track, locale, fingerprint}`. Both are
+written by `sc_core::captions`; Swift declares them as optional mirror fields and never builds
+them.
+
+- **Track.** `mic` if the recording has one, else `device_audio`, else `system_audio`
+  (`captions_status.track`; null when there is no sound). `track` arguments override it with one
+  of those three names. All of a kind's tracks are summed (they never overlap in time).
+- **Generate.** `captions_audio` writes a 16 kHz mono 16-bit PCM WAV of the track in recording
+  time from 0 to the recording's length (silence where the track has no samples), so the WAV's
+  time is recording time. Swift runs `SCSpeech.Transcriber.transcribe(wav:locale:)` on it and
+  passes the transcript to `captions_apply`, which writes it to
+  `<dir>/thumbs/transcript-v1-<track>-<locale>.json`, deletes the WAV, places the words with
+  `to_timeline` and `group`, deletes every item that has the `caption` key, adds the new ones
+  (a bottom-centre preset revealing the words with the `words` in-animation) and stores
+  `output.captions`. Everything is one `History` commit: one undo step.
+- **Regenerate.** `captions_apply {locale}` uses the saved transcript (no recognizer). The
+  status' `regenerate` is true when captions exist and `output.captions.fingerprint` differs
+  from the current `fingerprint` (clips were cut, moved, sped up, muted or hidden).
+- **Remove.** `captions_remove` deletes every item with the `caption` key (any version) and
+  `output.captions`; one undo step.
+- **Edits.** A caption is restyled, moved and retimed with `edit` `upsert_text` like any text;
+  the `caption` key rides along in the mirror and is kept.
+- **Locales** are BCP 47 (`en-US`); only letters, digits, `-` and `_` are accepted, since the
+  locale names the cache file.
+- **Tests** never use a microphone, a model or the network: Rust tests pass a transcript to
+  `captions_apply`; the app's debug builds read `SC_CAPTIONS_FAKE` (a transcript file path, or
+  the JSON itself) and use a fake recognizer; `SC_CAPTIONS_FAKE_MODEL=missing` makes its model
+  need "Download from Apple" first.
 
 ## Events
 

@@ -425,18 +425,32 @@ fn decode_fixtures_for_every_event_and_action() {
         &root,
         &call(&s, "fonts", json!({})).expect("fonts"),
     );
-    for a in [
-        "captions_status",
-        "captions_audio",
-        "captions_apply",
-        "captions_remove",
-    ] {
-        write(
-            &format!("editor-{}", a.replace('_', "-")),
-            &root,
-            &call(&s, a, json!({})).expect(a),
-        );
-    }
+    write(
+        "editor-captions-audio",
+        &root,
+        &call(&s, "captions_audio", json!({})).expect("captions_audio"),
+    );
+    let transcript = json!({ "v": 1, "locale": "en-US", "words": [
+        { "start_ns": 100_000_000, "end_ns": 400_000_000, "text": "Hello" },
+        { "start_ns": 450_000_000, "end_ns": 800_000_000, "text": "there." },
+    ] });
+    write(
+        "editor-captions-apply",
+        &root,
+        &call(&s, "captions_apply", json!({ "transcript": transcript })).expect("captions_apply"),
+    );
+    write(
+        "editor-captions-status",
+        &root,
+        &call(&s, "captions_status", json!({})).expect("captions_status"),
+    );
+    write(
+        "editor-captions-remove",
+        &root,
+        &call(&s, "captions_remove", json!({})).expect("captions_remove"),
+    );
+    call(&s, "undo", json!({})).expect("undo remove");
+    call(&s, "undo", json!({})).expect("undo apply");
     write(
         "editor-export-options",
         &root,

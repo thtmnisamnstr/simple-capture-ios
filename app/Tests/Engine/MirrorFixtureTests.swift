@@ -82,8 +82,15 @@ import Testing
         t["editor-fonts"] = decodes(FontsResult.self)
         t["editor-export-options"] = decodes(ExportOptions.self)
         t["editor-export-estimate"] = decodes(ExportEstimate.self)
-        for action in ["status", "audio", "apply", "remove"] {
-            t["editor-captions-\(action)"] = decodes(CaptionsAvailability.self)
+        t["editor-captions-status"] = decodes(CaptionsStatus.self)
+        t["editor-captions-audio"] = decodes(CaptionsAudio.self)
+        t["editor-captions-apply"] = Check { data in
+            _ = try EngineJSON.decode(DocUpdate.self, from: data)
+            _ = try EngineJSON.decode(CaptionsApplied.self, from: data)
+        }
+        t["editor-captions-remove"] = Check { data in
+            _ = try EngineJSON.decode(DocUpdate.self, from: data)
+            _ = try EngineJSON.decode(CaptionsRemoved.self, from: data)
         }
 
         // Events, by event name.

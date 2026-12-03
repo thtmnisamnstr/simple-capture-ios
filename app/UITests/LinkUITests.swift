@@ -1,0 +1,146 @@
+import Foundation
+import SCLink
+import SCLinkProtocol
+import XCTest
+
+/// docs/PLAN.md M9.3 and M9.4 through the real app: Copy to Mac is turned on in its screen, the
+/// pairing code is pasted (debug builds; the simulator has no camera), and a `LinkClient` in this
+/// test process plays the Mac over 127.0.0.1 (`-scLinkLoopback`, no Bonjour, trap 22): it pairs
+/// with a fixed secret, lists, pulls the demo project (every file checked against its SHA-256 and
+/// the `rev`), reports `done`, and gets `bye{background}` when the app leaves the screen. The Mac
+/// app itself (desktop D6) does not exist yet.
+final class LinkUITests: XCTestCase {
+    static let port: UInt16 = 47_391
+    static let code = try! PairingCode(
+        secret: Data((0..<32).map { UInt8(255 - $0) }), macID: "0badcafe", macName: "UI Test Mac")
+    static let options = LinkClient.Options(app: "simple-capture-uitests", connectTimeout: .seconds(5))
+    static var endpoint: LinkEndpoint { .hostPort("127.0.0.1", port) }
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    /// Retries `body` until it succeeds or `timeout` passes (the app's listener starts
+    /// asynchronously after a tap).
+    @MainActor
+    private func eventually<T>(
+        _ what: String, timeout: Duration = .seconds(30), _ body: @MainActor () async throws -> T
+    ) async throws -> T {
+        let deadline = ContinuousClock.now + timeout
+        while true {
+            do {
+                return try await body()
+            } catch {
+                if ContinuousClock.now > deadline {
+                    XCTFail("\(what): \(error)")
+                    throw error
+                }
+                try await Task.sleep(for: .milliseconds(300))
+            }
+        }
+    }
+
+    struct NotYet: Error {}
+
+    /// Polls `condition` until it holds or `seconds` pass.
+    @MainActor
+    private func until(_ seconds: Double, _ condition: @MainActor () -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(seconds)
+        while ContinuousClock.now < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        return condition()
+    }
+
+    @MainActor
+    func testCopyToMacPairsPullsAndSaysByeInTheBackground() async throws {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-scFresh", "1", "-scDemo", "1", "-scScreen", "link", "-scLinkLoopback", "\(Self.port)",
+        ]
+        app.launch()
+
+        let toggle = app.switches["link-enabled"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 20))
+        XCTAssertEqual(toggle.value as? String, "0", "Copy to Mac starts off")
+        XCTAssertFalse(element(app, "link-paste-code").exists, "pairing appears only once it is on")
+        let done = element(app, "link-done")
+        let settled = await until(10) { done.exists && done.isHittable }
+        XCTAssertTrue(settled, "the sheet has settled")
+        for _ in 0..<3 where toggle.value as? String != "1" {
+            toggle.switches.firstMatch.tap()
+            _ = await until(3) { toggle.value as? String == "1" }
+        }
+        XCTAssertEqual(toggle.value as? String, "1", "Copy to Mac is on")
+        XCTAssertTrue(element(app, "link-status").waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "link-no-macs").waitForExistence(timeout: 5))
+
+        // Pair by pasting the code, then play the Mac's half of the pairing.
+        let field = element(app, "link-paste-code")
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(Self.code.text)
+        element(app, "link-paste-pair").tap()
+        let paired = try await eventually("pairing") {
+            try await LinkClient.pair(at: Self.endpoint, code: Self.code, options: Self.options) { _ in }
+        }
+        XCTAssertEqual(paired.key.count, 32)
+        let mac = element(app, "link-mac")
+        XCTAssertTrue(mac.waitForExistence(timeout: 10))
+        XCTAssertTrue(mac.label.contains("UI Test Mac"), mac.label)
+
+        // List until the demo project is ready, then pull it.
+        let client = try await eventually("connect") {
+            try await LinkClient.connect(to: Self.endpoint, key: paired.key, options: Self.options)
+        }
+        let demo = try await eventually("demo listed") { () async throws -> ProjectSummary in
+            guard let p = try await client.list().first(where: { $0.title == "Demo" && $0.state == .ready })
+            else {
+                throw NotYet()
+            }
+            return p
+        }
+        let part = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "link-ui-\(UUID().uuidString).part")
+        defer { try? FileManager.default.removeItem(at: part) }
+        try FileManager.default.createDirectory(at: part, withIntermediateDirectories: true)
+        let manifest = try await client.pull(project: demo.id, into: part)
+        XCTAssertEqual(manifest.files.last?.path, "project.json")
+        XCTAssertTrue(manifest.files.first?.path.hasPrefix("tracks/") == true)
+        XCTAssertFalse(manifest.files.contains { $0.path.hasPrefix("thumbs/") || $0.path.hasPrefix(".") })
+        for f in manifest.files {
+            let url = part.appendingPathComponent(f.path)
+            XCTAssertEqual(try FileHash.sha256(of: url), f.sha256, f.path)
+        }
+        XCTAssertEqual(Rev.compute(manifest.files), manifest.rev)
+        try await client.done(project: demo.id, rev: manifest.rev)
+        let status = element(app, "link-status")
+        let copied = await until(10) { status.label.contains("is on your Mac") }
+        XCTAssertTrue(copied, status.label)
+
+        // D.6: leaving the screen says bye{background}.
+        XCUIDevice.shared.press(.home)
+        do {
+            try await client.ping()
+            XCTFail("the phone should have said bye")
+        } catch LinkClientError.peerBye(let reason) {
+            XCTAssertEqual(reason, .background)
+        }
+        await client.close(reason: nil)
+
+        // Back on screen, the listener returns and the same key works.
+        app.activate()
+        let again = try await eventually("reconnect") {
+            try await LinkClient.connect(to: Self.endpoint, key: paired.key, options: Self.options)
+        }
+        let projects = try await again.list()
+        XCTAssertEqual(projects.first { $0.id == demo.id }?.rev, manifest.rev)
+        await again.close()
+    }
+}

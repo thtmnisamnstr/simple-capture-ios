@@ -60,6 +60,11 @@ private struct RootNavigation: View {
                 .presentationDetents([.large])
                 .presentationSizing(.form)
                 .launchStyle(app.launch)
+        case .link:
+            CopyToMacSheet(link: app.link)
+                .presentationDetents([.large])
+                .presentationSizing(.form)
+                .launchStyle(app.launch)
         case .lab:
             #if DEBUG
                 LabScreen(app: app)

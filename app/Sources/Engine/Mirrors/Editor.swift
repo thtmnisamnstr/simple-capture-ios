@@ -386,8 +386,37 @@ nonisolated struct EditorOpen: Codable, Hashable, Sendable {
     var project_dir: String
 }
 
-/// Reply of `captions_status`, `captions_audio`, `captions_apply` and `captions_remove` until M10:
-/// `{available: false}`.
-nonisolated struct CaptionsAvailability: Codable, Hashable, Sendable {
+/// Reply of `captions_status` (docs/PLAN.md G.7): the track captions come from (`mic`, else
+/// `device_audio`, else `system_audio`; nil when the recording has no sound), the languages with
+/// a saved transcript, how many caption items there are, the stored `output.captions` and the
+/// current clip-layout fingerprint. `regenerate` is true when captions exist and the clips
+/// changed since they were made.
+nonisolated struct CaptionsStatus: Codable, Hashable, Sendable {
     var available: Bool
+    var track: String?
+    var cached: [String]
+    var count: Int
+    var captions: CaptionsInfo?
+    var fingerprint: String
+    var regenerate: Bool
+}
+
+/// Reply of `captions_audio`: the 16 kHz mono 16-bit WAV of one track, in recording time.
+nonisolated struct CaptionsAudio: Codable, Hashable, Sendable {
+    var path: String
+    var track: String
+    var sample_rate: Int
+    var duration_ns: Int64
+}
+
+/// The caption part of the `captions_apply` reply; the rest is a `DocUpdate`.
+nonisolated struct CaptionsApplied: Codable, Hashable, Sendable {
+    var count: Int
+    var locale: String
+    var track: String
+}
+
+/// The caption part of the `captions_remove` reply; the rest is a `DocUpdate`.
+nonisolated struct CaptionsRemoved: Codable, Hashable, Sendable {
+    var removed: Int
 }

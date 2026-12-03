@@ -10,6 +10,7 @@ pub mod events;
 // (engine, editor*, library, exports, dto, stage, sink) and the recording/export layer
 // (assemble, export_run) are written in parallel against docs/PLAN.md G.1 and G.2.
 pub mod assemble;
+pub mod captions;
 pub mod dto;
 pub mod editor;
 pub mod editor_media;

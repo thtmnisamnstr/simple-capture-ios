@@ -7,6 +7,9 @@ options:
     iOS: "26.0"
   createIntermediateGroups: true
   generateEmptyDirectories: true
+packages:
+  SimpleCaptureKit:
+    path: ../engine/apple/SimpleCaptureKit
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -51,6 +54,12 @@ targets:
         embed: false
       - framework: ../build/ScMobile.xcframework
         embed: false
+      - package: SimpleCaptureKit
+        product: SCSpeech
+      - package: SimpleCaptureKit
+        product: SCLink
+      - package: SimpleCaptureKit
+        product: SCLinkProtocol
     info:
       path: Info.plist
       properties:
@@ -76,6 +85,9 @@ targets:
         NSCameraUsageDescription: simple-capture uses the camera to record video.
         NSMicrophoneUsageDescription: simple-capture uses the microphone to record sound with your video.
         NSPhotoLibraryAddUsageDescription: simple-capture saves the videos you export to your photo library.
+        NSLocalNetworkUsageDescription: simple-capture uses the local network only to copy your recordings to your own Mac.
+        NSBonjourServices:
+          - _simplecapture._tcp
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.simplecapture.desktop
@@ -111,6 +123,10 @@ targets:
         buildPhase: resources
     dependencies:
       - target: SimpleCapture
+      - package: SimpleCaptureKit
+        product: SCLink
+      - package: SimpleCaptureKit
+        product: SCLinkProtocol
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.simplecapture.desktop.tests
@@ -125,6 +141,10 @@ targets:
       - path: UITests
     dependencies:
       - target: SimpleCapture
+      - package: SimpleCaptureKit
+        product: SCLink
+      - package: SimpleCaptureKit
+        product: SCLinkProtocol
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.simplecapture.desktop.uitests

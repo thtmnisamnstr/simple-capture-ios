@@ -19,7 +19,15 @@ pub struct ProjectSummary {
     /// What the crash recovery dropped and noted, for recovered and damaged recordings.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recovery: Option<serde_json::Value>,
+    /// A Mac copied this project over the device link (docs/PLAN.md G.5 `done`): the folder holds
+    /// [`ON_MAC_MARKER`]. Written only when true, so older readers see no change.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub on_mac: bool,
 }
+
+/// The file the phone's link service writes into a project folder when a Mac reports `done`
+/// (`app/Sources/Link`). Its name starts with a dot, so the link never sends it.
+pub const ON_MAC_MARKER: &str = ".on-mac.json";
 
 fn folder_bytes(dir: &Path) -> u64 {
     let mut total = 0;
@@ -61,6 +69,7 @@ pub fn summarize(dir: &Path) -> Option<ProjectSummary> {
             .any(|t| t.kind == sc_core::project::TrackKind::Camera),
         modified_s,
         recovery: p.recording.extra.get("recovery").cloned(),
+        on_mac: dir.join(ON_MAC_MARKER).is_file(),
     })
 }
 
@@ -136,4 +145,43 @@ pub fn project_in(root: &Path, name: &str) -> Option<std::path::PathBuf> {
     }
     let dir = root.join(name);
     (dir.parent() == Some(root) && sc_core::folder::is_project_dir(&dir)).then_some(dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sc_core::time::ClockKind;
+
+    #[test]
+    fn on_mac_follows_the_marker_and_is_left_out_when_false() {
+        let dir = std::env::temp_dir().join(format!(
+            "sc-mobile-on-mac-{}-{:?}.sc",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        let mut p = ProjectV1::new_recording(
+            "00000000-0000-4000-8000-0000000000aa".into(),
+            "On Mac".into(),
+            "2026-12-01T10:00:00+00:00".into(),
+            "0.1.0-test".into(),
+            ClockKind::MachHost,
+        );
+        p.state = ProjectState::Finalized;
+        p.save(&dir).expect("save");
+
+        let v = serde_json::to_value(summarize(&dir).expect("summary")).expect("json");
+        assert!(
+            v.get("on_mac").is_none(),
+            "absent until a Mac copied it: {v}"
+        );
+
+        std::fs::write(dir.join(ON_MAC_MARKER), b"{}").expect("marker");
+        let v = serde_json::to_value(summarize(&dir).expect("summary")).expect("json");
+        assert_eq!(v["on_mac"], serde_json::json!(true));
+        assert!(ON_MAC_MARKER.starts_with('.'), "dot files are never sent");
+
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+    }
 }
