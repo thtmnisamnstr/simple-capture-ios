@@ -1,0 +1,15 @@
+simple-capture records you with your iPhone or iPad cameras and turns screen recordings into short, clear videos.
+
+Record with the back and front cameras at the same time on models that support it, or with one camera, together with your microphone. Each camera is saved on its own track, so you can still move, resize or hide the camera bubble after you record.
+
+Made a screen recording with the screen recorder built into your iPhone or iPad? Import it from Photos and edit it here. You can also add yourself to it afterwards: the app plays the recording while the front camera and microphone record you, and keeps the two in sync.
+
+The editor lets you trim, split, cut, copy, paste and reorder clips, change their speed and undo any step. Blur or black out private details. Add text with outlines, shadows and simple animations. Pick a frame shape from 16:9 to vertical 9:16 with a solid, gradient or picture background, set the volume of each track, and remove long silences in one step.
+
+Export to MP4 or MOV (H.264 or HEVC) or to an animated GIF, and save it to Photos or Files. Ready-made settings cover email, team chat, video sites and GIFs, and you see a size estimate before the export starts.
+
+Projects use the same format as simple-capture for Mac, so you can keep editing a project on your Mac.
+
+You don't need an account, and the app never connects to the internet. Your recordings stay on your device until you export or copy them yourself.
+
+Open source under the MIT license. Requires iOS 26 or iPadOS 26 or later.

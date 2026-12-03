@@ -1,0 +1,224 @@
+import XCTest
+
+/// docs/PLAN.md M8.4: the full accessibility audit (every audit type) on every screen. Every
+/// issue fails the test except the ones listed in `Audit.excused`, each with its reason: the
+/// picture itself (the user's video, whose contrast is not ours), and text that the system draws
+/// in its own style (bar buttons in sheets' navigation bars, Form section footers, and the titles
+/// and values of standard Picker and Toggle rows), which the app does not restyle. Issues the
+/// audit cannot attribute to any element (no identifier and no label) are reported but excused,
+/// and so is the contrast of controls drawn over the editor's picture (measured against the
+/// user's video under them). "Contrast nearly passed" (3:1 but not 4.5:1) is printed, not failed:
+/// it is the system's secondary label colour, which Increase Contrast darkens.
+enum Audit {
+    /// Identifiers whose issues are not ours.
+    static let excusedIDs: Set<String> = [
+        // The user's video.
+        "editor-preview", "record.preview",
+        // System bar buttons in sheet navigation bars (Liquid Glass style, system font).
+        "add-yourself-cancel", "import-close", "settings-done", "export-close",
+        // A standard menu Picker's value, drawn in the system's secondary style.
+        "settings-resolution", "settings-frame-rate", "settings-cameras",
+    ]
+
+    /// Labels of system-styled text: Form footers and standard row titles.
+    static let excusedLabels: Set<String> = [
+        "Saves these settings under a name. Your last settings for each format are remembered.",
+        "New recordings start with these settings. With both cameras, some devices record the front camera at 720p, and at 60 fps some record one camera at a time.",
+        "Frame rate", "Microphone", "Resolution",
+        // A plain Form row in the system body style (Settings > Storage with no projects).
+        "No projects yet.",
+    ]
+
+    /// Bars whose text stops growing at a capped size and shows the Large Content Viewer
+    /// instead (touch and hold), as system bars do; the inspector header's Tools menu is a system
+    /// menu button. A capped size is reported as "partially unsupported" Dynamic Type, and text
+    /// that truncates at the cap as "may be clipped"; the viewer shows it whole.
+    static let largeContentBars = [
+        "editor-top-bar", "editor-tools", "editor-timeline-controls", "inspector-header",
+    ]
+
+    static func excused(id: String, label: String) -> Bool {
+        excusedIDs.contains(id) || excusedLabels.contains(label) || (id.isEmpty && label.isEmpty)
+    }
+
+    @MainActor
+    static func largeContentBarFrames(_ app: XCUIApplication) -> [CGRect] {
+        largeContentBars.compactMap { id in
+            let bar = app.descendants(matching: .any)[id].firstMatch
+            return bar.exists ? bar.frame.insetBy(dx: -1, dy: -1) : nil
+        }
+    }
+
+    /// Drags a sheet whose top edge is at `top` up to its largest height. The audit reports
+    /// text in a sheet at a partial height as clipped (the floating sheet is drawn slightly
+    /// scaled and cut off at the screen's bottom), so sheets are audited at full height.
+    @MainActor
+    static func raiseSheet(_ app: XCUIApplication, top: CGFloat) {
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let from = origin.withOffset(CGVector(dx: app.frame.midX, dy: top + 6))
+        from.press(
+            forDuration: 0.1, thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: 60)),
+            withVelocity: .slow, thenHoldForDuration: 0.5)
+    }
+
+    @MainActor
+    static func run(
+        _ app: XCUIApplication, _ screen: String, file: StaticString = #filePath, line: UInt = #line
+    )
+        throws
+    {
+        var issues: [String] = []
+        let bars = largeContentBarFrames(app)
+        // Controls drawn over the video (the blur box's bar, text handles) are measured against
+        // the picture under them, which changes with the user's video.
+        let preview = app.descendants(matching: .any)["editor-preview"].firstMatch
+        let picture = preview.exists ? preview.frame : .null
+        // Text partly scrolled out of a scroll view (a panel at a sheet's small height) is
+        // reported as clipped; it is whole once scrolled.
+        let scrolls = app.scrollViews.allElementsBoundByIndex.map(\.frame)
+        let stripView = app.scrollViews["editor-tools"].firstMatch
+        let strip = stripView.exists ? stripView.frame.insetBy(dx: -1, dy: -1) : .null
+        try app.performAccessibilityAudit { issue in
+            let id = issue.element?.identifier ?? ""
+            let label = issue.element?.label ?? ""
+            let capped =
+                (issue.auditType == .dynamicType || issue.auditType == .textClipped)
+                && issue.element.map { e in bars.contains { $0.contains(e.frame) } } == true
+            let overPicture =
+                issue.auditType == .contrast && issue.element.map { picture.contains($0.frame) } == true
+            // Apple's secondary label colour, used for hints and footers here as across the
+            // system, meets 3:1 but not 4.5:1 for small text; Increase Contrast darkens it.
+            let secondary = issue.compactDescription.hasPrefix("Contrast nearly passed")
+            // Text in a vertical scroll view (a panel) that is scrolled partly or wholly out of
+            // it is measured against whatever is drawn there instead.
+            let scrolledOff =
+                (issue.auditType == .textClipped || issue.auditType == .contrast)
+                && issue.element.map { e in
+                    scrolls.contains { s in
+                        s.height > s.width && e.frame.minX >= s.minX - 1 && e.frame.maxX <= s.maxX + 1
+                            && !s.insetBy(dx: -1, dy: -1).contains(e.frame)
+                    }
+                } == true
+            // The Text tool's symbol is "Aa" (SF Symbol textformat), drawn in the accent above its
+            // black label; the audit reads the glyph as red text belonging to the label.
+            let textSymbol =
+                issue.auditType == .contrast && label == "Text"
+                && issue.element.map { e in strip.contains(e.frame) } == true
+            // Inactive controls are exempt from contrast (WCAG 1.4.3).
+            let disabled = issue.auditType == .contrast && issue.element?.isEnabled == false
+            let excused =
+                capped || overPicture || secondary || scrolledOff || disabled || textSymbol
+                || excused(id: id, label: label)
+            let text =
+                "\(issue.compactDescription) | id=\(id) | label=\(label) | frame=\(issue.element.map { "\($0.frame)" } ?? "-") | \(issue.detailedDescription)"
+            print("audit \(screen)\(excused ? " (excused)" : ""): \(text)")
+            if !excused { issues.append(text) }
+            return true
+        }
+        XCTAssertTrue(issues.isEmpty, "\(screen): \(issues.joined(separator: "\n"))", file: file, line: line)
+    }
+}
+
+final class AccessibilityAuditUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
+    @MainActor
+    private func launch(_ args: [String]) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = args
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    func testLibraryAudit() throws {
+        let app = launch(["-scDemo", "1", "-scFresh", "1"])
+        XCTAssertTrue(app.buttons["library.item.Demo"].waitForExistence(timeout: 120))
+        try Audit.run(app, "Library")
+        let empty = launch(["-scFresh", "1"])
+        XCTAssertTrue(empty.descendants(matching: .any)["library.empty"].waitForExistence(timeout: 60))
+        try Audit.run(empty, "Library (empty)")
+    }
+
+    @MainActor
+    func testRecordReadyAudit() throws {
+        let app = launch(["-scScreen", "record", "-scSyntheticCamera", "1"])
+        XCTAssertTrue(app.buttons["record.toggle"].waitForExistence(timeout: 60))
+        let enabled = NSPredicate(format: "isEnabled == true")
+        XCTAssertEqual(
+            XCTWaiter().wait(
+                for: [expectation(for: enabled, evaluatedWith: app.buttons["record.toggle"])], timeout: 30),
+            .completed)
+        try Audit.run(app, "Record")
+    }
+
+    @MainActor
+    func testExportSheetAudit() throws {
+        let app = launch(["-scScreen", "export", "-scDemo", "1"])
+        XCTAssertTrue(app.buttons["export-start"].waitForExistence(timeout: 120))
+        try Audit.run(app, "Export")
+    }
+
+    @MainActor
+    func testImportSheetAudit() throws {
+        let app = launch(["-scScreen", "import"])
+        XCTAssertTrue(app.buttons["import-choice-screen-recording"].waitForExistence(timeout: 60))
+        let close = app.buttons["import-close"]
+        if close.exists, close.frame.minY > app.frame.height * 0.3 {
+            Audit.raiseSheet(app, top: close.frame.minY - 16)
+        }
+        try Audit.run(app, "Import")
+    }
+
+    @MainActor
+    func testSettingsAudit() throws {
+        let app = launch(["-scScreen", "settings"])
+        XCTAssertTrue(
+            app.descendants(matching: .any)["settings-cameras"].firstMatch.waitForExistence(timeout: 60))
+        try Audit.run(app, "Settings")
+    }
+
+    @MainActor
+    func testAddYourselfConfirmAudit() throws {
+        let app = launch(["-scScreen", "add-yourself", "-scDemo", "1"])
+        XCTAssertTrue(app.buttons["add-yourself-start"].waitForExistence(timeout: 120))
+        try Audit.run(app, "Add Yourself")
+    }
+}
+
+extension EditorTests {
+    /// The editor, then each tool's panel (a sheet on a phone, the inspector on an iPad), with
+    /// the text and blur panels also audited with an item selected.
+    @MainActor
+    func testEditorAndEveryPanelAudit() throws {
+        continueAfterFailure = true
+        launchEditor()
+        waitForFirstFrame()
+        try Audit.run(app, "Editor")
+        selectClip(0)
+        for tool in ["speed", "text", "blur", "camera", "frame", "audio", "silences", "captions"] {
+            tap("tool-\(tool)")
+            let panel = tool == "speed" ? "clip" : tool
+            XCTAssertTrue(
+                app.descendants(matching: .any)["panel-\(panel)"].firstMatch.waitForExistence(timeout: 20),
+                "panel-\(panel)")
+            let done = app.buttons["panel-done"]
+            if done.exists, done.frame.minY > app.frame.height * 0.3 {
+                Audit.raiseSheet(app, top: done.frame.minY - 16)
+            }
+            try Audit.run(app, "Panel \(panel)")
+            if tool == "text" || tool == "blur" {
+                let add = app.buttons["\(tool)-add"]
+                if add.waitForExistence(timeout: 10) {
+                    add.tap()
+                    waitFor(tool == "text" ? "text" : "boxes") { $0 == "1" }
+                    try Audit.run(app, "Panel \(panel) with an item")
+                }
+            }
+            if app.buttons["panel-done"].exists { app.buttons["panel-done"].tap() }
+            if tool == "speed" { selectClip(0) }
+        }
+    }
+}

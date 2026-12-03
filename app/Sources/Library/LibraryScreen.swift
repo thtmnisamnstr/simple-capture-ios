@@ -131,6 +131,7 @@ struct LibraryScreen: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .hoverEffect(.lift)
                 .contextMenu { menu(for: item) }
                 .accessibilityLabel(LibraryFormat.accessibilityLabel(item))
                 .accessibilityHint(LibraryActions.canEdit(item) ? "Opens the editor." : "")
@@ -262,6 +263,7 @@ struct LibraryScreen: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Brings in a screen recording or a video from Photos.")
+            .hoverEffect()
             .accessibilityIdentifier("library.import")
 
             Button {

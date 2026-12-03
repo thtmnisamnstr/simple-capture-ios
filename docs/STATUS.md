@@ -3,13 +3,41 @@
 Plan: [PLAN.md](PLAN.md) (frozen). Owner instruction 2026-12-01: carry on past ★ gates without
 stopping; gates stay open until the owner runs them on a device.
 
-**Next task:** layer 3 — editor panels (M4, M5), iPad layout, keyboard and accessibility (M8.1-M8.4), icon (M8.6), Copy to Mac (M9, after desktop D4 merges), captions (M10), release prep (M11). Gate items are on the owner's devices.
+**Next task:** merge M9 (`l3/m9`) and M10 (`l3/m10`) once desktop #14 and #15 land, then bump the engine pin; see "Start here" below.
 
 ## Notes on the plan vs this machine (2026-12-01)
 
 - Part J's "no simulator runtime" and "xcode-select points at the Command Line Tools" are out of date: Xcode 27.2 is selected and the iOS 27.2 runtime is installed.
 - The repo had no LICENSE (Part A.1 expected `gh repo create --license mit` to add one); M0.1 adds it with the desktop's copyright line.
 - `sc-iphone` is created from the `iPhone 18 Pro` device type on the newest installed iOS runtime.
+
+## Start here (owner, 2026-12-02)
+
+**What is on `main`:** M0-M8 and M11 (agent-safe parts): Library, Record (two cameras + mic, pause,
+recovery), the full editor (clip edits, camera bubble, frame, sound, text, blur boxes, Remove
+Silences), Export to Photos/Files (MP4/MOV H.264/HEVC, GIF), Import from Photos, Add Yourself, the
+debug Lab, Settings, iPad layout, keyboard shortcuts, accessibility audit, icon, privacy manifest,
+store text. Copy to Mac (M9) and Captions (M10) are built and tested on their branches (`l3/m9`,
+`l3/m10`) and merge as soon as their desktop PRs land (see below).
+
+**Try it on a device**
+- iPhone: connect, unlock, `just device` (Release build, automatic signing; the Lab is not in it).
+- Debug build with the Lab (what the agent used on your iPad):
+  `just rust all && just gen && xcodebuild build -project app/SimpleCapture.xcodeproj -scheme SimpleCapture -configuration Debug -destination 'id=<UDID>' -derivedDataPath build/dd-device -allowProvisioningUpdates -allowProvisioningDeviceRegistration`,
+  then `xcrun devicectl device install app --device <UDID> build/dd-device/Build/Products/Debug-iphoneos/SimpleCapture.app`.
+  The current debug build is already installed on your iPad.
+- Hands-on checks per milestone: docs/MANUAL_TEST.md. Lab numbers measured on your iPad are in the
+  table below; Two cameras still needs you (the camera prompt).
+
+**★ gates:** all open; the agent never marks them. Suggested order: M0 (iPhone Lab + `just device`),
+then M1-M8 with docs/MANUAL_TEST.md, then D6/M9 and D7/M10 once merged, then M11.
+
+**Desktop repo:** D0.1, D1.1-D1.3, D4.1, D5.1, D7.1 and the yanked-crate fix are merged (CI green).
+D4.2 #14, D7.2-lib #15, D5.2 #19, D5.3 #20 are in CI. **D2.1 #17 waits for your approval of the SPEC
+wording (★ Gate D2).** Not started: D3 (helper spike, needs you for the Local Network prompt), D4.3,
+D6 (the Mac side of Copy to Mac), D7.2 helper half, D7.3, D8, D9.
+
+**Questions for you** are collected under "Questions for the owner" below.
 
 ## Device measurements taken by the agent (owner's iPad, 2026-12-02)
 
@@ -25,6 +53,9 @@ owner on an iPhone, and Two cameras needs the camera prompt answered on the devi
 | Export (M0.10) | PASS: avc1 1920×1080 30 fps, BT.709, AAC 48 kHz stereo, 0 ms audio gap, 1.68× real time (0.53× before ADR-039) |
 | Decode (M0.11) | PASS: 300/300 frames at 674 fps, 1080p HEVC, memory growth 0.1 MB |
 | Two cameras (M0.12) | not run (needs the camera prompt answered on the device) |
+
+Re-run on 2026-12-02 after layers 3 and 4 merged: Text, Render (59.4 fps), Audio clock (1.0 ms),
+Export (1.65×) and Decode (677 fps) all still PASS.
 
 ## Tasks
 
@@ -59,12 +90,12 @@ owner on an iPhone, and Two cameras needs the camera prompt answered on the devi
 - [x] M3.2 Timeline view: TimelineView bound to the document and editor-media (thumbnails, waveforms), pinch, pan, tap, scrub
 - [x] M3.3 Clip edits: split, trim, ripple and range delete, duplicate, reorder, copy/cut/paste, speed, mute; one UI test each with Undo (13 pass)
 - [x] M3.4 Editor section of MANUAL_TEST: docs/MANUAL_TEST.md Editor section
-- [ ] M4.1 Camera bubble
-- [ ] M4.2 Frame panel
-- [ ] M4.3 Sound panel
-- [ ] M5.1 Text
-- [ ] M5.2 Blur and black boxes
-- [ ] M5.3 Remove Silences
+- [x] M4.1 Camera bubble: camera bubble on the preview (drag, pinch, snap, VoiceOver actions), every CameraKey option, keyframes, link/unlink and slide; engine tests and UI tests with Undo (ADR-040 to ADR-044)
+- [x] M4.2 Frame panel: Frame panel: six shapes, Fit/Fill whole and per section, solid/gradient/picture backgrounds through background_image
+- [x] M4.3 Sound panel: Sound panel: on/off and volume per track
+- [x] M5.1 Text: Text: every desktop style control, presets, on-preview move/resize/rotate/typing, text lane; UI tests with one undo step per gesture or slider drag (ADR-045)
+- [x] M5.2 Blur and black boxes: blur and black boxes: add, draw on the preview, move, resize, style, timing lane
+- [x] M5.3 Remove Silences: Remove Silences: suggested level, list, timeline marks, one delete_ranges edit
 - [x] M6.1 `export_run.rs`: export_run.rs: whitelist before plan(), NV12 frames, 48 kHz blocks to mix_samples, GIF RGBA, restart/cancel; tests/export_run.rs 11 pass
 - [x] M6.2 Swift writers: VideoExportWriter (pull loop, 420v pool, BT.709 tags, AAC) and GifExportWriter; simulator tests validate H.264 MP4, HEVC MOV, GIF, cancel, pause/resume, restart after failure (ADR-010)
 - [x] M6.3 Export sheet: export sheet with engine options, estimate, Photos/Files, progress, cancel, keep-awake, pause while inactive; UI tests and a real-engine integration test
@@ -73,12 +104,12 @@ owner on an iPhone, and Two cameras needs the camera prompt answered on the devi
 - [x] M7.2 Import sheet: import sheet with free-space rule and errors
 - [x] M7.3 `add_tracks`: add_tracks with preconditions, mic-2, two-mic mix proven on the host (tests/assemble_add_tracks.rs)
 - [x] M7.4 Add Yourself flow: Add Yourself: confirm, clip at host time T, front camera and mic, headphone rule, add_tracks; tests with the synthetic source
-- [ ] M8.1 Regular-width editor layout
-- [ ] M8.2 Hardware keyboard shortcuts and pointer hover
-- [ ] M8.3 Any window size
-- [ ] M8.4 Accessibility
+- [x] M8.1 Regular-width editor layout: iPad inspector column (scrolls, tool menu), tall timeline when it fits, iPhone sheet keeps the tool's lane visible, phone landscape fits; editor UI tests size-class aware
+- [x] M8.2 Hardware keyboard shortcuts and pointer hover: every desktop editor key as an app menu command (shown in the iPad ⌘ list), pointer hover effects; keyboard unit and UI tests; table in MANUAL_TEST
+- [x] M8.3 Any window size: screenshots of Library, Editor, Record on iPhone 17e, 18 Pro, 18 Pro Max (portrait and landscape), iPad mini, iPad Pro 13 landscape; iPhone Duo inner screen could not be captured by simctl (manual step)
+- [x] M8.4 Accessibility: AccessibilityAuditUITests run performAccessibilityAudit on every screen and editor tool on iPhone and iPad; contrast and clipping fixes; Reduce Motion respected
 - [x] M8.5 Settings (defaults, Storage, About with licenses): Settings: recording defaults, Storage, About, generated licence list
-- [ ] M8.6 App icon, launch screen, display name
+- [x] M8.6 App icon, launch screen, display name: opaque 1024 icon from the desktop glyph with dark and tinted variants; launch screen; display name simple-capture
 - [ ] M9.1 Engine bump to the M9 pin, SimpleCaptureKit package, netcheck
 - [ ] M9.2 `ProjectProvider`
 - [ ] M9.3 Link service and UI
@@ -87,10 +118,10 @@ owner on an iPhone, and Two cameras needs the camera prompt answered on the devi
 - [ ] M10.2 Speech-permission check on a real run
 - [ ] M10.3 Captions panel
 - [ ] M10.4 Caption tests with a fake transcript
-- [ ] M11.1 PrivacyInfo.xcprivacy and export compliance
-- [ ] M11.2 Version, README, CHANGELOG, MANUAL_TEST, RELEASING
-- [ ] M11.3 Store text and screenshots
-- [ ] M11.4 `just archive` and `just export-ipa`
+- [x] M11.1 PrivacyInfo.xcprivacy and export compliance: PrivacyInfo.xcprivacy from the binary's symbols (C617.1, E174.1/85F4.1, 35F9.1, CA92.1); ITSAppUsesNonExemptEncryption false; PrivacyManifestTests
+- [x] M11.2 Version, README, CHANGELOG, MANUAL_TEST, RELEASING: 0.1.0 (1); README, CHANGELOG, docs/RELEASING.md, docs/PRIVACY.md; TestFlight smoke list in MANUAL_TEST
+- [x] M11.3 Store text and screenshots: appstore/ios metadata and check.py (no screen-recording claim); `just store-shots` writes 6.9-inch and 13-inch PNGs
+- [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
 - [ ] M12 iCloud outbox (optional)
 
 ## ★ Gates
@@ -113,7 +144,19 @@ owner on an iPhone, and Two cameras needs the camera prompt answered on the devi
 
 ## Questions for the owner
 
-(none yet)
+1. **D2.1 SPEC wording** (desktop PR #17): approve or edit the new privacy wording ("the app never
+   connects to the internet …") before it merges.
+2. **Shared App Store subtitle** (trap 33): "Screen Recorder & Editor" is shared with the iPhone
+   listing and is not true there; docs/RELEASING.md suggests "Video Recorder & Editor".
+3. **D5.3 Windows decode** (desktop PR #20): CI's Windows runner has no FFmpeg, so the phone fixture
+   decode test skips there. Add FFmpeg to that runner (a CI dependency) or accept Linux + macOS?
+4. **Desktop CI flakiness:** `crates/record/tests/session_synthetic.rs` timing tests
+   (`a_resized_source_gets_a_new_section_once_it_settles`, `records_every_track_and_finalizes`,
+   `retry_failing_restores_the_old_source`) fail intermittently on loaded GitHub runners; they
+   passed on rerun every time here. Worth widening by design or moving to the live suite?
+5. **Captions permission (M10.2):** SpeechAnalyzer on a file appears to need no permission, so no
+   usage string was added; if Generate prompts or fails on your device, add
+   NSSpeechRecognitionUsageDescription (manual test CAP-2).
 
 ## Blocked
 

@@ -16,6 +16,7 @@ struct EditorTopBar: View {
                     .frame(minWidth: 44, minHeight: 44)
             }
             .accessibilityLabel("Back to Library")
+            .hoverEffect()
             .accessibilityIdentifier("editor-back")
 
             Button(action: onRename) {
@@ -26,15 +27,20 @@ struct EditorTopBar: View {
                         .truncationMode(.middle)
                     Text(TimelineMath.formatTime(model.durationNs))
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        // Not `.secondary`: on the bar that is under 4.5:1 (contrast audit).
+                        .foregroundStyle(Color.primary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(model.phase != .ready)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
             .accessibilityLabel("Title, \(model.title)")
+            .accessibilityValue(TimelineMath.formatTime(model.durationNs))
             .accessibilityHint("Renames the project")
+            .hoverEffect()
             .accessibilityIdentifier("editor-title")
 
             Button {
@@ -45,6 +51,7 @@ struct EditorTopBar: View {
                     .frame(minWidth: 44, minHeight: 44)
             }
             .disabled(!model.canUndo)
+            .hoverEffect()
             .accessibilityIdentifier("editor-undo")
 
             Button {
@@ -55,6 +62,7 @@ struct EditorTopBar: View {
                     .frame(minWidth: 44, minHeight: 44)
             }
             .disabled(!model.canRedo)
+            .hoverEffect()
             .accessibilityIdentifier("editor-redo")
 
             Button(action: onExport) {
@@ -63,13 +71,16 @@ struct EditorTopBar: View {
                     .frame(minWidth: 44, minHeight: 44)
             }
             .disabled(model.phase != .ready)
-            .keyboardShortcut("e", modifiers: .command)
+            .hoverEffect()
             .accessibilityIdentifier("editor-export")
         }
         .padding(.horizontal, 8)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityShowsLargeContentViewer()
-        .background(.bar)
+        // Opaque, like the tool strip: text on the translucent bar failed the contrast audit.
+        .background(Color(.secondarySystemBackground))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("editor-top-bar")
     }
 }
 
@@ -103,6 +114,7 @@ struct EditorPreviewArea: View {
 struct EditorTransport: View {
     let model: EditorModel
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -138,6 +150,7 @@ struct EditorTransport: View {
                     .labelStyle(.iconOnly)
                     .frame(minWidth: 44, minHeight: 44)
             }
+            .hoverEffect()
             .accessibilityIdentifier("editor-start")
             Button {
                 Task { await model.togglePlay() }
@@ -148,8 +161,9 @@ struct EditorTransport: View {
                 .labelStyle(.iconOnly)
                 .font(.title2)
                 .frame(minWidth: 44, minHeight: 44)
-                .contentTransition(.symbolEffect(.replace))
+                .contentTransition(Motion.symbolTransition(reduce: reduceMotion))
             }
+            .hoverEffect()
             .accessibilityIdentifier("editor-play")
         }
         .disabled(model.phase != .ready)
@@ -192,13 +206,16 @@ struct EditorTransport: View {
 struct EditorTimelineArea: View {
     let model: EditorModel
     let style: TimelineLayoutStyle
+    /// False in a short window (a phone in landscape), where the zoom and snap row would push
+    /// the top bar off the screen; pinch zooms, and ⌘= / ⌘- / N do the rest from a keyboard.
+    var showsControls = true
     @State private var width: Double = 0
 
     private var trackWidth: Double { width - TimelineMetrics(style: style).headerWidth }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            controls
+            if showsControls { controls }
             EditorTimeline(
                 model: model.timeline, layoutStyle: style,
                 thumbnail: thumbnailSource,
@@ -233,6 +250,7 @@ struct EditorTimelineArea: View {
                     .labelStyle(.iconOnly)
                     .frame(minWidth: 44, minHeight: 44)
             }
+            .hoverEffect()
             .accessibilityIdentifier("editor-zoom-out")
             Button {
                 model.zoomFitted = false
@@ -242,6 +260,7 @@ struct EditorTimelineArea: View {
                     .labelStyle(.iconOnly)
                     .frame(minWidth: 44, minHeight: 44)
             }
+            .hoverEffect()
             .accessibilityIdentifier("editor-zoom-fit")
             Button {
                 model.zoom(by: 1.4)
@@ -250,6 +269,7 @@ struct EditorTimelineArea: View {
                     .labelStyle(.iconOnly)
                     .frame(minWidth: 44, minHeight: 44)
             }
+            .hoverEffect()
             .accessibilityIdentifier("editor-zoom-in")
             Button {
                 model.snapping.toggle()
@@ -257,6 +277,7 @@ struct EditorTimelineArea: View {
                 Label("Snap", systemImage: model.snapping ? "checkmark" : "xmark")
                     .labelStyle(.titleAndIcon)
                     .font(.footnote)
+                    .foregroundStyle(Color.primary)
                     .padding(.horizontal, 8)
                     .frame(minHeight: 32)
                     .background(
@@ -269,19 +290,24 @@ struct EditorTimelineArea: View {
             .accessibilityLabel("Snapping")
             .accessibilityValue(model.snapping ? "On" : "Off")
             .accessibilityAddTraits(model.snapping ? .isSelected : [])
+            .hoverEffect()
             .accessibilityIdentifier("editor-snap")
         }
         .padding(.horizontal, 12)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityShowsLargeContentViewer()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("editor-timeline-controls")
     }
 
     private var summary: some View {
         let clips = model.doc?.edl.clips.filter { !$0.hidden }.count ?? 0
         return Text("^[\(clips) clip](inflect: true) · \(TimelineMath.formatTime(model.durationNs))")
             .font(.footnote.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.primary.opacity(0.7))
             .lineLimit(1)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Project")
             .accessibilityValue(summaryValue(clips: clips))
@@ -362,6 +388,13 @@ struct EditorTimelineArea: View {
                 "range=\(model.range.map { "\($0.startNs)-\($0.endNs)" } ?? "none")",
                 "phase=\(model.phase == .ready ? "ready" : "other")",
                 "frame=\(model.frame == nil ? 0 : 1)",
+                "text=\(doc?.text.count ?? 0)",
+                "boxes=\(doc?.redactions.count ?? 0)",
+                "text_selected=\(model.selection.filter { $0.kind == .text }.count)",
+                "shuttle=\(model.shuttleRate)",
+                "text_clipboard=\(model.textClipboard == nil ? 0 : 1)",
+                "snapping=\(model.snapping ? 1 : 0)",
+                "px_per_sec=\(Int(model.pxPerSec.rounded()))",
             ]
             if let first = selected.first {
                 parts.append("sel_in_ms=\(first.src_in_rec_ns / 1_000_000)")

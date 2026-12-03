@@ -12,6 +12,8 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
 
     var screen: Screen?
     var demo = false
+    /// `-scDemo camera`: the demo project also has a camera track (camera bubble UI tests).
+    var demoCamera = false
     var appearance: ColorScheme?
     var largestText = false
     /// `-scLab <item>` runs one Lab item on launch (UI tests).
@@ -19,6 +21,8 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
     /// `-scFresh 1` deletes every project before the engine starts, so a UI test begins with an
     /// empty Library. Debug builds only.
     var fresh = false
+    /// `-scTool camera`: the editor opens with that tool's panel (screenshots of the panels).
+    var tool: String?
 
     static func parse(_ args: [String]) -> LaunchArguments {
         var out = LaunchArguments()
@@ -28,7 +32,8 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
                 return args[i + 1]
             }
             out.screen = value("-scScreen").flatMap(Screen.init(rawValue:))
-            out.demo = value("-scDemo") == "1"
+            out.demo = value("-scDemo") == "1" || value("-scDemo") == "camera"
+            out.demoCamera = value("-scDemo") == "camera"
             switch value("-scAppearance") {
             case "light": out.appearance = .light
             case "dark": out.appearance = .dark
@@ -37,6 +42,7 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
             out.largestText = value("-scTextSize") == "xxxl"
             out.labItem = value("-scLab")
             out.fresh = value("-scFresh") == "1"
+            out.tool = value("-scTool")
         #endif
         return out
     }

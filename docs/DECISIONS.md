@@ -1250,3 +1250,421 @@ replaces or fills in.
   function (the M0.10 fallback) — not needed while 1× is met with room to spare.
 - **Consequences:** Debug builds of sc-mobile compile a little slower; device timings in debug
   builds now reflect release behaviour.
+
+## ADR-040: A picked background picture is redrawn as an upright PNG or JPEG
+
+- **Status:** Proposed (2026-12-02, layer 3 stream m4). Fills in docs/PLAN.md M4.2 ("image chosen
+  with the photo picker and stored through `background_image`").
+- **Context:** `background_image` takes a PNG or JPEG path of at most 64 MB and copies it into
+  the project's `assets/` (docs/FFI.md). The photo picker hands over HEIC, JPEGs that rely on an
+  EXIF orientation, and 48-megapixel images; the Mac app must show the same picture.
+- **Evidence:** `FrameEditsTests.pictureBecomesAnUprightJpegOrPng` (a rotated JPEG comes out
+  upright with its sides swapped; TIFF becomes JPEG; alpha becomes PNG; 5000 px becomes 4096 px)
+  and the engine test that stores one through `background_image` and sets it.
+- **Decision:** `PhotosPicker(matching: .images)` loads the item as `Data`;
+  `BackgroundImageFile.write` redraws it with ImageIO (orientation applied, long side at most
+  4096 px) into the app's tmp folder as PNG when it has transparency, else JPEG at quality 0.9;
+  the session stores it with `background_image`; the panel sets it with `set_canvas`; the temp
+  file is deleted. No Photos permission is needed (the picker runs out of process).
+- **Alternatives:** Passing the original file (HEIC fails in Rust; EXIF orientation may be
+  ignored; huge files waste memory); a fixed JPEG for everything (loses transparency).
+- **Consequences:** A background picture is at most 4096 px on its long side, more than any
+  canvas short side (2160) needs.
+
+## ADR-041: The camera bubble on a touch preview
+
+- **Status:** Proposed (2026-12-02, layer 3 stream m4). Fills in docs/PLAN.md M4.1 ("select it in
+  the preview, drag to move, pinch to resize"), which does not say how the desktop's mouse
+  gestures map to touch.
+- **Context:** The desktop preview (engine/ui/src/routes/Editor.svelte `.cam`, `camDown`,
+  `camMove`, `camWheel`) draws a dashed outline with four corner handles on the camera while
+  paused; dragging the body moves it with `snapCenter` (12 CSS px), dragging a corner resizes it
+  about its centre, the scroll wheel zooms the picture, and every drag edit goes out with the
+  `cam-drag` coalescing key at most once per animation frame, sealed on pointer-up. Phones have
+  no wheel and no hover, fingers are larger than handles, and the bubble can be 17 points wide on
+  an iPhone preview.
+- **Evidence:** geometry.ts and `stage::fit` are ported as `Geo` (app/Sources/Editor/Camera/
+  GeoMath.swift) and pass the desktop's own tests and the shared Rust case table
+  (app/Tests/Editor/GeometryTests.swift). The engine test `aDragIsOneUndoStep` shows twelve
+  coalesced `set_camera_key` edits plus `seal` undo in one step.
+- **Decision:** `CameraBubbleOverlay` sits over the preview (one `.overlay` line per layout in
+  EditorScreen). It draws the outline where the engine drew the camera (`editor-frame` `camera`,
+  divided by the layer scale), and while a finger moves it draws the dragged key locally (the
+  `cameraRects` dst) so the outline follows the finger. Touch targets: 44-point squares centred
+  on the corners; on a bubble smaller than 88 points the inside always moves it and the corners
+  take touches just outside; the whole touch area is at least 44 points (120 when selected).
+  Drag body = move with the desktop's snapping (12 points); drag corner = the desktop's corner
+  maths; pinch = size × magnification, centre clamped inside; tap = select (a selected bubble has
+  an accent outline and a larger pinch area; selection clears when playback starts or the timeline
+  selection changes). Every gesture's edits go through `EditStream` with the `cam-drag` key
+  (latest wins while one is in flight) and are sealed when the fingers lift. Camera zoom, which
+  the desktop puts on the wheel, is the panel's Zoom slider. VoiceOver: the bubble is one element
+  with an adjustable action (size ± 2 %) and four "Move to corner" actions.
+- **Alternatives:** A full-preview gesture layer (would swallow touches meant for text and blur
+  boxes from M5); pinch to zoom the camera picture instead of resizing (the plan says pinch
+  resizes); sending every gesture change (floods the engine actor and the undo coalescer).
+- **Consequences:** The overlay must stay the topmost camera layer when M5 adds text and blur
+  overlays; it only takes touches inside the bubble's touch area. A two-finger pan is not
+  supported (the desktop has none either).
+
+## ADR-042: `-scDemo camera` makes the demo project with a camera track
+
+- **Status:** Proposed (2026-12-02, layer 3 stream m4). Extends the debug launch arguments of
+  docs/PLAN.md D.3.
+- **Context:** The camera bubble and its panel can only be UI-tested on a project with a camera.
+  `debug_make_demo` already takes `camera: true` (rust/sc-mobile/tests/demo.rs), but the app
+  always asked for a demo without one.
+- **Decision:** `-scDemo camera` (debug builds) behaves like `-scDemo 1` and passes
+  `camera: true` (LaunchArguments.demoCamera, AppModel.ensureDemo). `-scDemo 1` is unchanged.
+- **Alternatives:** A separate argument (`-scDemoCamera 1`); a second demo title.
+- **Consequences:** Without `-scFresh 1`, an existing "Demo" project is reused whatever it has.
+
+## ADR-043: Panel edits go through one ordered stream, and slider drags seal on lift
+
+- **Status:** Proposed (2026-12-02, layer 3 stream m4). Fills in docs/PLAN.md M4 ("drags
+  coalesce into one undo step") for SwiftUI sliders and gestures.
+- **Context:** SwiftUI calls a slider's binding on every movement. `EditorModel.send` awaits the
+  engine actor, so firing one `Task` per change can reorder edits and queue hundreds of requests.
+  The desktop sends slider edits with a coalescing key (`cam-size`, `gain-<track>`, `focus-x`, …)
+  and never seals them, so two separate drags of the same slider merge into one undo step there.
+- **Evidence:** `EditStreamTests` (order, latest-wins per key, seal after what was queued, ops
+  built at send time); the engine tests undo each control in one step.
+- **Decision:** Each panel and the bubble overlay own an `EditStream`
+  (app/Sources/Editor/Camera/EditStream.swift). Edits are sent one at a time in order; a waiting
+  edit with the same coalescing key is replaced by the newer one; each op is built when it is
+  sent, from the document as it is then (so a toggle after a slider drag keeps the new size).
+  Slider drags (`EditSlider`) call `end()` when the finger lifts, which seals the run: each drag is
+  its own undo step. The keys are the desktop's.
+- **Alternatives:** One `Task` per change (unordered, floods the actor); debouncing (laggy
+  preview); the desktop's never-sealed sliders (two drags would undo together).
+- **Consequences:** VoiceOver slider adjustments (no editing end) still coalesce with each other
+  until another edit; harmless.
+
+## ADR-044: Link, unlink and slide live in the Camera panel
+
+- **Status:** Proposed (2026-12-02, layer 3 stream m4). Fills in docs/PLAN.md M4.1 ("unlink the
+  camera track and slide its clips").
+- **Context:** The desktop puts a chain button between the Screen and Camera lanes of its timeline
+  (Timeline.svelte `onlink`) and slides an unlinked camera clip by dragging it. The phone timeline
+  already slides unlinked clips by dragging (TimelineView, layer 2) but has no chain button, and
+  the timeline belongs to another stream. A drag is also not reachable with VoiceOver or Switch
+  Control.
+- **Evidence:** Engine test `unlinkSlideAndLinkAgain`; UI test `testUnlinkSlideAndUndo`.
+- **Decision:** The Camera panel has a "Follow the Screen" switch (`set_linked`, with the
+  desktop's notices in the status line) and, while unlinked with one camera clip selected, four
+  buttons that slide it by −1 s, −1 frame, +1 frame and +1 s (`slide_clip`; Rust stops it at its
+  neighbours and at zero). Dragging on the timeline still works as before.
+- **Alternatives:** A chain button on the timeline (the integrator may still add one; the panel
+  switch does not conflict); timeline-only sliding (not accessible).
+- **Consequences:** Frame-accurate sync fixes are possible without a drag.
+
+## ADR-045: Text, blur boxes and Remove Silences on the phone and iPad
+
+- **Status:** Accepted (layer 3, stream m5; provisional until ★ Gate M5).
+- **Context:** docs/PLAN.md M5.1–M5.3 asks for the desktop's text tool, blur and black boxes and
+  Remove Silences, "ported from engine/ui/src/lib/text.ts and the desktop text panel", but is
+  silent on how a touch screen replaces the desktop's mouse gestures (double-click to type,
+  pointer-captured handle drags, the screen eyedropper, the floating Remove Silences popover,
+  keyboard-only text copy/paste) and on how the separate tool panels and the preview overlay
+  share state.
+- **Evidence:** engine/ui/src/routes/Editor.svelte (`addText`, `onTextMove`, `addBlur`,
+  `blurMove`, `textChange`, the inline `<textarea>`), engine/ui/src/components/editor/
+  TextInspector.svelte, SilencePanel.svelte and engine/ui/src/lib/text.ts, editor.ts; docs/FFI.md
+  (`pick_color` is not on the phone; `silences` defaults `min_ms` 750 and `pad_ms` 150; the
+  `editor-frame` event is in drawable pixels and quads are relative to the canvas).
+- **Decision:**
+  - The text model is a line-for-line Swift port (`Editor/Text/TextStyling.swift`): defaults,
+    the ten presets, animation, easing and weight lists, `setFamily`, gradient, effects, box,
+    `animDurations`, `snapAngle`, `snapPos`. Every change is a whole-item `upsert_text`, as on
+    the desktop; slider and gesture drags use the desktop's coalescing keys and end with
+    `seal`, so a drag is exactly one undo step.
+  - Edits go through one ordered queue per editor (`LiveEdit`) that keeps only the newest value
+    of a drag while one is in flight (the desktop throttles to one per animation frame), and
+    panel controls build each change on the item last sent, so a quick second change never
+    reverts the first.
+  - Gestures: tap selects; drag moves (snapping to centre, thirds and 5 % margins with pink
+    guides); pinch or a corner handle scales (0.2–6); twist or the round handle rotates
+    (snapping at 0°, ±15°, ±90°, 180°); double-tap types on the text in place with a clear-ink
+    field whose caret sits over the engine-drawn text (the desktop's transparent textarea), with
+    a Done button above it. Handles are drawn small but take 44-point touches. VoiceOver gets
+    named actions (type, move, larger, smaller, rotate) on each preview item.
+  - The eyedropper is the system colour picker's own (it can sample the screen); the desktop's
+    `pick_color` does not exist on the phone. Only bundled font families are offered (D.5); the
+    app registers the bundled font files for its own process so presets and the inline field
+    show the real faces.
+  - Blur boxes: Add puts the desktop's default box at the playhead (key B on the desktop); Draw
+    arms a one-shot drag on the preview to draw the box where it is needed ("draw on the
+    preview" in M5.2). Draw is explicit so the drawing surface never sits over the camera
+    bubble's gestures otherwise. A selected box shows the desktop's Blur / Black / Delete bar.
+  - Remove Silences is a tool panel (sheet or inspector) rather than a popover. It behaves as
+    the desktop's: re-asks `silences` 120 ms after the level, the shortest length or the
+    document changes, starts at the suggested level, offers "Use the Suggested Level", shades
+    the found ranges on the timeline through `EditorModel.marks` while open, and removes them
+    with one `delete_ranges`. It adds the list of found ranges the plan asks for (tap one to
+    move the playhead there). It sends `threshold_db` and `min_ms` only, as the desktop does, so
+    the padding is the engine's default.
+  - New text moves the playhead to where its in animation ends. The desktop leaves the playhead
+    at the text's start, where the default Pop has drawn nothing yet, so there is no text on the
+    preview to touch; on a touch screen the new text must be visible to be dragged or typed on.
+  - Recent text styles live in UserDefaults (`sc.text.recent`, six newest) instead of the
+    desktop's localStorage. New text uses the style of the last text change in this editor.
+  - Text copy/paste with ⌘C/⌘V belongs to the keyboard-shortcut work of M8; the panel has
+    Duplicate, Bring to Front, Send to Back and Delete.
+- **Alternatives:** A UIKit overlay with gesture recognizers (more code, no gain for a handful
+  of boxes); a permanent draw-on-preview mode for the blur tool (would steal drags from the
+  camera bubble when the inspector switches tools); a separate colour picker with its own
+  screen sampling (needs screen capture the app does not otherwise do).
+- **Consequences:** The overlay is mounted on the preview by one modifier in EditorScreen (at
+  both the compact and regular preview), and the compact tool sheet now takes the debug launch
+  style (`.launchStyle(app.launch)`, as every other sheet does) so `-scTextSize xxxl`
+  screenshots and audits reach the panels. Debug builds expose an `m5-state` accessibility
+  element with the text, blur and mark state for UI tests.
+
+## ADR-046: The privacy manifest declares four required-reason API categories, found in the linked binary
+
+- **Status:** Accepted (draft from stream m11, 2026-12-02).
+- **Context:** M11.1 asks for `PrivacyInfo.xcprivacy` with no tracking, no collected data, and the
+  required-reason entries "the binary actually uses". App Store Connect flags an upload whose
+  binary references a required-reason API without a declared reason (ITMS-91053), and the
+  check is done on the linked executable, so the Rust engine's symbols count as the app's own.
+- **Evidence:** `nm -u` on the linked app (`SimpleCapture.debug.dylib` of the simulator debug
+  build, and the Release device executable from `SC_ARCHIVE_UNSIGNED=1 just archive`) shows:
+  `_stat`, `_fstat`, `_lstat`, `_fstatat` (Rust `std::fs::metadata` and directory walks in
+  `rust/sc-mobile/src/library.rs`, Skia's `SkOSFile_posix`, ICU's `umapfile`), whose results
+  are read only for files in the app container: project sizes for Settings > Storage, and
+  `project.json`'s modification time, used only as the Library poster cache key
+  (`PosterCache.swift`), never shown; `_mach_absolute_time` (`engine/crates/core/src/time.rs`,
+  `engine/crates/av-apple/src/util.rs`, cpal, wgpu-hal) to measure elapsed time and stamp media
+  on the host clock; `_NSURLVolumeAvailableCapacityForImportantUsageKey` (`AppPaths.freeBytes`,
+  `Recorder`, `ExportSpaceCheck`) to refuse recording, import and export under 500 MB free, and
+  to show "Available" in Settings > Storage; `NSUserDefaults` and `@AppStorage` (recording
+  defaults, editor snapping, text styles). No active-keyboard API, no `statfs`/`statvfs`, no
+  `getattrlist`, no `systemUptime`. `clock_gettime` and `sysctlbyname` also appear but are not
+  on Apple's required-reason list. No file the user picks is stat'ed: imports arrive through the
+  photo picker as copies in the app's temporary folder, and Files exports are copied out by the
+  system document picker.
+- **Decision:** Declare `NSPrivacyTracking` false, empty `NSPrivacyTrackingDomains` and
+  `NSPrivacyCollectedDataTypes`, and four `NSPrivacyAccessedAPITypes`:
+  - File timestamp: `C617.1` (timestamps, size or other metadata of files inside the app
+    container).
+  - Disk space: `E174.1` (check there is enough space before writing files) and `85F4.1` (show
+    disk space to the person using the device: Settings > Storage "Available").
+  - System boot time: `35F9.1` (measure time elapsed between events in the app; the value never
+    leaves the device).
+  - User defaults: `CA92.1` (values only this app reads and writes).
+  XcodeGen picks the file up from `app/Resources` without a `project.yml` change.
+  `ITSAppUsesNonExemptEncryption` stays false (already in `project.yml`; the device link uses
+  only the system's TLS, which is exempt). `PrivacyManifestTests` checks the bundled file, the
+  Info.plist key and the in-app policy wording.
+- **Alternatives:** Declaring `DDA9.1` for file timestamps (the Library shows a date, but that
+  date is `created_at` from `project.json`, not a file timestamp). Declaring `8FFB.1` for boot
+  time (absolute timestamps of UIKit or AVFAudio events): the engine measures intervals, so
+  `35F9.1` is the accurate reason. Declaring nothing for the Rust symbols on the theory that
+  they are "SDK" code: they are statically linked into the app, so Apple attributes them to it.
+- **Consequences:** A new engine dependency that calls another listed API (for example
+  `statfs`) must add its category here; re-run the `nm -u` check from `docs/RELEASING.md` before
+  each release. The App Store privacy label stays "Data Not Collected".
+
+## ADR-047: The App Store build archives the device library only, and agents archive unsigned
+
+- **Status:** Accepted (draft from stream m11, 2026-12-02).
+- **Context:** M11.4 asks for `just archive` (Release, generic iOS) and `just export-ipa`
+  (`app-store-connect`), and says uploading is the owner's. The existing script built the
+  release Rust library for both the simulator and the device, and always passed
+  `-allowProvisioningUpdates`, which lets Xcode create certificates, profiles and App IDs:
+  something an agent must never do (C.3), and this Mac has no Apple Distribution identity.
+- **Evidence:** `security find-identity -v -p codesigning` lists only Developer ID Application
+  and Apple Development identities. A Release Skia build is the longest step of a release build,
+  and an archive for `generic/platform=iOS` links only `aarch64-apple-ios`.
+- **Decision:** `just archive` runs `PROFILE=release scripts/build-rust.sh device` (one Skia
+  build, not two), `just gen`, then `xcodebuild archive` with derived data in
+  `build/dd-archive`, and prints the archive's version and build. `SC_ARCHIVE_UNSIGNED=1` passes
+  `CODE_SIGNING_ALLOWED=NO` and drops `-allowProvisioningUpdates`: the agent-safe proof that
+  the Release build compiles and links. `just export-ipa` always writes
+  `build/ExportOptions.plist` (method `app-store-connect`, destination `export`, team
+  `K9LZ5QLRFQ`, automatic signing, `manageAppVersionAndBuildNumber` false so the IPA keeps
+  `project.yml`'s numbers, symbols uploaded), refuses an unsigned archive, and exports with
+  `-allowProvisioningUpdates` (the owner's run). Neither recipe uploads.
+- **Alternatives:** Keep `build-rust.sh all` so the xcframework keeps a simulator slice after an
+  archive (costs a second Release Skia build; `just build` rebuilds the simulator slice anyway).
+  Destination `upload` in ExportOptions (would upload from the script; trap 34). Letting Xcode
+  manage build numbers (it asks App Store Connect and rewrites the number).
+- **Consequences:** After `just archive`, `build/ScMobile.xcframework` holds only the device
+  library until the next `just build` (the script says so). The owner's first signed archive and
+  export may create an Apple Distribution certificate and an App Store profile for
+  `com.simplecapture.desktop` (iOS); those are separate from the Mac App Store ones the desktop
+  CI uses.
+
+## ADR-048: iOS store text lives in appstore/ios and is checked by a standard-library script
+
+- **Status:** Accepted (draft from stream m11, 2026-12-02).
+- **Context:** M11.3 asks for the iOS description, keywords, promotional text and review notes
+  under `appstore/ios/`. The App Store record, its name, subtitle, privacy policy URL, category
+  and age rating are shared with the Mac app, whose listing the desktop repo's
+  `appstore/` and `scripts/asc/asc.py` sync on every Mac release. D8.1 says not to extend
+  `asc.py` to iOS: iOS metadata is entered by hand.
+- **Evidence:** `engine/appstore/check.py` and `engine/appstore/README.md` (file per field,
+  limits, banned words); `engine/appstore/metadata/en-US/subtitle.txt` is "Screen Recorder &
+  Editor" (trap 33).
+- **Decision:** `appstore/ios/metadata/en-US/` holds only the per-version iOS fields:
+  `description.txt`, `keywords.txt`, `promotional_text.txt`, `review_notes.txt`,
+  `support_url.txt`, `marketing_url.txt` (this repo's GitHub page). `appstore/ios/check.py`
+  (`python3 -I`, standard library) enforces the limits (4000, 100, 170, 4000), the desktop's
+  banned words, other platforms, formats the phone does not export, "no network"/"offline"
+  wording, any claim that the app records the screen (allowed only negated or as "the built-in
+  screen recorder"), contact details, Markdown, keyword format, the required sentences (never
+  connects to the internet; the Local Network prompt only from Settings > Copy to Mac; edits
+  recordings from the built-in recorder), and a `CHANGELOG.md` section for `project.yml`'s
+  `MARKETING_VERSION`. It warns about the shared subtitle and fails on it with `--release`.
+  `appstore/ios/test_check.py` tests the rules.
+- **Alternatives:** Adding `name.txt`/`subtitle.txt` here (they are shared, so a second copy
+  would drift from the desktop repo, which overwrites them on every Mac release). Extending the
+  desktop `asc.py` (D8.1 forbids it).
+- **Consequences:** The shared subtitle must be changed in the desktop repo's
+  `appstore/metadata/en-US/subtitle.txt`, not only in App Store Connect, or the next Mac release
+  puts the old one back. The privacy URL is shared too and points at the desktop
+  `docs/PRIVACY.md`, so that file needs its "iPhone and iPad" section (D8.1) before the first
+  iOS submission.
+
+## ADR-049: What the full accessibility audit fails on, and Reduce Motion
+
+- **Status:** Accepted (layer 3, stream m8; fills in M8.4).
+- **Context:** M8.4 asks for a UI test that runs `performAccessibilityAudit()` on every screen.
+  Run with every audit type, the audit also reports things the app does not draw or style:
+  the user's video behind the editor and Record previews, the system's Liquid Glass bar buttons
+  in sheet navigation bars, Form section footers and standard Picker/Toggle rows, and Apple's
+  secondary label colour ("Contrast nearly passed": 3:1 but not 4.5:1 for small text). The
+  editor's bars (top bar, tool strip, timeline controls) cap their text size and show the Large
+  Content Viewer instead, which the audit reports as "Dynamic Type partially unsupported".
+- **Evidence:** app/UITests/AccessibilityAuditUITests.swift prints every issue, excused or not
+  (build logs `audit <screen>: …`). The audit found and this stream fixed: the editor's duration
+  under the title (secondary on the bar; now primary and folded into the title button's
+  accessibility value), the timeline summary, Snap, the tool strip's translucent bar (now opaque),
+  the preview's blur-box bar (material over video; now an opaque capsule, chosen look filled),
+  the Import sheet's descriptions (secondary on the card fill), the Record elapsed time and the
+  Frame panel background summary ("may be clipped").
+- **Decision:** One audit test per screen (Library, empty Library, Record ready, Export, Import,
+  Settings, Add Yourself confirm) and one walking the editor and every tool panel, on iPhone
+  (sheets) and iPad (inspector). Every issue fails except: the two previews; controls over the
+  editor's picture for contrast; listed system-drawn elements (sheet bar buttons, two Form
+  footers, three standard Settings rows and their picker values); unattributable issues (no
+  identifier and no label); Dynamic Type in the bars that show the Large Content Viewer; and
+  "Contrast nearly passed". Each exception is named in the test with its reason. Reduce Motion:
+  the app's own animations (Record bubble snap, microphone meter, play/pause symbol change)
+  go through `Motion`, which drops them when `accessibilityReduceMotion` is on; the timeline's
+  fling already stops without deceleration. System sheet and navigation transitions follow the
+  setting themselves; there are no auto-playing previews.
+- **Alternatives:** Running only `.dynamicType`, `.hitRegion` and `.sufficientElementDescription`
+  (what the M2/M5 tests did): misses contrast and clipping, which found real problems. Custom
+  colours for every hint to beat 4.5:1: departs from the system look; Increase Contrast already
+  raises it.
+- **Consequences:** A new screen adds one audit test; a new exception needs a reason in the
+  test. The M5 panel audit also accepts the capped bars, so it passes on iPad where the tool
+  strip is beside the inspector.
+
+## ADR-050: The iOS app icon is the desktop glyph redrawn full-bleed, with dark and tinted variants
+
+- **Status:** Accepted (layer 3, stream m8; M8.6).
+- **Context:** M8.6 asks for the icon from the desktop artwork (engine/app/icons/source.png).
+  That artwork is a macOS icon: a rounded green square with a transparent margin and corners.
+  iOS masks the icon itself and App Store Connect rejects icons with an alpha channel. iOS 18+
+  also shows dark and tinted icons.
+- **Evidence:** source.png is 1024×1024 RGBA; the rounded square spans pixels 100–924 with a
+  diagonal green gradient (about #257A59 top left to #0D4B34 bottom right); the glyph (white
+  brackets and S, red dot) has R = 255 throughout. The previous AppIcon-1024.png was a copy of
+  source.png, alpha included.
+- **Decision:** The square is scaled to fill the 1024 canvas; the gradient is fitted as a plane
+  per channel over background pixels and the glyph is separated by its red channel
+  (alpha = (R − bg)/(255 − bg)), then redrawn opaque on: the fitted gradient (any appearance),
+  a near-black green gradient (dark), and black with the glyph in grey levels and the dot at 67%
+  grey (tinted). All three are opaque 1024×1024 PNGs in AppIcon.appiconset with the standard
+  `luminosity` appearances. The generator is a one-off CoreGraphics script (kept out of the repo;
+  the method is above, so the icon can be regenerated if the desktop artwork changes). The
+  launch screen stays `UILaunchScreen` with no keys: a plain system-background screen in light
+  and dark, no logo. The display name stays `simple-capture` (`CFBundleDisplayName`).
+- **Alternatives:** Cropping inside the rounded square (glyph about 60% of the icon, larger than
+  the desktop's proportions); flattening the macOS icon onto a colour (iOS would mask an icon that
+  already has its own rounded corners and margin).
+- **Consequences:** The home-screen icon matches the Mac's glyph and colours without a
+  double-rounded look. The integrator may move the generator into scripts/ if it should live in
+  the repo (needs no new dependency: Swift and CoreGraphics only).
+
+## ADR-051: Editor keyboard shortcuts are scene menu commands mirroring the desktop key handler
+
+- **Status:** Accepted (layer 3, stream m8; replaces nothing in the plan, fills in M8.2 and the
+  D.8 keyboard paragraph).
+- **Context:** D.8 asks for the desktop editor's keys on an iPad keyboard (at least Space, J/K/L,
+  arrows, Delete, ⌘Z, ⇧⌘Z, ⌘C, ⌘X, ⌘V, ⌘D, ⌘E, T and the split key), discoverable with the
+  ⌘-hold list. SwiftUI offers `keyboardShortcut` on buttons in the view, `onKeyPress` (needs focus,
+  not discoverable) and `Commands` on the scene (the iPadOS menu bar and the ⌘-hold list).
+  Several keys (⌘Z, ⌘C, ⌘X, ⌘V, ⌘A) are also the system's text-editing keys.
+- **Evidence:** engine/ui/src/routes/Editor.svelte `onkeydown` (the whole table, including ⇧←/⇧→
+  one second, ↑/↓ previous/next cut, Home/End, N snapping, ⌘=/⌘- zoom, Esc clear, B blur box,
+  ⌘A select all, and text-item ⌘C/⌘X/⌘V/⌘D); its `typing(e)` guard ignores keys while an input
+  has focus. UIKit gives text input priority over plain-key commands
+  (`UIKeyCommand.wantsPriorityOverSystemBehavior` defaults to false).
+- **Decision:** One `EditorKey` table (app/Sources/Editor/EditorKeyboard.swift) lists every
+  desktop key with its menu title; `EditorCommands` installs them on the `WindowGroup` as the
+  Edit menu's Undo/Redo and Cut/Copy/Paste groups (replaced) plus "Playback" and "Timeline" menus.
+  The open editor publishes an `EditorKeyTarget` with `focusedSceneValue`; it is nil while the
+  Export sheet or the rename alert is up, so keys never act behind them. When a text field is
+  first responder (found with a nil-targeted action) or there is no editor, ⌘Z/⇧⌘Z go to the
+  responder's undo manager and ⌘X/⌘C/⌘V/⌘A are sent up the responder chain as the standard edit
+  actions, exactly what the system menu would have done; the other editor keys do nothing while
+  typing (as the desktop's `typing(e)`). J/K/L, frame steps, cut jumps, text paste and the Delete
+  target are pure functions in `EditorKeys`, unit-tested against the desktop's rules. ⌘E moved
+  from the Export button to the menu (one binding).
+- **Alternatives:** `keyboardShortcut` on the visible toolbar buttons (only works while the
+  button is on screen; Delete, Paste and Speed appear only with a selection, and the strip
+  scrolls). Both of the following were built and measured in the simulator and dropped: a UIKit
+  first-responder view with `keyCommands` (`wantsPriorityOverSystemBehavior`) and
+  `pressesBegan`, and a focusable editor with `onKeyPress`. Either one makes something the first
+  responder, and then the scene's replaced Cut/Copy/Paste commands stopped reaching the editor
+  (⌘C did nothing); neither received an unmodified arrow, Delete, Esc, Home or End from XCUITest
+  either (see Consequences).
+- **Consequences:** XCUITest's `typeKey` does not deliver unmodified arrows, Delete, Esc, Home
+  or End to the app at all (probed with a menu command, a first-responder `UIKeyCommand`,
+  `pressesBegan` and `onKeyPress`: nothing arrived, while ⇧→ arrived through each). Those keys
+  are covered by the unit tests of the key table and actions and by manual steps K2/K3 on a real
+  keyboard; if on a device the system takes them before the menu, the fallback is the
+  first-responder `UIKeyCommand` with priority for those keys only. Editor keys appear in the iPadOS menu bar under Edit, Playback and Timeline
+  and in the ⌘-hold list. With no editor open, Cut/Copy/Paste/Select All/Undo behave as the
+  system's. A future screen with its own ⌘ keys adds them to `EditorCommands` or its own
+  `Commands`; the table in docs/MANUAL_TEST.md lists `EditorKey.allCases`.
+
+## ADR-052: Editor layout rules for any window size
+
+- **Status:** Accepted (layer 3, stream m8; fills in M8.1 and M8.3).
+- **Context:** D.8 gives the regular-width editor an inspector column and a tall timeline
+  with every lane, and the compact editor tool sheets "with a small detent so the preview stays
+  visible". On an iPhone the 300-point detent covered the whole timeline (the Camera tool hid the
+  camera lane it works on); on an iPad the inspector was a fixed 340 points and the tall
+  timeline could take most of a short window at large text sizes.
+- **Evidence:** Screenshots before the change (iPhone 18 Pro with the Camera sheet: lanes under
+  the sheet; iPad Pro 11 editor) and after; desktop editor keeps the inspector at a fixed share
+  of the window and the timeline at the bottom (engine/ui/src/routes/Editor.svelte).
+- **Decision:** `EditorLayout` (EditorScreen.swift) holds three unit-tested rules.
+  (1) Compact width with a tool sheet: the editor's column rises by the part of it the sheet
+  covers, never more than at the sheet's smallest detent; the tool strip (which the sheet
+  covers anyway) is left out meanwhile, so preview, transport and the timeline lanes of the
+  tool stay visible above the sheet. It never rises by more than the preview can give up above
+  its 120-point minimum (measured top bar, transport and timeline heights): at the largest text
+  sizes the sheet then covers the lower lanes instead of pushing the top bar under the status
+  bar, which the first version did. Not in a compact-height window (iPhone landscape), where
+  nothing would be left. (2) The inspector is 34% of the editor's width within 320–440 points
+  (45% within 360–560 at accessibility text sizes). (3) The tall all-lanes timeline is used
+  when it needs at most 45% of the editor's height; otherwise the regular layout uses the
+  compact lane set (the lanes of the selection and the open tool). The inspector header shows
+  the tool's name as a heading and a "Tools" menu; the panel scrolls; there is no Done button.
+  (4) A short window (vertical size class compact: any iPhone in landscape, including an
+  iPhone Pro Max, which is regular width there) drops the timeline's zoom/snap row (pinch zooms;
+  ⌘=, ⌘- and N from a keyboard) and lets the preview shrink to 60 points (compact) or the
+  preview row to 112 points (regular), so the top bar, transport, timeline and strip all fit in
+  about 400 points; before this the top bar was pushed off the screen (seen on iPhone 18 Pro
+  Max landscape with the Text tool open). Tool sheets in a short window cover the editor, as
+  the system presents them at full height there.
+- **Alternatives:** A smaller detent (panels show too little); a vertical scroll view around
+  the tall timeline (fights the timeline's own pan and drag gestures); switching on device type
+  (D.8 forbids it).
+- **Consequences:** `-scTool <tool>` (debug launch argument) opens a tool on launch for
+  screenshots. UI tests close a tool with Done only when the sheet has one.

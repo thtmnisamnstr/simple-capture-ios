@@ -14,7 +14,16 @@ struct EditorScreen: View {
     @State private var exporting = false
     @State private var renaming = false
     @State private var titleDraft = ""
+    /// The editor's frame in global coordinates, and the top of an open tool sheet: at compact
+    /// width the layout moves up above the sheet's small detent so the timeline stays visible.
+    @State private var editorFrame: CGRect = .zero
+    @State private var sheetTop: CGFloat?
+    @State private var smallSheetCover: CGFloat?
+    @State private var topBarHeight: CGFloat = 0
+    @State private var compactFixedHeight: CGFloat = 0
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
 
     init(app: AppModel, projectDir: String) {
@@ -24,12 +33,20 @@ struct EditorScreen: View {
     }
 
     private var regular: Bool { sizeClass == .regular }
+    /// A phone in landscape: everything must fit in about 400 points of height.
+    private var shortWindow: Bool { verticalSizeClass == .compact }
 
     var body: some View {
         VStack(spacing: 0) {
             EditorTopBar(
                 model: model, onBack: back, onRename: startRename,
-                onExport: { Task { await openExport() } })
+                onExport: { Task { await openExport() } }
+            )
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                topBarHeight = $0
+            }
             switch model.phase {
             case .failed(let message):
                 failed(message)
@@ -37,16 +54,36 @@ struct EditorScreen: View {
                 if regular { regularLayout } else { compactLayout }
             }
         }
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
+        } action: {
+            editorFrame = $0
+        }
         .background(Color(.systemBackground))
+        .focusedSceneValue(\.editorKeys, keyTarget)
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .task { await model.open() }
         .onDisappear { Task { await model.close() } }
-        .sheet(item: $sheetTool, onDismiss: { model.focusLane = nil }) { tool in
+        .onChange(of: model.selection) { _, selection in openToolForSelection(selection) }
+        .onChange(of: model.phase) { _, phase in
+            if phase == .ready, let tool = app.launch.tool.flatMap(EditorTool.init(rawValue:)) {
+                openTool(tool)
+            }
+        }
+        .sheet(item: $sheetTool, onDismiss: sheetClosed) { tool in
             EditorPanelSheet(tool: tool, model: model) { sheetTool = nil }
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.frame(in: .global).minY
+                } action: {
+                    sheetMoved($0)
+                }
                 .presentationDetents(tool.detents)
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .presentationContentInteraction(.scrolls)
+                // Opaque, so panel text keeps its contrast over the editor behind the sheet.
+                .presentationBackground(Color(.systemBackground))
+                .launchStyle(app.launch)
         }
         .sheet(isPresented: $exporting) {
             ExportSheet(app: app, projectDir: projectDir) { exporting = false }
@@ -65,13 +102,52 @@ struct EditorScreen: View {
     private var compactLayout: some View {
         VStack(spacing: 0) {
             EditorPreviewArea(model: model)
-                .frame(maxWidth: .infinity, minHeight: 120, maxHeight: .infinity)
+                .overlay { TextBlurOverlay(model: model) }
+                .frame(
+                    maxWidth: .infinity, minHeight: shortWindow ? 60 : EditorLayout.minPreviewHeight,
+                    maxHeight: .infinity
+                )
+                .overlay { CameraBubbleOverlay(model: model) }
                 .layoutPriority(-1)
-            EditorTransport(model: model)
-            Divider()
-            EditorTimelineArea(model: model, style: .compact)
-            EditorToolStrip(model: model, activeTool: sheetTool, onTool: openTool)
+            VStack(spacing: 0) {
+                EditorTransport(model: model)
+                Divider()
+                EditorTimelineArea(model: model, style: .compact, showsControls: !shortWindow)
+            }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                compactFixedHeight = $0
+            }
+            // An open sheet covers the strip; the layout rises above the sheet without it.
+            if sheetInset == 0 {
+                EditorToolStrip(model: model, activeTool: sheetTool, onTool: openTool)
+            }
         }
+        .padding(.bottom, sheetInset)
+    }
+
+    /// How far the compact layout moves up for an open tool sheet: up to the sheet's small
+    /// detent (dragged higher, the sheet covers the timeline rather than squashing the preview),
+    /// less the tool strip and home indicator the sheet covers anyway. None in a short window
+    /// (iPhone landscape), where the sheet would leave no room.
+    private var sheetInset: CGFloat {
+        guard sheetTool != nil, verticalSizeClass != .compact, let top = sheetTop else { return 0 }
+        return EditorLayout.sheetInset(
+            editorMaxY: editorFrame.maxY, sheetTop: top, smallCover: smallSheetCover,
+            room: editorFrame.height - topBarHeight - compactFixedHeight - EditorLayout.minPreviewHeight)
+    }
+
+    private func sheetMoved(_ top: CGFloat) {
+        sheetTop = top
+        let cover = editorFrame.maxY - top
+        if cover > 0, smallSheetCover.map({ cover < $0 }) ?? true { smallSheetCover = cover }
+    }
+
+    private func sheetClosed() {
+        model.focusLane = nil
+        sheetTop = nil
+        smallSheetCover = nil
     }
 
     private var regularLayout: some View {
@@ -79,19 +155,41 @@ struct EditorScreen: View {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     EditorPreviewArea(model: model)
+                        .overlay { TextBlurOverlay(model: model) }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay { CameraBubbleOverlay(model: model) }
                     EditorTransport(model: model)
                 }
                 Divider()
                 EditorInspector(model: model, tool: $inspectorTool)
-                    .frame(width: 340)
+                    .frame(
+                        width: EditorLayout.inspectorWidth(
+                            editorWidth: editorFrame.width, largeText: typeSize.isAccessibilitySize))
             }
-            .frame(minHeight: 200, maxHeight: .infinity)
+            // A short window (an iPhone Pro Max in landscape is regular width) keeps less of the
+            // preview so the top bar, strip and timeline all fit.
+            .frame(minHeight: shortWindow ? 112 : 200, maxHeight: .infinity)
             .layoutPriority(-1)
             Divider()
             EditorToolStrip(model: model, activeTool: inspectorTool, onTool: openTool)
-            EditorTimelineArea(model: model, style: .tall)
+            EditorTimelineArea(model: model, style: regularTimelineStyle, showsControls: !shortWindow)
         }
+        .onChange(of: inspectorTool) { _, tool in model.focusLane = tool.focusLane }
+    }
+
+    /// Every lane at once, unless the window is too short for them (a short iPad window or the
+    /// largest text sizes); then the lanes of the selection and tool, as at compact width.
+    private var regularTimelineStyle: TimelineLayoutStyle {
+        let scale = min(
+            UIFontMetrics(forTextStyle: .caption1).scaledValue(
+                for: 1,
+                compatibleWith: UITraitCollection(
+                    preferredContentSizeCategory: UIContentSizeCategory(typeSize))),
+            3)
+        let tall = TimelineGeometry(
+            model: model.timeline, metrics: TimelineMetrics(scale: scale, style: .tall))
+        return EditorLayout.regularTimelineStyle(
+            tallHeight: tall.totalHeight, editorHeight: editorFrame.height)
     }
 
     private func failed(_ message: String) -> some View {
@@ -109,6 +207,12 @@ struct EditorScreen: View {
 
     // MARK: Actions
 
+    /// The keyboard commands' editor, while nothing is presented over it.
+    private var keyTarget: EditorKeyTarget? {
+        guard !exporting, !renaming, model.phase == .ready else { return nil }
+        return EditorKeyTarget(model: model, openTool: openTool, export: { Task { await openExport() } })
+    }
+
     private func openTool(_ tool: EditorTool) {
         model.focusLane = tool.focusLane
         if regular {
@@ -116,6 +220,20 @@ struct EditorScreen: View {
         } else {
             sheetTool = tool
         }
+    }
+
+    /// As on the desktop, selecting a text item or a blur box (on the timeline or the preview)
+    /// switches to its tool.
+    private func openToolForSelection(_ selection: Set<TimelineItemRef>) {
+        guard selection.count == 1, let item = selection.first else { return }
+        let tool: EditorTool
+        switch item.kind {
+        case .text: tool = .text
+        case .blur: tool = .blur
+        default: return
+        }
+        let current = regular ? inspectorTool : sheetTool
+        if current != tool { openTool(tool) }
     }
 
     private func startRename() {
@@ -133,5 +251,36 @@ struct EditorScreen: View {
             await model.close()
             dismiss()
         }
+    }
+}
+
+/// Size rules of the editor layout (docs/PLAN.md M8.1, M8.3), unit-tested.
+nonisolated enum EditorLayout {
+    /// The inspector column: about a third of the editor, wider at accessibility text sizes.
+    static func inspectorWidth(editorWidth: CGFloat, largeText: Bool) -> CGFloat {
+        let share: CGFloat = largeText ? 0.45 : 0.34
+        let lo: CGFloat = largeText ? 360 : 320
+        let hi: CGFloat = largeText ? 560 : 440
+        guard editorWidth > 0 else { return lo }
+        return min(max(editorWidth * share, lo), hi)
+    }
+
+    /// The tall timeline when it takes at most 45% of the editor's height.
+    static func regularTimelineStyle(tallHeight: Double, editorHeight: Double) -> TimelineLayoutStyle {
+        editorHeight <= 0 || tallHeight <= editorHeight * 0.45 ? .tall : .compact
+    }
+
+    /// The smallest preview the compact layout keeps.
+    static let minPreviewHeight: CGFloat = 120
+
+    /// How far the compact layout rises above a tool sheet whose top is at `sheetTop`: the part
+    /// of the editor the sheet covers, never more than at its smallest detent, and never more
+    /// than the `room` the preview can give up (at the largest text sizes the sheet then covers
+    /// the lower lanes rather than pushing the top bar off the screen).
+    static func sheetInset(editorMaxY: CGFloat, sheetTop: CGFloat, smallCover: CGFloat?, room: CGFloat)
+        -> CGFloat
+    {
+        let cover = max(0, editorMaxY - sheetTop)
+        return max(0, min(cover, smallCover ?? cover, room))
     }
 }

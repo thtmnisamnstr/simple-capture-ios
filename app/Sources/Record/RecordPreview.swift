@@ -188,6 +188,7 @@ struct DraggableBubble<Content: View>: View {
     let insets: EdgeInsets
     @ViewBuilder var content: Content
     @GestureState private var drag: CGSize = .zero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static func diameter(for area: CGSize) -> CGFloat {
         min(max(min(area.width, area.height) * 0.3, 96), 200)
@@ -235,7 +236,7 @@ struct DraggableBubble<Content: View>: View {
                         corner = Self.nearest(to: end, area: area, insets: insets, diameter: d)
                     }
             )
-            .animation(.spring(duration: 0.3), value: corner)
+            .animation(Motion.animation(.spring(duration: 0.3), reduce: reduceMotion), value: corner)
             .accessibilityElement()
             .accessibilityLabel("Front camera bubble")
             .accessibilityValue(corner.spoken)

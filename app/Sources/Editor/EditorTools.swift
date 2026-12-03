@@ -99,9 +99,10 @@ struct EditorPanelSheet: View {
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Done", action: onDone)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("panel-done")
+                Button(action: onDone) {
+                    Text("Done").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("panel-done")
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -115,32 +116,73 @@ struct EditorPanelSheet: View {
     }
 }
 
-/// The regular-width inspector: a tool picker and the chosen panel.
+/// The regular-width inspector: the open tool's name with a menu of every tool, then the chosen
+/// panel, scrolling when it is taller than the column (docs/PLAN.md M8.1). There is no Done
+/// button: the inspector stays, and choosing another tool (here or on the strip) replaces it.
 struct EditorInspector: View {
     let model: EditorModel
     @Binding var tool: EditorTool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Picker("Tool", selection: $tool) {
-                ForEach(EditorTool.allCases) { t in
-                    Label(t.title, systemImage: t.symbol).tag(t)
-                }
-            }
-            .pickerStyle(.menu)
-            .frame(minHeight: 44)
-            .padding(.horizontal, 12)
-            .accessibilityIdentifier("inspector-tool")
+            header
             Divider()
             ScrollView {
                 EditorPanel(tool: tool, model: model)
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollBounceBehavior(.basedOnSize)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("panel-\(tool.rawValue)")
         }
         .background(Color(.secondarySystemBackground))
+    }
+
+    private var header: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                title
+                Spacer(minLength: 8)
+                picker
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                title
+                picker
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("inspector-header")
+    }
+
+    private var title: some View {
+        Label(tool.title, systemImage: tool.symbol)
+            .font(.headline)
+            .foregroundStyle(.primary)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("inspector-title")
+    }
+
+    private var picker: some View {
+        Menu {
+            Picker("Tool", selection: $tool) {
+                ForEach(EditorTool.allCases) { t in
+                    Label(t.title, systemImage: t.symbol).tag(t)
+                }
+            }
+        } label: {
+            Label("Tools", systemImage: "chevron.up.chevron.down")
+                .labelStyle(.titleAndIcon)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .hoverEffect()
+        .accessibilityLabel("Tool")
+        .accessibilityValue(tool.title)
+        .accessibilityHint("Chooses the tool shown in the inspector")
+        .accessibilityIdentifier("inspector-tool")
     }
 }
 
@@ -202,7 +244,8 @@ struct EditorToolStrip: View {
         .disabled(model.phase != .ready)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityShowsLargeContentViewer()
-        .background(.bar)
+        // Opaque: the red labels on a translucent bar fell under 4.5:1 in the contrast audit.
+        .background(Color(.secondarySystemBackground))
         .accessibilityIdentifier("editor-tools")
     }
 
@@ -215,8 +258,14 @@ struct EditorToolStrip: View {
                 Image(systemName: symbol)
                     .font(.title3)
                     .frame(height: 26)
+                // Primary text with the accent on the symbol: small red text on the strip fell
+                // under 4.5:1 in the contrast audit.
                 Text(title)
                     .font(.caption2)
+                    .foregroundStyle(
+                        role == .destructive
+                            ? AnyShapeStyle(Color.destructiveLabel) : AnyShapeStyle(Color.primary)
+                    )
                     .lineLimit(1)
             }
             .frame(minWidth: 60, minHeight: 48)
@@ -228,6 +277,7 @@ struct EditorToolStrip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .hoverEffect(.highlight)
         .foregroundStyle(role == .destructive ? AnyShapeStyle(.red) : AnyShapeStyle(.tint))
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])

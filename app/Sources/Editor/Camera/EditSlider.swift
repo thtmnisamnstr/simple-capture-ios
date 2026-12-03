@@ -1,0 +1,159 @@
+import SwiftUI
+
+/// A labelled slider for a document value. While the finger is down it shows its own value (the
+/// document catches up a moment later); every change goes to `onChange`, and `onEnd` runs when the
+/// finger lifts, where the caller seals the undo step. The title sits above the slider so it
+/// never clips at the largest text sizes.
+struct EditSlider: View {
+    let title: String
+    let value: Double
+    let range: ClosedRange<Double>
+    var step: Double? = nil
+    /// What VoiceOver and the trailing label say for a value.
+    var format: (Double) -> String = { String(format: "%.2f", $0) }
+    var minLabel: String? = nil
+    var maxLabel: String? = nil
+    var id: String
+    var onChange: (Double) -> Void
+    var onEnd: () -> Void
+
+    @State private var draft: Double?
+
+    var body: some View {
+        let shown = draft ?? value
+        VStack(alignment: .leading, spacing: 2) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title)
+                    Spacer(minLength: 8)
+                    Text(format(shown)).monospacedDigit().foregroundStyle(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title)
+                    Text(format(shown)).monospacedDigit().foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityHidden(true)
+            HStack(spacing: 8) {
+                if let minLabel {
+                    Text(minLabel).font(.footnote).foregroundStyle(.secondary).accessibilityHidden(true)
+                }
+                slider(shown)
+                if let maxLabel {
+                    Text(maxLabel).font(.footnote).foregroundStyle(.secondary).accessibilityHidden(true)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func slider(_ shown: Double) -> some View {
+        let binding = Binding(
+            get: { shown },
+            set: { v in
+                draft = v
+                onChange(v)
+            })
+        Group {
+            if let step {
+                Slider(value: binding, in: range, step: step) {
+                    Text(title)
+                } onEditingChanged: {
+                    ended($0)
+                }
+            } else {
+                Slider(value: binding, in: range) {
+                    Text(title)
+                } onEditingChanged: {
+                    ended($0)
+                }
+            }
+        }
+        .frame(minHeight: 44)
+        .accessibilityLabel(title)
+        .accessibilityValue(format(shown))
+        .accessibilityIdentifier(id)
+    }
+
+    private func ended(_ editing: Bool) {
+        guard !editing else { return }
+        draft = nil
+        onEnd()
+    }
+}
+
+/// A grid of choice buttons, the chosen one filled (and marked selected for VoiceOver).
+struct ChoiceGrid<Item: Hashable>: View {
+    let items: [Item]
+    var minWidth: CGFloat = 72
+    let label: (Item) -> String
+    var spoken: ((Item) -> String)? = nil
+    let isOn: (Item) -> Bool
+    let id: (Item) -> String
+    let pick: (Item) -> Void
+    /// Wider columns as the text grows, so a label never breaks inside a word.
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
+
+    var body: some View {
+        EqualColumns(minWidth: minWidth * textScale) {
+            ForEach(items, id: \.self) { item in
+                let on = isOn(item)
+                Button {
+                    pick(item)
+                } label: {
+                    Text(label(item))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(on ? AnyButtonStyle(.borderedProminent) : AnyButtonStyle(.bordered))
+                .accessibilityLabel(spoken?(item) ?? label(item))
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier(id(item))
+            }
+        }
+    }
+}
+
+/// Equal-width columns at least `minWidth` wide, as many as fit, rows as tall as their tallest
+/// item. Unlike `LazyVGrid` every item exists at once, so VoiceOver and UI tests find the ones
+/// scrolled out of view.
+struct EqualColumns: Layout {
+    var minWidth: CGFloat
+    var spacing: CGFloat = 8
+
+    private func columns(_ width: CGFloat, _ count: Int) -> (Int, CGFloat) {
+        let n = max(1, min(count, Int((width + spacing) / (minWidth + spacing))))
+        return (n, max(0, (width - spacing * CGFloat(n - 1)) / CGFloat(n)))
+    }
+
+    private func rows(_ subviews: Subviews, _ n: Int, _ w: CGFloat) -> [CGFloat] {
+        stride(from: 0, to: subviews.count, by: n).map { start in
+            subviews[start..<min(start + n, subviews.count)]
+                .map { $0.sizeThatFits(ProposedViewSize(width: w, height: nil)).height }.max() ?? 0
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? minWidth * CGFloat(max(subviews.count, 1))
+        let (n, w) = columns(width, subviews.count)
+        let heights = rows(subviews, n, w)
+        return CGSize(
+            width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(heights.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (n, w) = columns(bounds.width, subviews.count)
+        let heights = rows(subviews, n, w)
+        var y = bounds.minY
+        for (r, h) in heights.enumerated() {
+            for c in 0..<n {
+                let i = r * n + c
+                guard i < subviews.count else { break }
+                subviews[i].place(
+                    at: CGPoint(x: bounds.minX + CGFloat(c) * (w + spacing), y: y), anchor: .topLeading,
+                    proposal: ProposedViewSize(width: w, height: h))
+            }
+            y += h + spacing
+        }
+    }
+}

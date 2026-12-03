@@ -114,3 +114,233 @@ Open the demo project or a 30 s recording from the Library.
 18. Largest text size, light mode: start a take. Expected: the status wraps without clipping; the title, Cancel and Stop are readable on the black background.
 19. Open the project on the Mac. Expected: the camera bubble and both microphone tracks (original and mic-2) play in sync.
 
+
+## Editor: camera, frame, sound (M4)
+
+Taken from the desktop editor cases E11-E13 and E26-E33 (engine/docs/MANUAL_TEST.md §10c),
+rewritten for touch. Record about 20 s with both cameras and the microphone (Record, mode Both),
+talk and move, then stop; the editor opens. iPhone first (Camera, Frame and Audio open as sheets
+over the bottom; the preview stays visible), then iPad (the same panels in the inspector column).
+
+| # | Step | Expected |
+|---|---|---|
+| C1 | Pause; look at the preview | A dashed white outline with four round handles sits exactly on the camera bubble. During playback it disappears. |
+| C2 | Drag the bubble around, near the edges, corners and centre lines | It follows the finger, snaps to the margins and centre lines, never leaves the frame. On lift the engine's picture matches the outline. |
+| C3 | Undo once | The bubble jumps back to where it was before the whole drag (one step). |
+| C4 | Drag a corner handle outwards, then inwards | The bubble grows and shrinks about its centre; it stays inside the frame. Undo: one step. |
+| C5 | Pinch on the bubble | It resizes; one Undo restores it. On a small bubble, tap it first (accent outline): pinches are taken from a larger area around it. |
+| C6 | Tap the bubble, then tap it again; start playback while selected | Selected (solid accent outline), then not; playback clears the selection. |
+| C7 | Camera tool: Show Camera off, on | The camera disappears from the preview and comes back. |
+| C8 | Try every Shape; with Rounded, drag Corners | The preview follows; Rounded starts with rounded corners, Square has none. |
+| C9 | S, M, L; drag Size | The bubble resizes; one slider drag is one Undo step. |
+| C10 | The four position arrows | The bubble goes to each corner, a margin in from the edges. |
+| C11 | Drag Zoom up, then Reset Zoom | The camera picture zooms in the bubble, then back to the whole picture. |
+| C12 | Mirror, Border, Shadow | The preview follows each. |
+| C13 | Move the playhead to the middle; Add at Playhead; move the bubble; play from the start | The bubble glides from the first placement to the second; "2 keyframes". Delete (at that playhead) removes it; Use Everywhere leaves one placement for the whole video. |
+| C14 | Turn "Follow the Screen" off | Status line: "Screen and camera can now be edited separately". The timeline's camera lane can be edited on its own. |
+| C15 | Select a camera clip, Delete | A striped gap; the screen does not move; playing over it shows the screen with no camera and no microphone. |
+| C16 | Select the camera clip after the gap; Camera tool: −1 s, −1 frame, +1 frame, +1 s; also drag it on the timeline | It slides in time and stops at its neighbours and at the start; the camera's mouth and voice stay in step. |
+| C17 | Turn "Follow the Screen" on; then Undo | One step: the camera follows the screen again and the screen's gaps close; Undo brings the separate tracks back. |
+| C18 | Export while unlinked | The export matches the preview: camera gaps and the slid clip. |
+| F1 | Frame tool: each shape Original, 16:9, 4:3, 1:1, 4:5, 9:16 | The preview reshapes; the recording sits inside with the background around it; the camera stays inside the frame. |
+| F2 | Picture: Fill, then Fit | Fill crops the recording to fill the frame; Fit shows all of it. The caption says which. |
+| F3 | This Section (or Picture Position): Fill; drag Keep left–right and top–bottom; Default | The section under the playhead fills the frame and the crop moves; Default follows the frame setting again. |
+| F4 | Each colour and each gradient | The background around the recording changes; the chosen swatch has a check mark. |
+| F5 | Picture…; choose a portrait HEIC photo from the library | The background becomes that photo, upright, filling the frame. No Photos permission prompt appears. The summary says "Image". |
+| F6 | Export 1080p; open the project on the Mac (Copy to Mac, or Files) | The export and the Mac editor show the same frame shape, background picture and section framing. |
+| S1 | Audio tool: drag Microphone volume down to −20 dB; play | Quieter; the label shows "−20 dB". One Undo restores it. |
+| S2 | Turn Microphone off; play; Reset to 0 dB is disabled while off | Silent; "Muted". On again: back at the same volume. Reset to 0 dB returns the level to 0 dB. |
+| S3 | On an imported clip (Device sound) | The track is listed as "Device sound" and behaves the same. |
+| S4 | Export | The export follows the mix. |
+| A1 | Largest text size (Settings → Accessibility → Larger Text), light and dark | Every panel scrolls; nothing clipped or overlapping; selected shapes, sizes, swatches and fit buttons are marked by more than colour. |
+| A2 | VoiceOver on the preview: swipe to "Camera bubble"; swipe up/down; actions rotor | Says where it is and its size; swipe up/down resizes; "Move to top left" etc. move it. |
+| A3 | iPad: Stage Manager, narrow and wide windows | The panels switch between sheet and inspector with the window width; the bubble outline stays on the camera after every resize. |
+
+## Editor: text, blur boxes and Remove Silences (M5)
+
+On a device, in the editor with a recording that has speech with a few pauses (or the demo
+project from Settings > Lab). Run each case on iPhone (tools open as sheets) and on iPad (the
+same panels in the inspector column).
+
+### Text
+
+| # | Step | Expected |
+|---|---|---|
+| T1 | Text tool → Add Text at Playhead | "Your text" appears near the bottom for 3 s from the playhead, selected (yellow box with four corner dots and a round handle above); a Text item appears on the Text lane |
+| T2 | Double-tap the text in the preview; type "Hello 👋 world"; tap Done | The keyboard opens with the caret over the text; the preview updates as you type; the emoji is in colour |
+| T3 | Type in the panel's text field instead | Same result; one Undo removes the whole typing |
+| T4 | Try each style preset (the buttons show their look) | Each looks like its button; Box and Inverted put a rounded box behind the lines; Merged joins the boxes of several lines |
+| T5 | Change family (only the bundled families are listed), weight, Italic, All Caps, size, alignment, line height, letter spacing, opacity | The preview follows; heavy weights are real weights; Italic is greyed out for a family without italics |
+| T6 | Drag the size slider all the way, release; Undo | One Undo puts the size back exactly |
+| T7 | Text colour: tap a swatch; Custom Colour → use the picker's eyedropper on the preview | The fill uses it; the chosen swatch has a check mark |
+| T8 | Gradient on; set the end colour and the angle | The fill is a gradient at that angle |
+| T9 | Outline, Shadow, Glow on, each slider and colour | The preview follows; off removes each |
+| T10 | Background: Lines, then Merged; colour, opacity, corners | A box behind each line, then one box; Text colour still changes only the letters |
+| T11 | Drag the text in the preview past the middle and the thirds | Pink guides appear and it snaps to them; Undo puts it back in one step |
+| T12 | Pinch the text; then twist it with two fingers | It scales; it rotates and snaps at 0°, 15° and 90° |
+| T13 | Drag a corner dot; drag the round handle | Scales; rotates |
+| T14 | Place: Top, Middle, Bottom; Scale and Rotation sliders | The text jumps to each place; scales; rotates |
+| T15 | In: Typewriter, Out: Slide down, Loop: Pulse; play | Letters appear one by one, the text pulses, then slides away; the boxes hide while playing |
+| T16 | On a 3 s text set In to Fade and drag its duration to the end; add a 1 s Out fade | The In slider reaches 3 s; a note says they share the clip (2.25 s, then 0.75 s) |
+| T17 | Drag the text item and its edges on the Text lane | It moves and retimes; the panel's "Shows" times follow |
+| T18 | Add two overlapping texts; Bring to Front / Send to Back | The chosen one draws above or below the other |
+| T19 | Duplicate; Delete | A copy follows the original on the lane; Delete removes the selected one |
+| T20 | Delete a range covering a text; Undo | The text goes with it; Undo brings both back |
+| T21 | With VoiceOver on, select the text in the preview and use the rotor's actions | Type Text, Move Up/Down/Left/Right, Larger, Smaller, Rotate Left/Right each work |
+| T22 | Largest Dynamic Type size; dark and light appearance | Every control in the panel is readable and reachable; nothing is clipped |
+
+### Blur and black boxes
+
+| # | Step | Expected |
+|---|---|---|
+| B1 | Pause on something private; Blur tool → Add Box | A box appears over the middle of the screen for 3 s and the preview shows a mosaic there; a Blur item appears on the Blur lane |
+| B2 | Drag the box over the private part; drag a corner to resize it | The preview follows; the camera bubble and text stay on top |
+| B3 | On the box's bar (or the panel's Look) choose Black | The area turns black; Blur turns it back |
+| B4 | Draw Box, then drag across another area of the preview | A new box covers exactly what you dragged across, from the playhead |
+| B5 | Change the frame to 9:16 | The box stays on the same screen content |
+| B6 | Drag the Blur item's edges on the lane; cut a range before it; Undo | It moves and ripples like text; Undo restores it |
+| B7 | Delete Box (bar or panel) | The box is gone; Undo brings it back |
+| B8 | Export | The video hides the area for exactly that stretch |
+
+### Remove Silences
+
+| # | Step | Expected |
+|---|---|---|
+| S1 | Silences tool | After a moment the level is set to the suggested value; the pauses are shaded on the timeline; the panel lists each one and says how many and how long in total |
+| S2 | Move the level; pick 0.5 s, 1 s, 2 s | The count, total, list and timeline shading update |
+| S3 | Tap "Use the Suggested Level" (shown when the level is not the suggested one) | The level goes back to the suggestion |
+| S4 | Tap a found silence in the list | The playhead jumps there |
+| S5 | Remove Silences | The marked pauses are gone in one step; speech keeps a short breath at each cut; "Removed N silences" shows under the timeline; one Undo brings them all back |
+| S6 | Mute the system audio track in Audio, open Remove Silences again | Only the microphone counts |
+| S7 | Close the tool | The shading leaves the timeline |
+
+## iPad, keyboard, any window size, accessibility, icon (M8)
+
+Devices: an iPad with a Magic Keyboard or any Bluetooth keyboard and a trackpad or mouse, and an
+iPhone. Open a recording of about 20 s with both cameras, or the Lab's demo project.
+
+### Keyboard shortcuts (iPad, M8.2)
+
+The editor's keys mirror the desktop editor (engine/ui/src/routes/Editor.svelte `onkeydown`).
+They are menu commands: hold ⌘ to see them, or open the iPadOS menu bar (Edit, Playback,
+Timeline). While a text field has focus, letters, Space and arrows type into it; ⌘Z, ⌘X, ⌘C,
+⌘V and ⌘A act on the field.
+
+| Keys | Menu | What it does |
+|---|---|---|
+| Space | Playback → Play or Pause | Plays or pauses. |
+| J | Playback → Play Backward | Plays backward; again for 2× and 4×. |
+| K | Playback → Stop | Stops J/L playback and playback. |
+| L | Playback → Play Forward | Plays; again for 2× and 4×. |
+| ← / → | Playback → Back/Forward One Frame | Pauses and moves one frame. |
+| ⇧← / ⇧→ | Playback → Back/Forward One Second | Moves one second. |
+| ↑ / ↓ | Playback → Previous/Next Cut | Moves the playhead to the previous or next clip boundary (or the end). |
+| Home / End | Playback → Go to Start/End | Start or end of the timeline. |
+| S | Timeline → Split at Playhead | Splits (every track while linked). |
+| Delete | Timeline → Delete | Deletes the selected blur box or text (when no clip or range is selected), else ripple-deletes the clips or range. |
+| I / O | Timeline → Mark In / Mark Out | Sets the range start / end at the playhead. |
+| Esc | Timeline → Clear Selection | Clears the selection and the range. |
+| T | Timeline → Add Text | Adds text at the playhead and opens the Text tool. |
+| B | Timeline → Add Blur Box | Adds a blur box at the playhead and opens the Blur tool. |
+| N | Timeline → Snapping | Turns snapping on or off. |
+| ⌘= / ⌘- | Timeline → Zoom In / Zoom Out | Zooms the timeline. |
+| ⌘E | Timeline → Export… | Opens the Export sheet. |
+| ⌘Z / ⇧⌘Z | Edit → Undo / Redo | Undo and redo. |
+| ⌘C | Edit → Copy | Copies the selected text item, else the selected clips or range. |
+| ⌘X | Edit → Cut | Cuts the selected text item, else the clips or range. |
+| ⌘V | Edit → Paste | Pastes copied text at the playhead (when no clip or range is selected), else the copied clips. |
+| ⌘D | Edit → Duplicate | Duplicates the selected text item, else the selected clips. |
+| ⌘A | Edit → Select All | Selects every clip. |
+
+| # | Step | Expected |
+|---|---|---|
+| K1 | In the editor, hold ⌘ | The list shows the Edit, Playback and Timeline commands with their keys. |
+| K2 | Press each key in the table, in order, watching the preview, timeline and status line | Each does what the table says. Undo after each edit restores it. |
+| K3 | L, L, L; then J, J; then K | Forward 1×, 2×, 4×; backward 1×, 2×; stop. The picture follows at each speed. |
+| K4 | T, then tap the text's field in the Text tool and type "Sit still" with spaces | The letters go into the field: no split (S), no new text (T), no playback (Space). ⌘A, ⌘C, ⌘V and ⌘Z edit the field's text. |
+| K5 | Open Export (⌘E), press Space and S | Nothing happens in the editor behind the sheet. Close it; the keys work again. |
+| K6 | In the Library (no editor), open Rename on a project; ⌘A, ⌘C, ⌘V in the name field | They act on the field as usual. |
+| K7 | iPhone with a keyboard | The same keys work with a tool sheet open. |
+
+### Pointer (iPad, M8.2)
+
+| # | Step | Expected |
+|---|---|---|
+| P1 | Move the pointer over the editor's top bar, transport, zoom, Snap and the tool strip | Each button highlights under the pointer. |
+| P2 | Over a timeline clip's edge; over the ruler; over a clip | A vertical beam on edges and the ruler; the clip under the pointer is highlighted. |
+| P3 | Over a Library card and the Import button | The card lifts; Import highlights. |
+
+### Editor layout at any size (M8.1, M8.3)
+
+| # | Step | Expected |
+|---|---|---|
+| L1 | iPad portrait, then landscape | Preview top left, inspector on the right with the tool's name and a "Tools" menu, the strip and the tall timeline with every lane (Text, Blur when there are boxes, Screen, Camera, each sound track) across the bottom. |
+| L2 | In the inspector, open each tool from the Tools menu and from the strip; scroll each panel | The panel changes; long panels (Text with an item selected, Frame) scroll inside the column; nothing is cut off; there is no Done button. |
+| L3 | Stage Manager or Split View: make the window narrow, then wide, then short | Narrow: the iPhone layout with tool sheets. Wide: the inspector layout. A short window shows only the lanes of the selection and the open tool instead of every lane. |
+| L4 | iPhone: open Camera, Text, Blur and Audio from the strip | The sheet opens at its small height; above it the preview, transport and the timeline with the tool's lane (Camera lane for Camera, Text lane for Text, Blur lane for Blur) stay visible and usable. Drag the sheet up: it covers the timeline; down again: the layout returns. |
+| L5 | iPhone landscape (and iPhone Pro Max landscape, which is regular width), with and without a tool open | The top bar, preview, transport, timeline and strip all fit (no zoom row; pinch to zoom). A tool sheet covers the editor at full height; Done returns. On Pro Max the inspector sits beside the preview. |
+| L6 | iPhone Duo: folded (cover screen) and unfolded, each screen; fold and unfold with the editor open | Library, Record and Editor lay out for the width they get; unfolded, the editor switches to the inspector layout when the width is regular. (The simulator only showed the cover screen to `simctl`, so this is unchecked by the agent.) |
+| L7 | iPhone, largest text, open Text and Camera from the strip | The top bar stays below the status bar; the sheet may cover the lower lanes instead. |
+
+### Accessibility (M8.4)
+
+| # | Step | Expected |
+|---|---|---|
+| X1 | VoiceOver on, swipe through Library, Record, Editor, each tool panel, Export, Import, Settings, Add Yourself | Every control is spoken with a name; the editor order is top bar, preview, transport, timeline controls, timeline, tool strip (inspector after the preview on iPad). |
+| X2 | Settings → Accessibility → Display & Text Size → Larger Text, largest size; every screen | Text grows; nothing clipped or overlapping; panels and sheets scroll. |
+| X3 | Settings → Accessibility → Motion → Reduce Motion on; play and pause in the editor, move the Record bubble, watch the mic meter, fling the timeline | The play button changes without an animation; the bubble jumps to its corner; the meter does not animate; the timeline stops where the finger lifts. |
+| X4 | Light and dark appearance on every screen | No black-on-black or white-on-white. |
+| X5 | Settings → Accessibility → Display & Text Size → Increase Contrast on; look at panel hints and footers | Hints and footers get darker (the system's secondary colour), still readable in light and dark. |
+| X6 | Touch and hold a tool strip button, Undo, or Snap at the largest text size | The Large Content Viewer shows the button's symbol and name. |
+
+### Icon, launch screen, name (M8.6)
+
+| # | Step | Expected |
+|---|---|---|
+| I1 | Home screen in light mode | The green icon with the white bracketed S and the red dot, filling the rounded shape (no second rounded square inside it). The name under it reads "simple-capture". |
+| I2 | Home screen → Edit → Customize → Dark, then Tinted | Dark: the glyph on a near-black green. Tinted: the glyph in the tint colour on black, the dot a little dimmer. |
+| I3 | Launch the app cold, in light and in dark | A plain screen in the system background colour, then the Library. |
+| I4 | Spotlight and Settings → simple-capture | Same icon and name. |
+
+## TestFlight smoke test (M11)
+
+Run on a TestFlight build (not a debug build from Xcode) on an iPhone and on an iPad, with
+Wi-Fi and cellular data on. About 20 minutes per device. Remove any earlier copy of the app
+first so every permission prompt appears again.
+
+1. Install simple-capture from the TestFlight app and open it. Expected: the Library opens on
+   its empty state explaining Record and Import; no permission prompt of any kind, and no Local
+   Network prompt.
+2. Settings (gear) > About. Expected: the version reads 0.1.0 with the build number you uploaded.
+   Open Privacy Policy. Expected: it says the app never connects to the internet, that a project
+   copied to your own Mac uses only the local network, that recordings leave the device only when
+   you export or copy them, and that device backups include them. Open Licenses. Expected: the
+   list scrolls and each entry opens.
+3. Tap Record. Expected: the camera and microphone prompts appear now, with the usage text from
+   the Info.plist. Allow both. Record 20 s in Both (Back or Front on a device without two
+   cameras at once), pause for 3 s, resume, stop. Expected: the editor opens; the take plays with
+   sound and the camera bubble; the paused part is not in it.
+4. In the editor: split a clip, delete a part, Undo, Redo; add a text box and a blur box; change
+   the frame to 9:16. Expected: the preview shows every change; leaving and reopening the
+   project keeps them.
+5. Export as MP4 (H.264) to Photos. Expected: the Photos prompt says add-only; the export
+   finishes with "Saved to Photos" and plays in Photos with sound in sync. Export as GIF to Files.
+   Expected: the Files picker opens and the GIF animates in Files.
+6. Make a 10 s screen recording with Control Center's Screen Recording. In the Library tap Import
+   > Screen recording and pick it. Expected: no Photos permission prompt; the editor opens on an
+   upright "Screen recording" project.
+7. Touch and hold that project > Add Yourself > Start Recording, talk for 5 s, Stop. Expected: a
+   camera bubble and your voice are added in sync.
+8. Turn on Airplane Mode (Wi-Fi off too) and repeat steps 3 to 5 quickly. Expected: everything
+   works the same; nothing says it needs a connection.
+9. Settings > Copy to Mac (when that feature is in the build). Expected: the Local Network prompt
+   appears only when you start pairing, never earlier in this test. Answer it as you like.
+10. Settings app > simple-capture. Expected: Camera, Microphone, Photos (and Local Network if you
+    paired) are listed; no Tracking switch is offered.
+11. Files app > On My iPhone (On My iPad) > simple-capture. Expected: one folder per project.
+12. Largest accessibility text size and dark mode: open the Library, the editor and Settings.
+    Expected: nothing is clipped or unreadable.
+13. Force-quit the app during a recording, reopen it. Expected: the take is in the Library with
+    the "Recovered" badge and plays.
+14. A day after this run, open App Store Connect > TestFlight > Crashes. Expected: no crash from
+    this build.

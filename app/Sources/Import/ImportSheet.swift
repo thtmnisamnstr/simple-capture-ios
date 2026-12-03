@@ -81,7 +81,7 @@ private struct ImportChoices: View {
                     "Choose what to import. The clip is copied into a new project; the original stays in Photos."
                 )
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.primary.opacity(0.75))
                 .fixedSize(horizontal: false, vertical: true)
                 let layout =
                     sizeClass == .regular && !typeSize.isAccessibilitySize
@@ -142,7 +142,8 @@ private struct ImportChoiceLabel: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline).foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                // Not `.secondary`: on the card's fill that is under 4.5:1 (the audit's contrast check).
+                Text(detail).font(.subheadline).foregroundStyle(Color.primary.opacity(0.75))
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !typeSize.isAccessibilitySize {
@@ -155,7 +156,10 @@ private struct ImportChoiceLabel: View {
         }
         .padding()
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        // Opaque: text on a translucent material failed the contrast audit.
+        .background(
+            Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(.separator, lineWidth: 1)
