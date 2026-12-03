@@ -109,7 +109,7 @@ nonisolated enum CameraBubbleGeometry {
                 let dx = abs(p.x - q.x)
                 let dy = abs(p.y - q.y)
                 guard dx <= half, dy <= half else { continue }
-                let d = dx * dx + dy * dy
+                let d = Double(dx * dx + dy * dy)
                 if best == nil || d < best!.1 { best = (.corner(sx: c.sx, sy: c.sy), d) }
             }
             if let best { return best.0 }
