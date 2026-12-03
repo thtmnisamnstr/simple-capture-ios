@@ -153,6 +153,8 @@ struct EditorInspector: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("inspector-header")
     }
 
     private var title: some View {
@@ -242,7 +244,8 @@ struct EditorToolStrip: View {
         .disabled(model.phase != .ready)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityShowsLargeContentViewer()
-        .background(.bar)
+        // Opaque: the red labels on a translucent bar fell under 4.5:1 in the contrast audit.
+        .background(Color(.secondarySystemBackground))
         .accessibilityIdentifier("editor-tools")
     }
 
@@ -255,8 +258,13 @@ struct EditorToolStrip: View {
                 Image(systemName: symbol)
                     .font(.title3)
                     .frame(height: 26)
+                // Primary text with the accent on the symbol: small red text on the strip fell
+                // under 4.5:1 in the contrast audit.
                 Text(title)
                     .font(.caption2)
+                    .foregroundStyle(
+                        role == .destructive ? AnyShapeStyle(Color.destructiveLabel) : AnyShapeStyle(.primary)
+                    )
                     .lineLimit(1)
             }
             .frame(minWidth: 60, minHeight: 48)

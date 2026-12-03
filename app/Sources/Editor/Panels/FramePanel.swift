@@ -121,6 +121,7 @@ struct FramePanel: View {
         Text(FrameEdits.summary(bg))
             .font(.footnote)
             .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityLabel("Background, \(FrameEdits.summary(bg))")
             .accessibilityIdentifier("frame-background-summary")
         swatches(
@@ -133,13 +134,11 @@ struct FramePanel: View {
                     FrameEdits.isGradient(bg, from: $0.from, to: $0.to)
                 )
             }, prefix: "gradient")
-        ViewThatFits(in: .horizontal) {
-            HStack {
-                imageButton; imageCaption
-            }
-            VStack(alignment: .leading) {
-                imageButton; imageCaption
-            }
+        // By text size, not ViewThatFits (the audit reads the unused alternative as text that
+        // does not grow).
+        AdaptiveStack {
+            imageButton
+            imageCaption
         }
         if let imageError {
             Label(imageError, systemImage: "exclamationmark.triangle.fill")

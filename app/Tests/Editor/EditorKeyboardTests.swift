@@ -103,11 +103,14 @@ private let NS: Int64 = 1_000_000_000
 
     @Test func compactLayoutRisesOnlyToTheSmallDetent() {
         // At the small detent the layout rises by what the sheet covers.
-        #expect(EditorLayout.sheetInset(editorMaxY: 800, sheetTop: 520, smallCover: 280) == 280)
+        #expect(EditorLayout.sheetInset(editorMaxY: 800, sheetTop: 520, smallCover: 280, room: 400) == 280)
         // Dragged higher, it stays at the small detent's height.
-        #expect(EditorLayout.sheetInset(editorMaxY: 800, sheetTop: 400, smallCover: 280) == 280)
+        #expect(EditorLayout.sheetInset(editorMaxY: 800, sheetTop: 400, smallCover: 280, room: 400) == 280)
         // Being dismissed (lower), it follows the sheet down.
-        #expect(EditorLayout.sheetInset(editorMaxY: 800, sheetTop: 700, smallCover: 280) == 100)
-        #expect(EditorLayout.sheetInset(editorMaxY: 800, sheetTop: 900, smallCover: 280) == 0)
+        #expect(EditorLayout.sheetInset(editorMaxY: 800, sheetTop: 700, smallCover: 280, room: 400) == 100)
+        #expect(EditorLayout.sheetInset(editorMaxY: 800, sheetTop: 900, smallCover: 280, room: 400) == 0)
+        // Never more than the preview can give up (largest text), and never negative.
+        #expect(EditorLayout.sheetInset(editorMaxY: 800, sheetTop: 520, smallCover: 280, room: 140) == 140)
+        #expect(EditorLayout.sheetInset(editorMaxY: 800, sheetTop: 520, smallCover: 280, room: -30) == 0)
     }
 }

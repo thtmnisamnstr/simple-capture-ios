@@ -13,7 +13,10 @@
   (1) Compact width with a tool sheet: the editor's column rises by the part of it the sheet
   covers, never more than at the sheet's smallest detent; the tool strip (which the sheet
   covers anyway) is left out meanwhile, so preview, transport and the timeline lanes of the
-  tool stay visible above the sheet. Not in a compact-height window (iPhone landscape), where
+  tool stay visible above the sheet. It never rises by more than the preview can give up above
+  its 120-point minimum (measured top bar, transport and timeline heights): at the largest text
+  sizes the sheet then covers the lower lanes instead of pushing the top bar under the status
+  bar, which the first version did. Not in a compact-height window (iPhone landscape), where
   nothing would be left. (2) The inspector is 34% of the editor's width within 320–440 points
   (45% within 360–560 at accessibility text sizes). (3) The tall all-lanes timeline is used
   when it needs at most 45% of the editor's height; otherwise the regular layout uses the

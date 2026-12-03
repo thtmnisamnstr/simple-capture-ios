@@ -160,10 +160,12 @@ struct CameraPanel: View {
         .frame(minHeight: 44)
         .disabled(t.keyHere)
         .accessibilityIdentifier("camera-key-add")
-        Button("Delete", role: .destructive) {
+        Button(role: .destructive) {
             stream.push { [model] in
                 model.cameraTarget.flatMap { CameraEdits.deleteKey($0.overlay, $0.key, at: $0.rec) }
             }
+        } label: {
+            Text("Delete").foregroundStyle(Color.destructiveLabel)
         }
         .buttonStyle(.bordered)
         .frame(minHeight: 44)

@@ -244,6 +244,7 @@ struct StatusPill: View {
             }
             Text(RecordModel.formatElapsed(model.elapsedNs))
                 .font(.headline.monospacedDigit())
+                .fixedSize()
                 .accessibilityLabel("Elapsed time")
                 .accessibilityValue(RecordModel.spokenElapsed(model.elapsedNs))
                 .accessibilityIdentifier("record.elapsed")

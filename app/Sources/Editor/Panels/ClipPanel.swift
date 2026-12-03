@@ -17,10 +17,14 @@ struct ClipPanel: View {
                         : "\(gaps) gaps: nothing shows or plays here. Delete closes them up."
                 )
                 .foregroundStyle(.secondary)
-                Button("Close Gap", role: .destructive) { Task { await model.deleteSelection() } }
-                    .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("clip-close-gap")
+                Button(role: .destructive) {
+                    Task { await model.deleteSelection() }
+                } label: {
+                    Text("Close Gap").foregroundStyle(Color.destructiveLabel)
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("clip-close-gap")
             } else if chosen.isEmpty {
                 Text(
                     "Select a clip on the timeline to change its speed or mute it. Split at the playhead with Split."
@@ -93,12 +97,15 @@ struct ClipPanel: View {
     }
 
     private func row(_ title: String, _ value: String) -> some View {
-        ViewThatFits(in: .horizontal) {
+        // By text size, not ViewThatFits: the audit reads the unused alternative as text that
+        // does not grow.
+        SizeSwitch {
             HStack {
                 Text(title)
                 Spacer()
                 Text(value).monospacedDigit().foregroundStyle(.secondary)
             }
+        } narrow: {
             VStack(alignment: .leading) {
                 Text(title)
                 Text(value).monospacedDigit().foregroundStyle(.secondary)

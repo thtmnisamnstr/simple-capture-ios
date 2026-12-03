@@ -27,14 +27,18 @@ struct EditorTopBar: View {
                         .truncationMode(.middle)
                     Text(TimelineMath.formatTime(model.durationNs))
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        // Not `.secondary`: on the bar that is under 4.5:1 (contrast audit).
+                        .foregroundStyle(.primary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(model.phase != .ready)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
             .accessibilityLabel("Title, \(model.title)")
+            .accessibilityValue(TimelineMath.formatTime(model.durationNs))
             .accessibilityHint("Renames the project")
             .hoverEffect()
             .accessibilityIdentifier("editor-title")
@@ -73,7 +77,10 @@ struct EditorTopBar: View {
         .padding(.horizontal, 8)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityShowsLargeContentViewer()
-        .background(.bar)
+        // Opaque, like the tool strip: text on the translucent bar failed the contrast audit.
+        .background(Color(.secondarySystemBackground))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("editor-top-bar")
     }
 }
 
@@ -267,6 +274,7 @@ struct EditorTimelineArea: View {
                 Label("Snap", systemImage: model.snapping ? "checkmark" : "xmark")
                     .labelStyle(.titleAndIcon)
                     .font(.footnote)
+                    .foregroundStyle(.primary)
                     .padding(.horizontal, 8)
                     .frame(minHeight: 32)
                     .background(
@@ -285,13 +293,15 @@ struct EditorTimelineArea: View {
         .padding(.horizontal, 12)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityShowsLargeContentViewer()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("editor-timeline-controls")
     }
 
     private var summary: some View {
         let clips = model.doc?.edl.clips.filter { !$0.hidden }.count ?? 0
         return Text("^[\(clips) clip](inflect: true) · \(TimelineMath.formatTime(model.durationNs))")
             .font(.footnote.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.primary.opacity(0.7))
             .lineLimit(1)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -379,6 +389,7 @@ struct EditorTimelineArea: View {
                 "boxes=\(doc?.redactions.count ?? 0)",
                 "text_selected=\(model.selection.filter { $0.kind == .text }.count)",
                 "shuttle=\(model.shuttleRate)",
+                "text_clipboard=\(model.textClipboard == nil ? 0 : 1)",
                 "snapping=\(model.snapping ? 1 : 0)",
                 "px_per_sec=\(Int(model.pxPerSec.rounded()))",
             ]

@@ -113,6 +113,7 @@ struct BlurPanel: View {
                 session.live.send(BlurEdits.delete(box.id))
             } label: {
                 Label("Delete Box", systemImage: "trash").frame(maxWidth: .infinity, minHeight: 44)
+                    .foregroundStyle(Color.destructiveLabel)
             }
             .buttonStyle(.bordered)
             .accessibilityIdentifier("blur-delete")

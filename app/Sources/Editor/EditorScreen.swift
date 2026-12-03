@@ -19,6 +19,8 @@ struct EditorScreen: View {
     @State private var editorFrame: CGRect = .zero
     @State private var sheetTop: CGFloat?
     @State private var smallSheetCover: CGFloat?
+    @State private var topBarHeight: CGFloat = 0
+    @State private var compactFixedHeight: CGFloat = 0
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -36,7 +38,13 @@ struct EditorScreen: View {
         VStack(spacing: 0) {
             EditorTopBar(
                 model: model, onBack: back, onRename: startRename,
-                onExport: { Task { await openExport() } })
+                onExport: { Task { await openExport() } }
+            )
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                topBarHeight = $0
+            }
             switch model.phase {
             case .failed(let message):
                 failed(message)
@@ -71,6 +79,8 @@ struct EditorScreen: View {
                 .presentationDetents(tool.detents)
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .presentationContentInteraction(.scrolls)
+                // Opaque, so panel text keeps its contrast over the editor behind the sheet.
+                .presentationBackground(Color(.systemBackground))
                 .launchStyle(app.launch)
         }
         .sheet(isPresented: $exporting) {
@@ -91,12 +101,19 @@ struct EditorScreen: View {
         VStack(spacing: 0) {
             EditorPreviewArea(model: model)
                 .overlay { TextBlurOverlay(model: model) }
-                .frame(maxWidth: .infinity, minHeight: 120, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, minHeight: EditorLayout.minPreviewHeight, maxHeight: .infinity)
                 .overlay { CameraBubbleOverlay(model: model) }
                 .layoutPriority(-1)
-            EditorTransport(model: model)
-            Divider()
-            EditorTimelineArea(model: model, style: .compact)
+            VStack(spacing: 0) {
+                EditorTransport(model: model)
+                Divider()
+                EditorTimelineArea(model: model, style: .compact)
+            }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                compactFixedHeight = $0
+            }
             // An open sheet covers the strip; the layout rises above the sheet without it.
             if sheetInset == 0 {
                 EditorToolStrip(model: model, activeTool: sheetTool, onTool: openTool)
@@ -112,7 +129,8 @@ struct EditorScreen: View {
     private var sheetInset: CGFloat {
         guard sheetTool != nil, verticalSizeClass != .compact, let top = sheetTop else { return 0 }
         return EditorLayout.sheetInset(
-            editorMaxY: editorFrame.maxY, sheetTop: top, smallCover: smallSheetCover)
+            editorMaxY: editorFrame.maxY, sheetTop: top, smallCover: smallSheetCover,
+            room: editorFrame.height - topBarHeight - compactFixedHeight - EditorLayout.minPreviewHeight)
     }
 
     private func sheetMoved(_ top: CGFloat) {
@@ -245,10 +263,17 @@ nonisolated enum EditorLayout {
         editorHeight <= 0 || tallHeight <= editorHeight * 0.45 ? .tall : .compact
     }
 
+    /// The smallest preview the compact layout keeps.
+    static let minPreviewHeight: CGFloat = 120
+
     /// How far the compact layout rises above a tool sheet whose top is at `sheetTop`: the part
-    /// of the editor the sheet covers, never more than at its smallest detent.
-    static func sheetInset(editorMaxY: CGFloat, sheetTop: CGFloat, smallCover: CGFloat?) -> CGFloat {
+    /// of the editor the sheet covers, never more than at its smallest detent, and never more
+    /// than the `room` the preview can give up (at the largest text sizes the sheet then covers
+    /// the lower lanes rather than pushing the top bar off the screen).
+    static func sheetInset(editorMaxY: CGFloat, sheetTop: CGFloat, smallCover: CGFloat?, room: CGFloat)
+        -> CGFloat
+    {
         let cover = max(0, editorMaxY - sheetTop)
-        return min(cover, smallCover ?? cover)
+        return max(0, min(cover, smallCover ?? cover, room))
     }
 }

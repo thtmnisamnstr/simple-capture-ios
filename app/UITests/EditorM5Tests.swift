@@ -290,10 +290,19 @@ final class EditorM5Tests: EditorM5TestCase {
         waitForFirstFrame()
         let mine = ["text-", "blur-", "silences-", "preview-text-", "preview-blur-", "m5-state"]
         func audit() throws {
+            // The editor's bars cap their text size and show the Large Content Viewer instead
+            // (see `Audit.largeContentBars`); on an iPad the tool strip is on screen beside the
+            // inspector.
+            let bars = Audit.largeContentBarFrames(app)
             try app.performAccessibilityAudit(for: [.dynamicType, .hitRegion, .sufficientElementDescription])
             {
                 issue in
                 let id = issue.element?.identifier ?? ""
+                if issue.auditType == .dynamicType, let e = issue.element,
+                    bars.contains(where: { $0.contains(e.frame) })
+                {
+                    return true
+                }
                 let ours = mine.contains { id.hasPrefix($0) }
                 print(
                     "audit issue (\(ours ? "ours" : "elsewhere")): \(issue.compactDescription) | \(id) | \(issue.element?.label ?? "")"

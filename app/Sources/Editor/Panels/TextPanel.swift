@@ -587,6 +587,7 @@ private struct TextInspector: View {
                 session.live.send(TextEdits.delete(item.id))
             } label: {
                 Label("Delete", systemImage: "trash").frame(maxWidth: .infinity, minHeight: 44)
+                    .foregroundStyle(Color.destructiveLabel)
             }
             .buttonStyle(.bordered)
             .accessibilityIdentifier("text-delete")

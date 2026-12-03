@@ -514,13 +514,14 @@ private struct BlurBoxView: View {
                 Button {
                     if let op = BlurEdits.setStyle(box, st) { session.live.send(op) }
                 } label: {
+                    // The chosen look is filled with the accent, its label in the background colour
+                    // (over 4.5:1 in light and dark); the other is accent text on the bar.
                     Text(st == .black ? "Black" : "Blur")
                         .font(.footnote.weight(on ? .semibold : .regular))
+                        .foregroundStyle(on ? AnyShapeStyle(Color(.systemBackground)) : AnyShapeStyle(.tint))
                         .padding(.horizontal, 8)
                         .frame(minWidth: 44, minHeight: 44)
-                        .background(
-                            on ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear), in: Capsule()
-                        )
+                        .background(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), in: Capsule())
                         .contentShape(Capsule())
                 }
                 .accessibilityAddTraits(on ? .isSelected : [])
@@ -536,9 +537,12 @@ private struct BlurBoxView: View {
             .accessibilityIdentifier("preview-blur-delete")
         }
         .padding(4)
-        .background(.regularMaterial, in: Capsule())
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        // Opaque, so the labels keep their contrast over any picture.
+        .background(Color(.systemBackground), in: Capsule())
+        .shadow(color: .black.opacity(0.3), radius: 4)
         .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("preview-blur-bar")
     }
 
     @ViewBuilder private var accessibilityEdits: some View {

@@ -42,7 +42,13 @@ final class SettingsUITests: XCTestCase {
         licenses.tap()
         XCTAssertTrue(
             app.staticTexts["uniffi"].waitForExistence(timeout: 10) || app.staticTexts["Inter"].exists)
-        app.navigationBars.buttons.firstMatch.tap()
+        // Back, not the first bar button: on an iPad the form sheet's bar also has Done, which
+        // closes Settings.
+        // (The Library's gear button behind the sheet is also labelled Settings.)
+        let back = app.navigationBars.buttons.matching(
+            NSPredicate(format: "label == 'Settings' AND identifier != 'library.settings'")
+        ).firstMatch
+        if back.exists { back.tap() } else { app.navigationBars.buttons.firstMatch.tap() }
 
         let privacy = reveal(app, "settings-privacy-link")
         XCTAssertTrue(privacy.waitForExistence(timeout: 5))

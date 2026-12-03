@@ -309,6 +309,17 @@ struct AdaptiveStack<Content: View>: View {
     }
 }
 
+extension Color {
+    /// Red text for destructive bordered buttons: the system red on the button's light red fill
+    /// is under 4.5:1 (accessibility audit); this one is over it in light and dark.
+    static let destructiveLabel = Color(
+        uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 1, green: 0.47, blue: 0.45, alpha: 1)
+                : UIColor(red: 0.66, green: 0.06, blue: 0.06, alpha: 1)
+        })
+}
+
 /// `wide` at ordinary text sizes, `narrow` at the accessibility sizes (see `AdaptiveStack`).
 struct SizeSwitch<Wide: View, Narrow: View>: View {
     @ViewBuilder var wide: () -> Wide

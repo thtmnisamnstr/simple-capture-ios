@@ -11,6 +11,25 @@ extension EditorTests {
         app.typeKey(k, modifierFlags: mods)
     }
 
+    /// Types a key that is safe to repeat until `stateKey` satisfies `ok`. The simulator's
+    /// keyboard sometimes drops the first ⌘ key the runner types; retrying an idempotent key
+    /// (⌘C) keeps the tests about the app, not about that.
+    @MainActor
+    func keyUntil(
+        _ k: String, _ mods: XCUIElement.KeyModifierFlags, _ stateKey: String,
+        file: StaticString = #filePath, line: UInt = #line, _ ok: (String) -> Bool
+    ) {
+        for _ in 0..<3 {
+            key(k, mods)
+            let end = Date().addingTimeInterval(8)
+            while Date() < end {
+                if let v = state()[stateKey], ok(v) { return }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+        }
+        XCTFail("\(stateKey) never matched after \(k)", file: file, line: line)
+    }
+
     @MainActor
     func testKeysPlayPauseAndStepThePlayhead() {
         launchEditor()
@@ -69,14 +88,7 @@ extension EditorTests {
         launchEditor()
         waitForFirstFrame()
         selectClip(0)
-        // N twice leaves snapping as it was. Without a plain key first, the first ⌘ key the
-        // runner types into a freshly launched app was sometimes lost (seen with ⌘C here).
-        key("n")
-        waitFor("snapping") { $0 == "0" }
-        key("n")
-        waitFor("snapping") { $0 == "1" }
-        key("c", .command)
-        waitFor("clipboard_ns") { (Int64($0) ?? 0) > 0 }
+        keyUntil("c", .command, "clipboard_ns") { (Int64($0) ?? 0) > 0 }
         scrub(to: 0)
         key("v", .command)
         waitFor("clips") { $0 == "2" }
@@ -93,6 +105,10 @@ extension EditorTests {
         waitFor("playhead_ns") { $0 == "1000000000" }
         key("o")
         waitFor("range") { $0 == "0-1000000000" }
+        key("n")
+        waitFor("snapping") { $0 == "0" }
+        key("n")
+        waitFor("snapping") { $0 == "1" }
         let px = int("px_per_sec")
         key("=", .command)
         waitFor("px_per_sec") { (Int64($0) ?? 0) > px }
@@ -111,7 +127,7 @@ extension EditorTests {
         waitFor("text") { $0 == "1" }
         XCTAssertTrue(
             app.descendants(matching: .any)["panel-text"].firstMatch.waitForExistence(timeout: 20))
-        key("c", .command)
+        keyUntil("c", .command, "text_clipboard") { $0 == "1" }
         key("v", .command)
         waitFor("text") { $0 == "2" }
         key("d", .command)
