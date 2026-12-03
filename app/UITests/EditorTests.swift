@@ -322,8 +322,18 @@ final class EditorTests: XCTestCase {
     func testTrimByDraggingAnEdgeAndUndo() {
         launchEditor()
         selectClip(0)
-        let clip = clips()[0]
+        var clip = clips()[0]
         waitUntilSettled(clip)
+        // At Fit zoom on a wide window (iPad) the clip's end can sit a few points from the
+        // screen's right edge, where the system takes edge gestures; zoom out until it doesn't.
+        let zoomOut = app.buttons["editor-zoom-out"].firstMatch
+        var tries = 0
+        while app.windows.firstMatch.frame.maxX - clip.frame.maxX < 60, zoomOut.exists, tries < 4 {
+            zoomOut.tap()
+            tries += 1
+            clip = clips()[0]
+            waitUntilSettled(clip)
+        }
         let from = clip.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5))
         let to = from.withOffset(CGVector(dx: -clip.frame.width / 3, dy: 0))
         from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
