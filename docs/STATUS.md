@@ -73,12 +73,12 @@ owner on an iPhone, and Two cameras needs the camera prompt answered on the devi
 - [x] M7.2 Import sheet: import sheet with free-space rule and errors
 - [x] M7.3 `add_tracks`: add_tracks with preconditions, mic-2, two-mic mix proven on the host (tests/assemble_add_tracks.rs)
 - [x] M7.4 Add Yourself flow: Add Yourself: confirm, clip at host time T, front camera and mic, headphone rule, add_tracks; tests with the synthetic source
-- [ ] M8.1 Regular-width editor layout
-- [ ] M8.2 Hardware keyboard shortcuts and pointer hover
-- [ ] M8.3 Any window size
-- [ ] M8.4 Accessibility
+- [x] M8.1 Regular-width editor layout: iPad inspector column (scrolls, tool menu), tall timeline when it fits, iPhone sheet keeps the tool's lane visible, phone landscape fits; editor UI tests size-class aware
+- [x] M8.2 Hardware keyboard shortcuts and pointer hover: every desktop editor key as an app menu command (shown in the iPad ⌘ list), pointer hover effects; keyboard unit and UI tests; table in MANUAL_TEST
+- [x] M8.3 Any window size: screenshots of Library, Editor, Record on iPhone 17e, 18 Pro, 18 Pro Max (portrait and landscape), iPad mini, iPad Pro 13 landscape; iPhone Duo inner screen could not be captured by simctl (manual step)
+- [x] M8.4 Accessibility: AccessibilityAuditUITests run performAccessibilityAudit on every screen and editor tool on iPhone and iPad; contrast and clipping fixes; Reduce Motion respected
 - [x] M8.5 Settings (defaults, Storage, About with licenses): Settings: recording defaults, Storage, About, generated licence list
-- [ ] M8.6 App icon, launch screen, display name
+- [x] M8.6 App icon, launch screen, display name: opaque 1024 icon from the desktop glyph with dark and tinted variants; launch screen; display name simple-capture
 - [ ] M9.1 Engine bump to the M9 pin, SimpleCaptureKit package, netcheck
 - [ ] M9.2 `ProjectProvider`
 - [ ] M9.3 Link service and UI
@@ -87,10 +87,10 @@ owner on an iPhone, and Two cameras needs the camera prompt answered on the devi
 - [ ] M10.2 Speech-permission check on a real run
 - [ ] M10.3 Captions panel
 - [ ] M10.4 Caption tests with a fake transcript
-- [ ] M11.1 PrivacyInfo.xcprivacy and export compliance
-- [ ] M11.2 Version, README, CHANGELOG, MANUAL_TEST, RELEASING
-- [ ] M11.3 Store text and screenshots
-- [ ] M11.4 `just archive` and `just export-ipa`
+- [x] M11.1 PrivacyInfo.xcprivacy and export compliance: PrivacyInfo.xcprivacy from the binary's symbols (C617.1, E174.1/85F4.1, 35F9.1, CA92.1); ITSAppUsesNonExemptEncryption false; PrivacyManifestTests
+- [x] M11.2 Version, README, CHANGELOG, MANUAL_TEST, RELEASING: 0.1.0 (1); README, CHANGELOG, docs/RELEASING.md, docs/PRIVACY.md; TestFlight smoke list in MANUAL_TEST
+- [x] M11.3 Store text and screenshots: appstore/ios metadata and check.py (no screen-recording claim); `just store-shots` writes 6.9-inch and 13-inch PNGs
+- [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
 - [ ] M12 iCloud outbox (optional)
 
 ## ★ Gates
