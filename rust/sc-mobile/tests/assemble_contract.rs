@@ -6,9 +6,11 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use sc_geometry::RectPt;
 use sc_mobile::assemble::{
     AddTrack, AddTracksSpec, AudioSpec, BeginReply, BeginSpec, BeginTrack, DeviceSpec,
-    FinishResult, PhoneTrackKind, RecordingCase, Summary, TrackResult, VideoSpec, begin, discard,
+    FinishResult, PhoneTrackKind, RecordingCase, ScreenSpec, Summary, TrackResult, VideoSpec,
+    begin, discard,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -69,6 +71,7 @@ fn begin_spec() -> BeginSpec {
                 }),
                 audio: None,
                 device: Some(device("back-uid", "Back Camera")),
+                mirror: None,
             },
             BeginTrack {
                 id: "camera".into(),
@@ -80,6 +83,7 @@ fn begin_spec() -> BeginSpec {
                 }),
                 audio: None,
                 device: Some(device("front-uid", "Front Camera")),
+                mirror: Some(true),
             },
             BeginTrack {
                 id: "mic".into(),
@@ -90,9 +94,77 @@ fn begin_spec() -> BeginSpec {
                     channels: 1,
                 }),
                 device: Some(device("mic-uid", "iPhone Microphone")),
+                mirror: None,
             },
         ],
         device: Some(device("back-uid", "Back Camera")),
+        screen: None,
+    }
+}
+
+/// A screen take with a selection, the live camera, the microphone and the app's sound.
+fn begin_screen_spec() -> BeginSpec {
+    let video = |width, height, fps| Some(VideoSpec { width, height, fps });
+    let audio = |sample_rate, channels| {
+        Some(AudioSpec {
+            sample_rate,
+            channels,
+        })
+    };
+    BeginSpec {
+        title: Some("Screen".into()),
+        case: RecordingCase::Screen,
+        tracks: vec![
+            BeginTrack {
+                id: "screen-000".into(),
+                kind: PhoneTrackKind::Screen,
+                video: video(1200, 1600, 60),
+                audio: None,
+                device: None,
+                mirror: None,
+            },
+            BeginTrack {
+                id: "camera".into(),
+                kind: PhoneTrackKind::Camera,
+                video: video(1280, 720, 30),
+                audio: None,
+                device: Some(device("front-uid", "Front Camera")),
+                mirror: Some(true),
+            },
+            BeginTrack {
+                id: "mic".into(),
+                kind: PhoneTrackKind::Mic,
+                video: None,
+                audio: audio(48_000, 1),
+                device: None,
+                mirror: None,
+            },
+            BeginTrack {
+                id: "device_audio".into(),
+                kind: PhoneTrackKind::DeviceAudio,
+                video: None,
+                audio: audio(48_000, 2),
+                device: None,
+                mirror: None,
+            },
+        ],
+        device: None,
+        screen: Some(ScreenSpec {
+            display_name: "iPad screen".into(),
+            scale: 2.0,
+            frame_pt: RectPt {
+                x: 0.0,
+                y: 0.0,
+                w: 834.0,
+                h: 1194.0,
+            },
+            region_pt: Some(RectPt {
+                x: 100.0,
+                y: 200.0,
+                w: 600.0,
+                h: 800.0,
+            }),
+        }),
     }
 }
 
@@ -111,6 +183,7 @@ fn begin_import_spec() -> BeginSpec {
                 }),
                 audio: None,
                 device: None,
+                mirror: None,
             },
             BeginTrack {
                 id: "device_audio".into(),
@@ -121,9 +194,11 @@ fn begin_import_spec() -> BeginSpec {
                     channels: 2,
                 }),
                 device: None,
+                mirror: None,
             },
         ],
         device: None,
+        screen: None,
     }
 }
 
@@ -133,7 +208,7 @@ fn begin_fixtures_are_accepted() {
     let projects = std::env::temp_dir().join(format!("sc-mobile-contract-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&projects);
     std::fs::create_dir_all(&projects).expect("projects dir");
-    for spec in [begin_spec(), begin_import_spec()] {
+    for spec in [begin_spec(), begin_import_spec(), begin_screen_spec()] {
         let json = serde_json::to_string(&spec).expect("serialize");
         let reply = begin(&projects, &json, "0.1.0-test")
             .unwrap_or_else(|e| panic!("begin refused {json}: {e}"));
@@ -151,6 +226,7 @@ fn begin_fixtures_are_accepted() {
 fn recording_fixtures() {
     write_fixture("recording_begin_spec", &begin_spec());
     write_fixture("recording_begin_import_spec", &begin_import_spec());
+    write_fixture("recording_begin_screen_spec", &begin_screen_spec());
     write_fixture(
         "recording_begin_reply",
         &BeginReply {
@@ -208,6 +284,7 @@ fn recording_fixtures() {
         &AddTracksSpec {
             t0_host_ns: 987_654_321_000,
             device: Some(device("front-uid", "Front Camera")),
+            mirror: Some(false),
             tracks: vec![
                 AddTrack {
                     kind: PhoneTrackKind::Camera,
@@ -256,9 +333,10 @@ fn every_example_in_ffi_recording_md_parses() {
         .skip(1)
         .filter_map(|b| b.split("```").next())
         .collect();
-    assert_eq!(blocks.len(), 6, "examples in docs/FFI_RECORDING.md");
-    let checks: [Check; 6] = [
+    assert_eq!(blocks.len(), 7, "examples in docs/FFI_RECORDING.md");
+    let checks: [Check; 7] = [
         ("recording_begin spec", parses::<BeginSpec>),
+        ("recording_begin screen spec", parses::<BeginSpec>),
         ("recording_begin reply", parses::<BeginReply>),
         ("recording_finish result", parses::<FinishResult>),
         ("recording_finish reply", parses::<Summary>),

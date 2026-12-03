@@ -45,12 +45,12 @@ sim-shot NAME *ARGS:
 
 fmt:
     cd rust && cargo fmt --all
-    find app/Sources app/Tests app/UITests -name '*.swift' -not -path '*/EngineFFI/*' -print0 | xargs -0 xcrun swift-format format --in-place --configuration .swift-format
+    find app/Sources app/Shared app/Broadcast app/Tests app/UITests -name '*.swift' -not -path '*/EngineFFI/*' -print0 | xargs -0 xcrun swift-format format --in-place --configuration .swift-format
 
 lint:
     cd rust && cargo fmt --all --check
     cd rust && cargo clippy --locked -p sc-mobile --all-targets -- -D warnings
-    find app/Sources app/Tests app/UITests -name '*.swift' -not -path '*/EngineFFI/*' -print0 | xargs -0 xcrun swift-format lint --strict --configuration .swift-format
+    find app/Sources app/Shared app/Broadcast app/Tests app/UITests -name '*.swift' -not -path '*/EngineFFI/*' -print0 | xargs -0 xcrun swift-format lint --strict --configuration .swift-format
 
 deny:
     cd rust && cargo deny check

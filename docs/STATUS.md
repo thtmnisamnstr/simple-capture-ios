@@ -45,6 +45,15 @@ incompatibilities were fixed so the app builds there, and CI runs `just check-ci
 and a UI smoke set; ADR-057) because the full UI suite times out on hosted runners. The full
 `just check` passes locally (25 min).
 
+**Screen recording (2026-12-03, ADR-058):** the Record screen opens on Screen: Screen (entire
+screen or a selection), Camera (the camera recorder as before) or Screen + Camera (front or back).
+A broadcast upload extension records the screen, the microphone and the apps' sound; the app
+turns each recording into a project. Screen + Camera records the camera live on M1-or-later
+iPads (Picture in Picture), otherwise Add Yourself opens right after with the chosen camera.
+Device checks: docs/MANUAL_TEST.md "Screen recording". **Owner step:** the App ID now has App
+Groups, so regenerate the Mac App Store provisioning profile (`scripts/appstore-setup.sh`) and
+the CI secret before the next Mac store build.
+
 **Questions for you** are collected under "Questions for the owner" below.
 
 ## Device measurements taken by the agent (owner's iPad, 2026-12-02)
@@ -131,6 +140,7 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.3 Store text and screenshots: appstore/ios metadata and check.py (no screen-recording claim); `just store-shots` writes 6.9-inch and 13-inch PNGs
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
 - [ ] M12 iCloud outbox (optional)
+- [x] SR.1 Screen recording (owner request 2026-12-03, ADR-058): `just test-rust` (screen case, mirror), `BroadcastImportTests`/`BroadcastGeometryTests`/`ScreenRecordingChoicesTests` (20 unit tests pass), `ScreenRecordUITests` (2 UI tests incl. audit pass); broadcast on a device is a gate item
 
 ## ★ Gates
 
@@ -155,7 +165,8 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 1. **D2.1 SPEC wording** (desktop PR #17): approve or edit the new privacy wording ("the app never
    connects to the internet …") before it merges.
 2. **Shared App Store subtitle** (trap 33): "Screen Recorder & Editor" is shared with the iPhone
-   listing and is not true there; docs/RELEASING.md suggests "Video Recorder & Editor".
+   listing. Since ADR-058 the iPhone app records the screen, so it is now true there too; the
+   store text in appstore/ios can claim screen recording once you have checked it on a device.
 3. **D5.3 Windows decode** (desktop PR #20): CI's Windows runner has no FFmpeg, so the phone fixture
    decode test skips there. Add FFmpeg to that runner (a CI dependency) or accept Linux + macOS?
 4. **Desktop CI flakiness:** `crates/record/tests/session_synthetic.rs` timing tests

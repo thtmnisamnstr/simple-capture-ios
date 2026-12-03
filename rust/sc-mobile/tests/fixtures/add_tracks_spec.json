@@ -4,6 +4,7 @@
     "id": "front-uid",
     "name": "Front Camera"
   },
+  "mirror": false,
   "tracks": [
     {
       "kind": "camera",

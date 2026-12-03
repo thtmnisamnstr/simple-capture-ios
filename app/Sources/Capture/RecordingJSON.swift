@@ -7,6 +7,8 @@ nonisolated enum RecordingCase: String, Codable, Sendable {
     case oneCamera = "one_camera"
     case importScreenRecording = "import_screen_recording"
     case importVideo = "import_video"
+    /// The device's own screen, from the broadcast extension (ADR-058).
+    case screen
 }
 
 nonisolated enum RecordingTrackKind: String, Codable, Sendable {
@@ -48,11 +50,28 @@ nonisolated struct RecordingTrackSpec: Codable, Equatable, Sendable {
     /// The device this track records from when it is not the spec's main device (the front
     /// camera, the microphone); Rust stores it as the track's `device`.
     var device: RecordingDevice? = nil
+    /// Camera tracks only: whether the bubble is mirrored (nil means yes, the front camera).
+    var mirror: Bool? = nil
 }
 
 nonisolated struct RecordingDevice: Codable, Equatable, Sendable {
     var id: String
     var name: String
+}
+
+/// The screen a `screen` take recorded: the whole screen, or the selection in `regionPt`.
+nonisolated struct RecordingScreenSpec: Codable, Equatable, Sendable {
+    var displayName: String
+    var scale: Double
+    var framePt: RectPt
+    var regionPt: RectPt?
+
+    enum CodingKeys: String, CodingKey {
+        case displayName = "display_name"
+        case scale
+        case framePt = "frame_pt"
+        case regionPt = "region_pt"
+    }
 }
 
 /// `recording_begin(spec_json)`.
@@ -61,22 +80,25 @@ nonisolated struct RecordingSpec: Codable, Equatable, Sendable {
     var recordingCase: RecordingCase
     var tracks: [RecordingTrackSpec]
     var device: RecordingDevice?
+    var screen: RecordingScreenSpec?
 
     enum CodingKeys: String, CodingKey {
         case title
         case recordingCase = "case"
         case tracks
         case device
+        case screen
     }
 
     init(
         title: String?, recordingCase: RecordingCase, tracks: [RecordingTrackSpec],
-        device: RecordingDevice?
+        device: RecordingDevice?, screen: RecordingScreenSpec? = nil
     ) {
         self.title = title
         self.recordingCase = recordingCase
         self.tracks = tracks
         self.device = device
+        self.screen = screen
     }
 
     init(from decoder: any Decoder) throws {
@@ -85,6 +107,7 @@ nonisolated struct RecordingSpec: Codable, Equatable, Sendable {
         recordingCase = try c.decode(RecordingCase.self, forKey: .recordingCase)
         tracks = try c.decode([RecordingTrackSpec].self, forKey: .tracks)
         device = try c.decodeIfPresent(RecordingDevice.self, forKey: .device)
+        screen = try c.decodeIfPresent(RecordingScreenSpec.self, forKey: .screen)
     }
 
     /// `title` is always written (null when absent), as in the contract.
@@ -94,6 +117,7 @@ nonisolated struct RecordingSpec: Codable, Equatable, Sendable {
         try c.encode(recordingCase, forKey: .recordingCase)
         try c.encode(tracks, forKey: .tracks)
         try c.encodeIfPresent(device, forKey: .device)
+        try c.encodeIfPresent(screen, forKey: .screen)
     }
 }
 
@@ -182,11 +206,14 @@ nonisolated struct AddTracksTrack: Codable, Equatable, Sendable {
 nonisolated struct AddTracksSpec: Codable, Equatable, Sendable {
     var t0HostNs: Int64
     var device: RecordingDevice
+    /// Whether the new bubble is mirrored (nil means yes, the front camera).
+    var mirror: Bool? = nil
     var tracks: [AddTracksTrack]
 
     enum CodingKeys: String, CodingKey {
         case t0HostNs = "t0_host_ns"
         case device
+        case mirror
         case tracks
     }
 }

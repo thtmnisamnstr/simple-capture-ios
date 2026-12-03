@@ -45,10 +45,27 @@ the session start) and the first sample's time for `.sctrk` files.
 }
 ```
 
+A screen take (ADR-058) names the screen instead of a camera:
+
+```json
+{
+  "title": "Screen",
+  "case": "screen",
+  "tracks": [
+    {"id": "screen-000", "kind": "screen", "video": {"width": 1200, "height": 1600, "fps": 60}},
+    {"id": "mic", "kind": "mic", "audio": {"sample_rate": 48000, "channels": 1}},
+    {"id": "device_audio", "kind": "device_audio", "audio": {"sample_rate": 48000, "channels": 2}}
+  ],
+  "screen": {"display_name": "iPad screen", "scale": 2.0,
+             "frame_pt": {"x": 0, "y": 0, "w": 834, "h": 1194},
+             "region_pt": {"x": 100, "y": 200, "w": 600, "h": 800}}
+}
+```
+
 - `title`: optional; when null or blank the take is called "Recording", as on the desktop. The
   folder is `<YYYY-MM-DD HH.MM.SS> <title>.sc` in the projects folder.
-- `case`: `two_cameras`, `one_camera`, `import_screen_recording` or `import_video` (the rows of
-  the G.1 table). It picks the segment source (`Camera { device_id, device_name }` with
+- `case`: `two_cameras`, `one_camera`, `import_screen_recording`, `import_video` (the rows of
+  the G.1 table) or `screen` (the device's own screen from the broadcast extension, ADR-058). It picks the segment source (`Camera { device_id, device_name }` with
   `own_chooser` for the camera cases; `Display { "ios:screen-recording", "iPhone screen
   recording" }` or `Camera { "ios:import", "Imported video" }` with `system_picker` for imports),
   the overlay (`cam0` on `camera`, the default placement, mirrored) and the mix entries (0 dB
@@ -61,12 +78,22 @@ the session start) and the first sample's time for `.sctrk` files.
   `tracks[].audio` (`sample_rate`, `channels`) for `mic` and `device_audio`. A track carries only
   its own medium: `audio` on `screen` or `camera`, or `video` on `mic` or `device_audio`, is
   refused (the phone's camera files have no sound; the microphone is its own track).
+- `tracks[].mirror`: camera track only, optional (default `true`): whether the bubble is
+  mirrored. The front camera is; the back camera, chosen for a screen take, is not.
 - `tracks[].device`: optional; stored as that track's `device`. The main track takes the
   top-level `device` when it has none.
 - Allowed tracks per case: `two_cameras` needs `camera`; `one_camera` has none; imports have
-  only `screen-000` and optionally `device_audio`; `device_audio` belongs to imports only. `mic`
-  is optional in the camera cases (the microphone toggle).
-- `device`: required for the camera cases, ignored for imports.
+  only `screen-000` and optionally `device_audio`; `screen` has `screen-000` and optionally
+  `camera` (the live camera bubble, where iOS lets the camera run during a screen recording),
+  `mic` and `device_audio` (the sound of the apps on screen). `device_audio` belongs to imports
+  and `screen`. `mic` is optional in the camera cases (the microphone toggle).
+- `device`: required for the camera cases, ignored for imports and `screen`.
+- `screen`: required for `screen`, refused otherwise. `display_name` ("iPhone screen", "iPad
+  screen"), `scale` (`UIScreen.scale`), `frame_pt` (the whole screen, upright, in points) and,
+  for a selection, `region_pt` (inside `frame_pt`, top-left origin). The segment source is
+  `Display { "ios:screen", display_name, scale, frame_pt }`, or `Region { "ios:screen", scale,
+  region_pt, method: "crop" }` for a selection (the picture is already cropped, as on the
+  desktop), with `system_picker`; `recording.extra["ios"] = {"origin":"broadcast"}`.
 - Any spec outside these rules is an error and leaves no folder behind.
 
 Reply:
@@ -140,6 +167,8 @@ then calls:
  ]}
 ```
 
+- `mirror`: optional (default `true`): whether the new bubble is mirrored (`false` for the back
+  camera).
 - `tracks[].kind`: `camera` or `mic`, each at most once. Optional `video` (camera only) /
   `audio` (mic only), same shapes as in `recording_begin`; the other medium is refused. When
   absent the size and frame rate are read from the file and audio is recorded as 48 kHz mono.

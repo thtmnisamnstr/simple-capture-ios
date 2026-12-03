@@ -345,6 +345,29 @@ struct ExportSheetModelTests {
         try? FileManager.default.removeItem(at: dir)
     }
 
+    @Test func theMacDestinationKeepsTheExportUnderAFreeName() async throws {
+        let backend = FakeExportBackend()
+        let writers = FakeWriterFactory()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kept-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: dir.appendingPathComponent("export.mp4"))
+        let model = makeModel(backend, writers: writers, destination: .mac(dir))
+        await model.load()
+        await model.start()
+        let w = try #require(writers.last)
+        let url = try #require(backend.started.first?.url)
+        try Data("new".utf8).write(to: url)
+        w.completion(.success(url))
+        #expect(await until { if case .finished = model.phase { true } else { false } })
+        if case .finished(let text) = model.phase {
+            #expect(text.contains("export 2.mp4") && text.contains("Mac"), "\(text)")
+        }
+        let kept = ExportsFolder(url: dir).items().map(\.name).sorted()
+        #expect(kept == ["export 2.mp4", "export.mp4"])
+        #expect(!FileManager.default.fileExists(atPath: url.path), "moved, not copied")
+        try? FileManager.default.removeItem(at: dir)
+    }
+
     @Test func photosDestinationSaysSavedToPhotos() async throws {
         let backend = FakeExportBackend()
         let writers = FakeWriterFactory()

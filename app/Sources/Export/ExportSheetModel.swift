@@ -6,6 +6,8 @@ import Observation
 enum ExportDestination: Hashable, Sendable {
     case photos
     case files
+    /// Kept in the device's Exports folder for the Mac to copy (ADR-059).
+    case mac(URL)
     case folder(URL)
 }
 
@@ -39,6 +41,8 @@ final class ExportSheetModel {
 
         /// Where files are written before they reach their destination.
         var exportsDir: URL
+        /// The device's kept Exports folder, for the Mac destination (ADR-059).
+        var keptExportsDir: URL?
         var freeBytes: @MainActor (URL) -> Int64 = { (try? ExportSpaceCheck.availableBytes(at: $0)) ?? 0 }
         var saveToPhotos: @MainActor (URL) async throws -> Void = {
             try await PhotosExportDestination.save($0)
@@ -54,6 +58,9 @@ final class ExportSheetModel {
 
     let backend: any ExportBackend
     private let services: Services
+
+    /// The device's kept Exports folder (the Mac destination), when the screen has one.
+    var keptExportsDir: URL? { services.keptExportsDir }
 
     private(set) var phase: Phase = .loading
     private(set) var options: ExportOptions?
@@ -396,6 +403,17 @@ final class ExportSheetModel {
             }
         case .files:
             phase = .awaitingFiles(url)
+        case .mac(let dir):
+            do {
+                let kept = try ExportsFolder(url: dir).adopt(url)
+                outputURL = nil
+                phase = .finished(
+                    "Saved \u{201C}\(kept.lastPathComponent)\u{201D} for your Mac. On the Mac, open Copy from "
+                        + "iPhone or iPad. It is also in Exports.")
+            } catch {
+                removeOutput()
+                phase = .failed("The export could not be saved: \(Self.describe(error))")
+            }
         case .folder(let dir):
             do {
                 let fm = FileManager.default

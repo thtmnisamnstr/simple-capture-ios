@@ -13,6 +13,8 @@ final class AddYourselfSession {
 
     let client: EngineClient
     let projectDir: String
+    /// The camera recorded: the front one, or the back one chosen for Screen + Camera.
+    var camera: BroadcastRequest.Camera = .front
     let clip: AddYourselfClip
     let recorder: AddYourselfRecorder
     let player = ClipPlayer()
@@ -96,7 +98,8 @@ final class AddYourselfSession {
         player.stop()
         endAudio()
         do {
-            let spec = try await recorder.finish(stopHostNs: stop)
+            var spec = try await recorder.finish(stopHostNs: stop)
+            spec.mirror = camera == .front
             let json = try await client.addTracks(dir: projectDir, specJSON: try RecordingJSON.encode(spec))
             recorder.removeFiles()
             return try RecordingJSON.decode(RecordingSummary.self, from: json)
@@ -127,11 +130,12 @@ final class AddYourselfSession {
     }
 
     /// The front camera on a device; the synthetic source in the simulator, which has no camera.
-    nonisolated static func makeSource() -> any CaptureSource {
+    nonisolated static func makeSource(camera: BroadcastRequest.Camera = .front) -> any CaptureSource {
         #if targetEnvironment(simulator)
             syntheticSource()
         #else
-            CameraCaptureSource(options: .init(mode: .front, microphone: true, fps: 30))
+            CameraCaptureSource(
+                options: .init(mode: camera == .front ? .front : .back, microphone: true, fps: 30))
         #endif
     }
 

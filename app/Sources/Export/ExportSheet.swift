@@ -39,6 +39,7 @@ struct ExportSheet: View {
                 backend: EngineExportBackend(client: client, projectDir: projectDir),
                 services: ExportSheetModel.Services(
                     exportsDir: app.paths.tmp.appendingPathComponent("exports", isDirectory: true),
+                    keptExportsDir: ExportsFolder(projects: app.paths.projects).url,
                     setIdleTimerDisabled: { UIApplication.shared.isIdleTimerDisabled = $0 }),
                 destination: ExportLaunchOptions.current.destination(paths: app.paths) ?? .photos)
             model = m
@@ -275,6 +276,9 @@ private struct ExportForm: View {
                 Picker("Save to", selection: destinationBinding) {
                     Label("Photos", systemImage: "photo.on.rectangle").tag(DestinationChoice.photos)
                     Label("Files", systemImage: "folder").tag(DestinationChoice.files)
+                    if model.keptExportsDir != nil {
+                        Label("Mac", systemImage: "laptopcomputer").tag(DestinationChoice.mac)
+                    }
                     if case .folder = model.destination {
                         Label("Test folder", systemImage: "hammer").tag(DestinationChoice.folder)
                     }
@@ -292,6 +296,10 @@ private struct ExportForm: View {
             } footer: {
                 if model.destination == .files {
                     Text("Name tokens: {title} {date} {time} {size} {fps} {format}")
+                } else if case .mac = model.destination {
+                    Text(
+                        "Kept in this device's Exports for your Mac to copy with Copy from iPhone or iPad. "
+                            + "Turn on Copy to Mac in Settings.")
                 }
             }
 
@@ -409,7 +417,7 @@ private struct ExportForm: View {
             })
     }
 
-    private enum DestinationChoice: Hashable { case photos, files, folder }
+    private enum DestinationChoice: Hashable { case photos, files, mac, folder }
 
     private var destinationBinding: Binding<DestinationChoice> {
         Binding(
@@ -417,6 +425,7 @@ private struct ExportForm: View {
                 switch model.destination {
                 case .photos: .photos
                 case .files: .files
+                case .mac: .mac
                 case .folder: .folder
                 }
             },
@@ -424,6 +433,8 @@ private struct ExportForm: View {
                 switch choice {
                 case .photos: model.destination = .photos
                 case .files: model.destination = .files
+                case .mac:
+                    if let dir = model.keptExportsDir { model.destination = .mac(dir) }
                 case .folder: break
                 }
             })

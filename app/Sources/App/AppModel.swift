@@ -13,6 +13,9 @@ final class AppModel {
     private(set) var lifecycle: AppLifecycle?
     /// Copy to Mac (docs/PLAN.md M9.3); nil when the engine did not start.
     private(set) var link: LinkService?
+    /// Screen recordings from the broadcast extension (ADR-058); nil when the engine did not
+    /// start.
+    private(set) var screenRecordings: ScreenRecordings?
 
     /// The `-scDemo 1` demo project while it is being made (debug builds).
     enum DemoState: Equatable {
@@ -42,6 +45,17 @@ final class AppModel {
             self.client = client
             lifecycle = AppLifecycle(client: client)
             link = LinkService.make(paths: paths, client: client, router: router)
+            let router = self.router
+            screenRecordings = ScreenRecordings(
+                inbox: BroadcastInbox.live(), backend: EngineRecordingBackend(client: client),
+                projectsDir: paths.projects
+            ) { summary, request, cameraAdded in
+                if let camera = request?.camera, !cameraAdded {
+                    router.present(.addYourself(projectDir: summary.dir, camera: camera))
+                } else {
+                    router.openEditor(summary.dir)
+                }
+            }
         } catch {
             startupError = EngineErrorText.of(error)
         }
@@ -54,6 +68,7 @@ final class AppModel {
         launched = true
         lifecycle?.start()
         link?.start()
+        screenRecordings?.start()
         if launch.demo { await ensureDemo() }
         await route(to: launch.screen)
     }
@@ -132,6 +147,8 @@ final class AppModel {
             router.present(.settings)
         case .link:
             router.present(.link)
+        case .exports:
+            router.present(.exports)
         case .lab:
             #if DEBUG
                 router.present(.lab)

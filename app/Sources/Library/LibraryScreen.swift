@@ -157,7 +157,7 @@ struct LibraryScreen: View {
             Label("No recordings yet", systemImage: "film.stack")
         } description: {
             Text(
-                "Tap Record to film with the back camera, with yourself in a bubble from the front camera. Tap Import to bring in a screen recording or a video from Photos."
+                "Tap Record to record your screen, your camera, or both. Tap Import to bring in a screen recording or a video from Photos."
             )
         }
         .frame(maxWidth: .infinity)
@@ -247,6 +247,18 @@ struct LibraryScreen: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             Button {
+                router.present(.exports)
+            } label: {
+                Image(systemName: "tray.full")
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .accessibilityLabel("Exports")
+            .accessibilityHint("Videos kept on this device for your Mac, and videos your Mac sent.")
+            .accessibilityIdentifier("library.exports")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
                 router.present(.settings)
             } label: {
                 // The toolbar drops a frame set on a Label; a framed image keeps 44 x 44 pt.
@@ -305,7 +317,7 @@ struct LibraryScreen: View {
             .buttonStyle(.borderedProminent)
             .tint(.red)
             .controlSize(.large)
-            .accessibilityHint("Opens the camera.")
+            .accessibilityHint("Records the screen, a camera, or both.")
             .accessibilityIdentifier("library.record")
         }
         .padding(.horizontal)

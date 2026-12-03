@@ -37,8 +37,8 @@ private struct RootNavigation: View {
             case .record:
                 RecordScreen(app: app) { router.finished(with: $0) }
                     .launchStyle(app.launch)
-            case .addYourself(let dir):
-                AddYourselfScreen(app: app, projectDir: dir) { router.finished(with: $0) }
+            case .addYourself(let dir, let camera):
+                AddYourselfScreen(app: app, projectDir: dir, camera: camera) { router.finished(with: $0) }
                     .launchStyle(app.launch)
             }
         }
@@ -57,6 +57,11 @@ private struct RootNavigation: View {
                 .launchStyle(app.launch)
         case .settings:
             SettingsScreen(app: app)
+                .presentationDetents([.large])
+                .presentationSizing(.form)
+                .launchStyle(app.launch)
+        case .exports:
+            ExportsScreen(app: app)
                 .presentationDetents([.large])
                 .presentationSizing(.form)
                 .launchStyle(app.launch)

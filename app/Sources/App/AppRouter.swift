@@ -16,9 +16,11 @@ final class AppRouter {
         case settings
         case link
         case lab
+        case exports
 
         var id: String {
             switch self {
+            case .exports: "exports"
             case .importer: "import"
             case .export(let dir): "export:\(dir)"
             case .settings: "settings"
@@ -30,12 +32,14 @@ final class AppRouter {
 
     enum Cover: Identifiable, Hashable {
         case record
-        case addYourself(projectDir: String)
+        /// Add Yourself on a project; `camera` is the camera to record (front by default, or
+        /// what Screen + Camera chose).
+        case addYourself(projectDir: String, camera: BroadcastRequest.Camera = .front)
 
         var id: String {
             switch self {
             case .record: "record"
-            case .addYourself(let dir): "add:\(dir)"
+            case .addYourself(let dir, let camera): "add:\(camera.rawValue):\(dir)"
             }
         }
     }
@@ -86,6 +90,8 @@ final class AppRouter {
     func projectMoved(from: String, to: String) {
         guard from != to else { return }
         if case .export(let dir) = sheet, dir == from { sheet = .export(projectDir: to) }
-        if case .addYourself(let dir) = cover, dir == from { cover = .addYourself(projectDir: to) }
+        if case .addYourself(let dir, let camera) = cover, dir == from {
+            cover = .addYourself(projectDir: to, camera: camera)
+        }
     }
 }

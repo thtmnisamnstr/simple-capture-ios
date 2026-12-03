@@ -214,6 +214,119 @@ fn begin_rejects_specs_outside_the_table() {
     assert_eq!(left, 0, "a rejected spec leaves no folder");
 }
 
+fn screen_spec(region: Option<Value>, camera: bool) -> String {
+    let mut v: Value = serde_json::from_str(&spec(
+        "screen",
+        (886, 1920, 60),
+        camera.then_some((1280, 720, 30)),
+        true,
+        true,
+    ))
+    .expect("spec");
+    let mut screen = serde_json::json!({"display_name": "iPhone screen", "scale": 3.0,
+        "frame_pt": {"x": 0.0, "y": 0.0, "w": 393.0, "h": 852.0}});
+    if let Some(r) = region {
+        screen["region_pt"] = r;
+    }
+    v["screen"] = screen;
+    v.as_object_mut().expect("object").remove("device");
+    v.to_string()
+}
+
+#[test]
+fn begin_fills_the_screen_row() {
+    let tmp = TempDir::new("begin-screen");
+    let b = begin(tmp.path(), &screen_spec(None, false));
+    let p = load(&b.dir);
+    let seg = &p.recording.screen.segments[0];
+    assert_eq!(seg.via, Via::SystemPicker);
+    assert_eq!(
+        seg.source,
+        SourceDescriptor::Display {
+            display_id: "ios:screen".into(),
+            display_name: Some("iPhone screen".into()),
+            scale: 3.0,
+            frame_pt: Some(sc_geometry::RectPt {
+                x: 0.0,
+                y: 0.0,
+                w: 393.0,
+                h: 852.0
+            }),
+        }
+    );
+    assert_eq!(
+        p.recording.extra["ios"],
+        serde_json::json!({"origin": "broadcast"})
+    );
+    let mut mix: Vec<&String> = p.audio_mix.keys().collect();
+    mix.sort();
+    assert_eq!(mix, ["device_audio", "mic"]);
+    assert!(track(&p, "screen-000").device.is_none());
+    assert!(p.camera_layout.overlays.is_empty());
+    sc_mobile::assemble::discard(&b.dir).expect("discard");
+
+    let region = serde_json::json!({"x": 20.0, "y": 100.0, "w": 300.0, "h": 400.0});
+    let b = begin(tmp.path(), &screen_spec(Some(region), true));
+    let p = load(&b.dir);
+    assert_eq!(
+        p.recording.screen.segments[0].source,
+        SourceDescriptor::Region {
+            display_id: "ios:screen".into(),
+            scale: 3.0,
+            region_pt: sc_geometry::RectPt {
+                x: 20.0,
+                y: 100.0,
+                w: 300.0,
+                h: 400.0
+            },
+            method: sc_core::project::RegionMethod::Crop,
+        }
+    );
+    assert_eq!(p.camera_layout.overlays.len(), 1, "live camera bubble");
+    assert_eq!(
+        track(&p, "camera")
+            .device
+            .as_ref()
+            .map(|d| d.unique_id.as_str()),
+        Some("front-cam-uid")
+    );
+    sc_mobile::assemble::discard(&b.dir).expect("discard");
+}
+
+#[test]
+fn begin_rejects_bad_screen_specs() {
+    let tmp = TempDir::new("begin-screen-bad");
+    let mut no_screen: Value = serde_json::from_str(&screen_spec(None, false)).expect("spec");
+    no_screen.as_object_mut().expect("object").remove("screen");
+    let mut on_camera: Value =
+        serde_json::from_str(&spec("one_camera", SCREEN, None, true, false)).expect("spec");
+    on_camera["screen"] =
+        serde_json::from_str::<Value>(&screen_spec(None, false)).expect("spec")["screen"].clone();
+    let outside = screen_spec(
+        Some(serde_json::json!({"x": 300.0, "y": 0.0, "w": 200.0, "h": 100.0})),
+        false,
+    );
+    let empty = screen_spec(
+        Some(serde_json::json!({"x": 0.0, "y": 0.0, "w": 0.0, "h": 100.0})),
+        false,
+    );
+    let mut zero_scale: Value = serde_json::from_str(&screen_spec(None, false)).expect("spec");
+    zero_scale["screen"]["scale"] = serde_json::json!(0.0);
+    for s in [
+        no_screen.to_string(),
+        on_camera.to_string(),
+        outside,
+        empty,
+        zero_scale.to_string(),
+    ] {
+        assert!(
+            sc_mobile::assemble::begin(tmp.path(), &s, "0").is_err(),
+            "accepted {s}"
+        );
+    }
+    assert_eq!(std::fs::read_dir(tmp.path()).expect("read").count(), 0);
+}
+
 /// Swift may hand back `dir` spelled differently from the reply (`/var/…` against
 /// `/private/var/…` on iOS); `finish` and `discard` still find the lock `begin` holds.
 #[cfg(unix)]
@@ -511,12 +624,18 @@ fn every_case_loads_after_finish() {
         ("import_screen_recording", false, false, true),
         ("import_screen_recording", false, false, false),
         ("import_video", false, false, true),
+        ("screen", true, true, true),
+        ("screen", false, false, false),
     ];
     for (case, camera, mic, dev) in cases {
-        let b = begin(
-            tmp.path(),
-            &spec(case, SCREEN, camera.then_some(SCREEN), mic, dev),
-        );
+        let mut s: Value =
+            serde_json::from_str(&spec(case, SCREEN, camera.then_some(SCREEN), mic, dev))
+                .expect("spec");
+        if case == "screen" {
+            s["screen"] = serde_json::json!({"display_name": "iPad screen", "scale": 2.0,
+                "frame_pt": {"x": 0.0, "y": 0.0, "w": 160.0, "h": 90.0}});
+        }
+        let b = begin(tmp.path(), &s.to_string());
         write_video(
             w.as_ref(),
             &b.file("screen-000"),

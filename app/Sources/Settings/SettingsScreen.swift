@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// Settings (docs/PLAN.md D.8, M8.5): recording defaults, Copy to Mac and Captions (later
-/// versions), storage per project, and About (version, licences, privacy policy). It brings its
+/// Settings (docs/PLAN.md D.8, M8.5): recording defaults (what to record, cameras, microphone,
+/// frame rate), Copy to Mac, storage per project, and About (version, licences, privacy policy). It brings its
 /// own `NavigationStack`; presented as a sheet it is a form sheet on iPad and has a Done button.
 struct SettingsScreen: View {
     let app: AppModel
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isPresented) private var isPresented
+    @AppStorage(ScreenRecordingDefaults.Keys.source) private var source: RecordSource = .screen
     @AppStorage(RecordingDefaults.Keys.mode) private var mode: CameraCaptureSource.Mode = .both
     @AppStorage(RecordingDefaults.Keys.microphone) private var microphone = true
     @AppStorage(RecordingDefaults.Keys.fps) private var fps = 30
@@ -58,6 +59,15 @@ struct SettingsScreen: View {
 
     private var recording: some View {
         Section {
+            Picker(selection: $source) {
+                ForEach(RecordSource.allCases, id: \.self) { s in
+                    Text(s.title).tag(s)
+                }
+            } label: {
+                Label("Record", systemImage: "record.circle")
+            }
+            .pickerStyle(.navigationLink)
+            .accessibilityIdentifier("settings-source")
             Picker(selection: $mode) {
                 ForEach(CameraCaptureSource.Mode.allCases, id: \.self) { m in
                     Text(RecordingDefaults.modeTitle(m)).tag(m)
@@ -90,8 +100,9 @@ struct SettingsScreen: View {
             Text("Recording")
         } footer: {
             Text(
-                "New recordings start with these settings. With both cameras, some devices record the "
-                    + "front camera at 720p, and at 60 fps some record one camera at a time."
+                "New recordings start with these settings. Cameras apply to camera recordings. With both "
+                    + "cameras, some devices record the front camera at 720p, and at 60 fps some record one "
+                    + "camera at a time."
             )
         }
     }
@@ -153,8 +164,8 @@ struct SettingsScreen: View {
                 .accessibilityIdentifier("settings-about")
         } footer: {
             Text(
-                "Record with your cameras and microphone, edit, and export. No account and no network: "
-                    + "what you record stays on this device."
+                "Record your screen, your cameras and your microphone, edit, and export. No account and "
+                    + "no network: what you record stays on this device."
             )
         }
     }

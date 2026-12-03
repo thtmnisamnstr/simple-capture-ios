@@ -23,6 +23,19 @@ Hands-on checks the owner runs at ★ gates. Sections are added by the milestone
 15. Play while plugging in or removing headphones (or switching Bluetooth). Expected: sound moves to the new route and the playhead keeps moving.
 16. Play music in another app, then open simple-capture without playing anything. Expected: the other music keeps playing.
 
+## Screen recording (ADR-058)
+
+1. Open Record. Expected: it opens on Screen, with Screen, Camera and Screen + Camera at the top, Entire Screen or Selection, and the red Record button.
+2. Tap Record. Expected: the iOS screen-recording sheet lists simple-capture; turn the microphone on, tap Start Broadcast. After the countdown the Record screen shows "Recording 0:0x" counting up.
+3. Go to the Home Screen, open two other apps, play a video with sound, speak. Come back to simple-capture and tap Stop, then Stop Broadcast (or stop from the red indicator). Expected: "Saving your screen recording…" then the editor opens a "Screen recording" project: the other apps, upright, the apps' sound and your voice in sync.
+4. Repeat with the device in landscape (iPad: and upside-down portrait). Expected: the recording is upright and fills the frame.
+5. Choose Selection, drag the box over the top half, Done, record. Expected: the project shows only that part of the screen.
+6. Start a screen recording from Control Center (long-press Screen Recording, choose simple-capture). Expected: when you next open simple-capture, the recording is saved and the editor opens.
+7. Record for 10 minutes on the largest iPad screen. Expected: the recording does not stop by itself (the extension stays under iOS's memory limit) and the project is 10 minutes long.
+8. Screen + Camera, Back, on an iPhone or an iPad without M1: record 15 s. Expected: after saving, Add Yourself opens with "The back camera and microphone …"; record yourself; the bubble is not mirrored.
+9. Screen + Camera, Front, on an iPad with M1 or later: the bubble shows your camera live. Start, switch to another app. Expected: your camera stays in a Picture in Picture window; after Stop the project has the camera bubble, mirrored and in sync with the screen.
+10. Open the project on the Mac (Copy to Mac or Files). Expected: it opens as a screen recording; a Selection project's source reads as a region.
+
 ## Record (M2)
 
 1. Fresh install. From the Library tap Record. Expected: a "Record with your cameras" card appears before the iOS camera prompt. Tap Continue, then Allow. Expected: a "Record your voice" card appears before the microphone prompt; tap Continue, then Allow. The back camera fills the screen and the front camera shows as a round bubble at top right, below the time pill.

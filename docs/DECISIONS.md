@@ -1879,3 +1879,84 @@ replaces or fills in.
 - **Consequences:** CI proves the build on the oldest supported toolchain (Swift 6.2, iOS 26.5),
   all logic tests, and that the app launches and its first screens work; slow interaction tests
   are proven locally and on devices at ★ gates.
+
+## ADR-058: Screen recording is the foundation: a broadcast upload extension and three sources
+
+- **Status:** Accepted (2026-12-03). Replaces docs/PLAN.md D.1/D.7's "the phone records its
+  cameras; screen recordings come in through Import" and the G.1 table's camera-only record
+  rows; adds the `screen` row. Owner request (2026-12-03): "simple-capture is a screen recording
+  app first and foremost … recording should be camera (front, back, or both), screen (screen,
+  app, or selection, like the MacOS app), or both screen and camera (with choice of front or back
+  camera)." The owner approved adding the App Groups capability to the shared App ID and chose
+  "live camera where iOS allows it, otherwise recorded right after".
+- **Context:** iOS lets an app record the whole screen, other apps included, only through a
+  ReplayKit broadcast upload extension, started from the system broadcast sheet
+  (`RPSystemBroadcastPickerView`) or Control Center. The extension runs in its own process with a
+  memory limit of about 50 MB and hands files to the app only through an App Group container.
+  While the user is in another app, iOS stops the app's camera, except on iPads where
+  `AVCaptureSession.isMultitaskingCameraAccessSupported` (M1 and later) and the app keeps running
+  in Picture in Picture; iPhone needs an entitlement Apple grants to video-call apps. iOS has no
+  API to record one other app, so the Mac's "App" mode has no iOS counterpart.
+- **Evidence:** Apple "Accessing the camera while multitasking on iPad"; developer forums
+  threads 710193, 718817, 651367, 706972 (extension memory limit, App Group hand-off); the A12X
+  iPad here reports multitasking camera access unsupported. Rust: `begin_fills_the_screen_row`,
+  `begin_rejects_bad_screen_specs`, `every_case_loads_after_finish` (screen rows),
+  `the_back_camera_bubble_is_not_mirrored`. Swift: `BroadcastImportTests` (the extension's
+  `BroadcastTake` fed synthetic ReplayKit-like buffers, then imported by a real engine into a
+  cropped `Region` project and a whole-screen `Display` project), `BroadcastGeometryTests`,
+  `ScreenRecordUITests` (sources, Selection editor, camera choice, accessibility audit).
+- **Decision:**
+  - Target `SimpleCaptureBroadcast` (`com.simplecapture.desktop.broadcast`), App Group
+    `group.com.simplecapture.desktop` on it and the app. The extension writes the screen, the
+    microphone and the apps' sound with the recorder's own `TrackWriter` and one
+    `RecordingClock` into `Broadcasts/<id>/` with `manifest.json`; it copies no frames (memory)
+    and records ReplayKit's orientation. A Darwin notification and a slow poll tell the app.
+  - The app imports a finished (or cut-off, then stale) recording with the import transcoder:
+    upright, cropped to the selection, constant frame rate, BT.709; the sound files move in as
+    they are. `recording_begin` gains the `screen` case with a `screen` spec
+    (`Display { "ios:screen" }` or `Region { "ios:screen", method: crop }`) and optional
+    `camera`, `mic`, `device_audio`; camera tracks and `add_tracks` gain `mirror` (the back
+    camera is not mirrored). docs/FFI_RECORDING.md documents both.
+  - The Record screen opens on Screen (remembered): Screen, Camera (the existing recorder) or
+    Screen + Camera. Screen offers Entire Screen or Selection (a box over a picture of the
+    screen, as on the Mac); Screen + Camera offers Front or Back. Record writes the request to the
+    App Group and opens the system sheet. Settings has "Record" for the default source.
+  - Screen + Camera: where iOS keeps the camera running (`LiveScreenCamera.isSupported`), the
+    app records the camera during the broadcast, shown in Picture in Picture
+    (`UIBackgroundModes: audio`, multitasking camera access), written in the recording's time
+    from the extension's `t0`, and it becomes the `camera` track. Elsewhere, Add Yourself opens on
+    the new project with the chosen camera right after the import.
+- **Alternatives:** `RPScreenRecorder.startCapture` (records only simple-capture itself, useless
+  for a screen recorder); cropping in the extension (memory: needs its own pixel pools); the VoIP
+  background mode to run the camera on iPhone (App Review risk, the owner declined); keeping
+  "Import a screen recording" as the only route (the owner's complaint).
+- **Consequences:** The App ID now has App Groups, so the Mac App Store provisioning profile must
+  be regenerated (`scripts/appstore-setup.sh`) and the CI secret updated before the next Mac
+  store build (owner). The broadcast itself, the orientation mapping on a rotated device, the
+  extension's memory on a large iPad screen, and the live camera on an M1 iPad are device checks
+  (MANUAL_TEST "Screen recording"); none can run in the simulator.
+
+## ADR-059: Copy to and from the Mac, for projects and exports (phone side)
+
+- **Status:** Accepted (2026-12-03), in progress. Extends docs/PLAN.md D.7/D.8 "Copy to Mac" and
+  G.5 (the Mac only pulls projects). Owner request (2026-12-03): "The copy to Mac functionality
+  needs to work both ways export to Mac and import from Mac, and it needs to work for entire
+  projects as well as exports."
+- **Context:** G.5 is a shared contract (C.6): the message additions are made in the desktop
+  repo's SimpleCaptureKit first (its own ADR, PR "Link: exports and push both ways"), then the
+  engine pin moves. The phone needs a place for exports that are not in Photos or Files: ones made
+  for the Mac and ones the Mac sends to post from the phone.
+- **Evidence:** `ExportsFolderTests`, `ExportSheetModelTests.theMacDestinationKeepsTheExportUnderAFreeName`,
+  `ExportsUITests` (with the accessibility audit).
+- **Decision:** The device keeps exports in `Documents/Exports` (visible in the Files app;
+  the Library's project scan ignores it because it is not a `.sc` folder). The Export sheet has a
+  third destination, Mac, which moves the finished file there under a free name. The Library's
+  Exports button lists them with Play, Share, Save to Photos and Delete. The link serves this
+  folder to the Mac (`exports`, `get_export`) and receives into it and into the Library
+  (`put_begin` … `put_commit`) once the desktop PR merges and the pin moves; a received project
+  gets a fresh id when the Library already has one with that id, and is never merged.
+- **Alternatives:** keeping every export (storage grows unseen); sending exports to the Mac from
+  Photos (needs full Photos read access); a share-sheet AirDrop only (no projects, and no Mac
+  → phone path inside the app).
+- **Consequences:** Until the desktop side merges, Exports holds only Mac-destination exports and
+  the Mac cannot fetch them through the app; Files and AirDrop still work.

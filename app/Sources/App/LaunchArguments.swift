@@ -6,7 +6,7 @@ import SwiftUI
 /// Besides the plan's arguments, `-scFresh 1` empties the Library first (UI tests).
 nonisolated struct LaunchArguments: Sendable, Equatable {
     enum Screen: String, Sendable {
-        case library, record, editor, export, `import`, settings, link, lab
+        case library, record, editor, export, `import`, settings, link, lab, exports
         case addYourself = "add-yourself"
     }
 

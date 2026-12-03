@@ -9,6 +9,7 @@ import UIKit
 struct AddYourselfScreen: View {
     let app: AppModel
     let projectDir: String
+    var camera: BroadcastRequest.Camera = .front
     /// Called with the project folder after the new tracks were added, or nil when cancelled.
     var onDone: (String?) -> Void
 
@@ -47,7 +48,7 @@ struct AddYourselfScreen: View {
         }
         .onAppear {
             if model == nil {
-                let m = AddYourselfModel(app: app, projectDir: projectDir)
+                let m = AddYourselfModel(app: app, projectDir: projectDir, camera: camera)
                 model = m
                 m.load()
                 #if DEBUG
@@ -82,15 +83,20 @@ final class AddYourselfModel {
     private(set) var session: AddYourselfSession?
     let app: AppModel
     let projectDir: String
+    let camera: BroadcastRequest.Camera
     private var routeObserver: (any NSObjectProtocol)?
     private var ticker: Task<Void, Never>?
     private var cancelled = false
     private var doneHandler: ((String?) -> Void)?
 
-    init(app: AppModel, projectDir: String) {
+    init(app: AppModel, projectDir: String, camera: BroadcastRequest.Camera = .front) {
         self.app = app
         self.projectDir = projectDir
+        self.camera = camera
     }
+
+    /// "front camera" or "back camera", for the instructions.
+    var cameraName: String { camera == .front ? "front camera" : "back camera" }
 
     var durationNs: Int64 { clip?.durationNs ?? 0 }
 
@@ -126,7 +132,7 @@ final class AddYourselfModel {
         stage = .starting
         doneHandler = onDone
         Task {
-            let source = AddYourselfSession.makeSource()
+            let source = AddYourselfSession.makeSource(camera: camera)
             if let denied = await AddYourselfSession.requestAccess(for: source) {
                 stage = .failed(denied)
                 return
@@ -136,6 +142,7 @@ final class AddYourselfModel {
                 .appendingPathComponent(UUID().uuidString, isDirectory: true)
             let s = AddYourselfSession(
                 client: client, projectDir: projectDir, clip: clip, source: source, workDir: work)
+            s.camera = camera
             // Cleared in stop() and cancel(), which breaks the model → session → handler cycle.
             s.recorder.setInterruptionHandler { _ in
                 Task { @MainActor in self.stopAfterInterruption() }
@@ -244,7 +251,7 @@ private struct AddYourselfConfirm: View {
                     .accessibilityHidden(true)
                 Text(
                     "Record yourself while \u{201C}\(model.clip?.title ?? "this project")\u{201D} plays. "
-                        + "The front camera and microphone are added to the project as a camera bubble "
+                        + "The \(model.cameraName) and microphone are added to the project as a camera bubble "
                         + "and a sound track."
                 )
                 .fixedSize(horizontal: false, vertical: true)
@@ -268,7 +275,9 @@ private struct AddYourselfConfirm: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
-                .accessibilityHint("Plays the clip and records you with the front camera and microphone.")
+                .accessibilityHint(
+                    "Plays the clip and records you with the \(model.cameraName) and microphone."
+                )
                 .accessibilityIdentifier("add-yourself-start")
             }
             .padding()

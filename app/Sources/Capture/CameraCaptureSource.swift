@@ -48,6 +48,9 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         /// `AVCaptureDevice.RotationCoordinator` for the horizon-level angle at each `prepare`.
         /// `setRotationAngle(_:)` changes it later.
         var rotationAngle: CGFloat?
+        /// Keep the camera running while another app is on screen, where iOS allows it (a
+        /// one-camera session; live Screen + Camera, ADR-058).
+        var multitasking = false
     }
 
     /// M0.12 fallback ladder for two cameras: (back, front).
@@ -61,6 +64,10 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
     static let drainMilliseconds = 150
 
     static var isMultiCamSupported: Bool { AVCaptureMultiCamSession.isMultiCamSupported }
+
+    /// Whether this device lets the camera run while another app is on screen (iPads with M1 or
+    /// later; iPhone only with an entitlement Apple grants to video-call apps).
+    static let isMultitaskingCameraSupported: Bool = AVCaptureSession().isMultitaskingCameraAccessSupported
 
     let options: Options
     private let sessionQueue = DispatchQueue(label: "com.simplecapture.camera.session")
@@ -449,6 +456,9 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
             audioOut = a
         }
         if let format { try apply(format, to: device) }
+        if options.multitasking, session.isMultitaskingCameraAccessSupported {
+            session.isMultitaskingCameraAccessEnabled = true
+        }
         session.commitConfiguration()
         committed = true
         let dims = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)

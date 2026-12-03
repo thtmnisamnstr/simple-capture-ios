@@ -15,10 +15,10 @@ use sc_core::ClockKind;
 use sc_core::folder::{self, LocalDateTime, ProjectLock};
 use sc_core::project::{
     AudioInfo, AudioMixEntry, CameraKey, CameraOverlay, ColorInfo, DeviceInfo, EndReason, Extra,
-    ProjectState, ProjectV1, ScreenSegment, SourceDescriptor, StartReason, Track, TrackHealth,
-    TrackKind, Via, VideoInfo,
+    ProjectState, ProjectV1, RegionMethod, ScreenSegment, SourceDescriptor, StartReason, Track,
+    TrackHealth, TrackKind, Via, VideoInfo,
 };
-use sc_geometry::{Ratio, RectPx, SizePx};
+use sc_geometry::{Ratio, RectPt, RectPx, SizePx};
 use sc_platform::{Decoder, TrackProbe};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -43,6 +43,8 @@ pub const DEFAULT_TITLE: &str = "Recording";
 const IMPORT_SCREEN_DISPLAY_ID: &str = "ios:screen-recording";
 const IMPORT_SCREEN_DISPLAY_NAME: &str = "iPhone screen recording";
 const IMPORT_VIDEO_DEVICE_ID: &str = "ios:import";
+/// The display id of a screen recorded on the device itself (the broadcast extension).
+pub const SCREEN_DISPLAY_ID: &str = "ios:screen";
 const IMPORT_VIDEO_DEVICE_NAME: &str = "Imported video";
 
 /// A row of the G.1 table.
@@ -53,6 +55,8 @@ pub enum RecordingCase {
     OneCamera,
     ImportScreenRecording,
     ImportVideo,
+    /// The device's own screen, recorded by the broadcast extension (ADR-058).
+    Screen,
 }
 
 impl RecordingCase {
@@ -61,6 +65,10 @@ impl RecordingCase {
             self,
             RecordingCase::ImportScreenRecording | RecordingCase::ImportVideo
         )
+    }
+
+    fn is_camera(self) -> bool {
+        matches!(self, RecordingCase::TwoCameras | RecordingCase::OneCamera)
     }
 }
 
@@ -129,18 +137,36 @@ pub struct BeginTrack {
     /// camera, the microphone). Stored as the track's `device`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<DeviceSpec>,
+    /// Camera tracks only: whether the bubble is mirrored (default true, the front camera).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirror: Option<bool>,
+}
+
+/// The screen a `screen` take recorded: the whole screen (`frame_pt`, upright, in points) or,
+/// with `region_pt`, the selection the picture was cropped to (top-left origin, inside
+/// `frame_pt`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScreenSpec {
+    pub display_name: String,
+    pub scale: f64,
+    pub frame_pt: RectPt,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region_pt: Option<RectPt>,
 }
 
 /// `recording_begin(spec_json)`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BeginSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub case: RecordingCase,
     pub tracks: Vec<BeginTrack>,
-    /// The main camera; required for the camera cases, ignored for imports.
+    /// The main camera; required for the camera cases, ignored for imports and `screen`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<DeviceSpec>,
+    /// Required for `screen`, refused for the other cases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen: Option<ScreenSpec>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -203,9 +229,12 @@ pub struct AddTrack {
 pub struct AddTracksSpec {
     /// The host time the clip started playing (`AVPlayer.setRate(_:time:atHostTime:)`).
     pub t0_host_ns: i64,
-    /// The front camera.
+    /// The camera (the front camera unless the user chose the back one).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<DeviceSpec>,
+    /// Whether the new bubble is mirrored (default true, the front camera).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirror: Option<bool>,
     pub tracks: Vec<AddTrack>,
 }
 
@@ -328,9 +357,11 @@ fn mix_entry() -> AudioMixEntry {
 }
 
 /// The front camera's bubble: the default placement, mirrored (a selfie view).
-fn camera_overlay(track_id: &str) -> CameraOverlay {
+/// The bubble for `track_id`: the default placement, mirrored unless the caller says otherwise
+/// (a selfie camera is shown mirrored; the back camera is not).
+fn camera_overlay(track_id: &str, mirror: Option<bool>) -> CameraOverlay {
     let mut key = CameraKey::default_placement();
-    key.mirror = true;
+    key.mirror = mirror.unwrap_or(true);
     CameraOverlay {
         id: OVERLAY_ID.to_string(),
         track_id: track_id.to_string(),
@@ -370,6 +401,12 @@ fn check_spec(spec: &BeginSpec) -> ScResult<()> {
         if let Some(m) = stray_media(t.kind, t.video.is_some(), t.audio.is_some()) {
             return bad(format!("track {:?} {m}", t.id));
         }
+        if t.mirror.is_some() && t.kind != PhoneTrackKind::Camera {
+            return bad(format!(
+                "track {:?}: only the camera track is mirrored",
+                t.id
+            ));
+        }
         if t.kind.is_video() {
             match t.video {
                 Some(v) if v.width > 0 && v.height > 0 && v.fps > 0 => {}
@@ -406,13 +443,45 @@ fn check_spec(spec: &BeginSpec) -> ScResult<()> {
         c if c.is_import() && (has(PhoneTrackKind::Camera) || has(PhoneTrackKind::Mic)) => {
             return bad("an import has only screen-000 and device_audio".into());
         }
-        c if !c.is_import() && has(PhoneTrackKind::DeviceAudio) => {
-            return bad("device_audio belongs to imports only".into());
+        RecordingCase::TwoCameras | RecordingCase::OneCamera
+            if has(PhoneTrackKind::DeviceAudio) =>
+        {
+            return bad("device_audio belongs to imports and screen takes only".into());
         }
         _ => {}
     }
-    if !spec.case.is_import() && spec.device.is_none() {
+    if spec.case.is_camera() && spec.device.is_none() {
         return bad("the camera cases need the main camera's device".into());
+    }
+    match (&spec.screen, spec.case) {
+        (None, RecordingCase::Screen) => return bad("a screen take needs `screen`".into()),
+        (Some(_), c) if c != RecordingCase::Screen => {
+            return bad("`screen` belongs to the screen case only".into());
+        }
+        (Some(s), _) => check_screen(s).or_else(bad)?,
+        _ => {}
+    }
+    Ok(())
+}
+
+fn check_screen(s: &ScreenSpec) -> Result<(), String> {
+    let f = s.frame_pt;
+    if !(s.scale.is_finite() && s.scale > 0.0) {
+        return Err("screen.scale must be positive".into());
+    }
+    if !(f.w.is_finite() && f.h.is_finite() && f.w > 0.0 && f.h > 0.0) {
+        return Err("screen.frame_pt needs a positive size".into());
+    }
+    if let Some(r) = s.region_pt {
+        let inside = r.w > 0.0
+            && r.h > 0.0
+            && r.x >= f.x
+            && r.y >= f.y
+            && r.x + r.w <= f.x + f.w + 0.5
+            && r.y + r.h <= f.y + f.h + 0.5;
+        if !inside {
+            return Err("screen.region_pt must be a non-empty rectangle inside frame_pt".into());
+        }
     }
     Ok(())
 }
@@ -448,6 +517,29 @@ fn segment_source(spec: &BeginSpec) -> (SourceDescriptor, Via) {
             },
             Via::SystemPicker,
         ),
+        RecordingCase::Screen => {
+            let s = spec.screen.clone().unwrap_or(ScreenSpec {
+                display_name: String::new(),
+                scale: 1.0,
+                frame_pt: RectPt::default(),
+                region_pt: None,
+            });
+            let source = match s.region_pt {
+                Some(region_pt) => SourceDescriptor::Region {
+                    display_id: SCREEN_DISPLAY_ID.to_string(),
+                    scale: s.scale,
+                    region_pt,
+                    method: RegionMethod::Crop,
+                },
+                None => SourceDescriptor::Display {
+                    display_id: SCREEN_DISPLAY_ID.to_string(),
+                    display_name: Some(s.display_name),
+                    scale: s.scale,
+                    frame_pt: Some(s.frame_pt),
+                },
+            };
+            (source, Via::SystemPicker)
+        }
     }
 }
 
@@ -516,7 +608,7 @@ fn new_project(spec: &BeginSpec, app_version: &str, created_at: String) -> Proje
         );
         let device = match (t.kind, &t.device) {
             (_, Some(d)) => Some(d),
-            (PhoneTrackKind::Screen, None) if !spec.case.is_import() => spec.device.as_ref(),
+            (PhoneTrackKind::Screen, None) if spec.case.is_camera() => spec.device.as_ref(),
             _ => None,
         };
         track.device = device.map(device_info);
@@ -525,8 +617,12 @@ fn new_project(spec: &BeginSpec, app_version: &str, created_at: String) -> Proje
             p.audio_mix.insert(t.id.clone(), mix_entry());
         }
     }
-    if spec.tracks.iter().any(|t| t.kind == PhoneTrackKind::Camera) {
-        p.camera_layout.overlays = vec![camera_overlay(CAMERA_TRACK_ID)];
+    if let Some(cam) = spec
+        .tracks
+        .iter()
+        .find(|t| t.kind == PhoneTrackKind::Camera)
+    {
+        p.camera_layout.overlays = vec![camera_overlay(CAMERA_TRACK_ID, cam.mirror)];
     }
     let kind = match spec.case {
         RecordingCase::ImportScreenRecording => Some("screen_recording"),
@@ -537,6 +633,11 @@ fn new_project(spec: &BeginSpec, app_version: &str, created_at: String) -> Proje
         p.recording
             .extra
             .insert("ios".into(), json!({"origin": "import", "kind": kind}));
+    }
+    if spec.case == RecordingCase::Screen {
+        p.recording
+            .extra
+            .insert("ios".into(), json!({"origin": "broadcast"}));
     }
     if p.output.canvas.aspect == sc_geometry::Aspect::Original {
         p.output.canvas.ratio = Ratio::of(size);
@@ -949,7 +1050,9 @@ fn append_tracks(dir: &Path, spec: &AddTracksSpec, decoder: &dyn Decoder) -> ScR
     }
     for (track, _, _) in new_tracks {
         if track.kind == TrackKind::Camera {
-            p.camera_layout.overlays.push(camera_overlay(&track.id));
+            p.camera_layout
+                .overlays
+                .push(camera_overlay(&track.id, spec.mirror));
         } else {
             p.audio_mix.insert(track.id.clone(), mix_entry());
         }

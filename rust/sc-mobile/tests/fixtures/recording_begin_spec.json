@@ -26,7 +26,8 @@
       "device": {
         "id": "front-uid",
         "name": "Front Camera"
-      }
+      },
+      "mirror": true
     },
     {
       "id": "mic",

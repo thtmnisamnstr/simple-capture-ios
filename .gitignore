@@ -6,4 +6,7 @@ app/Sources/EngineFFI/*.swift
 *.xcuserstate
 xcuserdata/
 app/Info.plist
+app/Broadcast/Info.plist
+app/*.entitlements
+app/Broadcast/*.entitlements
 .worktrees/

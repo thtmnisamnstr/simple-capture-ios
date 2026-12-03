@@ -1,0 +1,298 @@
+import CoreGraphics
+import CoreMedia
+import CoreVideo
+import Foundation
+import Testing
+
+@testable import SimpleCapture
+
+/// ADR-058: the picture's geometry, the Record screen's stored choices, and a whole screen
+/// recording, from the extension's `BroadcastTake` (fed synthetic ReplayKit-like buffers) to the
+/// project a real engine made of it.
+struct BroadcastGeometryTests {
+    func apply(_ t: CGAffineTransform, _ p: CGPoint) -> CGPoint { p.applying(t) }
+
+    @Test func upIsUntouched() {
+        let p = BroadcastGeometry.plan(natural: CGSize(width: 100, height: 200), orientation: 1, region: nil)
+        #expect(p.width == 100 && p.height == 200)
+        #expect(!p.uprightLandscape)
+        #expect(p.region == nil)
+        #expect(apply(p.transform, CGPoint(x: 10, y: 20)) == CGPoint(x: 10, y: 20))
+    }
+
+    @Test func rightTurnsClockwiseIntoTheFrame() {
+        // A landscape screen stored portrait: the stored top-left corner ends up top-right.
+        let p = BroadcastGeometry.plan(natural: CGSize(width: 100, height: 200), orientation: 6, region: nil)
+        #expect(p.width == 200 && p.height == 100)
+        #expect(p.uprightLandscape)
+        let corner = apply(p.transform, .zero)
+        #expect(abs(corner.x - 200) < 0.001 && abs(corner.y) < 0.001)
+        let left = BroadcastGeometry.plan(
+            natural: CGSize(width: 100, height: 200), orientation: 8, region: nil)
+        let c2 = apply(left.transform, .zero)
+        #expect(abs(c2.x) < 0.001 && abs(c2.y - 100) < 0.001, "left: top-left goes to bottom-left")
+    }
+
+    @Test func aSelectionCropsTheUprightPicture() {
+        let r = CGRect(x: 0.5, y: 0.25, width: 0.5, height: 0.5)
+        let p = BroadcastGeometry.plan(natural: CGSize(width: 100, height: 200), orientation: 1, region: r)
+        #expect(p.width == 50 && p.height == 100)
+        #expect(p.region == r)
+        let origin = apply(p.transform, CGPoint(x: 50, y: 50))
+        #expect(abs(origin.x) < 0.001 && abs(origin.y) < 0.001)
+    }
+
+    @Test func bigPicturesAreScaledToTheImportLimit() {
+        let p = BroadcastGeometry.plan(
+            natural: CGSize(width: 2000, height: 4000), orientation: 1, region: nil, maxLongSide: 1000)
+        #expect(p.width == 500 && p.height == 1000)
+    }
+
+    @Test func unusableSelectionsRecordTheWholeScreen() {
+        #expect(BroadcastGeometry.usableRegion(nil) == nil)
+        #expect(BroadcastGeometry.usableRegion(CGRect(x: 0, y: 0, width: 1, height: 1)) == nil)
+        #expect(BroadcastGeometry.usableRegion(CGRect(x: 0.5, y: 0.5, width: 0.01, height: 0.5)) == nil)
+        #expect(BroadcastGeometry.usableRegion(CGRect(x: 2, y: 2, width: 0.5, height: 0.5)) == nil)
+        let clipped = BroadcastGeometry.usableRegion(CGRect(x: 0.8, y: 0, width: 0.5, height: 0.5))
+        #expect(clipped.map { abs($0.width - 0.2) < 0.0001 } == true)
+    }
+
+    @Test func theScreenFrameTurnsWithTheRecording() {
+        let s = CGSize(width: 393, height: 852)
+        let portrait = BroadcastGeometry.screenFrame(portraitSizePt: s, landscape: false, region: nil)
+        #expect(portrait.frame == RectPt(x: 0, y: 0, w: 393, h: 852))
+        #expect(portrait.region == nil)
+        let landscape = BroadcastGeometry.screenFrame(
+            portraitSizePt: s, landscape: true, region: CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5))
+        #expect(landscape.frame == RectPt(x: 0, y: 0, w: 852, h: 393))
+        #expect(landscape.region == RectPt(x: 426, y: 196.5, w: 426, h: 196.5))
+    }
+}
+
+struct ScreenRecordingChoicesTests {
+    @Test func defaultsRoundTrip() throws {
+        let d = try #require(UserDefaults(suiteName: "screen-defaults-\(UUID().uuidString)"))
+        #expect(ScreenRecordingDefaults.load(from: d) == ScreenRecordingDefaults())
+        var v = ScreenRecordingDefaults()
+        v.source = .screenCamera
+        v.area = .selection
+        v.selection = CGRect(x: 0.25, y: 0.125, width: 0.5, height: 0.5)
+        v.camera = .back
+        v.save(to: d)
+        #expect(ScreenRecordingDefaults.load(from: d) == v)
+        d.set("nonsense", forKey: ScreenRecordingDefaults.Keys.selection)
+        #expect(ScreenRecordingDefaults.load(from: d).selection == ScreenRecordingDefaults.defaultSelection)
+    }
+
+    @Test func resizingKeepsTheOppositeCornerAndTheMinimum() {
+        let r = CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.4)
+        let grown = SelectionEditor.resize(r, corner: .bottomTrailing, dx: 0.1, dy: 0.2)
+        #expect(grown.minX == 0.2 && grown.minY == 0.2)
+        #expect(abs(grown.width - 0.5) < 1e-9 && abs(grown.height - 0.6) < 1e-9)
+        let squashed = SelectionEditor.resize(r, corner: .topLeading, dx: 0.9, dy: 0.9)
+        #expect(abs(squashed.width - SelectionEditor.minSide) < 1e-9)
+        #expect(abs(squashed.maxX - 0.6) < 1e-9)
+        let past = SelectionEditor.resize(r, corner: .topLeading, dx: -1, dy: -1)
+        #expect(past.minX == 0 && past.minY == 0)
+    }
+
+    @Test func movingStopsAtTheEdges() {
+        let r = SelectionEditor.clamp(CGRect(x: 0.9, y: -0.3, width: 0.4, height: 0.4))
+        #expect(abs(r.minX - 0.6) < 1e-9 && r.minY == 0 && abs(r.width - 0.4) < 1e-9)
+    }
+}
+
+@Suite(.serialized) struct BroadcastImportTests {
+    static let w = 128
+    static let h = 256
+    static let rate = 48_000
+
+    /// Writes a 1 s recording through `BroadcastTake` the way ReplayKit calls it: 30 portrait
+    /// frames, the microphone (mono) and the apps' sound (stereo), audio starting a little before
+    /// the first frame.
+    static func record(inbox: URL, request: BroadcastRequest?) throws -> BroadcastTake {
+        let take = try BroadcastTake.start(inbox: inbox, request: request)
+        let pool = try SampleBuffers.pool420v(width: w, height: h)
+        let mono = try SampleBuffers.floatFormat(sampleRate: rate, channels: 1)
+        let stereo = try SampleBuffers.floatFormat(sampleRate: rate, channels: 2)
+        let base = HostTime.nowNs()
+        let frameNs: Int64 = 33_333_333
+        let chunk = 1024
+        var audioNs = base - 10_000_000
+        for i in 0..<30 {
+            let t = base + Int64(i) * frameNs
+            while audioNs < t + frameNs {
+                let pts = HostTime.cmTime(ns: audioNs)
+                take.append(try SampleBuffers.pcmBuffer(format: mono, frames: chunk, pts: pts), kind: .mic)
+                take.append(
+                    try SampleBuffers.pcmBuffer(format: stereo, frames: chunk, pts: pts), kind: .appAudio)
+                audioNs += Int64(chunk) * 1_000_000_000 / Int64(rate)
+            }
+            take.append(try videoBuffer(pool: pool, hostNs: t), kind: .video, orientation: 1)
+            usleep(4_000)
+        }
+        return take
+    }
+
+    static func videoBuffer(pool: CVPixelBufferPool, hostNs: Int64) throws -> CMSampleBuffer {
+        var pb: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pb)
+        let buffer = try #require(pb)
+        CVPixelBufferLockBaseAddress(buffer, [])
+        for plane in 0..<CVPixelBufferGetPlaneCount(buffer) {
+            if let base = CVPixelBufferGetBaseAddressOfPlane(buffer, plane) {
+                memset(
+                    base, plane == 0 ? 120 : 128,
+                    CVPixelBufferGetBytesPerRowOfPlane(buffer, plane)
+                        * CVPixelBufferGetHeightOfPlane(buffer, plane))
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(buffer, [])
+        var fd: CMVideoFormatDescription?
+        CMVideoFormatDescriptionCreateForImageBuffer(
+            allocator: nil, imageBuffer: buffer, formatDescriptionOut: &fd)
+        var timing = CMSampleTimingInfo(
+            duration: .invalid, presentationTimeStamp: HostTime.cmTime(ns: hostNs), decodeTimeStamp: .invalid)
+        var sb: CMSampleBuffer?
+        CMSampleBufferCreateReadyWithImageBuffer(
+            allocator: nil, imageBuffer: buffer, formatDescription: try #require(fd), sampleTiming: &timing,
+            sampleBufferOut: &sb)
+        return try #require(sb)
+    }
+
+    static func inbox() throws -> BroadcastInbox {
+        let container = TestEngine.paths.tmp.appendingPathComponent(
+            "group-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+        return BroadcastInbox(container: container)
+    }
+
+    static let screen = ScreenInfo(
+        name: "iPhone screen", scale: 2, portraitSizePt: CGSize(width: 64, height: 128))
+
+    @Test func theExtensionWritesTracksAndAManifest() throws {
+        let box = try Self.inbox()
+        let take = try Self.record(inbox: box.root, request: nil)
+        #expect(box.live()?.manifest.id == take.currentManifest.id, "running, touched recently")
+        let m = take.finish()
+        #expect(m.state == .finished)
+        #expect(m.t0HostNs != nil)
+        #expect(m.orientation == 1)
+        let screen = try #require(m.tracks[BroadcastManifest.screen])
+        #expect(screen.frames > 20, "frames \(screen.frames)")
+        #expect(screen.firstSampleRecNs == 0)
+        #expect(m.tracks[BroadcastManifest.mic] != nil)
+        #expect(m.tracks[BroadcastManifest.appAudio] != nil)
+        #expect(box.live() == nil)
+        #expect(box.ready().map(\.manifest.id) == [m.id])
+        #expect(BroadcastInbox.tracks(of: try #require(box.ready().first)) == m.tracks)
+    }
+
+    @Test func anOldRequestIsIgnored() throws {
+        let box = try Self.inbox()
+        let old = BroadcastRequest(
+            camera: .back, liveCamera: false, region: nil, fps: 60,
+            requestedAt: Date(timeIntervalSinceNow: -3600))
+        let take = try BroadcastTake.start(inbox: box.root, request: old)
+        #expect(take.currentManifest.request == nil)
+        take.finish()
+        #expect(take.currentManifest.state == .failed, "no picture")
+        #expect(box.empty().count == 1)
+    }
+
+    @Test func aCutOffRecordingIsImportedFromItsFiles() throws {
+        let box = try Self.inbox()
+        let take = try Self.record(inbox: box.root, request: nil)
+        var m = take.currentManifest
+        #expect(box.ready().isEmpty, "still running")
+        // The system stopped the extension a minute ago: the manifest was never finished.
+        m.touchedAt = Date(timeIntervalSinceNow: -60)
+        try BroadcastShared.write(m, to: take.dir.appendingPathComponent(BroadcastShared.manifestName))
+        let entry = try #require(box.ready().first)
+        #expect(entry.manifest.state == .recording)
+        let files = BroadcastInbox.tracks(of: entry)
+        #expect(files[BroadcastManifest.screen]?.file == BroadcastTake.screenFile)
+        #expect(files[BroadcastManifest.mic] != nil)
+        take.finish()
+    }
+
+    @Test func aSelectionBecomesACroppedRegionProject() async throws {
+        let box = try Self.inbox()
+        let region = CGRect(x: 0, y: 0.5, width: 1, height: 0.5)
+        let request = BroadcastRequest(
+            camera: nil, liveCamera: false, region: region, fps: 30, requestedAt: Date())
+        let take = try Self.record(inbox: box.root, request: request)
+        take.finish()
+        let entry = try #require(box.ready().first)
+        let summary = try await BroadcastImporter(
+            entry: entry, inbox: box, backend: EngineRecordingBackend(client: TestEngine.client),
+            projectsDir: TestEngine.paths.projects, screen: Self.screen, freeBytes: { _ in 50_000_000_000 }
+        ).run()
+        #expect(abs(Double(summary.durationNs) / 1e9 - 1.0) < 0.1, "duration \(summary.durationNs)")
+        #expect(box.entries().isEmpty, "the recording's folder is removed")
+
+        let tracks = URL(fileURLWithPath: summary.dir).appendingPathComponent("tracks")
+        let video = try await ImportedFile.video(tracks.appendingPathComponent("screen-000.mov"))
+        #expect(video.width == Self.w && video.height == Self.h / 2, "cropped \(video.width)×\(video.height)")
+        #expect(video.codec == "hvc1")
+        let project = try TestEngine.project(dir: summary.dir)
+        #expect(project.state == .finalized)
+        #expect(project.recording.ios == IosProvenance(origin: "broadcast"))
+        #expect(project.recording.tracks.map(\.id).sorted() == ["device_audio", "mic", "screen-000"])
+        #expect(
+            project.recording.screen.segments.first?.source
+                == .region(
+                    display_id: "ios:screen", scale: 2, region_pt: RectPt(x: 0, y: 64, w: 64, h: 64),
+                    method: .crop))
+        let item = try #require(try await TestEngine.libraryItem(dir: summary.dir))
+        #expect(item.title == BroadcastImporter.projectTitle)
+        let mic = try await CaptureTestSupport.audioInfo(tracks.appendingPathComponent("mic.mov"))
+        #expect(mic.channels == 1 && mic.sampleRate == 48_000)
+        let apps = try await CaptureTestSupport.audioInfo(tracks.appendingPathComponent("device_audio.mov"))
+        #expect(apps.channels == 2)
+    }
+
+    @Test func theWholeScreenIsADisplayProject() async throws {
+        let box = try Self.inbox()
+        let take = try Self.record(inbox: box.root, request: nil)
+        take.finish()
+        let entry = try #require(box.ready().first)
+        let summary = try await BroadcastImporter(
+            entry: entry, inbox: box, backend: EngineRecordingBackend(client: TestEngine.client),
+            projectsDir: TestEngine.paths.projects, screen: Self.screen, freeBytes: { _ in 50_000_000_000 }
+        ).run()
+        let project = try TestEngine.project(dir: summary.dir)
+        #expect(
+            project.recording.screen.segments.first?.source
+                == .display(
+                    display_id: "ios:screen", display_name: "iPhone screen", scale: 2,
+                    frame_pt: RectPt(x: 0, y: 0, w: 64, h: 128)))
+        #expect(project.camera_layout.overlays.isEmpty)
+    }
+
+    @Test func theSpecNamesTheLiveCameraUnmirroredForTheBackCamera() throws {
+        let info = ImportClipInfo(
+            naturalWidth: 100, naturalHeight: 200, preferredTransform: .identity, width: 100, height: 200,
+            renderTransform: .identity, fps: 60, durationNs: 1_000_000_000, audioTrackCount: 0, isHDR: false)
+        let m = BroadcastManifest(
+            id: "x", state: .finished, startedAt: Date(), touchedAt: Date(),
+            request: BroadcastRequest(
+                camera: .back, liveCamera: true, region: nil, fps: 60, requestedAt: Date()),
+            t0HostNs: 1, orientation: 1,
+            tracks: [
+                BroadcastManifest.screen: .init(
+                    file: "screen.mov", firstSampleRecNs: 0, frames: 1, dropped: 0)
+            ])
+        let cam = BroadcastCameraTake(
+            file: URL(fileURLWithPath: "/tmp/camera.mov"), firstSampleRecNs: 0, frames: 1, dropped: 0,
+            width: 1920,
+            height: 1080, fps: 30, device: RecordingDevice(id: "back", name: "Back Camera"), mirror: false)
+        let (spec, out) = BroadcastImporter.spec(
+            manifest: m, tracks: m.tracks, info: info, screen: Self.screen, camera: cam)
+        #expect(out.fps == 60)
+        #expect(spec.recordingCase == .screen)
+        #expect(spec.tracks.map(\.id) == ["screen-000", "camera"])
+        #expect(spec.tracks[1].mirror == false)
+        #expect(spec.screen?.regionPt == nil)
+    }
+}

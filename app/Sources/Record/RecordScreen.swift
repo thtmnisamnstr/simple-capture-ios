@@ -11,31 +11,47 @@ struct RecordScreen: View {
     private let services: RecordServices?
 
     @State private var model: RecordModel?
+    @State private var source: RecordSource
     @Environment(\.scenePhase) private var scenePhase
 
     init(app: AppModel, onDone: @escaping (String?) -> Void, services: RecordServices? = nil) {
         self.app = app
         self.onDone = onDone
         self.services = services
+        _source = State(
+            initialValue: services != nil
+                ? .camera : (RecordLaunchOptions.current.source ?? ScreenRecordingDefaults.load().source))
     }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if let model {
-                RecordContent(model: model)
+            if source == .camera {
+                if let model {
+                    RecordContent(model: model, source: $source)
+                }
+            } else {
+                ScreenRecordPanel(app: app, source: $source) { onDone(nil) }
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("record.screen")
         .modifier(LargestTextForScreenshots(on: app.launch.largestText))
-        .statusBarHidden(true)
-        .persistentSystemOverlays(.hidden)
-        .task {
-            guard model == nil else { return }
-            let m = RecordModel(services: services ?? .live(app: app), onDone: onDone)
-            model = m
-            await m.appear()
+        .statusBarHidden(source == .camera)
+        .persistentSystemOverlays(source == .camera ? .hidden : .automatic)
+        .task(id: source) {
+            var d = ScreenRecordingDefaults.load()
+            d.source = source
+            d.save()
+            if source == .camera {
+                guard model == nil else { return }
+                let m = RecordModel(services: services ?? .live(app: app), onDone: onDone)
+                model = m
+                await m.appear()
+            } else if let m = model {
+                model = nil
+                await m.disappear()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model?.sceneEnteredBackground() }
@@ -59,6 +75,7 @@ struct LargestTextForScreenshots: ViewModifier {
 
 struct RecordContent: View {
     let model: RecordModel
+    var source: Binding<RecordSource>?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var bubbleCorner: BubbleCorner = .topTrailing
     /// Heights of the controls at the top (bar and banners) and at the bottom, measured so the
@@ -104,7 +121,7 @@ struct RecordContent: View {
             case .checking, .done:
                 EmptyView()
             default:
-                RecordControls(model: model, regular: regular, chrome: $chrome)
+                RecordControls(model: model, regular: regular, chrome: $chrome, source: source)
             }
         }
     }
@@ -123,11 +140,15 @@ struct RecordControls: View {
     let model: RecordModel
     let regular: Bool
     @Binding var chrome: ControlsChrome
+    var source: Binding<RecordSource>?
 
     var body: some View {
         VStack(spacing: 12) {
             VStack(spacing: 12) {
                 RecordTopBar(model: model)
+                if let source, !model.isTakeActive {
+                    SourcePicker(source: source)
+                }
                 RecordBanners(model: model)
             }
             .onGeometryChange(for: CGFloat.self) {

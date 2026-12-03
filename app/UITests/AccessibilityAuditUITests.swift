@@ -15,7 +15,7 @@ enum Audit {
         // The user's video.
         "editor-preview", "record.preview",
         // System bar buttons in sheet navigation bars (Liquid Glass style, system font).
-        "add-yourself-cancel", "import-close", "settings-done", "export-close",
+        "add-yourself-cancel", "import-close", "settings-done", "export-close", "exports.done",
         // A standard menu Picker's value, drawn in the system's secondary style.
         "settings-resolution", "settings-frame-rate", "settings-cameras",
         // The Copy to Mac row's value: the same system LabeledContent value as the rows above,
@@ -150,7 +150,7 @@ final class AccessibilityAuditUITests: XCTestCase {
 
     @MainActor
     func testRecordReadyAudit() throws {
-        let app = launch(["-scScreen", "record", "-scSyntheticCamera", "1"])
+        let app = launch(["-scScreen", "record", "-scSyntheticCamera", "1", "-scRecordSource", "camera"])
         XCTAssertTrue(app.buttons["record.toggle"].waitForExistence(timeout: 60))
         let enabled = NSPredicate(format: "isEnabled == true")
         XCTAssertEqual(

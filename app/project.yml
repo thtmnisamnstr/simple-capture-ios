@@ -37,6 +37,43 @@ targets:
         SKIP_INSTALL: "YES"
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
         SWIFT_TREAT_WARNINGS_AS_ERRORS: "NO"
+  SimpleCaptureBroadcast:
+    # The broadcast upload extension that records the screen (ADR-058).
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Broadcast
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+      - path: Shared
+      - path: Sources/Capture/TrackWriter.swift
+      - path: Sources/Capture/SampleBuffers.swift
+      - path: Sources/Capture/AudioGapFiller.swift
+      - path: Sources/Capture/RecordingClock.swift
+    entitlements:
+      path: Broadcast/SimpleCaptureBroadcast.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.simplecapture.desktop
+    info:
+      path: Broadcast/Info.plist
+      properties:
+        CFBundleDisplayName: simple-capture
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.simplecapture.desktop.broadcast
+        PRODUCT_NAME: SimpleCaptureBroadcast
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        SKIP_INSTALL: "YES"
   SimpleCapture:
     type: application
     platform: iOS
@@ -44,6 +81,7 @@ targets:
       - path: Sources
         excludes:
           - "EngineFFI/**"
+      - path: Shared
       - path: Resources
       - path: ../build/fonts
         type: folder
@@ -52,6 +90,9 @@ targets:
       - target: EngineFFI
         link: true
         embed: false
+      - target: SimpleCaptureBroadcast
+        embed: true
+        codeSign: true
       - framework: ../build/ScMobile.xcframework
         embed: false
       - package: SimpleCaptureKit
@@ -60,6 +101,11 @@ targets:
         product: SCLink
       - package: SimpleCaptureKit
         product: SCLinkProtocol
+    entitlements:
+      path: SimpleCapture.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.simplecapture.desktop
     info:
       path: Info.plist
       properties:
@@ -88,6 +134,9 @@ targets:
         NSLocalNetworkUsageDescription: simple-capture uses the local network only to copy your recordings to your own Mac.
         NSBonjourServices:
           - _simplecapture._tcp
+        # Picture in Picture keeps the live camera of Screen + Camera running (ADR-058).
+        UIBackgroundModes:
+          - audio
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.simplecapture.desktop

@@ -27,7 +27,7 @@ final class ProjectActivity: ProjectActivitySource {
         for route in router.path {
             if case .editor(let dir) = route { out.insert(Self.standard(dir)) }
         }
-        if case .addYourself(let dir) = router.cover { out.insert(Self.standard(dir)) }
+        if case .addYourself(let dir, _) = router.cover { out.insert(Self.standard(dir)) }
         return out
     }
 

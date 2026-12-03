@@ -120,6 +120,7 @@ import Testing
         // Recording (docs/FFI_RECORDING.md): the specs Swift sends round-trip, replies decode.
         t["recording_begin_spec"] = roundTrips(RecordingSpec.self)
         t["recording_begin_import_spec"] = roundTrips(RecordingSpec.self)
+        t["recording_begin_screen_spec"] = roundTrips(RecordingSpec.self)
         t["recording_begin_reply"] = decodes(RecordingBeginReply.self)
         t["recording_finish_result"] = roundTrips(RecordingResult.self)
         t["recording_summary"] = decodes(RecordingSummary.self)

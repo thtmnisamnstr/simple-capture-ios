@@ -17,7 +17,8 @@ enum CapturePermissionStatus: Sendable {
 /// whole flow runs in the simulator and in UI tests without taps:
 /// `-scSyntheticCamera 1` (the synthetic source; always on in the simulator),
 /// `-scRecordPermissions explain|denied` (fake permission answers, for screenshots),
-/// `-scRecordStart 1` (start a take as soon as the screen is ready).
+/// `-scRecordStart 1` (start a take as soon as the screen is ready),
+/// `-scRecordSource camera` (open on a source instead of the saved one).
 nonisolated struct RecordLaunchOptions: Sendable, Equatable {
     enum Permissions: String, Sendable {
         case explain
@@ -27,6 +28,8 @@ nonisolated struct RecordLaunchOptions: Sendable, Equatable {
     var synthetic = false
     var permissions: Permissions?
     var autostart = false
+    /// `-scRecordSource screen|camera|screen_camera`: what the Record screen opens on.
+    var source: RecordSource?
 
     static func parse(_ args: [String]) -> RecordLaunchOptions {
         var out = RecordLaunchOptions()
@@ -41,6 +44,7 @@ nonisolated struct RecordLaunchOptions: Sendable, Equatable {
             if value("-scSyntheticCamera") == "1" { out.synthetic = true }
             out.permissions = value("-scRecordPermissions").flatMap(Permissions.init(rawValue:))
             out.autostart = value("-scRecordStart") == "1"
+            out.source = value("-scRecordSource").flatMap(RecordSource.init(rawValue:))
         #endif
         return out
     }

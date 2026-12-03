@@ -181,6 +181,21 @@ fn a_project_without_a_mic_gets_mic() {
     assert!(p.camera_layout.overlays.is_empty());
 }
 
+/// The back camera, chosen for a screen take's "right after" camera, is not mirrored.
+#[test]
+fn the_back_camera_bubble_is_not_mirrored() {
+    let (w, d) = synthetic();
+    let tmp = TempDir::new("add-back-camera");
+    let dir = take(tmp.path(), w.as_ref(), d.as_ref(), &[]);
+    let (cam, _) = recorded(&tmp.path().join("scratch"), w.as_ref(), 0, &[]);
+    let mut spec: serde_json::Value =
+        serde_json::from_str(&add_spec(Some(&cam), None, 0)).expect("spec");
+    spec["mirror"] = json!(false);
+    sc_mobile::assemble::add_tracks(&dir, &spec.to_string(), d.as_ref()).expect("add");
+    let p = load(&dir);
+    assert!(!p.camera_layout.overlays[0].keyframes[0].mirror);
+}
+
 fn unchanged(dir: &Path, before: &str, files: &[&Path]) {
     let after = std::fs::read_to_string(dir.join("project.json")).expect("read");
     assert_eq!(before, after, "project.json changed");

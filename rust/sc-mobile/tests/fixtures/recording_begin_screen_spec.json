@@ -1,0 +1,61 @@
+{
+  "title": "Screen",
+  "case": "screen",
+  "tracks": [
+    {
+      "id": "screen-000",
+      "kind": "screen",
+      "video": {
+        "width": 1200,
+        "height": 1600,
+        "fps": 60
+      }
+    },
+    {
+      "id": "camera",
+      "kind": "camera",
+      "video": {
+        "width": 1280,
+        "height": 720,
+        "fps": 30
+      },
+      "device": {
+        "id": "front-uid",
+        "name": "Front Camera"
+      },
+      "mirror": true
+    },
+    {
+      "id": "mic",
+      "kind": "mic",
+      "audio": {
+        "sample_rate": 48000,
+        "channels": 1
+      }
+    },
+    {
+      "id": "device_audio",
+      "kind": "device_audio",
+      "audio": {
+        "sample_rate": 48000,
+        "channels": 2
+      }
+    }
+  ],
+  "screen": {
+    "display_name": "iPad screen",
+    "scale": 2.0,
+    "frame_pt": {
+      "x": 0.0,
+      "y": 0.0,
+      "w": 834.0,
+      "h": 1194.0
+    },
+    "region_pt": {
+      "x": 100.0,
+      "y": 200.0,
+      "w": 600.0,
+      "h": 800.0
+    }
+  }
+}
