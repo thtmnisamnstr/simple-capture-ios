@@ -40,10 +40,10 @@ iOS engine pin is desktop main 50c5198. **D2.1 #17 waits for your approval of th
 into the Mac app and the Mac's "Copy from iPhone or iPad" sheet), D7.3 (captions in the Mac
 editor), D8, D9.
 
-**CI:** the iOS workflow runs on GitHub's macos-26 image, whose newest Xcode is 26.6 (Swift 6.2);
-two Swift 6.2 incompatibilities (a compiler crash and a CGFloat/Double tuple) were fixed so it
-builds there. The full `just check` takes more than 150 minutes on a hosted runner, so the
-timeout is 330 minutes.
+**CI:** green. GitHub's macos-26 image has only Xcode 26.6 (Swift 6.2) and iOS 26.5; two Swift 6.2
+incompatibilities were fixed so the app builds there, and CI runs `just check-ci` (every unit test
+and a UI smoke set; ADR-057) because the full UI suite times out on hosted runners. The full
+`just check` passes locally (25 min).
 
 **Questions for you** are collected under "Questions for the owner" below.
 
@@ -71,7 +71,7 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M0.2 Engine submodule: engine pinned to desktop main 0c632df (D0.1-D1.3 merged as #7, #12, #9, #10); `test -f engine/crates/av-apple/Cargo.toml` and `merge-base --is-ancestor HEAD origin/main` pass. Gate D1 (the owner's Mac smoke test) is still open.
 - [x] M0.3 Spike S1: Cargo wiring: `cargo tree -p sc-mobile` shows simple-capture-core from engine/crates/core; host test passes; check-lock ok (ADR-002)
 - [x] M0.4 Spike S4: UniFFI, xcframework, app skeleton: `just build` succeeds; `just test-sim` runs the three FFI tests (function, object, callback from a Rust thread) and the launch UI test, all pass; `just sim-shot hello` shows `sc-mobile 0.1.0`; ADR-003
-- [~] M0.5 CI: workflow and rust/deny.toml written (ADR-004); `cargo deny check` passes locally; not yet green on GitHub (waits for the engine pin to reach desktop main)
+- [x] M0.5 CI: GitHub CI green on bc6ffb5 (run 47145488760, macos-26, Xcode 26.6, iOS 26.5): lint, cargo-deny, netcheck, Rust host tests, build, 478 unit tests, the UI smoke set, engine pin on desktop main (`just check-ci`, ADR-057); the full UI suite passes in the local `just check` (64 UI tests, 0 failures)
 - [x] M0.6 Spike S2: Skia and text: `text_smoke` renders Latin ink and colour emoji in the simulator (Swift test) and on the host; Skia args.gn for ios-sim and ios show skia_use_freetype=true and skia_enable_fontmgr_custom_empty=true (the later assignment wins, as on the desktop); sc-mobile builds for aarch64-apple-ios and -sim
 - [x] M0.7 Spike S3: time-stretch library: sc-mobile with simple-capture-player (output) builds for aarch64-apple-ios-sim and aarch64-apple-ios (signalsmith-stretch through bindgen) with the BINDGEN_EXTRA_CLANG_ARGS line
 - [x] M0.8 Spike S5: wgpu on a `CAMetalLayer`: Lab Render item (demo through the compositor into a CAMetalLayer, frame rate, background/foreground resume); simulator test; device numbers in the Lab log
