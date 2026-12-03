@@ -1668,3 +1668,192 @@ replaces or fills in.
   (D.8 forbids it).
 - **Consequences:** `-scTool <tool>` (debug launch argument) opens a tool on launch for
   screenshots. UI tests close a tool with Done only when the sheet has one.
+
+## ADR-053: How the phone's Captions panel drives SCSpeech
+
+- **Status:** Accepted (2026-12-02, layer 3 stream m10). docs/PLAN.md M10.3, M10.4, G.7.
+- **Context:** The panel must offer a language, "Download from Apple" when the model is missing,
+  Generate with progress, Regenerate when the clips changed, and Remove; tests must never use a
+  microphone, a model or the network. The desktop's `CaptionsPanel.svelte` does not exist yet.
+- **Evidence:** `app/Tests/Captions/CaptionsModelTests.swift` (real engine, fake recognizer:
+  generate, one-step undo, remove, edit keeps the key and restyles, regenerate from the cache,
+  download only from the button, language default, the environment fake);
+  `app/UITests/CaptionsUITests.swift` (the panel on the demo project with `SC_CAPTIONS_FAKE`).
+- **Decision:**
+  - `CaptionsModel` (in `app/Sources/Captions/`) holds the panel's state over a two-method
+    `CaptionsEngine` protocol (`call`, `absorb`), which `EditorModel` already satisfies.
+  - Generate: `captions_audio` → `Transcriber.transcribe` → `captions_apply`, with a step label
+    ("Reading the sound…", "Recognizing speech on this device…", "Placing captions…");
+    SpeechAnalyzer reports no fraction for a file, so only the download shows a percentage.
+    Generate is always offered once the model is installed ("Generate Again" when captions
+    exist; it replaces them). Regenerate appears only when `captions_status.regenerate` is
+    true and uses the saved transcript, recognizing again only when none is saved for the
+    language. `transcribe` never downloads; only the "Download from Apple" button calls
+    `Transcriber.download`.
+  - Language: the stored captions' language, else the device's, else one with the same
+    language code, else `en-US`, else the first supported. The picker marks languages whose
+    model is on the device.
+  - Debug builds read `SC_CAPTIONS_FAKE` (a transcript path or the JSON itself) and
+    `SC_CAPTIONS_FAKE_MODEL=missing` and use `FakeRecognizer`; release builds always use
+    `Transcriber.system()`.
+  - The local package `../engine/apple/SimpleCaptureKit` is added once in `project.yml`, with the
+    `SCSpeech` product linked into the app target only. The unit-test bundle imports `SCSpeech`
+    through its host app; linking the static product into the test bundle too would load two
+    copies of its types.
+- **Alternatives:** Running recognition inside the panel view (untestable); downloading the model
+  when Generate is pressed (trap 32 forbids it); hiding Generate while captions exist (a user who
+  picks another language could not caption again).
+- **Consequences:** Another stream adds the same package for `SCLink`; the integrator keeps one
+  `packages:` entry and adds that product next to `SCSpeech`.
+
+## ADR-054: The phone's caption session actions, written before the desktop's
+
+- **Status:** Accepted (2026-12-02, layer 3 stream m10). Implements docs/PLAN.md M10.1 and G.7;
+  the plan says to port the desktop's `app/src/captions.rs` (D7.3), which does not exist yet.
+- **Context:** The engine pin used for M10 carries `sc_core::captions` (D7.1: `Word`,
+  `to_timeline`, `group`, `fingerprint`, `CaptionMarker`, `OutputCaptions`) and `SCSpeech` (D7.2),
+  but no editor actions. The plan fixes what they do (G.7) but not their argument and reply
+  shapes, nor the caption look beyond "a bottom-centre preset using the `words` in-animation".
+- **Evidence:** `rust/sc-mobile/tests/captions.rs` (6 tests: status, no-sound, the WAV's format
+  and timing, generate + one-step undo + edit keeps the key + remove, regenerate after a cut from
+  the cache, save and reopen); `json_fixtures.rs` writes `editor-captions-*.json`; the app's
+  `CaptionsModelTests` drive the same actions through the real engine.
+- **Decision:**
+  - Modelled on the desktop's `editor_silences` action: plain `call` actions on the editor
+    session, no events (the phone runs recognition in Swift, so there is no helper to report
+    progress). `captions_status {}`, `captions_audio {track?}`, `captions_apply
+    {transcript, track?}` or `{locale, track?}`, `captions_remove {}`; shapes in docs/FFI.md.
+  - The WAV covers the whole recording from recording time 0 (silence where the track has no
+    samples, via `TrackAudio::open`), so transcript times are recording times with no offset.
+    When a recording has several tracks of the chosen kind they are summed (segments never
+    overlap); the marker names the kind, as `CaptionMarker.track` does.
+  - `captions_apply` with a transcript caches it as `thumbs/transcript-v1-<track>-<locale>.json`
+    and deletes the WAV; with only `locale` it reads the cache (Regenerate needs no recognizer).
+    Locales are limited to letters, digits, `-` and `_` because they name a file.
+  - Generate and Remove are each one `History::commit` of a document built by sequential
+    `sc_core::edit::apply` calls (`DeleteText` of every item with the `caption` key, then one
+    `UpsertText` per caption), with the history sealed before and after so the step never
+    merges with a neighbour. `output.captions` is written with `OutputCaptions::new` on the
+    document the captions were placed on.
+  - Look: Inter 700 at 60 px (1080p), white, a 60 % black per-line box, centred at y = 0.86;
+    in-animation `words`, linear, lasting until the last word's start × n/(n−1) (so word k of n
+    appears near when it is said), clamped to 0.1 s … the caption's length; no out-animation.
+  - `Engine::with_session` and `Engine::doc_changed` in `editor.rs` became `pub(crate)` so the
+    new module can use them.
+- **Alternatives:** A `captions_generate` action that runs recognition from Rust (impossible on
+  the phone: SpeechAnalyzer is Swift-only); trimming the WAV to the track's first sample and
+  adding an offset (one more number to get wrong across the boundary); one undo step per caption
+  (G.7 forbids it); copying a desktop text preset unchanged (none of them is a caption look).
+- **Consequences:** When the desktop's D7.3 lands, its action shapes should match these or the
+  difference gets its own ADR and an engine bump. A WAV of a two-hour recording is about 230 MB
+  in `thumbs/` until `captions_apply` deletes it (Swift also deletes it when recognition fails).
+
+## ADR-055: No speech-recognition usage string until a device shows it is needed
+
+- **Status:** Accepted, provisional until ★ Gate M10 (2026-12-02, layer 3 stream m10).
+  docs/PLAN.md M10.2.
+- **Context:** M10.2 asks whether iOS asks for speech-recognition permission when
+  `SpeechAnalyzer` + `SpeechTranscriber` transcribe a file, and to add
+  `NSSpeechRecognitionUsageDescription` only if it does. The simulator cannot run the real
+  recognizer reliably, so the real answer comes from the owner's device.
+- **Evidence:** The iOS 27.2 SDK's Speech headers mention authorization and the usage key only
+  for `SFSpeechRecognizer` (`requestAuthorization`: "The prompt includes the custom message you
+  specify in the `NSSpeechRecognitionUsageDescription` key"); the `SpeechAnalyzer` /
+  `SpeechTranscriber` Swift interface has no authorization API or note. WWDC25 session 277's
+  file-transcription example creates `SpeechTranscriber`, `SpeechAnalyzer` and calls
+  `analyzeSequence(from: file)` with no authorization step; its only permission step is the
+  microphone, for live audio. Apple's documentation pages could not be read as text from this
+  machine, so this rests on the SDK and the session transcript.
+- **Decision:** `app/project.yml` gets no `NSSpeechRecognitionUsageDescription`. The app never
+  calls `SFSpeechRecognizer.requestAuthorization`.
+- **Alternatives:** Adding the string anyway (harmless to App Review, but the plan says only if
+  required, and it would make a later prompt look expected).
+- **Consequences:** If the device shows a prompt or the app is terminated for a missing purpose
+  string when Generate runs, add exactly "simple-capture turns the speech in your recording into
+  captions on this device." under `NSSpeechRecognitionUsageDescription` in `app/project.yml`
+  and record the result here (manual test CAP-2).
+
+## ADR-056: Copy to Mac on the phone: provider, markers, listener and pairing details the plan leaves open
+
+- **Status:** Accepted (2026-12-02, docs/PLAN.md M9.1-M9.4, G.5, D.6, D.8). Provisional until Gate D6;
+  the engine pin used while building it is desktop `09054be` (branch `companion/d7-2-lib`, not yet on
+  desktop main), so the integrator moves the real pin once desktop PRs #11, #14 and #15 merge.
+- **Context:** G.5 fixes the wire protocol and `SimpleCaptureKit/SCLink` implements both ends
+  (`LinkServer`, `ProjectProvider`, `LinkClient`). The plan leaves open how the phone builds the
+  provider from the engine's Library, where "On your Mac" is stored, how `busy` is detected, where
+  the paired Macs and the phone's `device_id` live, how pairing and the lifecycle drive the one
+  listener, and how simulator tests reach the app's server.
+- **Evidence:** `app/Tests/Link` (Swift Testing, simulator): provider file order and exclusions,
+  persisted hash cache with change detection, states, poster JPEG, marker writes and stale-marker
+  removal; Keychain attributes; an in-process `LinkClient` that pairs over 127.0.0.1 with a fixed
+  secret, lists, pulls the real engine's demo project byte for byte, reports `done` (the Library's
+  `on_mac` turns true), and receives `bye{background}` on resign-active. `app/UITests/LinkUITests`
+  does the same through the real UI with `-scLinkLoopback`. Rust host test
+  `library::tests::on_mac_follows_the_marker_and_is_left_out_when_false`.
+- **Decision:**
+  - **Provider (`app/Sources/Link/LibraryProjectProvider.swift`).** The list comes from the engine's
+    `library` JSON (newest first), the project `id` from each folder's `project.json`, files straight
+    from disk with `LinkPath.isSent`/`isValid` (no `.lock`, `thumbs/**`, dot paths or symbolic
+    links), in `LinkPath.transferOrder`. `duration_ns` is the length the Library shows (edited
+    length when there is one). `bytes` is the sum of the files that would be sent. `rev` in
+    `list_ok` is given only when every file's hash is already cached ("null until hashed");
+    `manifest` hashes what is missing.
+  - **Hash cache.** `(path relative to the projects folder, size, mtime in ns)` → SHA-256, in
+    `Application Support/simple-capture/link/hashes.json`. Relative paths survive the container
+    move an app update causes. While Copy to Mac is on, every `library-changed` event (a take
+    finalized, an import, an edit closing) triggers one background pass that hashes new files and
+    prunes entries for files that are gone.
+  - **States.** `recording` comes from the engine (`project.json` state). `busy` is a project open
+    in the editor or Add Yourself (read from `AppRouter` through `ProjectActivity`, so the recorder
+    and editor code are untouched) or any folder holding the engine's `.lock` (a take between
+    begin and finish, `add_tracks`). `busy` and `recording` projects answer `not_ready`.
+    Damaged and recovered projects are `ready`; the Mac's `import::land` decides.
+  - **Poster.** The engine's `thumbs/poster-v1.png` (480 px wide; drawn on demand for ready
+    projects) re-encoded with ImageIO as JPEG quality 0.8, scaled down if ever wider than 480 px,
+    cached as `thumbs/poster-link.jpg` while newer than the PNG.
+  - **"On your Mac".** `done` writes `.on-mac.json` (`{"v":1,"rev","at"}`) into the project folder.
+    A dot file is never sent and moves with renames. Rust's `library` reports `on_mac: true` when it
+    exists (left out when false, so the JSON fixtures are unchanged). Whenever the provider computes
+    a project's `rev` and it differs from the marker's, it deletes the marker (the Mac's copy is
+    older). After any marker change the service posts `library-changed` locally so the Library
+    redraws. Nothing is ever deleted besides the marker.
+  - **Keys and identity.** The link key: `LinkKeyStore`, Keychain generic password (service
+    `com.simplecapture.link`, account `link-key`), `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`,
+    not synchronizable, made with CryptoKit; Forget All Macs replaces it. The phone's `device_id` is
+    16 random bytes in lowercase hex, made once and kept with the paired Macs' names and dates in
+    `Application Support/simple-capture/link/peers.json` (no keys in it). `device_name` is
+    `UIDevice.current.name` (the model name without the user-assigned-name entitlement, which is
+    not requested), `model` is the hardware identifier.
+  - **One listener (`LinkService`).** Runs only while Copy to Mac is on (a persisted switch, off by
+    default) and the app is active; changes are serialized through one task queue. Pairing:
+    scanning (VisionKit `DataScannerViewController`, QR only, codes that start with `SCPAIR1.`) or,
+    in debug builds, pasting the code switches the listener to pairing mode for at most 120 s;
+    `pair_done` saves the Mac (named as in the QR code) and the listener returns to normal mode.
+    `willResignActive` and `didEnterBackground` say `bye{background}` (inside a UIKit background task
+    so the frame leaves before suspension) and stop listening; `didBecomeActive` starts again.
+    Resign-active is used, not only background, as the brief and M9.4 ask; Control Center therefore
+    pauses a copy, and the Mac resumes it (G.5 landing step 6).
+  - **Screen awake.** While a Mac is connected the idle timer is off; on disconnect it is turned back
+    on only if Record, Add Yourself or Export (which manage it themselves) are not on screen.
+  - **Status.** Ready / Waiting for <Mac> / Connected / Preparing “title” / Copying “title” /
+    “title” is on your Mac / Paused / an error; a Local Network denial (`PolicyDenied`) says where
+    to turn it on. Never a key or code.
+  - **Screens.** Settings keeps a "Copy to Mac" row (Off / On / On, N Macs) that pushes
+    `CopyToMacScreen`; `-scScreen link` presents the same screen as its own sheet (`AppRouter.Sheet.link`).
+  - **Tests and debug.** `-scLinkLoopback <port>` (debug builds only) listens on 127.0.0.1 at that
+    port without Bonjour, with a separate Keychain account, peers file and switch that start empty
+    and off, so UI tests never touch a real pairing and never trigger the Local Network prompt.
+  - **netcheck.** `import SCLink`/`SCLinkProtocol` join `Network` as imports allowed only under
+    `app/Sources/Link/`; `NWBrowser`/`LinkBrowser` may not appear in `app/Tests` or `app/UITests`.
+- **Alternatives:** Asking Rust for project ids and hashes (Rust would have to read every track and
+  the plan keeps the link out of Rust); storing "On your Mac" in `project.json` (a shared-contract
+  change and an autosave race with the editor); deriving `busy` only from `.lock` (the editor does
+  not hold one on the phone); `kSecAttrAccessibleWhenUnlocked` (the listener only runs in the
+  foreground anyway, but the plan names AfterFirstUnlockThisDeviceOnly); keeping the listener
+  through resign-active and stopping only on background (fewer pauses, but not what D.6's M9.4
+  test asks for).
+- **Consequences:** The end-to-end pull is proven only against `LinkClient` over loopback; the Mac
+  app (desktop D6) does not exist yet, so Bonjour discovery, the Local Network prompt, real Wi-Fi
+  and USB, QR scanning with a camera and the "On your Mac" round trip with a real Mac are Gate D6
+  items. The badge clears only when the provider next hashes the project (while Copy to Mac is
+  on), so an edit made with Copy to Mac off keeps the badge until it is turned on again.

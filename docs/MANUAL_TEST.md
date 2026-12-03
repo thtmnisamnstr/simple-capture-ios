@@ -344,3 +344,112 @@ first so every permission prompt appears again.
     the "Recovered" badge and plays.
 14. A day after this run, open App Store Connect > TestFlight > Crashes. Expected: no crash from
     this build.
+
+## Copy to Mac (M9, Gate D6)
+
+Needs the Mac app's device-link support (desktop D6), the iPhone or iPad and the Mac on the same
+Wi-Fi network. Until D6 exists, only steps 1-4 and 14-16 can be run; the pull itself has been
+proven only against a test client over loopback in the simulator.
+
+1. Fresh install. Open Settings. Expected: a "Copy to Mac" row reading "Off". No Local Network
+   prompt has appeared since launch.
+2. Tap the row. Expected: the Copy to Mac screen with one switch, off, and a footer saying nothing
+   goes to the internet. No pairing controls yet.
+3. Turn the switch on. Expected: iOS asks "simple-capture would like to find and connect to devices
+   on your local network" with the text "simple-capture uses the local network only to copy your
+   recordings to your own Mac." Allow. The status reads "Ready. Open simple-capture on your Mac to
+   copy recordings.", "No Macs yet." and a "Pair a Mac" button appear.
+4. Turn it off, then on again. Expected: no second prompt; the status returns to Ready.
+5. On the Mac, start adding an iPhone so it shows a pairing QR code. On the phone tap Pair a Mac.
+   Expected: a camera prompt the first time (explained by the existing camera text), then a
+   viewfinder with "Point the camera at the code on your Mac."
+6. Point at the Mac's code. Expected: the scanner closes by itself; the status reads "Waiting for
+   <Mac name>. Keep this screen open." with a spinner and Cancel Pairing.
+7. Expected within a few seconds: the Mac reports the phone paired; the phone lists the Mac under
+   Paired Macs with today's date and the status returns to Ready.
+8. Scan a random QR code (not from the Mac). Expected: nothing happens; the scanner keeps looking.
+9. On the Mac, open the copy sheet. Expected: the phone's recordings appear with titles, lengths and
+   posters; a take being recorded shows as recording and a project open in the phone's editor shows
+   as busy and cannot be copied. The phone's status reads "Connected to your Mac." and its screen does
+   not dim while connected.
+10. Copy a recording. Expected: the phone shows "Copying “title” to your Mac…", then "“title” is on
+    your Mac."; the Mac's Library gains the project with the same title and plays it. Back in the
+    phone's Library, the card has an "On your Mac" badge (icon and words). The phone still has the
+    project.
+11. Start a large copy and swipe up to the Home Screen on the phone. Expected: the Mac says
+    "Paused: open simple-capture on your iPhone". Reopen the app: the copy resumes by itself and
+    finishes; the Mac's copy plays.
+12. Pull down Control Center during a copy, then dismiss it. Expected: the copy pauses and resumes the
+    same way as in step 11.
+13. Edit the copied project on the phone (trim something) and close the editor. With Copy to Mac on,
+    expected: the "On your Mac" badge disappears within a few seconds (the Mac's copy is older), and
+    copying again on the Mac offers "Copy again".
+14. Tap Forget All Macs and confirm. Expected: the paired list empties; the Mac can no longer
+    connect until it pairs again with a new code.
+15. Settings › Privacy & Security › Local Network: turn simple-capture off, return and look at Copy to
+    Mac. Expected: the status explains that the local network is off and where to turn it on.
+    Turn it back on, return: the status reads Ready again.
+16. Repeat steps 2-3 and 6-7 with the largest accessibility text size, in Dark Mode, with VoiceOver
+    (the switch, status, each Mac, Pair a Mac and Forget All Macs all read sensibly), and on iPad in
+    Split View. Expected: nothing clipped, every control reachable.
+17. Over a USB cable with Wi-Fi off on both (expected to work, not promised): repeat step 10 and note
+    the result.
+
+## Captions (M10)
+
+Device: an iPhone or iPad on iOS 26 or later, debug or release build, no `SC_CAPTIONS_FAKE`.
+Use a take of about two minutes with clear speech on the microphone.
+
+**CAP-1 Model download only on request**
+1. Settings → General → Language & Region: note the device language. Open the take, tap Captions.
+   Expected: the panel says recognition runs on this device; the language picker shows the
+   device's language (or US English) and marks languages already "on this device".
+2. Pick a language whose model is not on the device. Expected: "The speech model for … isn't on
+   this device yet" and a **Download from Apple** button; **Generate Captions** is dimmed. Nothing
+   downloads until you tap the button.
+3. Tap **Download from Apple**. Expected: a progress bar with a percentage; when done, the
+   language shows "(on this device)" and Generate is enabled.
+
+**CAP-2 Permission (M10.2)**
+1. On a fresh install, tap **Generate Captions**.
+   Expected (the plan's assumption): no speech-recognition permission alert appears and the app
+   keeps running. If an alert appears, or the app quits, write down exactly what happened: the
+   usage string must then be added (see the ADR "No speech-recognition usage string").
+
+**CAP-3 Generate**
+1. Tap **Generate Captions**. Expected: "Reading the sound…", then "Recognizing speech on this
+   device…", then "Placing captions…"; then "Made N captions." and caption items on the text
+   lane, near the bottom of the preview, words appearing as they are spoken.
+2. Turn on Airplane Mode and repeat on another take. Expected: captions are still made (audio
+   never leaves the device).
+3. Play the take. Expected: each caption shows while its words are said; none overlap.
+
+**CAP-4 One undo step**
+1. After CAP-3 tap **Undo** once. Expected: every caption disappears at once.
+2. Tap **Redo**. Expected: they all come back.
+
+**CAP-5 Fix a word and restyle**
+1. Select a caption on the text lane and change a word with the Text tool. Change its font size
+   or colour. Expected: the change shows in the preview; the Captions panel still counts it.
+2. Copy the project to the Mac over the device link. Expected: the edited caption keeps
+   its text, style and caption marker.
+
+**CAP-6 Regenerate after a cut**
+1. Cut out a stretch of speech in the middle and reorder two clips. Open Captions.
+   Expected: "You changed the clips since these captions were made." and a **Regenerate** button.
+2. Tap **Regenerate**. Expected: quick (no "Recognizing speech" step); captions now follow the cut
+   and the new order; the notice goes away. Manual word fixes from CAP-5 are replaced.
+
+**CAP-7 Remove**
+1. Tap **Remove Captions**. Expected: "Removed N captions."; every caption gone, other text items
+   stay. Undo once brings all of them back.
+
+**CAP-8 Export and the Mac (★ Gate M10)**
+1. Generate captions, fix a word, cut a clip, Regenerate, export. Expected: the exported video
+   shows the captions.
+2. Copy the project to the Mac and open it. Expected: the same captions, editable as text.
+
+**CAP-9 Accessibility and layout**
+1. Largest Dynamic Type size, VoiceOver on, light and dark, iPad split view and iPhone in landscape.
+   Expected: every button is reachable and spoken ("Download from Apple", "Generate Captions",
+   "Regenerate", "Remove Captions", the language picker); no text is clipped.

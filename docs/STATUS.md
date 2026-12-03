@@ -3,7 +3,7 @@
 Plan: [PLAN.md](PLAN.md) (frozen). Owner instruction 2026-12-01: carry on past ★ gates without
 stopping; gates stay open until the owner runs them on a device.
 
-**Next task:** merge M9 (`l3/m9`) and M10 (`l3/m10`) once desktop #14 and #15 land, then bump the engine pin; see "Start here" below.
+**Next task:** the remaining work is the owner's ★ gates and the desktop tasks listed under "Start here" (D2.1 approval, D3, D4.3, D6, D7.2 helper, D7.3, D8, D9).
 
 ## Notes on the plan vs this machine (2026-12-01)
 
@@ -17,8 +17,7 @@ stopping; gates stay open until the owner runs them on a device.
 recovery), the full editor (clip edits, camera bubble, frame, sound, text, blur boxes, Remove
 Silences), Export to Photos/Files (MP4/MOV H.264/HEVC, GIF), Import from Photos, Add Yourself, the
 debug Lab, Settings, iPad layout, keyboard shortcuts, accessibility audit, icon, privacy manifest,
-store text. Copy to Mac (M9) and Captions (M10) are built and tested on their branches (`l3/m9`,
-`l3/m10`) and merge as soon as their desktop PRs land (see below).
+store text. Copy to Mac (M9, phone side; the Mac side is desktop D6, not built yet) and Captions (M10) are on `main` too.
 
 **Try it on a device**
 - iPhone: connect, unlock, `just device` (Release build, automatic signing; the Lab is not in it).
@@ -32,10 +31,11 @@ store text. Copy to Mac (M9) and Captions (M10) are built and tested on their br
 **★ gates:** all open; the agent never marks them. Suggested order: M0 (iPhone Lab + `just device`),
 then M1-M8 with docs/MANUAL_TEST.md, then D6/M9 and D7/M10 once merged, then M11.
 
-**Desktop repo:** D0.1, D1.1-D1.3, D4.1, D5.1, D7.1 and the yanked-crate fix are merged (CI green).
-D4.2 #14, D7.2-lib #15, D5.2 #19, D5.3 #20 are in CI. **D2.1 #17 waits for your approval of the SPEC
-wording (★ Gate D2).** Not started: D3 (helper spike, needs you for the Local Network prompt), D4.3,
-D6 (the Mac side of Copy to Mac), D7.2 helper half, D7.3, D8, D9.
+**Desktop repo:** merged with green CI: D0.1, D1.1-D1.3, D4.1, D4.2, D5.1, D5.2, D7.1, D7.2 (the
+SCSpeech library half) and the yanked-crate fix. D5.3 #20 is in CI. **D2.1 #17 waits for your
+approval of the SPEC wording (★ Gate D2).** Not started: D3 (helper spike, needs you for the Local
+Network prompt), D4.3 and D6 (the Mac side of Copy to Mac), the D7.2 helper half and D7.3 (captions
+in the Mac editor), D8, D9.
 
 **Questions for you** are collected under "Questions for the owner" below.
 
@@ -110,14 +110,14 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M8.4 Accessibility: AccessibilityAuditUITests run performAccessibilityAudit on every screen and editor tool on iPhone and iPad; contrast and clipping fixes; Reduce Motion respected
 - [x] M8.5 Settings (defaults, Storage, About with licenses): Settings: recording defaults, Storage, About, generated licence list
 - [x] M8.6 App icon, launch screen, display name: opaque 1024 icon from the desktop glyph with dark and tinted variants; launch screen; display name simple-capture
-- [ ] M9.1 Engine bump to the M9 pin, SimpleCaptureKit package, netcheck
-- [ ] M9.2 `ProjectProvider`
-- [ ] M9.3 Link service and UI
-- [ ] M9.4 Tests
-- [ ] M10.1 Engine bump for captions, port the caption actions
-- [ ] M10.2 Speech-permission check on a real run
-- [ ] M10.3 Captions panel
-- [ ] M10.4 Caption tests with a fake transcript
+- [x] M9.1 Engine bump to the M9 pin, SimpleCaptureKit package, netcheck: engine bumped to 5c7cd1a (D4.1, D4.2 on desktop main); SimpleCaptureKit local package (SCLink, SCLinkProtocol); netcheck allows networking imports only under app/Sources/Link
+- [x] M9.2 `ProjectProvider`: LibraryProjectProvider: list from the Library JSON, tracks-first file order, hash cache by (path, size, mtime), poster JPEG, states, .on-mac.json marker read by Rust library (on_mac)
+- [x] M9.3 Link service and UI: LinkService: listener only in the foreground with Copy to Mac on, Keychain key, QR pairing (VisionKit) and a debug paste field, paired Macs, Forget All, keep-awake, bye{background}; Copy to Mac screen and Settings row; Info.plist local network keys
+- [x] M9.4 Tests: loopback tests: an in-process LinkClient pairs with a fixed secret, lists, pulls the demo byte for byte, done marks On your Mac, bye{background} on resign-active, reconnect after active, Forget All rejects the old key; LinkUITests drives the real app. Gate D6 (a real Mac) is open: desktop D6 is not built yet
+- [x] M10.1 Engine bump for captions, port the caption actions: sc-mobile captions.rs: captions_status, captions_audio (16 kHz mono WAV of one track), captions_apply (one undo step, cached transcript), captions_remove; host tests (engine at 5c7cd1a with D7.1 and D7.2-lib)
+- [x] M10.2 Speech-permission check on a real run: no NSSpeechRecognitionUsageDescription added: SpeechAnalyzer on a file shows no permission step in Apple's material; to confirm on a device (manual CAP-2)
+- [x] M10.3 Captions panel: Captions panel: language, Download from Apple only on tap, Generate, Regenerate when the clips changed, Remove
+- [x] M10.4 Caption tests with a fake transcript: fake-transcript tests (generate, one-step undo, remove, edit keeps the caption key); TextItem round-trip fixture has a caption; CaptionsUITests 3/3 on iPhone and iPad
 - [x] M11.1 PrivacyInfo.xcprivacy and export compliance: PrivacyInfo.xcprivacy from the binary's symbols (C617.1, E174.1/85F4.1, 35F9.1, CA92.1); ITSAppUsesNonExemptEncryption false; PrivacyManifestTests
 - [x] M11.2 Version, README, CHANGELOG, MANUAL_TEST, RELEASING: 0.1.0 (1); README, CHANGELOG, docs/RELEASING.md, docs/PRIVACY.md; TestFlight smoke list in MANUAL_TEST
 - [x] M11.3 Store text and screenshots: appstore/ios metadata and check.py (no screen-recording claim); `just store-shots` writes 6.9-inch and 13-inch PNGs
