@@ -21,6 +21,9 @@ run() {
     grep -E 'Executed [0-9]+ tests?|\*\* (BUILD|TEST) SUCCEEDED' "$LOG" | tail -3
   else
     grep -E 'error:|failed|FAILED|XCTAssert|Fatal|crash' "$LOG" | grep -v '^\s*$' | head -60
+    # A compiler crash prints a stack dump naming the file and declaration it was working on.
+    grep -E -A3 'Stack dump:|While (emitting|evaluating|type-checking|generating|silgen)|Compiling .*\.swift' "$LOG" \
+      | grep -E 'Stack dump|While |\.swift|Program arguments' | grep -v '^\s*$' | tail -40
     echo "xcbuild: $MODE failed (full log: $LOG)" >&2
     exit 1
   fi
