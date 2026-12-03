@@ -3,13 +3,41 @@
 Plan: [PLAN.md](PLAN.md) (frozen). Owner instruction 2026-12-01: carry on past ★ gates without
 stopping; gates stay open until the owner runs them on a device.
 
-**Next task:** layer 3 — editor panels (M4, M5), iPad layout, keyboard and accessibility (M8.1-M8.4), icon (M8.6), Copy to Mac (M9, after desktop D4 merges), captions (M10), release prep (M11). Gate items are on the owner's devices.
+**Next task:** merge M9 (`l3/m9`) and M10 (`l3/m10`) once desktop #14 and #15 land, then bump the engine pin; see "Start here" below.
 
 ## Notes on the plan vs this machine (2026-12-01)
 
 - Part J's "no simulator runtime" and "xcode-select points at the Command Line Tools" are out of date: Xcode 27.2 is selected and the iOS 27.2 runtime is installed.
 - The repo had no LICENSE (Part A.1 expected `gh repo create --license mit` to add one); M0.1 adds it with the desktop's copyright line.
 - `sc-iphone` is created from the `iPhone 18 Pro` device type on the newest installed iOS runtime.
+
+## Start here (owner, 2026-12-02)
+
+**What is on `main`:** M0-M8 and M11 (agent-safe parts): Library, Record (two cameras + mic, pause,
+recovery), the full editor (clip edits, camera bubble, frame, sound, text, blur boxes, Remove
+Silences), Export to Photos/Files (MP4/MOV H.264/HEVC, GIF), Import from Photos, Add Yourself, the
+debug Lab, Settings, iPad layout, keyboard shortcuts, accessibility audit, icon, privacy manifest,
+store text. Copy to Mac (M9) and Captions (M10) are built and tested on their branches (`l3/m9`,
+`l3/m10`) and merge as soon as their desktop PRs land (see below).
+
+**Try it on a device**
+- iPhone: connect, unlock, `just device` (Release build, automatic signing; the Lab is not in it).
+- Debug build with the Lab (what the agent used on your iPad):
+  `just rust all && just gen && xcodebuild build -project app/SimpleCapture.xcodeproj -scheme SimpleCapture -configuration Debug -destination 'id=<UDID>' -derivedDataPath build/dd-device -allowProvisioningUpdates -allowProvisioningDeviceRegistration`,
+  then `xcrun devicectl device install app --device <UDID> build/dd-device/Build/Products/Debug-iphoneos/SimpleCapture.app`.
+  The current debug build is already installed on your iPad.
+- Hands-on checks per milestone: docs/MANUAL_TEST.md. Lab numbers measured on your iPad are in the
+  table below; Two cameras still needs you (the camera prompt).
+
+**★ gates:** all open; the agent never marks them. Suggested order: M0 (iPhone Lab + `just device`),
+then M1-M8 with docs/MANUAL_TEST.md, then D6/M9 and D7/M10 once merged, then M11.
+
+**Desktop repo:** D0.1, D1.1-D1.3, D4.1, D5.1, D7.1 and the yanked-crate fix are merged (CI green).
+D4.2 #14, D7.2-lib #15, D5.2 #19, D5.3 #20 are in CI. **D2.1 #17 waits for your approval of the SPEC
+wording (★ Gate D2).** Not started: D3 (helper spike, needs you for the Local Network prompt), D4.3,
+D6 (the Mac side of Copy to Mac), D7.2 helper half, D7.3, D8, D9.
+
+**Questions for you** are collected under "Questions for the owner" below.
 
 ## Device measurements taken by the agent (owner's iPad, 2026-12-02)
 
@@ -25,6 +53,9 @@ owner on an iPhone, and Two cameras needs the camera prompt answered on the devi
 | Export (M0.10) | PASS: avc1 1920×1080 30 fps, BT.709, AAC 48 kHz stereo, 0 ms audio gap, 1.68× real time (0.53× before ADR-039) |
 | Decode (M0.11) | PASS: 300/300 frames at 674 fps, 1080p HEVC, memory growth 0.1 MB |
 | Two cameras (M0.12) | not run (needs the camera prompt answered on the device) |
+
+Re-run on 2026-12-02 after layers 3 and 4 merged: Text, Render (59.4 fps), Audio clock (1.0 ms),
+Export (1.65×) and Decode (677 fps) all still PASS.
 
 ## Tasks
 
@@ -113,7 +144,19 @@ owner on an iPhone, and Two cameras needs the camera prompt answered on the devi
 
 ## Questions for the owner
 
-(none yet)
+1. **D2.1 SPEC wording** (desktop PR #17): approve or edit the new privacy wording ("the app never
+   connects to the internet …") before it merges.
+2. **Shared App Store subtitle** (trap 33): "Screen Recorder & Editor" is shared with the iPhone
+   listing and is not true there; docs/RELEASING.md suggests "Video Recorder & Editor".
+3. **D5.3 Windows decode** (desktop PR #20): CI's Windows runner has no FFmpeg, so the phone fixture
+   decode test skips there. Add FFmpeg to that runner (a CI dependency) or accept Linux + macOS?
+4. **Desktop CI flakiness:** `crates/record/tests/session_synthetic.rs` timing tests
+   (`a_resized_source_gets_a_new_section_once_it_settles`, `records_every_track_and_finalizes`,
+   `retry_failing_restores_the_old_source`) fail intermittently on loaded GitHub runners; they
+   passed on rerun every time here. Worth widening by design or moving to the live suite?
+5. **Captions permission (M10.2):** SpeechAnalyzer on a file appears to need no permission, so no
+   usage string was added; if Generate prompts or fails on your device, add
+   NSSpeechRecognitionUsageDescription (manual test CAP-2).
 
 ## Blocked
 
