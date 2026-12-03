@@ -58,13 +58,16 @@ actor FakeLibraryBackend: LibraryBackend {
 enum LibrarySamples {
     static func item(
         _ title: String, created: String = "2026-12-01T10:00:00+00:00", state: ProjectState = .finalized,
-        camera: Bool = false, onMac: Bool? = nil, edited: Int64 = 0, duration: Int64? = 6_000_000_000
+        camera: Bool = false, onMac: Bool? = nil, edited: Int64 = 0, duration: Int64? = 6_000_000_000,
+        unreadable: String? = nil
     ) -> ProjectSummary {
         ProjectSummary(
             dir: "/p/\(created.prefix(10)) \(title).sc", title: title, created_at: created, state: state,
             duration_ns: duration, edited_ns: edited, bytes: 1000, has_camera: camera, modified_s: 1,
-            on_mac: onMac)
+            on_mac: onMac, unreadable: unreadable)
     }
+
+    static let newer = "This recording was made by a newer version of simple-capture."
 
     static func fixture(_ name: String) throws -> Data {
         let bundle = Bundle(for: MirrorBundleToken.self)
@@ -86,6 +89,19 @@ enum LibrarySamples {
         let fine = try #require(lib.items.first { $0.state == .finalized })
         #expect(LibraryBadge.badges(for: fine).isEmpty)
         #expect(fine.on_mac == nil)
+    }
+
+    @Test func unreadableFixtureDecodesWithItsReason() throws {
+        let lib = try EngineJSON.decode(Library.self, from: LibrarySamples.fixture("app-library-unreadable"))
+        let item = try #require(lib.items.first { $0.unreadable != nil })
+        #expect(item.unreadable == LibrarySamples.newer)
+        #expect(item.title == "2026-12-01 07.00.00 Newer")
+        #expect(item.state == .damaged)
+        #expect(item.duration_ns == nil)
+        #expect(LibraryBadge.badges(for: item) == [.unreadable])
+        #expect(lib.items.filter { $0.unreadable == nil }.allSatisfy { LibraryActions.canEdit($0) })
+        let fine = try EngineJSON.decode(Library.self, from: LibrarySamples.fixture("app-library"))
+        #expect(fine.items.allSatisfy { $0.unreadable == nil })
     }
 
     @Test func demoReplyIsALibraryItem() throws {
@@ -147,6 +163,26 @@ enum LibrarySamples {
         #expect(!LibraryActions.canAddYourself(LibrarySamples.item("a", camera: true)))
         #expect(!LibraryActions.canAddYourself(LibrarySamples.item("a", state: .recording)))
         #expect(!LibraryActions.canAddYourself(LibrarySamples.item("a", state: .damaged)))
+        #expect(LibraryActions.canDelete(LibrarySamples.item("a")))
+        #expect(!LibraryActions.canDelete(LibrarySamples.item("a", state: .recording)))
+        #expect(LibraryActions.tap(LibrarySamples.item("a")) == .open(projectDir: "/p/2026-12-01 a.sc"))
+        #expect(LibraryActions.tap(LibrarySamples.item("a", state: .recording)) == .nothing)
+    }
+
+    @Test func anUnreadableProjectCanOnlyBeDeletedAndSaysWhy() {
+        let item = LibrarySamples.item(
+            "2026-12-01 07.00.00 Newer", state: .damaged, duration: nil, unreadable: LibrarySamples.newer)
+        #expect(!LibraryActions.canEdit(item))
+        #expect(!LibraryActions.canAddYourself(item))
+        #expect(LibraryActions.canDelete(item))
+        #expect(LibraryActions.tap(item) == .explain(LibrarySamples.newer))
+        #expect(LibraryBadge.badges(for: item) == [.unreadable])
+        #expect(LibraryBadge.badges(for: item).map(\.label) == ["Can’t Open"])
+        let label = LibraryFormat.accessibilityLabel(item)
+        #expect(label.hasPrefix("2026-12-01 07.00.00 Newer, "))
+        #expect(label.contains("Can’t be opened"))
+        #expect(label.hasSuffix(LibrarySamples.newer))
+        #expect(!label.contains("Damaged"))
     }
 
     @Test func renameTitle() {
@@ -252,6 +288,26 @@ enum LibrarySamples {
         #expect(await model.delete(demo))
         #expect(model.items.map(\.title) == ["Keep"])
         #expect(await backend.calls.contains("trash 2026-12-01 Demo.sc"))
+    }
+
+    @Test func anUnreadableProjectIsListedAndDeleted() async {
+        let broken = LibrarySamples.item(
+            "Broken", state: .damaged, duration: nil, unreadable: LibrarySamples.newer)
+        let backend = FakeLibraryBackend(items: [broken, LibrarySamples.item("Keep")])
+        let model = LibraryModel(backend: backend)
+        await model.load()
+        #expect(model.items.compactMap(\.unreadable) == [LibrarySamples.newer])
+        #expect(await model.delete(broken))
+        #expect(model.items.map(\.title) == ["Keep"])
+        #expect(await backend.calls.contains("trash 2026-12-01 Broken.sc"))
+    }
+
+    @Test func noPosterIsAskedForAnUnreadableProject() async {
+        let broken = LibrarySamples.item(
+            "Broken", state: .damaged, duration: nil, unreadable: LibrarySamples.newer)
+        let backend = FakeLibraryBackend(items: [broken])
+        #expect(await PosterCache().poster(for: broken, backend: backend) == nil)
+        #expect(await backend.calls.isEmpty)
     }
 
     @Test func failuresShowTheEngineText() async {

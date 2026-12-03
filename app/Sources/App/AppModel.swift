@@ -107,10 +107,10 @@ final class AppModel {
         }
     #endif
 
-    /// The newest project that can be opened (not a take still being written).
+    /// The newest project that can be opened (readable and not a take still being written).
     func newestProjectDir() async -> String? {
         guard let items = try? await library().items else { return nil }
-        return LibraryOrder.newestFirst(items).first { $0.state != .recording }?.dir
+        return LibraryOrder.newestFirst(items).first { LibraryActions.canEdit($0) }?.dir
     }
 
     private func route(to screen: LaunchArguments.Screen?) async {

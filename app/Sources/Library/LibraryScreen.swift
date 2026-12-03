@@ -10,6 +10,7 @@ struct LibraryScreen: View {
     @State private var renaming: ProjectSummary?
     @State private var draft = ""
     @State private var deleting: ProjectSummary?
+    @State private var explaining: ProjectSummary?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -69,6 +70,15 @@ struct LibraryScreen: View {
             .accessibilityIdentifier("library.rename.confirm")
         } message: { _ in
             Text("The project folder is renamed to match.")
+        }
+        .alert(
+            explaining.map { "Can’t Open “\($0.title)”" } ?? "Can’t Open",
+            isPresented: Binding(get: { explaining != nil }, set: { if !$0 { explaining = nil } }),
+            presenting: explaining
+        ) { _ in
+            Button("OK", role: .cancel) { explaining = nil }
+        } message: { item in
+            Text(item.unreadable ?? "")
         }
         .confirmationDialog(
             deleting.map { "Delete “\($0.title)”?" } ?? "Delete?",
@@ -134,7 +144,7 @@ struct LibraryScreen: View {
                 .hoverEffect(.lift)
                 .contextMenu { menu(for: item) }
                 .accessibilityLabel(LibraryFormat.accessibilityLabel(item))
-                .accessibilityHint(LibraryActions.canEdit(item) ? "Opens the editor." : "")
+                .accessibilityHint(hint(for: item))
                 .accessibilityIdentifier("library.item.\(item.title)")
                 .accessibilityActions { accessibilityActions(for: item) }
             }
@@ -158,8 +168,19 @@ struct LibraryScreen: View {
     // MARK: actions
 
     private func open(_ item: ProjectSummary) {
-        guard LibraryActions.canEdit(item) else { return }
-        router.openEditor(item.dir)
+        switch LibraryActions.tap(item) {
+        case .open(let dir): router.openEditor(dir)
+        case .explain: explaining = item
+        case .nothing: break
+        }
+    }
+
+    private func hint(for item: ProjectSummary) -> String {
+        switch LibraryActions.tap(item) {
+        case .open: "Opens the editor."
+        case .explain: "Says why it can’t be opened."
+        case .nothing: ""
+        }
     }
 
     private func startRename(_ item: ProjectSummary) {
@@ -169,6 +190,19 @@ struct LibraryScreen: View {
 
     @ViewBuilder private func menu(for item: ProjectSummary) -> some View {
         let editable = LibraryActions.canEdit(item)
+        if item.unreadable == nil {
+            editMenu(for: item, editable: editable)
+            Divider()
+        }
+        Button(role: .destructive) {
+            deleting = item
+        } label: {
+            Label("Delete", systemImage: "trash")
+        }
+        .disabled(!LibraryActions.canDelete(item))
+    }
+
+    @ViewBuilder private func editMenu(for item: ProjectSummary, editable: Bool) -> some View {
         Button {
             open(item)
         } label: {
@@ -193,13 +227,6 @@ struct LibraryScreen: View {
             Label("Add Yourself", systemImage: "person.crop.square.badge.camera")
         }
         .disabled(!LibraryActions.canAddYourself(item))
-        Divider()
-        Button(role: .destructive) {
-            deleting = item
-        } label: {
-            Label("Delete", systemImage: "trash")
-        }
-        .disabled(!editable)
     }
 
     @ViewBuilder private func accessibilityActions(for item: ProjectSummary) -> some View {
@@ -209,6 +236,8 @@ struct LibraryScreen: View {
             if LibraryActions.canAddYourself(item) {
                 Button("Add Yourself") { router.present(.addYourself(projectDir: item.dir)) }
             }
+        }
+        if LibraryActions.canDelete(item) {
             Button("Delete") { deleting = item }
         }
     }
@@ -304,6 +333,12 @@ private struct LibraryCard: View {
             Text(LibraryFormat.when(item.created_at))
                 .font(.subheadline)
                 .foregroundStyle(Color(uiColor: .label).opacity(0.72))
+            if let reason = item.unreadable {
+                Text(reason)
+                    .font(.footnote)
+                    .foregroundStyle(Color(uiColor: .label).opacity(0.72))
+                    .multilineTextAlignment(.leading)
+            }
             let badges = LibraryBadge.badges(for: item)
             if !badges.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
@@ -330,21 +365,29 @@ private struct LibraryCard: View {
                         .scaledToFit()
                         .accessibilityIdentifier("library.poster")
                 } else {
-                    Image(systemName: item.state == .recording ? "record.circle" : "film")
+                    Image(systemName: placeholderSymbol)
                         .font(.title)
                         .foregroundStyle(.white.opacity(0.6))
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                Text(LibraryFormat.length(ns: item.length_ns))
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(.black.opacity(0.65), in: .capsule)
-                    .padding(6)
+                if item.unreadable == nil {
+                    Text(LibraryFormat.length(ns: item.length_ns))
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.black.opacity(0.65), in: .capsule)
+                        .padding(6)
+                }
             }
             .clipShape(.rect(cornerRadius: 10))
+            .opacity(item.unreadable == nil ? 1 : 0.45)
+    }
+
+    private var placeholderSymbol: String {
+        if item.unreadable != nil { return "exclamationmark.triangle" }
+        return item.state == .recording ? "record.circle" : "film"
     }
 }
 
@@ -368,6 +411,7 @@ private struct BadgeView: View {
         case .recording: .red
         case .recovered: .orange
         case .damaged: .red
+        case .unreadable: .gray
         case .onMac: .blue
         }
     }
