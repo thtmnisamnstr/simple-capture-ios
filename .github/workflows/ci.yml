@@ -22,8 +22,9 @@ env:
 jobs:
   check:
     runs-on: macos-26
-    # A cold Skia build for the host and the simulator takes 20-40 min each on a hosted runner.
-    timeout-minutes: 150
+    # A cold Skia build for the host and the simulator takes 20-40 min each on a hosted runner, and
+    # the simulator's unit and UI tests (60+ UI tests) take about 2 h there (100 min was not enough).
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -4,19 +4,19 @@ One row per file ported into `rust/sc-mobile` or the Swift mirrors (docs/PLAN.md
 
 | Engine path | Engine SHA it matches | Ported to |
 |---|---|---|
-| `app/src/editor.rs` | 5c7cd1a | `rust/sc-mobile/src/editor.rs` (`Core` → `Engine`; `rect`, `pick_color`, `export`, window code removed; `EditorSession` handle, layer and active gate added; `missing_files_error` refuses missing track files) |
-| `app/src/editor_render.rs` | 5c7cd1a | `rust/sc-mobile/src/editor_render.rs` (native surface only; layer handshake and active gate on the session Condvar) |
-| `app/src/editor_media.rs` | 5c7cd1a | `rust/sc-mobile/src/editor_media.rs` (emit and decoder calls changed; thumbnail renders wait for the active gate) |
-| `app/src/library.rs` | 5c7cd1a | `rust/sc-mobile/src/library.rs` (verbatim, plus the phone's `on_mac` marker and `poster`; unreadable folders listed, `.sc-incoming` skipped) |
-| `app/src/exports.rs` | 5c7cd1a | `rust/sc-mobile/src/exports.rs` (store, options, estimate, presets; folder bookmarks and file actions dropped; phone format whitelist) |
-| `app/src/dto.rs` | 5c7cd1a | `rust/sc-mobile/src/dto.rs` (`export_state`, `export_progress`, `recovery` only) |
-| `app/src/stage.rs` | 5c7cd1a | `rust/sc-mobile/src/stage.rs` (`fit` and its test only) |
-| `app/src/sink.rs` | 5c7cd1a | `rust/sc-mobile/src/sink.rs` (native arm only) |
-| `app/src/core.rs` | 5c7cd1a | `rust/sc-mobile/src/engine.rs` (`rename_recording`, `move_folder_to_title`, `renamed` as `title_changed`, `on_export_state` as `on_export_end`, `emit`, the launch recovery scan) |
-| `app/src/commands.rs` | 5c7cd1a | `rust/sc-mobile/src/engine.rs` (`arg`, `opt_arg`) |
-| `app/src/settings.rs` | 5c7cd1a | `rust/sc-mobile/src/engine.rs` (`default_camera_key`) |
-| `app/src/about.rs` | 5c7cd1a | `rust/sc-mobile/src/engine.rs` (`library`, `library_item`, `library_rename`, `library_trash` in `Engine::app`; `library_dir` lets an unreadable folder be deleted) |
-| `app/src/protocol.rs` | 5c7cd1a | `rust/sc-mobile/src/engine.rs` (`poster` as an `app` action returning the PNG path) |
+| `app/src/editor.rs` | 50c5198 | `rust/sc-mobile/src/editor.rs` (`Core` → `Engine`; `rect`, `pick_color`, `export`, window code removed; `EditorSession` handle, layer and active gate added; `missing_files_error` refuses missing track files) |
+| `app/src/editor_render.rs` | 50c5198 | `rust/sc-mobile/src/editor_render.rs` (native surface only; layer handshake and active gate on the session Condvar) |
+| `app/src/editor_media.rs` | 50c5198 | `rust/sc-mobile/src/editor_media.rs` (emit and decoder calls changed; thumbnail renders wait for the active gate) |
+| `app/src/library.rs` | 50c5198 | `rust/sc-mobile/src/library.rs` (verbatim, plus the phone's `on_mac` marker and `poster`; unreadable folders listed, `.sc-incoming` skipped) |
+| `app/src/exports.rs` | 50c5198 | `rust/sc-mobile/src/exports.rs` (store, options, estimate, presets; folder bookmarks and file actions dropped; phone format whitelist) |
+| `app/src/dto.rs` | 50c5198 | `rust/sc-mobile/src/dto.rs` (`export_state`, `export_progress`, `recovery` only) |
+| `app/src/stage.rs` | 50c5198 | `rust/sc-mobile/src/stage.rs` (`fit` and its test only) |
+| `app/src/sink.rs` | 50c5198 | `rust/sc-mobile/src/sink.rs` (native arm only) |
+| `app/src/core.rs` | 50c5198 | `rust/sc-mobile/src/engine.rs` (`rename_recording`, `move_folder_to_title`, `renamed` as `title_changed`, `on_export_state` as `on_export_end`, `emit`, the launch recovery scan) |
+| `app/src/commands.rs` | 50c5198 | `rust/sc-mobile/src/engine.rs` (`arg`, `opt_arg`) |
+| `app/src/settings.rs` | 50c5198 | `rust/sc-mobile/src/engine.rs` (`default_camera_key`) |
+| `app/src/about.rs` | 50c5198 | `rust/sc-mobile/src/engine.rs` (`library`, `library_item`, `library_rename`, `library_trash` in `Engine::app`; `library_dir` lets an unreadable folder be deleted) |
+| `app/src/protocol.rs` | 50c5198 | `rust/sc-mobile/src/engine.rs` (`poster` as an `app` action returning the PNG path) |
 
 Not ported (Mac-only): desktop D5.1's "Add from folder…" (`library_import` in `app/src/about.rs`,
 `app/src/import.rs`, the `.sc-incoming` sweep in `app/src/core.rs`, `importFolder` and

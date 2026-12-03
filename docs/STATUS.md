@@ -31,11 +31,19 @@ store text. Copy to Mac (M9, phone side; the Mac side is desktop D6, not built y
 **★ gates:** all open; the agent never marks them. Suggested order: M0 (iPhone Lab + `just device`),
 then M1-M8 with docs/MANUAL_TEST.md, then D6/M9 and D7/M10 once merged, then M11.
 
-**Desktop repo:** merged with green CI: D0.1, D1.1-D1.3, D4.1, D4.2, D5.1, D5.2, D7.1, D7.2 (the
-SCSpeech library half) and the yanked-crate fix. D5.3 #20 is in CI. **D2.1 #17 waits for your
-approval of the SPEC wording (★ Gate D2).** Not started: D3 (helper spike, needs you for the Local
-Network prompt), D4.3 and D6 (the Mac side of Copy to Mac), the D7.2 helper half and D7.3 (captions
-in the Mac editor), D8, D9.
+**Desktop repo:** merged with green CI: D0.1, D1.1-D1.3, D3.1 results (ADR-071: P1, P2, P4, P6
+pass; P3 and P5 are yours, steps in the desktop STATUS), D4.1-D4.3 (SimpleCaptureKit, the link and
+the `sc-companion link` helper with its Rust wrapper), D5.1-D5.3, D7.1, the D7.2 helper half
+(`transcribe`, `locales`; the hand run with a real model is yours) and the yanked-crate fix. The
+iOS engine pin is desktop main 50c5198. **D2.1 #17 waits for your approval of the SPEC wording
+(★ Gate D2).** Not started, because they wait on Gate D3 (P3) or on you: D6 (bundling the helper
+into the Mac app and the Mac's "Copy from iPhone or iPad" sheet), D7.3 (captions in the Mac
+editor), D8, D9.
+
+**CI:** the iOS workflow runs on GitHub's macos-26 image, whose newest Xcode is 26.6 (Swift 6.2);
+two Swift 6.2 incompatibilities (a compiler crash and a CGFloat/Double tuple) were fixed so it
+builds there. The full `just check` takes more than 150 minutes on a hosted runner, so the
+timeout is 330 minutes.
 
 **Questions for you** are collected under "Questions for the owner" below.
 
