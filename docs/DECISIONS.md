@@ -1857,3 +1857,20 @@ replaces or fills in.
   and USB, QR scanning with a camera and the "On your Mac" round trip with a real Mac are Gate D6
   items. The badge clears only when the provider next hashes the project (while Copy to Mac is
   on), so an edit made with Copy to Mac off keeps the badge until it is turned on again.
+
+## ADR-057: GitHub CI runs a UI smoke set; the full UI suite is the local merge bar
+
+- **Status:** Accepted (2026-12-03). Narrows docs/PLAN.md M0.5 ("CI runs `just check`").
+- **Context:** GitHub's macos-26 image has Xcode 26.6 and the iOS 26.5 runtime only, on a 3-core
+  runner. Run 47090000000-series (commit 2b18b3f): the simulator phase took over two hours and 12
+  of about 70 UI tests failed with XCUITest snapshot timeouts ("Timed out while evaluating UI
+  query") and 300-second waits running out, all of which pass locally (Xcode 27.2, iOS 27.2) on
+  every run. The runner was also given an iPhone 11 simulator by `doctor`'s fallback.
+- **Decision:** CI runs `just check-ci`: lint, cargo-deny, netcheck, Rust host tests, the
+  simulator build, every unit test, and the UI smoke set (LaunchTests, LibraryUITests,
+  SettingsUITests), then the engine-pin check. The full `just check` (all UI tests) stays the
+  merge bar run locally before merging. `doctor` now prefers the newest iPhone Pro when the
+  iPhone 18 Pro type is missing. The job timeout is 180 minutes.
+- **Consequences:** CI proves the build on the oldest supported toolchain (Swift 6.2, iOS 26.5),
+  all logic tests, and that the app launches and its first screens work; slow interaction tests
+  are proven locally and on devices at ★ gates.

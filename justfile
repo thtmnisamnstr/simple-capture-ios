@@ -59,8 +59,15 @@ deny:
 netcheck:
     scripts/netcheck.sh
 
-# The merge bar
+# The merge bar (run locally before merging): everything, including the full UI suite
 check: lint deny netcheck test-rust build test-sim
+    scripts/check-engine.sh
+
+# What GitHub CI runs (ADR-057): every unit test and a UI smoke set; hosted runners are too slow
+# for the full UI suite's waits
+check-ci: lint deny netcheck test-rust build
+    scripts/xcbuild.sh test-unit
+    scripts/xcbuild.sh test-ui -only-testing:SimpleCaptureUITests/LaunchTests -only-testing:SimpleCaptureUITests/LibraryUITests -only-testing:SimpleCaptureUITests/SettingsUITests
     scripts/check-engine.sh
 
 # Build for the connected device with automatic signing, install and launch (owner)

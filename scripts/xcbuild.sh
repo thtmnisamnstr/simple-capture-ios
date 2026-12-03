@@ -18,12 +18,12 @@ LOG="build/xcodebuild-$MODE.log"
 mkdir -p build
 run() {
   if xcodebuild "$@" >"$LOG" 2>&1; then
-    grep -E 'Executed [0-9]+ tests?|\*\* (BUILD|TEST) SUCCEEDED' "$LOG" | tail -3
+    { grep -E 'Executed [0-9]+ tests?|Test run with|\*\* (BUILD|TEST) SUCCEEDED' "$LOG" | tail -4; } || true
   else
-    grep -E 'error:|failed|FAILED|XCTAssert|Fatal|crash' "$LOG" | grep -v '^\s*$' | head -60
+    { grep -E 'error:|failed|FAILED|XCTAssert|Fatal|crash' "$LOG" | grep -v '^\s*$' | head -60; } || true
     # A compiler crash prints a stack dump naming the file and declaration it was working on.
     grep -E -A3 'Stack dump:|While (emitting|evaluating|type-checking|generating|silgen)|Compiling .*\.swift' "$LOG" \
-      | grep -E 'Stack dump|While |\.swift|Program arguments' | grep -v '^\s*$' | tail -40
+      | grep -E 'Stack dump|While |\.swift|Program arguments' | grep -v '^\s*$' | tail -40 || true
     echo "xcbuild: $MODE failed (full log: $LOG)" >&2
     exit 1
   fi

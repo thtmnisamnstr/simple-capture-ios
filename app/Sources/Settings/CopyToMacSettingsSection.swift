@@ -13,6 +13,7 @@ struct CopyToMacSettingsSection: View {
                 } label: {
                     LabeledContent {
                         Text(Self.summary(enabled: link.enabled, macs: link.macs.count))
+                            .accessibilityIdentifier("settings-copy-to-mac-value")
                     } label: {
                         Label("Copy to Mac", systemImage: "laptopcomputer.and.iphone")
                     }

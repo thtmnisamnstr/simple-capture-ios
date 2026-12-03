@@ -1,7 +1,8 @@
 name: ci
 
-# docs/PLAN.md M0.5: `just doctor` then `just check` (lint, cargo-deny, netcheck, Rust host tests,
-# simulator build, unit and UI tests on the simulator, clean engine submodule on desktop main).
+# docs/PLAN.md M0.5: `just doctor` then `just check-ci` (lint, cargo-deny, netcheck, Rust host tests,
+# simulator build, every unit test and a UI smoke set, clean engine submodule on desktop main;
+# ADR-057). The full UI suite is part of the local `just check`.
 on:
   push:
     branches: [main]
@@ -22,9 +23,8 @@ env:
 jobs:
   check:
     runs-on: macos-26
-    # A cold Skia build for the host and the simulator takes 20-40 min each on a hosted runner, and
-    # the simulator's unit and UI tests (60+ UI tests) take about 2 h there (100 min was not enough).
-    timeout-minutes: 330
+    # A cold Skia build for the host and the simulator takes 20-40 min each on a hosted runner.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,4 +70,4 @@ jobs:
         with:
           path: rust/target
           key: rust-target-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml') }}-${{ steps.engine.outputs.sha }}
-      - run: just check
+      - run: just check-ci

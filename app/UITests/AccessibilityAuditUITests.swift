@@ -18,6 +18,10 @@ enum Audit {
         "add-yourself-cancel", "import-close", "settings-done", "export-close",
         // A standard menu Picker's value, drawn in the system's secondary style.
         "settings-resolution", "settings-frame-rate", "settings-cameras",
+        // The Copy to Mac row's value: the same system LabeledContent value as the rows above,
+        // which scales with Dynamic Type (checked at the largest size) but is reported as
+        // "partially unsupported".
+        "settings-copy-to-mac-value",
     ]
 
     /// Labels of system-styled text: Form footers and standard row titles.
@@ -25,6 +29,8 @@ enum Audit {
         "Saves these settings under a name. Your last settings for each format are remembered.",
         "New recordings start with these settings. With both cameras, some devices record the front camera at 720p, and at 60 fps some record one camera at a time.",
         "Frame rate", "Microphone", "Resolution",
+        // The Copy to Mac row's title (a standard Label in a Form row, like the titles above).
+        "Copy to Mac",
         // A plain Form row in the system body style (Settings > Storage with no projects).
         "No projects yet.",
     ]
@@ -174,7 +180,9 @@ final class AccessibilityAuditUITests: XCTestCase {
 
     @MainActor
     func testSettingsAudit() throws {
-        let app = launch(["-scScreen", "settings"])
+        // A fresh library, so Storage shows its fixed "No projects yet." row whatever earlier
+        // tests left in the simulator.
+        let app = launch(["-scScreen", "settings", "-scFresh", "1"])
         XCTAssertTrue(
             app.descendants(matching: .any)["settings-cameras"].firstMatch.waitForExistence(timeout: 60))
         try Audit.run(app, "Settings")

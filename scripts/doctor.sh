@@ -41,8 +41,13 @@ print(ts[0] if ts else "")')
 import json,sys
 rt=sys.argv[1]
 r=[x for x in json.load(sys.stdin)["runtimes"] if x["identifier"]==rt][0]
-ts=[t["identifier"] for t in r.get("supportedDeviceTypes",[]) if t.get("productFamily")=="iPhone"]
-print(ts[-1] if ts else "")' "$RUNTIME")
+import re
+ts=[t for t in r.get("supportedDeviceTypes",[]) if t.get("productFamily")=="iPhone"]
+def rank(t):
+    n=t["name"]; m=re.search(r"iPhone (\d+)", n)
+    return (int(m.group(1)) if m else 0, " Pro" in n and "Max" not in n)
+ts.sort(key=rank)
+print(ts[-1]["identifier"] if ts else "")' "$RUNTIME")
     fi
     if xcrun simctl create sc-iphone "$TYPE" "$RUNTIME" >/dev/null; then ok "created simulator device sc-iphone ($TYPE)"
     else bad "could not create sc-iphone" "xcrun simctl create sc-iphone \"$TYPE\" \"$RUNTIME\""; fi
