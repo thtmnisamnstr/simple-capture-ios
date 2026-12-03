@@ -12,6 +12,7 @@ struct SimpleCaptureApp: App {
                 .preferredColorScheme(app.launch.appearance)
                 .launchTextSize(app.launch.largestText)
         }
+        .commands { EditorCommands() }
     }
 }
 

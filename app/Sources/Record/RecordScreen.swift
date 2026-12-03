@@ -397,6 +397,7 @@ struct MicrophoneControl: View {
 /// element would be too small to touch).
 struct LevelMeter: View {
     let level: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in
@@ -407,7 +408,7 @@ struct LevelMeter: View {
             }
         }
         .frame(width: 8, height: 44)
-        .animation(.linear(duration: 0.1), value: level)
+        .animation(Motion.animation(.linear(duration: 0.1), reduce: reduceMotion), value: level)
         .accessibilityHidden(true)
     }
 

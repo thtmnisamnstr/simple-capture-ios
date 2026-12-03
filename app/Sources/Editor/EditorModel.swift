@@ -80,6 +80,12 @@ final class EditorModel {
     }
     /// True once the zoom was fitted to the timeline's width for this project.
     var zoomFitted = false
+    /// J/K/L shuttle speed (desktop `shuttleRate`, EditorKeyboard.swift): 0 when off, else ±2 or
+    /// ±4 times, or -1 for one-times backwards. One-times forward is ordinary playback.
+    var shuttleRate = 0
+    @ObservationIgnored var shuttleTask: Task<Void, Never>?
+    /// The text item ⌘C or ⌘X took (desktop `textClipboard`); ⌘V pastes it at the playhead.
+    var textClipboard: TextItem?
 
     // Status line
     var errorMessage: String?
@@ -167,6 +173,7 @@ final class EditorModel {
     func close() async {
         guard phase != .closed else { return }
         phase = .closed
+        stopShuttle()
         stopObserving()
         if let view = layerView { detachLayer(view) }
         await layerChain?.value

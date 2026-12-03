@@ -16,6 +16,7 @@ struct EditorTopBar: View {
                     .frame(minWidth: 44, minHeight: 44)
             }
             .accessibilityLabel("Back to Library")
+            .hoverEffect()
             .accessibilityIdentifier("editor-back")
 
             Button(action: onRename) {
@@ -35,6 +36,7 @@ struct EditorTopBar: View {
             .disabled(model.phase != .ready)
             .accessibilityLabel("Title, \(model.title)")
             .accessibilityHint("Renames the project")
+            .hoverEffect()
             .accessibilityIdentifier("editor-title")
 
             Button {
@@ -45,6 +47,7 @@ struct EditorTopBar: View {
                     .frame(minWidth: 44, minHeight: 44)
             }
             .disabled(!model.canUndo)
+            .hoverEffect()
             .accessibilityIdentifier("editor-undo")
 
             Button {
@@ -55,6 +58,7 @@ struct EditorTopBar: View {
                     .frame(minWidth: 44, minHeight: 44)
             }
             .disabled(!model.canRedo)
+            .hoverEffect()
             .accessibilityIdentifier("editor-redo")
 
             Button(action: onExport) {
@@ -63,7 +67,7 @@ struct EditorTopBar: View {
                     .frame(minWidth: 44, minHeight: 44)
             }
             .disabled(model.phase != .ready)
-            .keyboardShortcut("e", modifiers: .command)
+            .hoverEffect()
             .accessibilityIdentifier("editor-export")
         }
         .padding(.horizontal, 8)
@@ -103,6 +107,7 @@ struct EditorPreviewArea: View {
 struct EditorTransport: View {
     let model: EditorModel
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -138,6 +143,7 @@ struct EditorTransport: View {
                     .labelStyle(.iconOnly)
                     .frame(minWidth: 44, minHeight: 44)
             }
+            .hoverEffect()
             .accessibilityIdentifier("editor-start")
             Button {
                 Task { await model.togglePlay() }
@@ -148,8 +154,9 @@ struct EditorTransport: View {
                 .labelStyle(.iconOnly)
                 .font(.title2)
                 .frame(minWidth: 44, minHeight: 44)
-                .contentTransition(.symbolEffect(.replace))
+                .contentTransition(Motion.symbolTransition(reduce: reduceMotion))
             }
+            .hoverEffect()
             .accessibilityIdentifier("editor-play")
         }
         .disabled(model.phase != .ready)
@@ -233,6 +240,7 @@ struct EditorTimelineArea: View {
                     .labelStyle(.iconOnly)
                     .frame(minWidth: 44, minHeight: 44)
             }
+            .hoverEffect()
             .accessibilityIdentifier("editor-zoom-out")
             Button {
                 model.zoomFitted = false
@@ -242,6 +250,7 @@ struct EditorTimelineArea: View {
                     .labelStyle(.iconOnly)
                     .frame(minWidth: 44, minHeight: 44)
             }
+            .hoverEffect()
             .accessibilityIdentifier("editor-zoom-fit")
             Button {
                 model.zoom(by: 1.4)
@@ -250,6 +259,7 @@ struct EditorTimelineArea: View {
                     .labelStyle(.iconOnly)
                     .frame(minWidth: 44, minHeight: 44)
             }
+            .hoverEffect()
             .accessibilityIdentifier("editor-zoom-in")
             Button {
                 model.snapping.toggle()
@@ -269,6 +279,7 @@ struct EditorTimelineArea: View {
             .accessibilityLabel("Snapping")
             .accessibilityValue(model.snapping ? "On" : "Off")
             .accessibilityAddTraits(model.snapping ? .isSelected : [])
+            .hoverEffect()
             .accessibilityIdentifier("editor-snap")
         }
         .padding(.horizontal, 12)
@@ -364,6 +375,12 @@ struct EditorTimelineArea: View {
                 "range=\(model.range.map { "\($0.startNs)-\($0.endNs)" } ?? "none")",
                 "phase=\(model.phase == .ready ? "ready" : "other")",
                 "frame=\(model.frame == nil ? 0 : 1)",
+                "text=\(doc?.text.count ?? 0)",
+                "boxes=\(doc?.redactions.count ?? 0)",
+                "text_selected=\(model.selection.filter { $0.kind == .text }.count)",
+                "shuttle=\(model.shuttleRate)",
+                "snapping=\(model.snapping ? 1 : 0)",
+                "px_per_sec=\(Int(model.pxPerSec.rounded()))",
             ]
             if let first = selected.first {
                 parts.append("sel_in_ms=\(first.src_in_rec_ns / 1_000_000)")

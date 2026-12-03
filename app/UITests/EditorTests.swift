@@ -274,7 +274,9 @@ final class EditorTests: XCTestCase {
         tap("clip-speed-2-1")
         waitFor("fast") { $0 == "1" }
         XCTAssertEqual(int("duration_ns"), 3_000_000_000)
-        tap("panel-done")
+        // A sheet at compact width; regular width shows the panel in the inspector, which has
+        // no Done button and leaves Undo reachable.
+        if app.buttons["panel-done"].exists { tap("panel-done") }
         undo()
         waitFor("fast") { $0 == "0" }
         waitFor("duration_ns") { $0 == "6000000000" }
