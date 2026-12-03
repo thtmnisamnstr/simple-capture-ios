@@ -21,7 +21,7 @@ nonisolated enum EditorEdits {
     /// Split at the playhead (desktop `split`): every track while linked; once unlinked, only the
     /// track of the selected clips when they are all on one track.
     static func split(doc: Doc, selection: Set<TimelineItemRef>, playheadNs: Int64) -> EditOp {
-        let tracks = Set(clipIDs(selection).map { track(of: $0, in: doc) })
+        let tracks = Set(clipIDs(selection).map { Self.track(of: $0, in: doc) })
         let track: Track? = !doc.linked && tracks.count == 1 ? tracks.first : nil
         return .split(at_tl_ns: playheadNs, track: track)
     }
