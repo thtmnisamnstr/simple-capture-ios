@@ -17,6 +17,12 @@ struct PrivacyPolicyView: View {
                 + "yourself, for example by saving an export to Photos or Files, or sharing it."
         ),
         (
+            "Network",
+            "simple-capture never connects to the internet. A feature that copies a project to your own "
+                + "Mac uses only your local network, never the internet, and only when you start it "
+                + "yourself. Nothing goes through a server, and the developer never receives it."
+        ),
+        (
             "Backups",
             "iOS includes the app's documents, and so your recordings, in your device backups: iCloud "
                 + "Backup when it is on, and backups you make with a computer. Apple handles iCloud "

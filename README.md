@@ -1,4 +1,53 @@
 # simple-capture for iPhone and iPad
 
-A camera recorder and light video editor for iPhone and iPad that shares its project format with the [simple-capture](https://github.com/thtmnisamnstr/simple-capture) Mac app. MIT licensed.
-Build: `just doctor`, then `just build`; see docs/PLAN.md and CLAUDE.md.
+A camera recorder and light video editor for iPhone and iPad. Record yourself with the back and
+front cameras at once, import screen recordings made with the iPhone's or iPad's built-in screen
+recorder, cut them down, add text, blur boxes and a camera bubble, and export MP4, MOV or GIF to
+Photos or Files. The app does not record the screen itself.
+
+## How it relates to the Mac app
+
+This is the phone and tablet companion of [simple-capture](https://github.com/thtmnisamnstr/simple-capture),
+the screen recorder and editor for macOS, Windows and Linux. The desktop repository is the
+`engine/` git submodule here, pinned to a commit on its `main`: the Rust crates that model,
+render and export a project are compiled for iOS and called through a small FFI crate
+(`rust/sc-mobile`, UniFFI), and the SwiftUI app around them is in `app/`. A project made on the
+phone is an ordinary simple-capture project folder, so it opens in the Mac app unchanged. Both
+apps share one App Store record (bundle ID `com.simplecapture.desktop`).
+
+## Build
+
+You need a Mac with Apple silicon, Xcode 27 or later with an iOS simulator runtime, `just`,
+`xcodegen` and the Rust toolchain from `rust/rust-toolchain.toml` (rustup installs it).
+
+```bash
+git clone --recurse-submodules https://github.com/thtmnisamnstr/simple-capture-ios.git
+cd simple-capture-ios
+just doctor     # checks the toolchain, creates the sc-iphone simulator, prints the fix for anything missing
+just build      # Rust for the simulator, the Xcode project (app/project.yml), the app
+just test-rust  # Rust host tests
+just test-sim   # unit and UI tests on the simulator, headless
+just check      # everything above plus lint, licences and the network check: the merge bar
+just device     # build, install and launch on a connected iPhone or iPad (automatic signing)
+```
+
+The first `just rust` builds Skia from source and takes a while. The Xcode project is generated
+by `just gen` and never committed. `just archive` and `just export-ipa` make the App Store build
+([docs/RELEASING.md](docs/RELEASING.md)); `just store-shots` makes the store screenshots.
+
+Design and rules: [docs/PLAN.md](docs/PLAN.md), [CLAUDE.md](CLAUDE.md),
+[docs/DECISIONS.md](docs/DECISIONS.md). Progress: [docs/STATUS.md](docs/STATUS.md). Hands-on test
+script: [docs/MANUAL_TEST.md](docs/MANUAL_TEST.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+
+## Privacy
+
+The app collects no data and never connects to the internet: no account, ads, analytics or
+tracking. Recordings, edits and exports stay on the device unless you export or copy them
+yourself, and iOS includes the app's documents in device backups. Copying a project to your own
+Mac uses only your local network. The full policy is [docs/PRIVACY.md](docs/PRIVACY.md) (also in
+the app under Settings > About > Privacy Policy).
+
+## License
+
+MIT; see [LICENSE](LICENSE). The licences of the bundled third-party software are listed in the
+app under Settings > About > Licenses.
