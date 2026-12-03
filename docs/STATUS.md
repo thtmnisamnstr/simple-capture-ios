@@ -162,7 +162,11 @@ Export (1.65×) and Decode (677 fps) all still PASS.
    (`a_resized_source_gets_a_new_section_once_it_settles`, `records_every_track_and_finalizes`,
    `retry_failing_restores_the_old_source`) fail intermittently on loaded GitHub runners; they
    passed on rerun every time here. Worth widening by design or moving to the live suite?
-5. **Captions permission (M10.2):** SpeechAnalyzer on a file appears to need no permission, so no
+5. **Settings button on iOS 26:** on iOS 27 the Library's Settings toolbar button takes touches
+   over its 44 pt glass; GitHub's iOS 26.5 simulator did not take a tap 3 pt above its 36 pt
+   frame. On your iPad (iPadOS 26.7), check the Settings button is easy to hit; if not, it needs a
+   larger custom button.
+6. **Captions permission (M10.2):** SpeechAnalyzer on a file appears to need no permission, so no
    usage string was added; if Generate prompts or fails on your device, add
    NSSpeechRecognitionUsageDescription (manual test CAP-2).
 

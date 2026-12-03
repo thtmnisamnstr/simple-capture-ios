@@ -1871,6 +1871,11 @@ replaces or fills in.
   SettingsUITests), then the engine-pin check. The full `just check` (all UI tests) stays the
   merge bar run locally before merging. `doctor` now prefers the newest iPhone Pro when the
   iPhone 18 Pro type is missing. The job timeout is 180 minutes.
+- **Update (2026-12-03):** the first `check-ci` run (64d87ed) passed all 478 unit tests on iOS
+  26.5; the one UI failure was the Library's Settings toolbar target check, which taps 3 pt
+  outside the button's 36 pt accessibility frame and relies on the iOS 27 glass platter taking
+  those touches. That check is now its own test, run by the local `just check` and skipped by
+  `check-ci`; the iOS 26 target size is a manual device check (docs/STATUS.md).
 - **Consequences:** CI proves the build on the oldest supported toolchain (Swift 6.2, iOS 26.5),
   all logic tests, and that the app launches and its first screens work; slow interaction tests
   are proven locally and on devices at ★ gates.

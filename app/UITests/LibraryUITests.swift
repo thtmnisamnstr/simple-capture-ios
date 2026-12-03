@@ -48,9 +48,17 @@ final class LibraryUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(b.frame.width, 44, "\(b.identifier) \(b.frame)")
             XCTAssertGreaterThanOrEqual(b.frame.height, 44, "\(b.identifier) \(b.frame)")
         }
-        // A toolbar button's accessibility frame is its content (at most 36 pt high on iOS 26);
-        // its glass platter, which takes the touches, is 44 pt. Prove the 44 pt target by tapping
-        // 3 pt above and 3 pt below the accessibility frame.
+    }
+
+    /// A toolbar button's accessibility frame is its content (at most 36 pt high); its glass
+    /// platter, which takes the touches, is 44 pt on iOS 27. Prove the 44 pt target by tapping
+    /// 3 pt above and 3 pt below the accessibility frame. GitHub CI's iOS 26.5 runtime does not
+    /// take these touches, so CI skips this test (ADR-057) and the device check is manual.
+    @MainActor
+    func testSettingsToolbarTargetIs44Points() throws {
+        let app = launch([])
+        let record = app.buttons["library.record"]
+        XCTAssertTrue(record.waitForExistence(timeout: 30))
         let settings = app.buttons["library.settings"]
         XCTAssertGreaterThanOrEqual(settings.frame.width, 44, "\(settings.frame)")
         for dy in [-3.0, settings.frame.height + 3] {

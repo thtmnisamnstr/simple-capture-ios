@@ -67,7 +67,7 @@ check: lint deny netcheck test-rust build test-sim
 # for the full UI suite's waits
 check-ci: lint deny netcheck test-rust build
     scripts/xcbuild.sh test-unit
-    scripts/xcbuild.sh test-ui -only-testing:SimpleCaptureUITests/LaunchTests -only-testing:SimpleCaptureUITests/LibraryUITests -only-testing:SimpleCaptureUITests/SettingsUITests
+    scripts/xcbuild.sh test-ui -only-testing:SimpleCaptureUITests/LaunchTests -only-testing:SimpleCaptureUITests/LibraryUITests -only-testing:SimpleCaptureUITests/SettingsUITests -skip-testing:SimpleCaptureUITests/LibraryUITests/testSettingsToolbarTargetIs44Points
     scripts/check-engine.sh
 
 # Build for the connected device with automatic signing, install and launch (owner)
