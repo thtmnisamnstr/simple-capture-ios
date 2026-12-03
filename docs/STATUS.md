@@ -34,11 +34,18 @@ then M1-M8 with docs/MANUAL_TEST.md, then D6/M9 and D7/M10 once merged, then M11
 **Desktop repo:** merged with green CI: D0.1, D1.1-D1.3, D3.1 results (ADR-071: P1, P2, P4, P6
 pass; P3 and P5 are yours, steps in the desktop STATUS), D4.1-D4.3 (SimpleCaptureKit, the link and
 the `sc-companion link` helper with its Rust wrapper), D5.1-D5.3, D7.1, the D7.2 helper half
-(`transcribe`, `locales`; the hand run with a real model is yours) and the yanked-crate fix. The
-iOS engine pin is desktop main de561db. **D2.1 #17 waits for your approval of the SPEC wording
-(★ Gate D2).** Not started, because they wait on Gate D3 (P3) or on you: D6 (bundling the helper
-into the Mac app and the Mac's "Copy from iPhone or iPad" sheet), D7.3 (captions in the Mac
-editor), D8, D9.
+(`transcribe`, `locales`; the hand run with a real model is yours), the yanked-crate fix, the link's
+exports and push both ways (#24, ADR-074) and D6 (#25, ADR-075: the helper bundled, and the Mac
+Library's "Copy with iPhone or iPad…" and "Send to iPhone or iPad…"; D6.4's wording waits on #17;
+the desktop STATUS carries "RELEASE HOLD: device link in progress" until Gate D6). The iOS engine
+pin is desktop main de561db. **D2.1 #17 waits for your approval of the SPEC wording (★ Gate
+D2).** Not started: D7.3 (captions in the Mac editor), D8, D9.
+
+**Copy to and from the Mac (2026-12-03, ADR-059):** the phone serves its Exports (Export →
+Mac, or Library › Exports) and receives projects (into the Library) and videos (into Exports) from
+the Mac app. Try it with a signed local bundle of the Mac app (`scripts/local-bundle.sh` in the
+desktop repo, never the dev host): desktop MANUAL_TEST DL0–DL15 and this repo's MANUAL_TEST "Both
+ways" B1–B5.
 
 **CI:** green. GitHub's macos-26 image has only Xcode 26.6 (Swift 6.2) and iOS 26.5; two Swift 6.2
 incompatibilities were fixed so the app builds there, and CI runs `just check-ci` (every unit test
