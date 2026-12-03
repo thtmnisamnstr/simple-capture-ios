@@ -169,7 +169,7 @@ struct ScreenRecordPanel: View {
     private var recordButton: some View {
         let recording = live != nil
         return Button {
-            if recording { picker.open() } else { start() }
+            if recording { stop() } else { start() }
         } label: {
             ZStack {
                 Circle().strokeBorder(.primary, lineWidth: 4).frame(width: 76, height: 76)
@@ -186,13 +186,22 @@ struct ScreenRecordPanel: View {
         .accessibilityLabel(recording ? "Stop recording" : "Record the screen")
         .accessibilityHint(
             recording
-                ? "Opens the screen recording sheet, where you stop."
+                ? "Stops and saves the screen recording."
                 : "Opens the screen recording sheet. Tap Start Broadcast there."
         )
         .accessibilityIdentifier("record.toggle")
     }
 
     private var footnote: String {
+        let selection =
+            defaults.area == .selection
+            ? " Only the clear part is kept. iOS doesn't let apps draw over other apps, so it isn't outlined "
+                + "while you record."
+            : ""
+        return base + selection
+    }
+
+    private var base: String {
         if withCamera {
             return liveCameraSupported
                 ? "Your camera stays in a small window while you use other apps, and becomes a bubble in "
@@ -205,6 +214,17 @@ struct ScreenRecordPanel: View {
     }
 
     // MARK: Actions
+
+    /// Stop ends the recording through the extension; if it has not ended a few seconds later
+    /// (an extension from an older build), the system sheet opens as a fallback.
+    private func stop() {
+        guard recordings?.stopLive() == true else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            await recordings?.refresh()
+            if recordings?.live != nil { picker.open() }
+        }
+    }
 
     private func start() {
         notice = nil
@@ -339,21 +359,20 @@ struct ScreenSketch: View {
                     width: selection.width * screen.width, height: selection.height * screen.height)
                 : screen
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(.secondary, lineWidth: 2)
-                    .background(
-                        RoundedRectangle(cornerRadius: 16).fill(Color(uiColor: .secondarySystemBackground))
-                    )
+                HomeScreenPicture()
                     .frame(width: screen.width, height: screen.height)
                     .offset(x: screen.minX, y: screen.minY)
-                Rectangle()
-                    .fill(Color.accentColor.opacity(0.22))
-                    .overlay(
-                        Rectangle().strokeBorder(
-                            Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                    )
-                    .frame(width: kept.width, height: kept.height)
-                    .offset(x: kept.minX, y: kept.minY)
+                if area == .selection {
+                    OutsideDimming(screen: screen, kept: kept)
+                    Rectangle()
+                        .strokeBorder(.white, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        .frame(width: kept.width, height: kept.height)
+                        .offset(x: kept.minX, y: kept.minY)
+                }
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(.secondary, lineWidth: 2)
+                    .frame(width: screen.width, height: screen.height)
+                    .offset(x: screen.minX, y: screen.minY)
                 if camera {
                     let d = min(kept.width, kept.height) * 0.32
                     bubble

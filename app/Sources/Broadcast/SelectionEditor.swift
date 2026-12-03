@@ -25,11 +25,10 @@ struct SelectionEditor: View {
                 GeometryReader { geo in
                     let screen = Self.screenRect(in: geo.size)
                     ZStack(alignment: .topLeading) {
-                        RoundedRectangle(cornerRadius: 18)
-                            .fill(Color(uiColor: .secondarySystemBackground))
+                        HomeScreenPicture(cornerRadius: 18)
                             .frame(width: screen.width, height: screen.height)
                             .offset(x: screen.minX, y: screen.minY)
-                            .accessibilityHidden(true)
+                        OutsideDimming(screen: screen, kept: boxRect(screen: screen), cornerRadius: 18)
                         selectionBox(screen: screen)
                     }
                 }
@@ -79,17 +78,18 @@ struct SelectionEditor: View {
         return CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
     }
 
-    private func selectionBox(screen: CGRect) -> some View {
-        let box = CGRect(
+    private func boxRect(screen: CGRect) -> CGRect {
+        CGRect(
             x: screen.minX + draft.minX * screen.width, y: screen.minY + draft.minY * screen.height,
             width: draft.width * screen.width, height: draft.height * screen.height)
+    }
+
+    private func selectionBox(screen: CGRect) -> some View {
+        let box = boxRect(screen: screen)
         return ZStack(alignment: .topLeading) {
             Rectangle()
-                .fill(Color.accentColor.opacity(0.18))
-                .overlay(
-                    Rectangle().strokeBorder(
-                        Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [8, 5]))
-                )
+                .fill(Color.white.opacity(0.001))
+                .overlay(Rectangle().strokeBorder(.white, style: StrokeStyle(lineWidth: 2, dash: [8, 5])))
                 .frame(width: box.width, height: box.height)
                 .offset(x: box.minX, y: box.minY)
                 .gesture(moveGesture(screen: screen))
@@ -110,7 +110,8 @@ struct SelectionEditor: View {
             ForEach(Corner.allCases, id: \.self) { corner in
                 let p = corner.point(in: box)
                 Circle()
-                    .fill(Color.accentColor)
+                    .fill(.white)
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.4), lineWidth: 1))
                     .frame(width: 22, height: 22)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())

@@ -18,6 +18,7 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
             BroadcastRequest.self, from: container.appendingPathComponent(BroadcastShared.requestName))
         do {
             take = try BroadcastTake.start(inbox: inbox, request: request)
+            observeStop()
         } catch {
             stop("The screen recording could not start: \(error.localizedDescription)")
         }
@@ -53,6 +54,37 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
     override func broadcastFinished() {
         take?.finish()
         take = nil
+        removeStopObserver()
+    }
+
+    /// The app's Stop button: save everything, then end the broadcast with a message iOS shows
+    /// in place of its sheet.
+    private func stopFromApp() {
+        guard let t = take else { return }
+        t.finish()
+        removeStopObserver()
+        finishBroadcastWithError(
+            NSError(
+                domain: "com.simplecapture.broadcast", code: 0,
+                userInfo: [
+                    NSLocalizedDescriptionKey: BroadcastShared.stoppedMessage,
+                    NSLocalizedFailureReasonErrorKey: BroadcastShared.stoppedMessage,
+                ]))
+    }
+
+    private func observeStop() {
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(), me,
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                Unmanaged<SampleHandler>.fromOpaque(observer).takeUnretainedValue().stopFromApp()
+            }, BroadcastShared.stopNotification as CFString, nil, .deliverImmediately)
+    }
+
+    private func removeStopObserver() {
+        CFNotificationCenterRemoveEveryObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque())
     }
 
     private func stop(_ message: String) {

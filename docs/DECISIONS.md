@@ -1963,3 +1963,30 @@ replaces or fills in.
   landing is a rename; the Library skips that folder). The phone receives only while Copy to Mac
   is on and the app is in front, like pulls. Real Wi-Fi, Bonjour and the Mac app's sheet are
   Gate D6 items (desktop MANUAL_TEST DL13–DL15, phone MANUAL_TEST below).
+
+## ADR-060: Screen recording feedback: stop from the app, a picture of the screen, dimmed outside
+
+- **Status:** Accepted (2026-12-03). Updates ADR-058 after the owner's iPad feedback.
+- **Context:** The owner asked that (1) the part of the screen outside a selection be greyed while
+  recording, (2) the Home Screen be shown when choosing what to record, (3) Record and Stop not
+  go through iOS's "Screen Broadcast" sheet, or the sheet say "Recording", and (4) the app get out
+  of the way after Record. iOS gives apps no way to draw over other apps, no picture of the Home
+  Screen or wallpaper, no way to start a system screen recording without the user's tap in the
+  system sheet (whose wording apps cannot change), and no public way to send itself to the
+  background. An extension can end its own broadcast (`finishBroadcastWithError`), and iOS then
+  shows the message it passes. The owner chose "Stop directly with our message".
+- **Evidence:** Apple developer forums threads 839450 and 118217 (no programmatic start), 131354
+  and 102759 (`finishBroadcastWithError` from the extension; the message is shown);
+  `ScreenRecordUITests` with the accessibility audit.
+- **Decision:** Stop on the Record screen posts a Darwin notification; the extension finishes its
+  files, then ends the broadcast with "Your recording is saved in simple-capture." If the recording
+  is still running four seconds later (an extension from an older build), the system sheet opens
+  as before. The Record screen's preview and the Selection editor draw a Home Screen in the
+  device's shape (wallpaper, icons, dock) and grey out everything outside the selection; the
+  footnote says the outline cannot be shown over other apps. Starting still needs the system
+  sheet, and the app stays open after Start Broadcast.
+- **Alternatives:** private API to stop silently or to suspend the app (App Review rejection); a
+  frame of the last recording as the backdrop (shows whatever was on screen then, possibly private).
+- **Consequences:** A forum report says ending broadcasts with `finishBroadcastWithError` can
+  leave `replayd` holding memory; a device check (MANUAL_TEST "Screen recording" step 11) records
+  ten stop-from-app recordings in a row.

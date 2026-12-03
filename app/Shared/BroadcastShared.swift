@@ -21,6 +21,10 @@ nonisolated enum BroadcastShared {
     /// Darwin notifications (no payload; the files carry the facts).
     static let startedNotification = "com.simplecapture.desktop.broadcast.started"
     static let finishedNotification = "com.simplecapture.desktop.broadcast.finished"
+    /// From the app: the Record screen's Stop. The extension saves the recording and ends the
+    /// broadcast itself, so iOS shows `stoppedMessage` instead of its broadcast sheet.
+    static let stopNotification = "com.simplecapture.desktop.broadcast.stop"
+    static let stoppedMessage = "Your recording is saved in simple-capture."
 
     /// The App Group container, or nil when the entitlement is missing.
     static func containerURL() -> URL? {

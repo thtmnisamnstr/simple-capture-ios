@@ -35,6 +35,8 @@ Hands-on checks the owner runs at ★ gates. Sections are added by the milestone
 8. Screen + Camera, Back, on an iPhone or an iPad without M1: record 15 s. Expected: after saving, Add Yourself opens with "The back camera and microphone …"; record yourself; the bubble is not mirrored.
 9. Screen + Camera, Front, on an iPad with M1 or later: the bubble shows your camera live. Start, switch to another app. Expected: your camera stays in a Picture in Picture window; after Stop the project has the camera bubble, mirrored and in sync with the screen.
 10. Open the project on the Mac (Copy to Mac or Files). Expected: it opens as a screen recording; a Selection project's source reads as a region.
+11. While recording, come back to simple-capture and tap Stop. Expected: no Screen Broadcast sheet; iOS shows "Your recording is saved in simple-capture." and the project opens. Repeat ten times in a row: every recording starts and saves (no slowdown or failure to start).
+12. Choose Selection. Expected: the preview shows a Home Screen drawing with everything outside the box greyed; Adjust Selection shows the same.
 
 ## Record (M2)
 
