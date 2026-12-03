@@ -263,7 +263,8 @@ struct EditorToolStrip: View {
                 Text(title)
                     .font(.caption2)
                     .foregroundStyle(
-                        role == .destructive ? AnyShapeStyle(Color.destructiveLabel) : AnyShapeStyle(.primary)
+                        role == .destructive
+                            ? AnyShapeStyle(Color.destructiveLabel) : AnyShapeStyle(Color.primary)
                     )
                     .lineLimit(1)
             }

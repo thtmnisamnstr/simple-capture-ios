@@ -33,6 +33,8 @@ struct EditorScreen: View {
     }
 
     private var regular: Bool { sizeClass == .regular }
+    /// A phone in landscape: everything must fit in about 400 points of height.
+    private var shortWindow: Bool { verticalSizeClass == .compact }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -101,13 +103,16 @@ struct EditorScreen: View {
         VStack(spacing: 0) {
             EditorPreviewArea(model: model)
                 .overlay { TextBlurOverlay(model: model) }
-                .frame(maxWidth: .infinity, minHeight: EditorLayout.minPreviewHeight, maxHeight: .infinity)
+                .frame(
+                    maxWidth: .infinity, minHeight: shortWindow ? 60 : EditorLayout.minPreviewHeight,
+                    maxHeight: .infinity
+                )
                 .overlay { CameraBubbleOverlay(model: model) }
                 .layoutPriority(-1)
             VStack(spacing: 0) {
                 EditorTransport(model: model)
                 Divider()
-                EditorTimelineArea(model: model, style: .compact)
+                EditorTimelineArea(model: model, style: .compact, showsControls: !shortWindow)
             }
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.height
@@ -161,11 +166,13 @@ struct EditorScreen: View {
                         width: EditorLayout.inspectorWidth(
                             editorWidth: editorFrame.width, largeText: typeSize.isAccessibilitySize))
             }
-            .frame(minHeight: 200, maxHeight: .infinity)
+            // A short window (an iPhone Pro Max in landscape is regular width) keeps less of the
+            // preview so the top bar, strip and timeline all fit.
+            .frame(minHeight: shortWindow ? 112 : 200, maxHeight: .infinity)
             .layoutPriority(-1)
             Divider()
             EditorToolStrip(model: model, activeTool: inspectorTool, onTool: openTool)
-            EditorTimelineArea(model: model, style: regularTimelineStyle)
+            EditorTimelineArea(model: model, style: regularTimelineStyle, showsControls: !shortWindow)
         }
         .onChange(of: inspectorTool) { _, tool in model.focusLane = tool.focusLane }
     }

@@ -28,7 +28,7 @@ struct EditorTopBar: View {
                     Text(TimelineMath.formatTime(model.durationNs))
                         .font(.caption.monospacedDigit())
                         // Not `.secondary`: on the bar that is under 4.5:1 (contrast audit).
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Color.primary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
@@ -206,13 +206,16 @@ struct EditorTransport: View {
 struct EditorTimelineArea: View {
     let model: EditorModel
     let style: TimelineLayoutStyle
+    /// False in a short window (a phone in landscape), where the zoom and snap row would push
+    /// the top bar off the screen; pinch zooms, and ⌘= / ⌘- / N do the rest from a keyboard.
+    var showsControls = true
     @State private var width: Double = 0
 
     private var trackWidth: Double { width - TimelineMetrics(style: style).headerWidth }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            controls
+            if showsControls { controls }
             EditorTimeline(
                 model: model.timeline, layoutStyle: style,
                 thumbnail: thumbnailSource,
@@ -274,7 +277,7 @@ struct EditorTimelineArea: View {
                 Label("Snap", systemImage: model.snapping ? "checkmark" : "xmark")
                     .labelStyle(.titleAndIcon)
                     .font(.footnote)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.primary)
                     .padding(.horizontal, 8)
                     .frame(minHeight: 32)
                     .background(

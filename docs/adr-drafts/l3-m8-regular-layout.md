@@ -22,6 +22,13 @@
   when it needs at most 45% of the editor's height; otherwise the regular layout uses the
   compact lane set (the lanes of the selection and the open tool). The inspector header shows
   the tool's name as a heading and a "Tools" menu; the panel scrolls; there is no Done button.
+  (4) A short window (vertical size class compact: any iPhone in landscape, including an
+  iPhone Pro Max, which is regular width there) drops the timeline's zoom/snap row (pinch zooms;
+  ⌘=, ⌘- and N from a keyboard) and lets the preview shrink to 60 points (compact) or the
+  preview row to 112 points (regular), so the top bar, transport, timeline and strip all fit in
+  about 400 points; before this the top bar was pushed off the screen (seen on iPhone 18 Pro
+  Max landscape with the Text tool open). Tool sheets in a short window cover the editor, as
+  the system presents them at full height there.
 - **Alternatives:** A smaller detent (panels show too little); a vertical scroll view around
   the tall timeline (fights the timeline's own pan and drag gestures); switching on device type
   (D.8 forbids it).
