@@ -568,6 +568,20 @@ fn decode_fixtures_for_every_event_and_action() {
         )
         .expect("trash"),
     );
+    let newer = rig.projects().join("2026-12-01 07.00.00 Newer.sc");
+    std::fs::create_dir_all(&newer).expect("newer");
+    std::fs::write(
+        newer.join(ProjectV1::FILE_NAME),
+        br#"{"schema_version": 2, "id": "x"}"#,
+    )
+    .expect("newer json");
+    write(
+        "app-library-unreadable",
+        &root,
+        &rig.app("library", json!({}))
+            .expect("library with unreadable folders"),
+    );
+    std::fs::remove_dir_all(&newer).expect("remove newer");
     let demo = rig
         .app(
             "debug_make_demo",

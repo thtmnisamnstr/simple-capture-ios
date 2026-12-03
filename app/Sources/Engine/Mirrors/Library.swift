@@ -39,6 +39,9 @@ nonisolated struct ProjectSummary: Codable, Hashable, Sendable, Identifiable {
     /// True once a Mac copied this project over the device link (`done`, docs/PLAN.md G.5). No
     /// engine writes it before M9; absent means "not known to be on a Mac".
     var on_mac: Bool? = nil
+    /// Why the folder's project.json can't be read (damaged, or made by a newer version). Such a
+    /// project is listed so it can be deleted; it cannot be opened, renamed or exported.
+    var unreadable: String? = nil
 
     var id: String { dir }
 

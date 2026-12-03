@@ -327,8 +327,9 @@ impl Engine {
             .ok_or("missing argument \"name\"")?;
         let dir = crate::library::project_in(&self.projects_dir(), name)
             .ok_or("no such recording in the library")?;
-        let project = ProjectV1::load(&dir).map_err(|e| e.to_string())?;
-        if project.state == ProjectState::Recording && recording_in_progress(&dir) {
+        // A folder whose project does not load is still listed (unreadable) and can be deleted.
+        let recording = ProjectV1::load(&dir).is_ok_and(|p| p.state == ProjectState::Recording);
+        if recording && recording_in_progress(&dir) {
             return Err("This recording is still in progress.".into());
         }
         Ok(dir)

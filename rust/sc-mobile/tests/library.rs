@@ -180,3 +180,81 @@ fn fonts_and_camera_key_from_the_app() {
     assert_eq!(k["shape"], "circle");
     assert!(rig.app("nope", json!({})).is_err());
 }
+
+#[test]
+fn unreadable_folders_are_listed_and_can_be_deleted() {
+    let rig = Rig::new("unreadable");
+    make_project(&rig.projects(), &Spec::default());
+    let broken = rig.projects().join("2026-12-01 08.00.00 Broken.sc");
+    std::fs::create_dir_all(&broken).expect("broken");
+    std::fs::write(broken.join(ProjectV1::FILE_NAME), b"{ not json").expect("broken json");
+    let newer = rig.projects().join("2026-12-01 07.00.00 Newer.sc");
+    std::fs::create_dir_all(&newer).expect("newer");
+    std::fs::write(
+        newer.join(ProjectV1::FILE_NAME),
+        br#"{"schema_version": 2, "id": "x"}"#,
+    )
+    .expect("newer json");
+    std::fs::create_dir_all(rig.projects().join(".sc-incoming")).expect("incoming");
+
+    let lib = rig.app("library", json!({})).expect("library");
+    let items = lib["items"].as_array().expect("items");
+    assert_eq!(items.len(), 3, "{lib}");
+    let by = |title: &str| {
+        items
+            .iter()
+            .find(|i| i["title"] == title)
+            .unwrap_or_else(|| panic!("{title} listed: {lib}"))
+    };
+    assert!(by("Synthetic").get("unreadable").is_none());
+    let b = by("2026-12-01 08.00.00 Broken");
+    assert_eq!(b["state"], "damaged");
+    assert!(
+        b["unreadable"]
+            .as_str()
+            .is_some_and(|w| w.starts_with("This recording can't be read")),
+        "{b}"
+    );
+    assert_eq!(
+        by("2026-12-01 07.00.00 Newer")["unreadable"],
+        "This recording was made by a newer version of simple-capture."
+    );
+
+    let item = rig
+        .app(
+            "library_item",
+            json!({ "name": "2026-12-01 08.00.00 Broken.sc" }),
+        )
+        .expect("item");
+    assert!(item.is_null(), "{item}");
+    assert!(
+        rig.engine
+            .clone()
+            .open_editor(broken.to_string_lossy().into())
+            .is_err()
+    );
+
+    rig.events.clear();
+    rig.app(
+        "library_trash",
+        json!({ "name": "2026-12-01 08.00.00 Broken.sc" }),
+    )
+    .expect("an unreadable folder can be deleted");
+    assert!(!broken.exists());
+    assert!(!rig.events.named("library-changed").is_empty());
+}
+
+#[test]
+fn a_project_with_missing_track_files_does_not_open() {
+    let rig = Rig::new("missing");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    std::fs::remove_file(dir.join("tracks/camera.sctrk")).expect("remove camera");
+    let e = match rig.engine.clone().open_editor(dir.to_string_lossy().into()) {
+        Ok(_) => panic!("a project with a missing track opened"),
+        Err(e) => e.to_string(),
+    };
+    assert!(
+        e.contains("This recording is missing files: tracks/camera.sctrk"),
+        "{e}"
+    );
+}

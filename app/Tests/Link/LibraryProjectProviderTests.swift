@@ -109,6 +109,15 @@ struct LibraryProjectProviderTests {
         #expect(try await p.files(of: "id-a").count == 4)
     }
 
+    @Test func anUnreadableProjectIsNotOffered() async throws {
+        var broken = LinkFixtures.item(b, title: "B", created: "2026-12-02T10:00:00+00:00")
+        broken.unreadable = "This recording was made by a newer version of simple-capture."
+        backend.set([LinkFixtures.item(a, title: "A", created: "2026-12-01T10:00:00+00:00"), broken])
+        let (p, _) = provider()
+        #expect(try await p.projects().map(\.id) == ["id-a"])
+        await #expect(throws: ProviderError.notFound) { try await p.files(of: "id-b") }
+    }
+
     @Test func theAppsRouterMakesEditedProjectsBusy() async throws {
         let router = await AppRouter()
         let activity = await ProjectActivity(router: router)

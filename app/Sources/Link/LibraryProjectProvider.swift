@@ -183,7 +183,7 @@ actor LibraryProjectProvider: ProjectProvider {
 
     // MARK: Folders
 
-    /// The Library's projects that have a readable `project.json` id, newest first.
+    /// The Library's projects whose `project.json` loads and has an id, newest first.
     func folders() async throws -> [Folder] {
         let items: [ProjectSummary]
         do {
@@ -194,7 +194,7 @@ actor LibraryProjectProvider: ProjectProvider {
         let busy = await activity.busyDirs()
         return LibraryOrder.newestFirst(items).compactMap { item in
             let dir = URL(fileURLWithPath: item.dir)
-            guard let id = Self.projectID(dir) else { return nil }
+            guard item.unreadable == nil, let id = Self.projectID(dir) else { return nil }
             return Folder(id: id, dir: dir, item: item, state: Self.state(item, dir: dir, busy: busy))
         }
     }

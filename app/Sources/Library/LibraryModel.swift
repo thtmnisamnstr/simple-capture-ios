@@ -77,6 +77,7 @@ nonisolated enum LibraryBadge: String, Hashable, Sendable, CaseIterable, Identif
     case recording
     case recovered
     case damaged
+    case unreadable
     case onMac
 
     var id: String { rawValue }
@@ -86,6 +87,7 @@ nonisolated enum LibraryBadge: String, Hashable, Sendable, CaseIterable, Identif
         case .recording: "Recording"
         case .recovered: "Recovered"
         case .damaged: "Damaged"
+        case .unreadable: "Can’t Open"
         case .onMac: "On your Mac"
         }
     }
@@ -95,30 +97,54 @@ nonisolated enum LibraryBadge: String, Hashable, Sendable, CaseIterable, Identif
         case .recording: "record.circle"
         case .recovered: "arrow.counterclockwise.circle"
         case .damaged: "exclamationmark.triangle"
+        case .unreadable: "nosign"
         case .onMac: "laptopcomputer"
         }
     }
 
     /// The badges for a project, in display order. The state badges follow the desktop Library
-    /// ("Recording", "Recovered", "Damaged"); "On your Mac" shows only when the summary says so.
+    /// ("Recording", "Recovered", "Damaged", "Can’t Open"); "On your Mac" shows only when the
+    /// summary says so.
     static func badges(for item: ProjectSummary) -> [LibraryBadge] {
         var out: [LibraryBadge] = []
-        switch item.state {
-        case .recording: out.append(.recording)
-        case .recovered: out.append(.recovered)
-        case .damaged: out.append(.damaged)
-        case .finalized: break
+        if item.unreadable != nil {
+            out.append(.unreadable)
+        } else {
+            switch item.state {
+            case .recording: out.append(.recording)
+            case .recovered: out.append(.recovered)
+            case .damaged: out.append(.damaged)
+            case .finalized: break
+            }
         }
         if item.on_mac == true { out.append(.onMac) }
         return out
     }
 }
 
+/// What a tap on a Library item does.
+nonisolated enum LibraryTap: Equatable, Sendable {
+    case open(projectDir: String)
+    /// The project can't be opened: say why.
+    case explain(String)
+    case nothing
+}
+
 /// What the Library may do with a project.
 nonisolated enum LibraryActions {
-    /// A take still being written cannot be opened, renamed, exported or deleted (desktop
-    /// `editable`).
-    static func canEdit(_ item: ProjectSummary) -> Bool { item.state != .recording }
+    /// A take still being written, or a folder whose project.json can't be read, cannot be
+    /// opened, renamed or exported (desktop `isEditable`).
+    static func canEdit(_ item: ProjectSummary) -> Bool { item.unreadable == nil && item.state != .recording }
+
+    /// Everything but a take still being written can be deleted (desktop `trashable`).
+    static func canDelete(_ item: ProjectSummary) -> Bool {
+        item.unreadable != nil || item.state != .recording
+    }
+
+    static func tap(_ item: ProjectSummary) -> LibraryTap {
+        if let reason = item.unreadable { return .explain(reason) }
+        return canEdit(item) ? .open(projectDir: item.dir) : .nothing
+    }
 
     /// "Add yourself afterward" needs a project without a camera track (docs/FFI_RECORDING.md
     /// `add_tracks` preconditions).
@@ -197,6 +223,10 @@ nonisolated enum LibraryFormat {
 
     /// The VoiceOver label of a Library item.
     static func accessibilityLabel(_ item: ProjectSummary, now: Date = Date()) -> String {
+        if let reason = item.unreadable {
+            let parts = [item.title, when(item.created_at, now: now), "Can’t be opened", reason]
+            return parts.joined(separator: ", ")
+        }
         var parts = [item.title, spokenLength(ns: item.length_ns), when(item.created_at, now: now)]
         parts += LibraryBadge.badges(for: item).map(\.label)
         return parts.joined(separator: ", ")

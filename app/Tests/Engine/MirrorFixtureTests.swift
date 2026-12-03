@@ -54,6 +54,7 @@ import Testing
 
         // Engine.app replies (docs/FFI.md "app actions").
         t["app-library"] = decodes(Library.self)
+        t["app-library-unreadable"] = decodes(Library.self)
         t["app-library-item"] = decodes(ProjectSummary?.self)
         t["app-library-item-recovered"] = decodes(ProjectSummary?.self)
         t["app-library-rename"] = decodes(LibraryRenameResult.self)

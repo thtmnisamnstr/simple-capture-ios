@@ -29,9 +29,10 @@ final class PosterCache {
         cache.object(forKey: Self.key(for: item) as NSString)
     }
 
-    /// The poster, or nil while the take is being written or when no picture can be made.
+    /// The poster, or nil while the take is being written, when its project can't be read, or
+    /// when no picture can be made.
     func poster(for item: ProjectSummary, backend: any LibraryBackend) async -> UIImage? {
-        guard item.state != .recording else { return nil }
+        guard item.state != .recording, item.unreadable == nil else { return nil }
         let key = Self.key(for: item)
         if let image = cache.object(forKey: key as NSString) { return image }
         if let task = inFlight[key] { return await task.value }
