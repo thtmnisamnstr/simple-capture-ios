@@ -1,0 +1,524 @@
+import Foundation
+import Observation
+import SCLink
+import SCLinkProtocol
+import UIKit
+
+/// Copy to Mac, the phone side of the device link (docs/PLAN.md M9.3, G.5, D.6).
+///
+/// - The listener runs only while Copy to Mac is on and the app is active. Nothing touches the
+///   network before the user turns it on, so the Local Network prompt appears in context.
+/// - Pairing: the scanned (or, in debug builds, pasted) `SCPAIR1` code switches the listener to
+///   pairing mode for at most 120 s; when the Mac sends `pair_done` the Mac is remembered and the
+///   listener goes back to normal mode.
+/// - Resigning active says `bye{background}` to a connected Mac and stops listening; becoming
+///   active starts it again (D.6).
+/// - The screen stays awake while a Mac is connected.
+/// - Keys stay in the Keychain and in `LinkServer`; nothing here logs or shows them (trap 31).
+@Observable
+final class LinkService {
+    enum Status: Equatable, Sendable {
+        case off
+        case starting
+        /// Waiting for a paired Mac.
+        case listening
+        /// Pairing mode: waiting for the Mac named in the scanned code.
+        case pairing(macName: String)
+        case connected
+        case preparing(title: String)
+        case sending(title: String)
+        case copied(title: String)
+        /// The app is not active; the listener is stopped until it is.
+        case paused
+        case failed(String)
+    }
+
+    /// Where and how the listener runs. The app uses `.standard`; tests listen on 127.0.0.1
+    /// without Bonjour (trap 22) and keep their own key, Macs and switch.
+    nonisolated struct Options: Sendable {
+        var advertise = true
+        var loopbackOnly = false
+        var port: UInt16 = 0
+        var keyAccount = "link-key"
+        var peerFileName = "peers.json"
+        var enabledKey = "link.enabled"
+        var pairingLifetime: Duration = LinkConstants.pairSecretLifetime
+
+        static let standard = Options()
+
+        /// `-scLinkLoopback <port>` (debug builds, UI tests): 127.0.0.1 only, no Bonjour, a test
+        /// key and test Macs that start empty, Copy to Mac off.
+        static func loopback(port: UInt16) -> Options {
+            Options(
+                advertise: false, loopbackOnly: true, port: port, keyAccount: "link-key-uitest",
+                peerFileName: "peers-uitest.json", enabledKey: "link.enabled.uitest")
+        }
+    }
+
+    private(set) var status: Status = .off
+    private(set) var enabled: Bool
+    private(set) var macs: [PairedMac]
+    private(set) var connected = false
+    /// The port of the running listener (tests connect to it).
+    private(set) var port: UInt16?
+    /// What the listener did, oldest first, without secrets (tests and the Lab).
+    private(set) var log: [String] = []
+
+    let options: Options
+    let provider: LibraryProjectProvider
+    private let keys: LinkKeyStore
+    private let peers: LinkPeerFile
+    private let defaults: UserDefaults
+    private let deviceID: String
+    private let keepsScreenAwakeElsewhere: @MainActor () -> Bool
+    private let setIdleTimerDisabled: @MainActor (Bool) -> Void
+
+    private var active: Bool
+    private var pairingCode: PairingCode?
+    private var pairingTimeout: Task<Void, Never>?
+    private var server: LinkServer?
+    private var serverMode: LinkServer.Mode?
+    private var queue: Task<Void, Never>?
+    private var observers: [any NSObjectProtocol] = []
+    private var hubSubscription: EngineEventSubscription?
+    private var warming: Task<Void, Never>?
+    private var warmAgain = false
+    private var heldScreenAwake = false
+
+    init(
+        paths: AppPaths, backend: any LibraryBackend, activity: any ProjectActivitySource,
+        options: Options = .standard, defaults: UserDefaults = .standard,
+        keepsScreenAwakeElsewhere: @escaping @MainActor () -> Bool = { false },
+        setIdleTimerDisabled: @escaping @MainActor (Bool) -> Void = {
+            UIApplication.shared.isIdleTimerDisabled = $0
+        }
+    ) {
+        self.options = options
+        self.defaults = defaults
+        self.keepsScreenAwakeElsewhere = keepsScreenAwakeElsewhere
+        self.setIdleTimerDisabled = setIdleTimerDisabled
+        let dir = paths.data.appendingPathComponent("link", isDirectory: true)
+        keys = LinkKeyStore(account: options.keyAccount)
+        peers = LinkPeerFile(directory: dir, name: options.peerFileName)
+        let contents = peers.load()
+        deviceID = contents.device_id
+        macs = contents.macs
+        enabled = defaults.bool(forKey: options.enabledKey)
+        active = UIApplication.shared.applicationState != .background
+        let cache = LinkHashCache(url: dir.appendingPathComponent("hashes.json"))
+        let sink = ActivitySink()
+        provider = LibraryProjectProvider(
+            backend: backend, activity: activity, cache: cache, onActivity: { a in sink.send(a) })
+        sink.target = self
+    }
+
+    /// A fresh start for UI tests: Copy to Mac off and no paired Macs.
+    func resetForTests() throws {
+        defaults.set(false, forKey: options.enabledKey)
+        enabled = false
+        macs = try peers.removeAllMacs().macs
+    }
+
+    // MARK: Lifecycle
+
+    /// Starts following the app's lifecycle (D.6) and the Library, and listens when Copy to Mac
+    /// is on.
+    func start(center: NotificationCenter = .default) {
+        guard observers.isEmpty else { return }
+        observe(UIApplication.willResignActiveNotification, center) { $0.willResignActive() }
+        observe(UIApplication.didEnterBackgroundNotification, center) { $0.willResignActive() }
+        observe(UIApplication.didBecomeActiveNotification, center) { $0.didBecomeActive() }
+        hubSubscription = EngineEventHub.shared.subscribe { [weak self] event in
+            if case .libraryChanged = event { self?.warm() }
+        }
+        apply()
+    }
+
+    func stop(center: NotificationCenter = .default) {
+        for o in observers { center.removeObserver(o) }
+        observers.removeAll()
+        hubSubscription?.cancel()
+        hubSubscription = nil
+        active = false
+        apply()
+    }
+
+    func willResignActive() {
+        guard active else { return }
+        active = false
+        record("inactive")
+        // Say bye{background} before iOS suspends the app.
+        let app = UIApplication.shared
+        let task = LinkBackgroundTask()
+        task.id = app.beginBackgroundTask(withName: "link-bye") { task.end() }
+        apply()
+        enqueue { task.end() }
+    }
+
+    func didBecomeActive() {
+        guard !active else { return }
+        active = true
+        record("active")
+        apply()
+    }
+
+    // MARK: User actions
+
+    func setEnabled(_ on: Bool) {
+        guard on != enabled else { return }
+        enabled = on
+        defaults.set(on, forKey: options.enabledKey)
+        if !on { endPairing() }
+        record(on ? "enabled" : "disabled")
+        apply()
+    }
+
+    /// Starts pairing with the Mac whose QR code reads `text`. Throws when it is not an `SCPAIR1`
+    /// code. Turns Copy to Mac on.
+    func pair(codeText text: String) throws {
+        let code = try PairingCode.parse(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        if !enabled {
+            enabled = true
+            defaults.set(true, forKey: options.enabledKey)
+        }
+        pairingCode = code
+        pairingTimeout?.cancel()
+        let lifetime = options.pairingLifetime
+        pairingTimeout = Task { [weak self] in
+            try? await Task.sleep(for: lifetime)
+            guard !Task.isCancelled else { return }
+            self?.pairingExpired()
+        }
+        record("pairing")
+        apply()
+    }
+
+    func cancelPairing() {
+        guard pairingCode != nil else { return }
+        endPairing()
+        record("pairing-canceled")
+        apply()
+    }
+
+    var isPairing: Bool { pairingCode != nil }
+
+    /// Replaces the link key and forgets every Mac; they all need to pair again.
+    func forgetAllMacs() throws {
+        endPairing()
+        _ = try keys.replace()
+        macs = try peers.removeAllMacs().macs
+        record("forgot-all")
+        restart(reason: .user)
+    }
+
+    // MARK: Listener
+
+    /// Brings the listener in line with the switch, the app state and pairing.
+    private func apply() {
+        let wanted: LinkServer.Mode?
+        if !enabled || !active {
+            wanted = nil
+        } else if let code = pairingCode {
+            wanted = .pairing(secret: code.secret)
+        } else {
+            wanted = .normal
+        }
+        let reason: ByeReason = active ? .user : .background
+        enqueue { await self.reconcile(wanted, reason: reason) }
+    }
+
+    /// Stops the listener and starts it again in the wanted mode (a new key, for example).
+    private func restart(reason: ByeReason) {
+        enqueue { await self.reconcile(nil, reason: reason) }
+        apply()
+    }
+
+    private func enqueue(_ op: @escaping @MainActor () async -> Void) {
+        let previous = queue
+        queue = Task {
+            await previous?.value
+            await op()
+        }
+    }
+
+    /// Waits until every queued listener change has finished (tests).
+    func settle() async {
+        while let q = queue {
+            await q.value
+            if queue == q { return }
+        }
+    }
+
+    private func reconcile(_ wanted: LinkServer.Mode?, reason: ByeReason) async {
+        if server != nil, serverMode == wanted { return }
+        if let old = server {
+            server = nil
+            serverMode = nil
+            port = nil
+            await old.stop(reason: reason)
+            record("stopped \(reason.rawValue)")
+            setConnected(false)
+        }
+        guard let wanted else {
+            status = enabled ? .paused : .off
+            return
+        }
+        status = .starting
+        let key: Data
+        do {
+            key = try keys.key()
+        } catch {
+            status = .failed("The link key could not be read from the Keychain.")
+            return
+        }
+        let device = SCLink.DeviceInfo(
+            deviceID: deviceID, deviceName: LinkDeviceDescription.name(),
+            model: LinkDeviceDescription.model(),
+            app: "simple-capture \(AppModel.appVersion)")
+        let new = LinkServer(
+            provider: provider, device: device,
+            configuration: .init(
+                mode: wanted, linkKey: key, port: options.port, advertise: options.advertise,
+                loopbackOnly: options.loopbackOnly))
+        server = new
+        serverMode = wanted
+        let events = new.events
+        Task { [weak self] in
+            for await e in events {
+                guard let self else { return }
+                self.handle(e, from: new)
+            }
+        }
+        do {
+            let bound = try await new.start()
+            guard server === new else { return }
+            port = bound
+            record(wanted == .normal ? "listening" : "pairing")
+            status = idleStatus
+            if wanted == .normal { warm() }
+        } catch {
+            guard server === new else { return }
+            server = nil
+            serverMode = nil
+            await new.stop(reason: .user)
+            status = .failed(Self.failureText(error))
+            record("failed")
+        }
+    }
+
+    private var idleStatus: Status {
+        if let code = pairingCode { return .pairing(macName: code.macName) }
+        return .listening
+    }
+
+    private func handle(_ event: LinkServerEvent, from source: LinkServer) {
+        guard source === server else { return }
+        switch event {
+        case .listening:
+            break
+        case .connected:
+            record("connected")
+            setConnected(true)
+            if pairingCode == nil { status = .connected }
+        case .disconnected:
+            record("disconnected")
+            setConnected(false)
+            if case .copied = status {
+            } else {
+                status = idleStatus
+            }
+        case .paired(let macID, let macName):
+            record("paired")
+            let name = pairingCode?.macName ?? macName
+            if let saved = try? peers.add(PairedMac(mac_id: macID, mac_name: name, paired_at: Date())) {
+                macs = saved.macs
+            }
+            endPairing()
+            apply()
+        case .markedDone:
+            record("done")
+        case .failed(let message):
+            status = .failed(Self.failureText(message))
+        }
+    }
+
+    /// Provider activity, on the main actor.
+    fileprivate func providerActivity(_ a: ProviderActivity) {
+        switch a {
+        case .preparing(let title): if connected { status = .preparing(title: title) }
+        case .sending(let title): if connected { status = .sending(title: title) }
+        case .copied(let title): status = .copied(title: title)
+        case .markersChanged: EngineEventHub.shared.deliver(.libraryChanged)
+        }
+    }
+
+    private func setConnected(_ on: Bool) {
+        connected = on
+        if on {
+            if !heldScreenAwake {
+                heldScreenAwake = true
+                setIdleTimerDisabled(true)
+            }
+        } else if heldScreenAwake {
+            heldScreenAwake = false
+            if !keepsScreenAwakeElsewhere() { setIdleTimerDisabled(false) }
+        }
+    }
+
+    private func endPairing() {
+        pairingCode = nil
+        pairingTimeout?.cancel()
+        pairingTimeout = nil
+    }
+
+    private func pairingExpired() {
+        guard pairingCode != nil else { return }
+        endPairing()
+        record("pairing-expired")
+        apply()
+    }
+
+    /// Hashes new takes ahead of time while Copy to Mac is on, one pass at a time.
+    private func warm() {
+        guard enabled, active, pairingCode == nil else { return }
+        if warming != nil {
+            warmAgain = true
+            return
+        }
+        let provider = provider
+        warming = Task { [weak self] in
+            await provider.warm()
+            guard let self else { return }
+            self.warming = nil
+            if self.warmAgain {
+                self.warmAgain = false
+                self.warm()
+            }
+        }
+    }
+
+    private func record(_ what: String) {
+        log.append(what)
+        if log.count > 200 { log.removeFirst(log.count - 200) }
+    }
+
+    private func observe(
+        _ name: Notification.Name, _ center: NotificationCenter,
+        _ action: @escaping @MainActor (LinkService) -> Void
+    ) {
+        observers.append(
+            center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    action(self)
+                }
+            })
+    }
+
+    nonisolated static func failureText(_ error: any Error) -> String {
+        failureText(String(describing: error))
+    }
+
+    nonisolated static func failureText(_ message: String) -> String {
+        if message.contains("PolicyDenied") || message.contains("-65570") {
+            return
+                "simple-capture cannot use the local network. Turn it on in Settings › Privacy & Security › "
+                + "Local Network."
+        }
+        return "Copy to Mac could not start. Turn it off and on again."
+    }
+}
+
+/// Hands provider activity from the provider's actor to the service on the main actor.
+private final class ActivitySink {
+    weak var target: LinkService?
+
+    nonisolated func send(_ a: ProviderActivity) {
+        Task { @MainActor in self.target?.providerActivity(a) }
+    }
+}
+
+/// A UIKit background task that ends once.
+private final class LinkBackgroundTask {
+    var id = UIBackgroundTaskIdentifier.invalid
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+
+// MARK: Text for the screen
+
+extension LinkService.Status {
+    var text: String {
+        switch self {
+        case .off: "Off"
+        case .starting: "Starting…"
+        case .listening: "Ready. Open simple-capture on your Mac to copy recordings."
+        case .pairing(let name): "Waiting for \(name). Keep this screen open."
+        case .connected: "Connected to your Mac."
+        case .preparing(let title): "Preparing “\(title)”…"
+        case .sending(let title): "Copying “\(title)” to your Mac…"
+        case .copied(let title): "“\(title)” is on your Mac."
+        case .paused: "Paused while simple-capture is in the background."
+        case .failed(let message): message
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .off: "laptopcomputer.slash"
+        case .starting, .listening: "antenna.radiowaves.left.and.right"
+        case .pairing: "qrcode.viewfinder"
+        case .connected, .preparing, .sending: "laptopcomputer.and.arrow.down"
+        case .copied: "checkmark.circle"
+        case .paused: "pause.circle"
+        case .failed: "exclamationmark.triangle"
+        }
+    }
+
+    var isFailure: Bool {
+        if case .failed = self { return true }
+        return false
+    }
+}
+
+extension LinkService {
+    /// The app's service. Debug builds accept `-scLinkLoopback <port>` (UI tests): the listener
+    /// then uses 127.0.0.1 and that port, never Bonjour, with a test key and no paired Macs;
+    /// `-scLinkOn 1` then starts with Copy to Mac on (screenshots).
+    static func make(paths: AppPaths, client: EngineClient, router: AppRouter) -> LinkService {
+        let launch = LinkLaunchOptions.parse(ProcessInfo.processInfo.arguments)
+        let activity = ProjectActivity(router: router)
+        let service = LinkService(
+            paths: paths, backend: EngineLibraryBackend(client: client), activity: activity,
+            options: launch.loopbackPort.map(Options.loopback(port:)) ?? .standard,
+            keepsScreenAwakeElsewhere: { activity.holdsScreenAwake })
+        if launch.loopbackPort != nil {
+            try? service.resetForTests()
+            if launch.startOn { service.setEnabled(true) }
+        }
+        return service
+    }
+}
+
+/// The link's debug launch arguments; always empty in release builds.
+nonisolated struct LinkLaunchOptions: Equatable, Sendable {
+    var loopbackPort: UInt16?
+    var startOn = false
+
+    static func parse(_ args: [String]) -> LinkLaunchOptions {
+        var out = LinkLaunchOptions()
+        #if DEBUG
+            func value(_ key: String) -> String? {
+                guard let i = args.firstIndex(of: key), i + 1 < args.count else { return nil }
+                return args[i + 1]
+            }
+            out.loopbackPort = value("-scLinkLoopback").flatMap(UInt16.init)
+            out.startOn = out.loopbackPort != nil && value("-scLinkOn") == "1"
+        #endif
+        return out
+    }
+}

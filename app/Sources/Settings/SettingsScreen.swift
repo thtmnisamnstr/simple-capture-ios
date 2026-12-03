@@ -18,7 +18,7 @@ struct SettingsScreen: View {
         NavigationStack {
             Form {
                 recording
-                laterSection("Copy to Mac", symbol: "laptopcomputer.and.iphone", id: "settings-copy-to-mac")
+                CopyToMacSettingsSection(link: app.link)
                 laterSection("Captions", symbol: "captions.bubble", id: "settings-captions")
                 storageSection
                 about

@@ -11,6 +11,8 @@ final class AppModel {
     private(set) var startupError: String?
     let router = AppRouter()
     private(set) var lifecycle: AppLifecycle?
+    /// Copy to Mac (docs/PLAN.md M9.3); nil when the engine did not start.
+    private(set) var link: LinkService?
 
     /// The `-scDemo 1` demo project while it is being made (debug builds).
     enum DemoState: Equatable {
@@ -39,6 +41,7 @@ final class AppModel {
             let client = try EngineClient(paths: paths, appVersion: Self.appVersion)
             self.client = client
             lifecycle = AppLifecycle(client: client)
+            link = LinkService.make(paths: paths, client: client, router: router)
         } catch {
             startupError = EngineErrorText.of(error)
         }
@@ -50,6 +53,7 @@ final class AppModel {
         guard !launched else { return }
         launched = true
         lifecycle?.start()
+        link?.start()
         if launch.demo { await ensureDemo() }
         await route(to: launch.screen)
     }
@@ -124,9 +128,10 @@ final class AppModel {
             router.present(.importer)
         case .addYourself:
             if let dir = await newestProjectDir() { router.present(.addYourself(projectDir: dir)) }
-        case .settings, .link:
-            // Copy to Mac (the link) lives in Settings (D.8) until M9 adds its own screen.
+        case .settings:
             router.present(.settings)
+        case .link:
+            router.present(.link)
         case .lab:
             #if DEBUG
                 router.present(.lab)

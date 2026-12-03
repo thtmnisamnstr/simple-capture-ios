@@ -1,0 +1,179 @@
+import Foundation
+import SCLink
+import SCLinkProtocol
+import Testing
+
+@testable import SimpleCapture
+
+/// docs/PLAN.md M9.2: the link's view of the Library — states, file lists in G.5 transfer order,
+/// the persisted hash cache, the poster JPEG and the "On your Mac" marker.
+@Suite(.serialized)
+struct LibraryProjectProviderTests {
+    let root: URL
+    let backend: LinkFakeBackend
+    let a: URL
+    let b: URL
+
+    init() async throws {
+        backend = LinkFakeBackend()
+        root = try LinkFixtures.tempDir("link-provider")
+        a = try LinkFixtures.project(in: root, folder: "2026-12-01 10.00.00 A.sc", id: "id-a")
+        b = try LinkFixtures.project(in: root, folder: "2026-12-02 10.00.00 B.sc", id: "id-b")
+        backend.set([
+            LinkFixtures.item(a, title: "A", created: "2026-12-01T10:00:00+00:00"),
+            LinkFixtures.item(b, title: "B", created: "2026-12-02T10:00:00+00:00"),
+        ])
+    }
+
+    private func provider(
+        cacheURL: URL? = nil, busy: Set<String> = [], log: ActivityLog? = nil
+    ) -> (LibraryProjectProvider, LinkHashCache) {
+        let cache = LinkHashCache(url: cacheURL)
+        let p = LibraryProjectProvider(
+            backend: backend, activity: FixedProjectActivity(dirs: busy), cache: cache,
+            onActivity: { log?.add($0) })
+        return (p, cache)
+    }
+
+    @Test func filesAreListedInTransferOrderWithoutLockThumbsOrDotPaths() async throws {
+        let (p, _) = provider()
+        let files = try await p.files(of: "id-a")
+        #expect(
+            files.map(\.path) == [
+                "tracks/device_audio.mov", "tracks/screen-000.mov", "journal.jsonl", "project.json",
+            ])
+        for f in files {
+            let url = a.appendingPathComponent(f.path)
+            #expect(f.sha256 == (try FileHash.sha256(of: url)))
+            #expect(f.bytes == Int64(try Data(contentsOf: url).count))
+        }
+        try OnMacMarker.write(a, rev: "x")
+        #expect(try await p.files(of: "id-a").map(\.path).contains(OnMacMarker.name) == false)
+        await #expect(throws: ProviderError.notFound) { try await p.files(of: "nope") }
+    }
+
+    @Test func revIsNullUntilHashedThenComesFromTheCache() async throws {
+        let (p, cache) = provider()
+        var list = try await p.projects()
+        #expect(list.map(\.id) == ["id-b", "id-a"], "newest first")
+        #expect(list.allSatisfy { $0.rev == nil && $0.state == .ready })
+        #expect(list[1].title == "A")
+        #expect(list[1].name == "2026-12-01 10.00.00 A.sc")
+        #expect(list[1].durationNs == 6_000_000_000)
+
+        #expect(await p.warm() == 2)
+        let hashed = await cache.hashedFiles
+        #expect(hashed == 8)
+        list = try await p.projects()
+        let files = try await p.files(of: "id-a")
+        #expect(list[1].rev == Rev.compute(files))
+        #expect(list[1].bytes == files.reduce(0) { $0 + $1.bytes })
+        #expect(await cache.hashedFiles == hashed, "nothing hashed twice")
+    }
+
+    @Test func theHashCacheSurvivesARelaunchAndNoticesChanges() async throws {
+        let cacheURL = root.appendingPathComponent("data/link/hashes.json")
+        let (first, firstCache) = provider(cacheURL: cacheURL)
+        _ = try await first.files(of: "id-a")
+        #expect(await firstCache.hashedFiles == 4)
+        #expect(FileManager.default.fileExists(atPath: cacheURL.path))
+
+        let (second, secondCache) = provider(cacheURL: cacheURL)
+        _ = try await second.files(of: "id-a")
+        #expect(await secondCache.hashedFiles == 0, "a relaunch reuses the saved hashes")
+
+        let changed = LinkFixtures.bytes(30_002, seed: 9)
+        try changed.write(to: a.appendingPathComponent("tracks/device_audio.mov"))
+        let files = try await second.files(of: "id-a")
+        #expect(await secondCache.hashedFiles == 1, "only the changed file is hashed again")
+        #expect(files.first { $0.path == "tracks/device_audio.mov" }?.sha256 == FileHash.sha256(of: changed))
+    }
+
+    @Test func statesFollowTheRecorderTheEditorAndTheLock() async throws {
+        let c = try LinkFixtures.project(in: root, folder: "2026-12-03 10.00.00 C.sc", id: "id-c")
+        let d = try LinkFixtures.project(
+            in: root, folder: "2026-12-04 10.00.00 D.sc", id: "id-d", extra: [".lock": Data("1 t".utf8)])
+        backend.set([
+            LinkFixtures.item(a, title: "A", created: "2026-12-01T10:00:00+00:00"),
+            LinkFixtures.item(b, title: "B", state: .recording, created: "2026-12-02T10:00:00+00:00"),
+            LinkFixtures.item(c, title: "C", created: "2026-12-03T10:00:00+00:00"),
+            LinkFixtures.item(d, title: "D", created: "2026-12-04T10:00:00+00:00"),
+        ])
+        let (p, _) = provider(busy: [c.path])
+        let states = Dictionary(uniqueKeysWithValues: try await p.projects().map { ($0.id, $0.state) })
+        #expect(states == ["id-a": .ready, "id-b": .recording, "id-c": .busy, "id-d": .busy])
+        for id in ["id-b", "id-c", "id-d"] {
+            await #expect(throws: ProviderError.notReady) { try await p.files(of: id) }
+        }
+        #expect(try await p.poster(of: "id-b") == nil, "no poster while recording")
+        #expect(try await p.files(of: "id-a").count == 4)
+    }
+
+    @Test func theAppsRouterMakesEditedProjectsBusy() async throws {
+        let router = await AppRouter()
+        let activity = await ProjectActivity(router: router)
+        #expect(await activity.busyDirs().isEmpty)
+        await router.openEditor(a.path)
+        #expect(await activity.busyDirs() == [ProjectActivity.standard(a.path)])
+        await router.present(.addYourself(projectDir: b.path))
+        #expect(
+            await activity.busyDirs() == [
+                ProjectActivity.standard(a.path), ProjectActivity.standard(b.path),
+            ],
+            "a cover over the editor keeps both busy")
+        #expect(await activity.holdsScreenAwake)
+        await router.showLibrary()
+        #expect(await activity.busyDirs().isEmpty)
+        #expect(await !activity.holdsScreenAwake)
+    }
+
+    @Test func thePosterIsAJPEGAtMost480PixelsWide() async throws {
+        let (p, _) = provider()
+        let jpeg = try #require(try await p.poster(of: "id-a"))
+        let info = try #require(LinkFixtures.imageInfo(jpeg))
+        #expect(info.type == "public.jpeg")
+        #expect(info.width == 480)
+        #expect(info.height == 270)
+        let listed = try #require(try await p.projects().first { $0.id == "id-a" }?.poster)
+        #expect(listed == PosterInfo(bytes: Int64(jpeg.count), sha256: FileHash.sha256(of: jpeg)))
+        let calls = backend.posterCalls
+        _ = try await p.poster(of: "id-a")
+        #expect(backend.posterCalls == calls, "the PNG and the JPEG are cached")
+    }
+
+    @Test func openFileReadsFromAnOffsetAndRefusesUnsentPaths() async throws {
+        let (p, _) = provider()
+        let reader = try await p.openFile(project: "id-a", path: "tracks/screen-000.mov", offset: 199_990)
+        let tail = try await reader.read(upTo: 100)
+        await reader.close()
+        #expect(tail == LinkFixtures.bytes(200_000, seed: 1).suffix(10))
+        for bad in ["../x", ".DS_Store", "tracks/.hidden", "thumbs/strip.png", "missing.mov", "/etc/hosts"] {
+            await #expect(throws: ProviderError.notFound) {
+                _ = try await p.openFile(project: "id-a", path: bad, offset: 0)
+            }
+        }
+    }
+
+    @Test func doneMarksTheProjectOnYourMacUntilItChanges() async throws {
+        let log = ActivityLog()
+        let (p, _) = provider(log: log)
+        let rev = Rev.compute(try await p.files(of: "id-a"))
+        try await p.markDone(project: "id-a", rev: rev)
+        #expect(OnMacMarker.read(a)?.rev == rev)
+        #expect(log.all.contains(.copied(title: "A")))
+        #expect(log.all.contains(.markersChanged))
+        #expect(
+            FileManager.default.fileExists(atPath: a.appendingPathComponent("project.json").path),
+            "never deletes")
+
+        _ = await p.warm()
+        #expect(OnMacMarker.exists(a), "unchanged: the marker stays")
+
+        try Data(#"{"schema_version":1,"id":"id-a","title":"Edited"}"#.utf8)
+            .write(to: a.appendingPathComponent("project.json"))
+        let before = log.all.count
+        _ = await p.warm()
+        #expect(!OnMacMarker.exists(a), "the Mac's copy is older now")
+        #expect(log.all.dropFirst(before).contains(.markersChanged))
+    }
+}
