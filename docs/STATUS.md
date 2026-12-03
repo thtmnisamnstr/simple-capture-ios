@@ -35,7 +35,7 @@ then M1-M8 with docs/MANUAL_TEST.md, then D6/M9 and D7/M10 once merged, then M11
 pass; P3 and P5 are yours, steps in the desktop STATUS), D4.1-D4.3 (SimpleCaptureKit, the link and
 the `sc-companion link` helper with its Rust wrapper), D5.1-D5.3, D7.1, the D7.2 helper half
 (`transcribe`, `locales`; the hand run with a real model is yours) and the yanked-crate fix. The
-iOS engine pin is desktop main 50c5198. **D2.1 #17 waits for your approval of the SPEC wording
+iOS engine pin is desktop main de561db. **D2.1 #17 waits for your approval of the SPEC wording
 (★ Gate D2).** Not started, because they wait on Gate D3 (P3) or on you: D6 (bundling the helper
 into the Mac app and the Mac's "Copy from iPhone or iPad" sheet), D7.3 (captions in the Mac
 editor), D8, D9.
@@ -140,6 +140,7 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.3 Store text and screenshots: appstore/ios metadata and check.py (no screen-recording claim); `just store-shots` writes 6.9-inch and 13-inch PNGs
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
 - [ ] M12 iCloud outbox (optional)
+- [x] SR.2 Copy to and from the Mac, projects and exports (ADR-059, desktop ADR-074 #24 and D6 #25): engine pin de561db; `LinkServiceLoopbackTests.aMacSendsAndFetchesProjectsAndExports` (export listed and pulled; export pushed twice, second `already`; own project `already`; edited copy lands with a fresh id), `a_project_from_the_mac_lands_once`, `ExportsFolderTests`, `ExportsUITests`, `LinkUITests` pass
 - [x] SR.1 Screen recording (owner request 2026-12-03, ADR-058): `just test-rust` (screen case, mirror), `BroadcastImportTests`/`BroadcastGeometryTests`/`ScreenRecordingChoicesTests` (20 unit tests pass), `ScreenRecordUITests` (2 UI tests incl. audit pass); broadcast on a device is a gate item
 
 ## ★ Gates

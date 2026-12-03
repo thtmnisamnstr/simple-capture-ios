@@ -11,6 +11,14 @@ nonisolated protocol LibraryBackend: Sendable {
     func trash(name: String) async throws
     /// `poster`: the path of the poster PNG.
     func poster(name: String) async throws -> String
+    /// `library_land`: moves a project a Mac sent into the Library (ADR-059).
+    func land(staged: String, name: String) async throws -> LibraryLandResult
+}
+
+extension LibraryBackend {
+    func land(staged: String, name: String) async throws -> LibraryLandResult {
+        throw CocoaError(.featureUnsupported)
+    }
 }
 
 nonisolated struct EngineLibraryBackend: LibraryBackend {
@@ -29,6 +37,12 @@ nonisolated struct EngineLibraryBackend: LibraryBackend {
 
     func trash(name: String) async throws {
         _ = try await client.app("library_trash", argsJSON: EngineArgs.libraryTrash(name: name))
+    }
+
+    func land(staged: String, name: String) async throws -> LibraryLandResult {
+        let data = try await client.app(
+            "library_land", argsJSON: EngineArgs.libraryLand(staged: staged, name: name))
+        return try EngineJSON.decode(LibraryLandResult.self, from: data)
     }
 
     func poster(name: String) async throws -> String {

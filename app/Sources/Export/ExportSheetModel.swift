@@ -408,7 +408,7 @@ final class ExportSheetModel {
                 let kept = try ExportsFolder(url: dir).adopt(url)
                 outputURL = nil
                 phase = .finished(
-                    "Saved \u{201C}\(kept.lastPathComponent)\u{201D} for your Mac. On the Mac, open Copy from "
+                    "Saved \u{201C}\(kept.lastPathComponent)\u{201D} for your Mac. On the Mac, open Copy with "
                         + "iPhone or iPad. It is also in Exports.")
             } catch {
                 removeOutput()

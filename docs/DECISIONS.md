@@ -1938,7 +1938,8 @@ replaces or fills in.
 
 ## ADR-059: Copy to and from the Mac, for projects and exports (phone side)
 
-- **Status:** Accepted (2026-12-03), in progress. Extends docs/PLAN.md D.7/D.8 "Copy to Mac" and
+- **Status:** Accepted (2026-12-03); phone side done at engine pin de561db (desktop ADR-074, PR
+  #24), Mac side in desktop PR #25 (D6, ADR-075). Extends docs/PLAN.md D.7/D.8 "Copy to Mac" and
   G.5 (the Mac only pulls projects). Owner request (2026-12-03): "The copy to Mac functionality
   needs to work both ways export to Mac and import from Mac, and it needs to work for entire
   projects as well as exports."
@@ -1958,5 +1959,7 @@ replaces or fills in.
 - **Alternatives:** keeping every export (storage grows unseen); sending exports to the Mac from
   Photos (needs full Photos read access); a share-sheet AirDrop only (no projects, and no Mac
   → phone path inside the app).
-- **Consequences:** Until the desktop side merges, Exports holds only Mac-destination exports and
-  the Mac cannot fetch them through the app; Files and AirDrop still work.
+- **Consequences:** Pushes are staged in `Documents/.sc-incoming/from-mac/` (same volume, so
+  landing is a rename; the Library skips that folder). The phone receives only while Copy to Mac
+  is on and the app is in front, like pulls. Real Wi-Fi, Bonjour and the Mac app's sheet are
+  Gate D6 items (desktop MANUAL_TEST DL13–DL15, phone MANUAL_TEST below).

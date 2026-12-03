@@ -408,6 +408,14 @@ proven only against a test client over loopback in the simulator.
 17. Over a USB cable with Wi-Fi off on both (expected to work, not promised): repeat step 10 and note
     the result.
 
+Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from desktop D6):
+
+- B1. On the phone, export a project with destination Mac. Expected: "Saved … for your Mac"; the file is in Library › Exports. On the Mac, the device's Videos list shows it; Copy to Mac, then Save, gives the same video.
+- B2. On the Mac, Send a video… to the phone. Expected: the phone's Copy to Mac status says it arrived; Library › Exports lists it; Save to Photos puts it in Photos and it plays; Share works.
+- B3. Send the same video again. Expected: the Mac says it is already on your iPhone; Exports has no duplicate.
+- B4. On the Mac, send a project to the phone. Expected: it appears in the phone's Library and opens, plays and exports. Send it again: already there. Edit it on the Mac and send again: a second copy appears; the first is unchanged.
+- B5. Send a project that came from this phone back to it unchanged. Expected: "already here", no duplicate.
+
 ## Captions (M10)
 
 Device: an iPhone or iPad on iOS 26 or later, debug or release build, no `SC_CAPTIONS_FAKE`.

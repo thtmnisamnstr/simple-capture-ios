@@ -154,6 +154,85 @@ struct LinkServiceLoopbackTests {
         #expect(service.port == nil && service.status == .off)
     }
 
+    /// ADR-059 / desktop ADR-074: both ways. The Mac lists and pulls an export kept on the phone,
+    /// sends an export (twice: the second is `already`), sends back the phone's own project
+    /// (`already`) and an edited copy of it, which lands with a fresh id.
+    @Test func aMacSendsAndFetchesProjectsAndExports() async throws {
+        let env = try EngineTestEnvironment()
+        defer { env.remove() }
+        let demoDir = URL(fileURLWithPath: try await env.makeDemo(seconds: 2))
+        let center = NotificationCenter()
+        let service = makeService(env, idle: IdleTimer(), center: center)
+        defer {
+            service.stop(center: center)
+            try? LinkKeyStore(account: service.options.keyAccount).delete()
+        }
+        try service.pair(codeText: Self.code.text)
+        await service.settle()
+        let paired = try await LinkClient.pair(
+            at: try endpoint(service), code: Self.code, options: Self.clientOptions
+        ) { _ in }
+        try await LinkFixtures.waitUntil("normal mode") {
+            service.status == .listening && service.port != nil
+        }
+        let client = try await LinkClient.connect(
+            to: try endpoint(service), key: paired.key, options: Self.clientOptions)
+        defer { Task { await client.close() } }
+
+        // Phone → Mac: an export kept for the Mac.
+        let kept = service.exportsFolder.url.appendingPathComponent("Clip for Mac.mp4")
+        try Data((0..<5000).map { UInt8($0 % 251) }).write(to: kept)
+        let listed = try await client.exports()
+        #expect(listed.map(\.id) == ["Clip for Mac.mp4"])
+        let macFolder = env.paths.tmp.appendingPathComponent("mac-downloads", isDirectory: true)
+        try FileManager.default.createDirectory(at: macFolder, withIntermediateDirectories: true)
+        let pulled = try await client.pullExport(id: "Clip for Mac.mp4", to: macFolder)
+        #expect(try Data(contentsOf: pulled) == Data(contentsOf: kept))
+
+        // Mac → phone: an export, twice.
+        let video = env.paths.tmp.appendingPathComponent("From Mac.mp4")
+        try Data((0..<9000).map { UInt8($0 % 13) }).write(to: video)
+        let first = try await client.push(kind: .export, source: video)
+        #expect(first == LandResult(name: "From Mac.mp4", already: false))
+        #expect(
+            try Data(contentsOf: service.exportsFolder.url.appendingPathComponent("From Mac.mp4"))
+                == Data(contentsOf: video))
+        let second = try await client.push(kind: .export, source: video)
+        #expect(second.already)
+        try await LinkFixtures.waitUntil("received status") {
+            if case .received(_, false, true) = service.status { true } else { false }
+        }
+
+        // Mac → phone: the phone's own project comes back unchanged, then an edited copy.
+        let same = try await client.push(kind: .project, source: demoDir)
+        #expect(same.already)
+        let edited = env.paths.tmp.appendingPathComponent(
+            "mac/\(demoDir.lastPathComponent)", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: edited.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: demoDir, to: edited)
+        let jsonURL = edited.appendingPathComponent("project.json")
+        var json = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: jsonURL)) as? [String: Any])
+        json["title"] = "Edited on the Mac"
+        try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted]).write(to: jsonURL)
+        let landed = try await client.push(kind: .project, source: edited)
+        #expect(!landed.already)
+        #expect(landed.name != demoDir.lastPathComponent)
+        let library = try await EngineLibraryBackend(client: env.client).library()
+        #expect(library.items.count == 2)
+        let copy = try #require(library.items.first { $0.title == "Edited on the Mac" })
+        #expect(
+            LibraryProjectProvider.projectID(URL(fileURLWithPath: copy.dir))
+                != LibraryProjectProvider.projectID(demoDir))
+        try await LinkFixtures.waitUntil("project received") {
+            if case .received(_, true, false) = service.status { true } else { false }
+        }
+        #expect(LinkService.displayName("2026-12-01 09.30.00 Walk.sc") == "Walk")
+        #expect(LinkService.displayName("Walk 2.sc") == "Walk 2")
+        #expect(LinkService.displayName("clip.mp4") == "clip.mp4")
+    }
+
     @Test func aProjectOpenInTheEditorIsBusy() async throws {
         let env = try EngineTestEnvironment()
         defer { env.remove() }

@@ -21,7 +21,7 @@ struct ExportsScreen: View {
                         Label("No Exports Here", systemImage: "tray")
                     } description: {
                         Text(
-                            "Export a project with Save to Mac, or send a video from simple-capture on your Mac, "
+                            "Export a project to Mac, or send a video from simple-capture on your Mac, "
                                 + "and it appears here.")
                     }
                     .accessibilityIdentifier("exports.empty")

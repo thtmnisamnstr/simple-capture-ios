@@ -16,6 +16,10 @@ nonisolated enum EngineArgs {
         try EngineJSON.args(["name": name, "title": title])
     }
 
+    static func libraryLand(staged: String, name: String) throws -> String {
+        try EngineJSON.args(["staged": staged, "name": name])
+    }
+
     static func libraryTrash(name: String) throws -> String {
         try EngineJSON.args(["name": name])
     }

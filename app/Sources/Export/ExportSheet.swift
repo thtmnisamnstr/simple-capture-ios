@@ -298,8 +298,8 @@ private struct ExportForm: View {
                     Text("Name tokens: {title} {date} {time} {size} {fps} {format}")
                 } else if case .mac = model.destination {
                     Text(
-                        "Kept in this device's Exports for your Mac to copy with Copy from iPhone or iPad. "
-                            + "Turn on Copy to Mac in Settings.")
+                        "Kept in this device's Exports. On your Mac, open Copy with iPhone or iPad to copy it; "
+                            + "Copy to Mac must be on in Settings.")
                 }
             }
 

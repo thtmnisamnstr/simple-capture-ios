@@ -22,8 +22,8 @@ struct CopyToMacScreen: View {
                 .accessibilityIdentifier("link-enabled")
             } footer: {
                 Text(
-                    "Copy recordings to simple-capture on your own Mac over your Wi-Fi network. Nothing goes to "
-                        + "the internet. The first time you turn this on, iOS asks whether simple-capture may find "
+                    "Copy projects and exported videos between this device and simple-capture on your own "
+                        + "Mac, either way, over your Wi-Fi network. Nothing goes to the internet. The first time you turn this on, iOS asks whether simple-capture may find "
                         + "devices on your local network.")
             }
 
@@ -132,8 +132,9 @@ struct CopyToMacScreen: View {
             Text("Paired Macs")
         } footer: {
             Text(
-                "On your Mac, open simple-capture and choose to copy from an iPhone or iPad; then tap Pair a Mac "
-                    + "and scan the code it shows. Keep simple-capture open on this device while copying.")
+                "On your Mac, open simple-capture and choose Copy with iPhone or iPad; then tap Pair a Mac and "
+                    + "scan the code it shows. Keep simple-capture open on this device while copying. Projects "
+                    + "your Mac sends appear in the Library, and videos in Exports.")
         }
     }
 

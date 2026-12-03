@@ -28,6 +28,8 @@ final class LinkService {
         case preparing(title: String)
         case sending(title: String)
         case copied(title: String)
+        /// The Mac sent a project or an export (ADR-059).
+        case received(name: String, project: Bool, already: Bool)
         /// The app is not active; the listener is stopped until it is.
         case paused
         case failed(String)
@@ -66,6 +68,10 @@ final class LinkService {
 
     let options: Options
     let provider: LibraryProjectProvider
+    /// Exports served to the Mac and received from it, and projects received (ADR-059).
+    let exportsFolder: ExportsFolder
+    private let receiver: PhoneLinkReceiver
+    private let stagingRoot: URL
     private let keys: LinkKeyStore
     private let peers: LinkPeerFile
     private let defaults: UserDefaults
@@ -109,6 +115,10 @@ final class LinkService {
         let sink = ActivitySink()
         provider = LibraryProjectProvider(
             backend: backend, activity: activity, cache: cache, onActivity: { a in sink.send(a) })
+        exportsFolder = ExportsFolder(projects: paths.projects)
+        receiver = PhoneLinkReceiver(backend: backend, exports: exportsFolder, projects: paths.projects)
+        stagingRoot = paths.projects.appendingPathComponent(".sc-incoming", isDirectory: true)
+            .appendingPathComponent("from-mac", isDirectory: true)
         sink.target = self
     }
 
@@ -275,8 +285,11 @@ final class LinkService {
             deviceID: deviceID, deviceName: LinkDeviceDescription.name(),
             model: LinkDeviceDescription.model(),
             app: "simple-capture \(AppModel.appVersion)")
+        exportsFolder.ensure()
         let new = LinkServer(
-            provider: provider, device: device,
+            provider: provider, exports: DirectoryExportProvider(folder: exportsFolder.url),
+            receiver: receiver,
+            stagingRoot: stagingRoot, device: device,
             configuration: .init(
                 mode: wanted, linkKey: key, port: options.port, advertise: options.advertise,
                 loopbackOnly: options.loopbackOnly))
@@ -324,6 +337,7 @@ final class LinkService {
             record("disconnected")
             setConnected(false)
             if case .copied = status {
+            } else if case .received = status {
             } else {
                 status = idleStatus
             }
@@ -337,9 +351,22 @@ final class LinkService {
             apply()
         case .markedDone:
             record("done")
+        case .received(let kind, let name, let already):
+            record(kind == .project ? "received project" : "received export")
+            status = .received(name: Self.displayName(name), project: kind == .project, already: already)
+            if kind == .project, !already { EngineEventHub.shared.deliver(.libraryChanged) }
         case .failed(let message):
             status = .failed(Self.failureText(message))
         }
+    }
+
+    /// A received item's name as people read it: a project folder `2026-12-01 09.30.00 Walk.sc`
+    /// reads "Walk"; an export keeps its file name.
+    nonisolated static func displayName(_ name: String) -> String {
+        guard name.hasSuffix(".sc") else { return name }
+        let stem = String(name.dropLast(3))
+        let dated = stem.range(of: #"^\d{4}-\d{2}-\d{2} \d{2}\.\d{2}\.\d{2} "#, options: .regularExpression)
+        return dated.map { String(stem[$0.upperBound...]) } ?? stem
     }
 
     /// Provider activity, on the main actor.
@@ -456,12 +483,18 @@ extension LinkService.Status {
         switch self {
         case .off: "Off"
         case .starting: "Starting…"
-        case .listening: "Ready. Open simple-capture on your Mac to copy recordings."
+        case .listening: "Ready. On your Mac, open Copy with iPhone or iPad to copy projects and videos."
         case .pairing(let name): "Waiting for \(name). Keep this screen open."
         case .connected: "Connected to your Mac."
         case .preparing(let title): "Preparing “\(title)”…"
         case .sending(let title): "Copying “\(title)” to your Mac…"
         case .copied(let title): "“\(title)” is on your Mac."
+        case .received(let name, let project, let already):
+            already
+                ? "“\(name)” was already here."
+                : project
+                    ? "“\(name)” arrived from your Mac. It is in the Library."
+                    : "“\(name)” arrived from your Mac. It is in Exports."
         case .paused: "Paused while simple-capture is in the background."
         case .failed(let message): message
         }
@@ -474,6 +507,7 @@ extension LinkService.Status {
         case .pairing: "qrcode.viewfinder"
         case .connected, .preparing, .sending: "laptopcomputer.and.arrow.down"
         case .copied: "checkmark.circle"
+        case .received: "tray.and.arrow.down"
         case .paused: "pause.circle"
         case .failed: "exclamationmark.triangle"
         }
