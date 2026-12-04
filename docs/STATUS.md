@@ -38,7 +38,7 @@ the `sc-companion link` helper with its Rust wrapper), D5.1-D5.3, D7.1, the D7.2
 exports and push both ways (#24, ADR-074) and D6 (#25, ADR-075: the helper bundled, and the Mac
 Library's "Copy with iPhone or iPad…" and "Send to iPhone or iPad…"; D6.4's wording waits on #17;
 the desktop STATUS carries "RELEASE HOLD: device link in progress" until Gate D6). The iOS engine
-pin is desktop main f924ee6. **D2.1 #17 waits for your approval of the SPEC wording (★ Gate
+pin is desktop main cacb958. **D2.1 #17 waits for your approval of the SPEC wording (★ Gate
 D2).** Not started: D7.3 (captions in the Mac editor), D8, D9.
 
 **Copy to and from the Mac (2026-12-03, ADR-059):** the phone serves its Exports (Export →
