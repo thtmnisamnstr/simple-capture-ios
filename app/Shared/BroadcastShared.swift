@@ -109,3 +109,20 @@ nonisolated struct BroadcastManifest: Codable, Equatable, Sendable {
     var tracks: [String: Track] = [:]
     var error: String?
 }
+
+extension BroadcastShared {
+    /// A screen recording is running now (a manifest in `recording` touched recently). Used by
+    /// the Control Center control, which has no `BroadcastInbox` (ADR-064).
+    static func isRecordingNow(now: Date = Date()) -> Bool {
+        guard let container = containerURL() else { return false }
+        let root = container.appendingPathComponent(inboxName, isDirectory: true)
+        let dirs =
+            (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        return dirs.contains { dir in
+            guard
+                let m = try? read(BroadcastManifest.self, from: dir.appendingPathComponent(manifestName))
+            else { return false }
+            return m.state == .recording && now.timeIntervalSince(m.touchedAt) <= staleAfterS
+        }
+    }
+}

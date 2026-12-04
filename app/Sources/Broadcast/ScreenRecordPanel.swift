@@ -91,6 +91,13 @@ struct ScreenRecordPanel: View {
             }
         }
         .task(id: cameraKey) { await syncLiveCamera() }
+        .task {
+            // The Record control or the Live Activity's Stop: the system sheet at once.
+            if ControlRequests.shared.takeOpenSheet() {
+                try? await Task.sleep(for: .milliseconds(400))
+                if live != nil { picker.open() } else { start() }
+            }
+        }
         .sensoryFeedback(trigger: live?.manifest.id) { old, new in
             new != nil && old == nil ? .start : nil
         }

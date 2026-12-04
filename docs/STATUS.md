@@ -147,6 +147,7 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.3 Store text and screenshots: appstore/ios metadata and check.py (no screen-recording claim); `just store-shots` writes 6.9-inch and 13-inch PNGs
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
 - [ ] M12 iCloud outbox (optional)
+- [x] SR.7 Record control, Live Activities, Handoff (ADR-064): widget extension (control + Live Activity), `simplecapture://record`, Handoff advertise/continue; `ControlRequestsTests`, `HandoffTests` pass; device checks CH1-CH6
 - [x] SR.6 Review fixes (ADR-063): never interrupt, transfers survive and cancel, AirDropped pairing codes and Paste, Send sheet with AirDrop, search and sort, Quick Actions, haptics and announcements, Quick Look Exports; 506 unit tests and the affected UI suites pass
 - [x] SR.5 AirDrop and the share sheet (ADR-062): `.sc` package type, Share…/Send to Device…, opening AirDropped projects and videos, arrival notice; QR pairing removed (typed codes only); `IncomingDocumentsTests`, `SendToDeviceUITests` and the link UI tests pass
 - [x] SR.4 Your Devices: every paired iPhone, iPad and Mac copies with every other (ADR-061, desktop ADR-076 #26): `DeviceLinksTests` (pairing both ways with a typed code, fetch and send both directions, wrong code), `LinkUITests`, `SettingsUITests`, audits pass
@@ -193,7 +194,8 @@ Export (1.65×) and Decode (677 fps) all still PASS.
    usage string was added; if Generate prompts or fails on your device, add
    NSSpeechRecognitionUsageDescription (manual test CAP-2).
 
-7. **Deeper system integration (D.7 lists these as non-goals; say which you want):** App Intents
+7. **Deeper system integration — answered 2026-12-03:** control, Dynamic Island and Handoff built
+   (ADR-064); no Shortcuts/Siri, no Photos share entry. Original question: App Intents
    and Shortcuts/Siri ("Open Record", "Send latest to Mac"), a Control Center control and Lock
    Screen/Action button entry for Record, a Live Activity (Dynamic Island) while recording or
    copying, a Share extension ("Edit in simple-capture" from Photos), and Handoff "Continue on

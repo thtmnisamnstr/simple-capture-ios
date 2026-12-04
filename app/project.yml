@@ -46,7 +46,9 @@ targets:
         excludes:
           - "Info.plist"
           - "*.entitlements"
-      - path: Shared
+      - path: Shared/BroadcastShared.swift
+      - path: Shared/BroadcastTake.swift
+      - path: Shared/LiveActivityAttributes.swift
       - path: Sources/Capture/TrackWriter.swift
       - path: Sources/Capture/SampleBuffers.swift
       - path: Sources/Capture/AudioGapFiller.swift
@@ -74,6 +76,41 @@ targets:
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
         APPLICATION_EXTENSION_API_ONLY: "YES"
         SKIP_INSTALL: "YES"
+  SimpleCaptureWidgets:
+    # The Record control (Control Center, Lock Screen, Action button) and the Live Activity
+    # (ADR-064).
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+      - path: Shared/BroadcastShared.swift
+      - path: Shared/LiveActivityAttributes.swift
+      - path: Shared/RecordControlIntent.swift
+    entitlements:
+      path: Widgets/SimpleCaptureWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.simplecapture.desktop
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: simple-capture
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.simplecapture.desktop.widgets
+        PRODUCT_NAME: SimpleCaptureWidgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: WIDGET_EXTENSION
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        SKIP_INSTALL: "YES"
   SimpleCapture:
     type: application
     platform: iOS
@@ -91,6 +128,9 @@ targets:
         link: true
         embed: false
       - target: SimpleCaptureBroadcast
+        embed: true
+        codeSign: true
+      - target: SimpleCaptureWidgets
         embed: true
         codeSign: true
       - framework: ../build/ScMobile.xcframework
@@ -125,6 +165,13 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        NSSupportsLiveActivities: true
+        NSUserActivityTypes:
+          - com.simplecapture.project
+        CFBundleURLTypes:
+          - CFBundleURLName: com.simplecapture.desktop
+            CFBundleURLSchemes:
+              - simplecapture
         UIApplicationShortcutItems:
           - UIApplicationShortcutItemType: com.simplecapture.record-screen
             UIApplicationShortcutItemTitle: Record Screen

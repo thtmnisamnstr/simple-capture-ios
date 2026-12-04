@@ -33,6 +33,17 @@ struct EditorScreen: View {
     }
 
     private var regular: Bool { sizeClass == .regular }
+
+    /// The open project for Handoff (ADR-064).
+    private var handoffInfo: Handoff.Info? {
+        guard model.phase == .ready, let link = app.link,
+            let id = LibraryProjectProvider.projectID(URL(fileURLWithPath: projectDir))
+        else { return nil }
+        let me = link.ownIdentity
+        return Handoff.Info(
+            projectID: id, folder: (projectDir as NSString).lastPathComponent, title: model.title,
+            deviceID: me.deviceID, deviceName: me.deviceName)
+    }
     /// A phone in landscape: everything must fit in about 400 points of height.
     private var shortWindow: Bool { verticalSizeClass == .compact }
 
@@ -64,6 +75,14 @@ struct EditorScreen: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .task { await model.open() }
+        .userActivity(Handoff.activityType, isActive: handoffInfo != nil) { activity in
+            guard let info = handoffInfo else { return }
+            activity.title = info.title
+            activity.userInfo = info.userInfo
+            activity.isEligibleForHandoff = true
+            activity.isEligibleForSearch = false
+            activity.isEligibleForPublicIndexing = false
+        }
         .onDisappear { Task { await model.close() } }
         .onChange(of: model.selection) { _, selection in openToolForSelection(selection) }
         .onChange(of: model.phase) { _, phase in

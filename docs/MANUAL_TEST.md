@@ -453,6 +453,15 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - RF12. iPad with Files in Split View: drag a video onto the Library (it imports), drag a project card into Files (one `.sc` item), drag an Exports row into Mail.
 - RF10. VoiceOver: starting, saving and exporting are announced; Exports rows read as buttons and open Quick Look.
 
+## Control, Dynamic Island, Handoff (ADR-064)
+
+- CH1. Control Center › + › add simple-capture's Record Screen. Tap it: simple-capture opens on Record with the system sheet up; Start Broadcast records. While recording, the control reads Stop Recording; tapping it opens the sheet with Stop Broadcast.
+- CH2. iPhone with an Action button: Settings › Action Button › Controls › Record Screen. Press it: as CH1.
+- CH3. Start a screen recording: the Dynamic Island shows a red dot and the time; long-press shows Stop, which opens the sheet. After stopping it reads "Screen recording saved" (or disappears when you open the app).
+- CH4. Copy Here a large project from a paired device: the Dynamic Island shows the copy and its percent until it finishes.
+- CH5. Open a project in the iPhone editor with the Mac nearby (same Apple ID, Handoff on): the Mac's Dock shows simple-capture's Handoff icon; clicking it opens the project on the Mac (copied over Your Devices if the Mac did not have it). Then the other way: open a project on the Mac, continue on the iPhone from the app switcher.
+- CH6. Handoff from a device that is not paired: "Pair <device> in Your Devices to continue its projects here."
+
 ## Captions (M10)
 
 Device: an iPhone or iPad on iOS 26 or later, debug or release build, no `SC_CAPTIONS_FAKE`.

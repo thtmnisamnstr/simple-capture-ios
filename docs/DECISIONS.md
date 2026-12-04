@@ -2110,3 +2110,38 @@ replaces or fills in.
 - **Consequences:** Widgets, Live Activities, Control Center controls, App Intents/Shortcuts, a
   Share extension and Handoff are D.7 non-goals or need entitlements: listed for the owner in
   docs/STATUS.md "Questions for the owner".
+
+## ADR-064: Record control, Live Activities and Handoff
+
+- **Status:** Accepted (2026-12-03). Owner (answering STATUS question 7): no Shortcuts or Siri,
+  no Photos share entry; yes to "a Control Center and/or Action button entry for record (and
+  … for stop)", "a Dynamic Island timer while recording and copying between devices", and
+  "continue on Mac". Replaces D.7's "widgets, Live Activities … do not build" for these three.
+- **Context:** iOS starts and stops a system screen recording only from its own sheet, so a
+  control cannot record by itself; it can open simple-capture with the sheet already up. Live
+  Activities start only from the app in front. Handoff needs the same Team ID on both apps and
+  an activity type in NSUserActivityTypes; no entitlement.
+- **Evidence:** `ControlRequestsTests`, `HandoffTests`; the signed device build registers the new
+  extension.
+- **Decision:**
+  - New target `SimpleCaptureWidgets` (`com.simplecapture.desktop.widgets`, App Group
+    `group.com.simplecapture.desktop` to read whether a recording runs): a `ControlWidget`
+    "Record Screen" (shows "Stop Recording" while a recording runs; available in Control Center,
+    the Lock Screen and on the Action button) whose `OpenRecordIntent` (not discoverable, so not
+    in Shortcuts) opens Record and brings up the system sheet — Start Broadcast, or Stop
+    Broadcast while recording. The same happens for `simplecapture://record`.
+  - A Live Activity (`NSSupportsLiveActivities`): while a screen recording runs, a red dot and
+    the running time in the Dynamic Island with Stop (opens the sheet); the extension turns it
+    into "Screen recording saved" when the recording ends (and the app ends it when it next comes
+    to the front). While a copy runs between devices, its title and progress.
+  - Handoff: the editor advertises `com.simplecapture.project` with `project_id`, `folder`,
+    `title`, `device_id` and `device_name`; continuing opens the local project with that id, or
+    copies it from the advertising device when it is paired both ways (turning copying on and
+    browsing for up to ten seconds), or says "Pair <device> in Your Devices to continue its
+    projects here." The Mac implements the same contract (desktop Handoff ADR).
+- **Alternatives:** a toggle control that starts the broadcast (impossible); App Shortcuts (owner
+  declined).
+- **Consequences:** The widget extension is a new App ID with the App Group (automatic signing
+  registers it); the Mac App Store profile regeneration noted in ADR-058 covers the group.
+  Control, Dynamic Island and Handoff are device checks (MANUAL_TEST "Control, Dynamic Island,
+  Handoff").

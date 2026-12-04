@@ -1,3 +1,4 @@
+import ActivityKit
 import CoreMedia
 import Foundation
 import ReplayKit
@@ -55,6 +56,26 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
         let manifest = take?.finish()
         take = nil
         if manifest?.state == .finished { Self.notifySaved() }
+        Self.endLiveActivity(saved: manifest?.state == .finished)
+    }
+
+    /// Turns the Dynamic Island's timer into "Screen recording saved" (ADR-064). The app also
+    /// ends it when it next comes to the front, in case iOS does not let an extension do this.
+    private static func endLiveActivity(saved: Bool) {
+        let sem = DispatchSemaphore(value: 0)
+        Task {
+            for a in Activity<SimpleCaptureActivityAttributes>.activities
+            where a.attributes.kind == .recording {
+                let state = SimpleCaptureActivityAttributes.ContentState(
+                    title: saved ? "Screen recording saved" : "Screen recording stopped",
+                    startedAt: a.content.state.startedAt, progress: nil, finished: true)
+                await a.end(
+                    .init(state: state, staleDate: nil),
+                    dismissalPolicy: .after(Date().addingTimeInterval(300)))
+            }
+            sem.signal()
+        }
+        _ = sem.wait(timeout: .now() + 1)
     }
 
     /// "Screen recording saved": tapping it opens simple-capture, which imports the recording

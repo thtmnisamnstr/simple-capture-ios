@@ -51,6 +51,11 @@ private struct RootNavigation: View {
             }
         }
         .onOpenURL { url in Task { await app.openIncoming(url) } }
+        .onContinueUserActivity(Handoff.activityType) { activity in
+            if let info = Handoff.Info(userInfo: activity.userInfo) {
+                Task { await app.continueHandoff(info) }
+            }
+        }
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             if let name = ProjectIndex.folderName(from: activity) {
                 router.openEditor(app.paths.projects.appendingPathComponent(name).path)

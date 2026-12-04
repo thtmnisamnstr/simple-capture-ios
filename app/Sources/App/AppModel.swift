@@ -123,6 +123,47 @@ final class AppModel {
 
     func dismissReceivedNotice() { receivedNoticeVisible = false }
 
+    /// Continues a project from another device (Handoff, ADR-064).
+    func continueHandoff(_ info: Handoff.Info) async {
+        guard let link, let links = deviceLinks else { return }
+        let items = (try? await library().items) ?? []
+        let local = items.map {
+            (dir: $0.dir, projectID: LibraryProjectProvider.projectID(URL(fileURLWithPath: $0.dir)))
+        }
+        switch Handoff.plan(info, localDirs: local, peers: link.macs) {
+        case .open(let dir):
+            router.openEditor(dir)
+        case .pairFirst(let name):
+            openedMessage = "Pair \(name) in Your Devices to continue its projects here."
+        case .copy(let peer):
+            if !link.enabled { link.setEnabled(true) }
+            links.startBrowsing()
+            defer { links.stopBrowsing() }
+            for _ in 0..<20 where links.online(peer) == nil { try? await Task.sleep(for: .milliseconds(500)) }
+            do {
+                let session = try await links.connect(to: peer)
+                await session.reload()
+                guard let p = session.projects.first(where: { $0.id == info.projectID }) else {
+                    openedMessage = "\u{201C}\(info.title)\u{201D} isn't on \(info.deviceName) any more."
+                    links.release(session)
+                    return
+                }
+                await session.get(p)
+                links.release(session)
+                let after = (try? await library().items) ?? []
+                if let landed = after.first(where: {
+                    LibraryProjectProvider.projectID(URL(fileURLWithPath: $0.dir)) == info.projectID
+                }) {
+                    router.openEditor(landed.dir)
+                } else if case .failed(let why) = session.activity {
+                    openedMessage = why
+                }
+            } catch {
+                openedMessage = PeerSession.describe(error)
+            }
+        }
+    }
+
     /// A pairing code AirDropped from another device (ADR-063): start pairing with it.
     private func openPairingCode(_ url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
@@ -146,6 +187,7 @@ final class AppModel {
 
     /// A project or video handed over by AirDrop, Files or the share sheet (ADR-062).
     func openIncoming(_ url: URL) async {
+        if ControlRequests.shared.handle(url) { return }
         guard client != nil else { return }
         if url.pathExtension.lowercased() == PairingCodeFile.fileExtension {
             openPairingCode(url)

@@ -182,6 +182,11 @@ final class DeviceLinks {
             Task { await session.close() }
         }
         let busy = sessions.contains(where: \.isBusy)
+        if let s = busySessions.first, let text = s.workingText {
+            LiveActivities.shared.copying(text, fraction: s.workingFraction)
+        } else {
+            LiveActivities.shared.copyEnded()
+        }
         guard busy != awake else { return }
         awake = busy
         if busy {

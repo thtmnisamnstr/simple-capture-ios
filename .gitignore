@@ -9,4 +9,6 @@ app/Info.plist
 app/Broadcast/Info.plist
 app/*.entitlements
 app/Broadcast/*.entitlements
+app/Widgets/Info.plist
+app/Widgets/*.entitlements
 .worktrees/

@@ -74,7 +74,13 @@ final class ScreenRecordings {
     func refresh() async {
         guard let inbox else { return }
         let now = Date()
+        let wasLive = live != nil
         live = inbox.live(now: now)
+        if let started = live?.manifest.startedAt, !wasLive {
+            LiveActivities.shared.recordingStarted(at: started)
+        } else if live == nil, wasLive || UIApplication.shared.applicationState == .active {
+            LiveActivities.shared.recordingEnded()
+        }
         if let live, let t0 = live.manifest.t0HostNs {
             liveCamera?.attach(broadcastID: live.manifest.id, t0HostNs: t0)
         }
