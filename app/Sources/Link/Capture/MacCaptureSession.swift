@@ -147,6 +147,9 @@ final class MacCaptureSession {
     private var arming = false
     private var audioBegun = false
     private var previewLens: CaptureLens?
+    /// The camera's newest small picture for the Mac's preview bubble (desktop ADR-088).
+    nonisolated let previewFrames = PreviewJPEGStore()
+    private let previewQueue = DispatchQueue(label: "capture.preview.frames", qos: .utility)
 
     init(store: CaptureStore, environment: MacCaptureEnvironment) {
         self.store = store
@@ -352,6 +355,8 @@ final class MacCaptureSession {
         rec.setEventHandler { [weak self] event in
             Task { @MainActor in self?.recorderEvent(event, from: rec) }
         }
+        // While recording, the Mac's preview bubble gets its picture from the recorder's frames.
+        if r.camera != nil { rec.setTap(previewFrames) }
         let tracks: [CaptureTrackInfo]
         do {
             tracks = Self.tracks(try await source.prepare())
@@ -655,13 +660,18 @@ final class MacCaptureSession {
         guard let camera = env.makeSource(lens) as? CameraCaptureSource else { return }
         cameraSource = camera
         previewLens = lens
-        try? await camera.startPreview()
+        // Delivers frames (not only the on-screen preview), so the Mac's bubble shows the
+        // picture before recording; the recorder takes the camera over at arm.
+        if (try? await camera.prepare()) != nil {
+            try? await camera.start(sink: previewFrames, queue: previewQueue)
+        }
     }
 
     private func endPreview() async {
         guard let camera = cameraSource else { return }
         cameraSource = nil
         previewLens = nil
+        previewFrames.clear()
         await camera.endSession()
     }
 
@@ -717,6 +727,19 @@ final class MacCaptureSession {
 /// actor.
 nonisolated struct MacCaptureLink: CaptureProvider {
     let session: MacCaptureSession
+
+    /// The phone can send its camera's picture for the Mac's preview bubble (desktop ADR-088).
+    var offersPreview: Bool { true }
+
+    /// The newest picture, newer than `sinceSeq` when one comes within half a second. Frames are
+    /// as the file records them (never the mirrored selfie view), so `mirrored` is false.
+    func preview(sinceSeq: Int64?, from peer: ConnectedPeer) async throws -> CapturePreviewFrame {
+        guard let f = await session.previewFrames.frame(since: sinceSeq) else {
+            throw LinkCaptureError(.notReady, "the phone has no camera picture yet")
+        }
+        return CapturePreviewFrame(
+            seq: f.seq, jpeg: f.jpeg, width: f.width, height: f.height, mirrored: false)
+    }
 
     func hello(from peer: ConnectedPeer) async throws -> CaptureOffer {
         try await session.hello(from: peer)

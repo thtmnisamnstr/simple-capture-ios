@@ -564,6 +564,16 @@ Needs the Mac app with desktop D8 and D9 (choosing the phone in the Camera and M
 - **RC11:** a 60-minute Mic recording with the phone locked. Expected: no drift at the end (clap
   in step within a frame); it collects in reasonable time.
 
+## The phone's picture in the Mac's preview (ADR-073, desktop ADR-088)
+
+- **PV1:** Record for This Mac › Camera for Mac (front, then back). On the Mac choose the phone as
+  the camera. Expected: the Mac's preview shows the bubble with the phone's live picture
+  (a few frames a second), the right way round, same look as a Mac camera.
+- **PV2:** drag and resize the bubble on the Mac before recording; record and stop. Expected: the
+  merged camera sits where the bubble was.
+- **PV3:** turn the phone's Wi-Fi off for a moment. Expected: the Mac shows the placeholder with
+  "No picture", and the picture returns when the link does.
+
 ## Captions (M10)
 
 Device: an iPhone or iPad on iOS 26 or later, debug or release build, no `SC_CAPTIONS_FAKE`.

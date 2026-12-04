@@ -96,6 +96,22 @@ struct LinkServiceLoopbackTests {
         let hello = try await client.capHello()
         #expect(hello.mic && hello.camera == nil && hello.state == .connected)
 
+        // Desktop ADR-088: the Mac's preview bubble asks for the camera's small picture.
+        #expect(features.contains(LinkFeature.capturePreview))
+        do {
+            _ = try await client.capPreview()
+            Issue.record("no picture yet")
+        } catch LinkClientError.remote(let code, _) {
+            #expect(code == .notReady)
+        }
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xD9])
+        service.capture.previewFrames.put(jpeg: jpeg, width: 320, height: 180)
+        let first = try await client.capPreview()
+        #expect(first.jpeg == jpeg && first.width == 320 && first.height == 180 && first.mirrored != true)
+        service.capture.previewFrames.put(jpeg: jpeg, width: 320, height: 180)
+        let next = try await client.capPreview(sinceSeq: first.seq)
+        #expect(next.seq > first.seq)
+
         let session = "5eed5eed5eed5eed"
         let tracks = try await client.capArm(
             session: session, mic: true, camera: nil, title: "Talk", macProjectID: "m-1")

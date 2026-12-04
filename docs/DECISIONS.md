@@ -2489,3 +2489,27 @@ replaces or fills in.
 - **Consequences:** The Mac follows in a desktop PR: Inspector tabs Clip, Text, Camera, Frame,
   Audio; Playback and Timeline menus with the phone's command names; text, blur and devices
   icons; Damaged badges red; timeline lanes in the phone's order.
+
+## ADR-073: The camera's picture in the Mac's preview bubble
+
+- **Status:** Accepted (2026-12-04). The phone's side of desktop ADR-088.
+- **Context:** The owner asked that a phone chosen as the Mac's camera show in the Mac's
+  preview like a regular camera (as Continuity Camera did). The Mac now draws the phone
+  camera's bubble with the same look and handles, and asks the phone for a small picture
+  (`cap_preview`, feature `capture_preview`) about four times a second.
+- **Evidence:** `PreviewJPEGStoreTests` (1280×720 becomes a ≤256 KiB 320×180 JPEG; frames too
+  soon after the last are skipped; a newer picture is waited for up to half a second);
+  `aMacRecordsWithThePhoneAndPullsTheCapture` (the feature is listed; `not_ready` before a
+  picture; pictures with growing `seq` to a real `LinkClient`); 579 unit tests pass.
+- **Decision:** In Camera for Mac the camera delivers frames from the moment the mode starts
+  (not only the on-screen preview), and the recorder's tap feeds the same store while
+  recording. `PreviewJPEGStore` encodes at most five a second at ≤320 px on the long side
+  (JPEG 0.6, smaller if over 256 KiB) and keeps only the newest, in memory. The provider
+  offers the feature and answers with the newest picture, `mirrored: false` because the frames
+  are as the file records them. The full-quality recording is unchanged: it is still the
+  phone's own file, merged after Stop.
+- **Alternatives:** a placeholder only (the Mac shows one when there is no picture); streaming
+  video (more bandwidth and battery for a framing aid).
+- **Consequences:** Encoding a small JPEG five times a second costs little next to recording;
+  the camera's orientation is fixed from the start of the mode, as during a take. Device checks:
+  MANUAL_TEST "Record for This Mac" and desktop CP12–CP15.
