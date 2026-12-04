@@ -12,7 +12,7 @@ struct SettingsScreen: View {
     @AppStorage(RecordingDefaults.Keys.mode) private var mode: CameraCaptureSource.Mode = .both
     @AppStorage(RecordingDefaults.Keys.microphone) private var microphone = true
     @AppStorage(RecordingDefaults.Keys.fps) private var fps = 30
-    @AppStorage(RecordingDefaults.Keys.countdown) private var countdown = 0
+    @AppStorage(RecordingDefaults.Keys.countdown) private var countdown = 3
     @State private var storage = StorageModel()
     @State private var showLab = false
 
@@ -101,7 +101,7 @@ struct SettingsScreen: View {
             .pickerStyle(.navigationLink)
             .accessibilityIdentifier("settings-countdown")
             LabeledContent {
-                Text("1080p HD")
+                Text("Camera 1080p HD")
             } label: {
                 Label("Resolution", systemImage: "rectangle.on.rectangle")
             }
@@ -110,8 +110,9 @@ struct SettingsScreen: View {
             Text("Recording")
         } footer: {
             Text(
-                "New recordings start with these settings. With both cameras, some devices record the "
-                    + "front camera at 720p, and at 60 fps some record one camera at a time."
+                "New recordings start with these settings. Screen recordings use the screen's own "
+                    + "resolution. With both cameras, some devices record the front camera at 720p, and at "
+                    + "60 fps some record one camera at a time."
             )
         }
     }

@@ -14,7 +14,11 @@ final class RecordFlowTests: XCTestCase {
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments =
-            ["-scScreen", "record", "-scSyntheticCamera", "1", "-scRecordSource", "camera"] + extra
+            [
+                "-scScreen", "record", "-scSyntheticCamera", "1", "-scRecordSource", "camera",
+                "-recording.countdown", "0",
+            ]
+            + extra
         app.launch()
         return app
     }

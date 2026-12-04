@@ -373,6 +373,8 @@ nonisolated struct ThumbsReady: Codable, Hashable, Sendable {
     var w: Int
     var h: Int
     var ready: [Int64]
+    /// Set on `take_thumbs`: the camera take's camera track id.
+    var take: String? = nil
 }
 
 /// The `editor-media` event: peaks or thumbnails became ready for editor session `session`.
@@ -382,6 +384,8 @@ nonisolated struct EditorMedia: Codable, Hashable, Sendable {
     var peaks_per_s: Int? = nil
     var thumbs: ThumbsReady? = nil
     var camera_thumbs: ThumbsReady? = nil
+    /// One camera take's thumbnails, in the take's own time (desktop ADR-080).
+    var take_thumbs: ThumbsReady? = nil
 }
 
 /// Reply of `silences`: timeline ranges the pause finder would remove.

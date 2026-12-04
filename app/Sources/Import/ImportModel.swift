@@ -43,7 +43,7 @@ final class ImportModel {
         }
         cancelled = false
         stage = .fetching(nil)
-        UIApplication.shared.isIdleTimerDisabled = true
+        ScreenAwake.shared.set("import", true)
         let kind = ImportClassifier.kind(
             chosen: chosen,
             isScreenRecording: ImportClassifier.photosSaysScreenRecording(itemIdentifier: item.itemIdentifier)
@@ -54,7 +54,7 @@ final class ImportModel {
             var picked: PickedMovie?
             defer {
                 picked?.remove()
-                UIApplication.shared.isIdleTimerDisabled = false
+                ScreenAwake.shared.set("import", false)
             }
             do {
                 picked = try await self.fetch(item)
@@ -88,14 +88,14 @@ final class ImportModel {
         }
         cancelled = false
         stage = .fetching(nil)
-        UIApplication.shared.isIdleTimerDisabled = true
+        ScreenAwake.shared.set("import", true)
         let projects = app.paths.projects
         let tmp = app.paths.tmp.appendingPathComponent("files-import-\(UUID().uuidString)", isDirectory: true)
         task = Task { [weak self] in
             guard let self else { return }
             defer {
                 try? FileManager.default.removeItem(at: tmp)
-                UIApplication.shared.isIdleTimerDisabled = false
+                ScreenAwake.shared.set("import", false)
             }
             do {
                 let copy = try Self.copyIn(fileURL, to: tmp)

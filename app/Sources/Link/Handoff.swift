@@ -61,12 +61,23 @@ nonisolated enum Handoff {
     static func plan(_ info: Info, localDirs: [(dir: String, projectIDs: [String])], peers: [PairedMac])
         -> Plan
     {
-        let matches = localDirs.filter { $0.projectIDs.contains(info.projectID) }
-        if let local = matches.first(where: { ($0.dir as NSString).lastPathComponent == info.folder })
-            ?? matches.first
-        {
-            return .open(dir: local.dir)
+        // As the Mac's `find_local`: the project itself, else a copy made from it; among equals
+        // the folder with the advertised name, else the newest folder name.
+        func rank(_ ids: [String]) -> Int? {
+            if ids.first == info.projectID { return 0 }
+            return ids.dropFirst().contains(info.projectID) ? 1 : nil
         }
+        let best =
+            localDirs
+            .compactMap { d in rank(d.projectIDs).map { (d.dir, $0) } }
+            .min { a, b in
+                let an = (a.0 as NSString).lastPathComponent
+                let bn = (b.0 as NSString).lastPathComponent
+                let ka = (a.1, an == info.folder ? 0 : 1)
+                let kb = (b.1, bn == info.folder ? 0 : 1)
+                return ka != kb ? ka < kb : an > bn
+            }
+        if let best { return .open(dir: best.0) }
         if let peer = peers.first(where: { $0.device_id == info.deviceID && $0.bothWays }) {
             return .copy(from: peer)
         }

@@ -118,18 +118,14 @@ struct LibraryProjectProviderTests {
         await #expect(throws: ProviderError.notFound) { try await p.files(of: "id-b") }
     }
 
-    @Test func theAppsRouterMakesEditedProjectsBusy() async throws {
+    @Test func onlyAddYourselfMakesAProjectBusy() async throws {
         let router = await AppRouter()
         let activity = await ProjectActivity(router: router)
         #expect(await activity.busyDirs().isEmpty)
         await router.openEditor(a.path)
-        #expect(await activity.busyDirs() == [ProjectActivity.standard(a.path)])
+        #expect(await activity.busyDirs().isEmpty, "Handoff copies the project open in the editor (ADR-066)")
         await router.present(.addYourself(projectDir: b.path))
-        #expect(
-            await activity.busyDirs() == [
-                ProjectActivity.standard(a.path), ProjectActivity.standard(b.path),
-            ],
-            "a cover over the editor keeps both busy")
+        #expect(await activity.busyDirs() == [ProjectActivity.standard(b.path)])
         #expect(await activity.holdsScreenAwake)
         await router.showLibrary()
         #expect(await activity.busyDirs().isEmpty)

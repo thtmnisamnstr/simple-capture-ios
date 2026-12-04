@@ -39,7 +39,7 @@
                 }
                 EditorTimeline(
                     model: model, layoutStyle: style.style,
-                    thumbnail: { kind, index in thumbs.image(kind: kind, index: index) },
+                    thumbnail: { kind, _, index in thumbs.image(kind: kind, index: index) },
                     actions: actions)
                 Text(log)
                     .font(.footnote)

@@ -237,7 +237,7 @@ struct RecordTopBar: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             if model.isTakeActive {
-                Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
+                TakeMenu(model: model)
             } else {
                 Button {
                     Task { await model.close() }
@@ -729,5 +729,52 @@ struct BusyCard: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("record.busy")
+    }
+}
+
+/// Restart or Discard during a take (the Mac's recording bar), each asked first.
+struct TakeMenu: View {
+    let model: RecordModel
+    @State private var asking: Ask?
+
+    enum Ask: Identifiable {
+        case restart, discard
+        var id: Self { self }
+    }
+
+    private var enabled: Bool { model.phase == .recording || model.phase == .paused }
+
+    var body: some View {
+        Menu {
+            Button("Restart Take", systemImage: "arrow.counterclockwise") { asking = .restart }
+                .accessibilityIdentifier("record.restart")
+            Button("Discard Take", systemImage: "trash", role: .destructive) { asking = .discard }
+                .accessibilityIdentifier("record.discard")
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 17, weight: .semibold))
+                .frame(width: 44, height: 44)
+                .background(.regularMaterial, in: Circle())
+        }
+        .foregroundStyle(.primary)
+        .disabled(!enabled)
+        .accessibilityShowsLargeContentViewer()
+        .accessibilityLabel("More")
+        .accessibilityHint("Restart or discard this take.")
+        .accessibilityIdentifier("record.more")
+        .confirmationDialog(
+            asking == .restart ? "Start over? This take is discarded." : "Discard this recording?",
+            isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+            titleVisibility: .visible
+        ) {
+            if asking == .restart {
+                Button("Restart", role: .destructive) { Task { await model.restart() } }
+                    .accessibilityIdentifier("record.restart.confirm")
+            } else {
+                Button("Discard", role: .destructive) { Task { await model.discard() } }
+                    .accessibilityIdentifier("record.discard.confirm")
+            }
+            Button("Keep", role: .cancel) {}
+        }
     }
 }

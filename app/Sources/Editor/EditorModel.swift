@@ -161,9 +161,7 @@ final class EditorModel {
             let st = try EngineJSON.decode(EditorState.self, from: try await client.editor("state"))
             apply(state: st)
             phase = .ready
-            loader.loadPeaks { [weak self] all, mic, system in
-                self?.setPeaks(all: all, mic: mic, system: system)
-            }
+            reloadPeaks()
             layerView?.reattach()
         } catch {
             phase = .failed(engineErrorText(error))
@@ -247,12 +245,11 @@ final class EditorModel {
             frame = f
         case .editorMedia(let m):
             if m.peaks == true {
-                loader.loadPeaks { [weak self] all, mic, system in
-                    self?.setPeaks(all: all, mic: mic, system: system)
-                }
+                reloadPeaks()
             }
             if let t = m.thumbs { thumbsReady(.screen, t) }
             if let t = m.camera_thumbs { thumbsReady(.camera, t) }
+            if let t = m.take_thumbs, let id = t.take { thumbsReady(.take(id), t) }
         case .other(let name, let payload) where name == "project-renamed":
             guard case .object(let o) = payload, case .string(let t)? = o["title"] else { return }
             let mine = [o["from"], o["to"]].contains { v in
@@ -291,11 +288,29 @@ final class EditorModel {
         timelineBase = EditorTimelineMapping.timeline(doc: doc, tracks: state?.tracks ?? [], media: media)
     }
 
-    private func setPeaks(all: [UInt8], mic: [UInt8], system: [UInt8]) {
-        media.peaksAll = all
-        media.peaksMic = mic
-        media.peaksSystem = system
+    /// The camera takes' camera track ids (desktop ADR-080: a take's camera track is its id).
+    private var takeIDs: [String] {
+        (state?.tracks ?? []).compactMap { $0.take == $0.id ? $0.id : nil }
+    }
+
+    private func reloadPeaks() {
+        loader.loadPeaks(takes: takeIDs) { [weak self] p in self?.setPeaks(p) }
+    }
+
+    private func setPeaks(_ p: EditorMediaLoader.Peaks) {
+        media.peaksAll = p.all
+        media.peaksMic = p.mic
+        media.peaksSystem = p.system
+        media.takePeaks = p.takes
         rebuildTimeline()
+    }
+
+    private func decoded(_ lane: EditorMediaLoader.Lane) -> TimelineThumbs? {
+        switch lane {
+        case .screen: media.thumbs
+        case .camera: media.cameraThumbs
+        case .take(let id): media.takeThumbs[id]
+        }
     }
 
     // MARK: Thumbnails
@@ -320,24 +335,28 @@ final class EditorModel {
         loader.decode(lane, stepMs: step, indexes: todo) { [weak self] done in
             guard let self else { return }
             for i in todo { self.decoding.remove("\(lane.prefix)\(step)-\(i)") }
-            guard var cur = lane == .screen ? self.media.thumbs : self.media.cameraThumbs, cur.stepMs == step
-            else { return }
+            guard var cur = self.decoded(lane), cur.stepMs == step else { return }
             cur.ready.formUnion(done)
             self.setDecoded(lane, cur)
         }
     }
 
     private func setDecoded(_ lane: EditorMediaLoader.Lane, _ t: TimelineThumbs) {
-        if lane == .screen { media.thumbs = t } else { media.cameraThumbs = t }
+        switch lane {
+        case .screen: media.thumbs = t
+        case .camera: media.cameraThumbs = t
+        case .take(let id): media.takeThumbs[id] = t
+        }
         thumbGeneration &+= 1
         rebuildTimeline()
     }
 
     /// The timeline's thumbnail source: a decoded image, or nil (and a decode is queued when the
     /// cache let an image go).
-    func thumbnail(_ kind: TimelineItemKind, _ index: Int) -> UIImage? {
-        let lane: EditorMediaLoader.Lane = kind == .cameraClip ? .camera : .screen
-        guard let set = lane == .screen ? media.thumbs : media.cameraThumbs else { return nil }
+    func thumbnail(_ kind: TimelineItemKind, take: String? = nil, _ index: Int) -> UIImage? {
+        let lane: EditorMediaLoader.Lane =
+            if let take { .take(take) } else { kind == .cameraClip ? .camera : .screen }
+        guard let set = decoded(lane) else { return nil }
         if let img = loader.cached(lane, stepMs: set.stepMs, index: index) { return img }
         if set.ready.contains(index) { decode(lane, [index]) }
         return nil
@@ -398,9 +417,7 @@ final class EditorModel {
         let json = "{\"take\":" + (try RecordingJSON.encode(spec)) + "}"
         let st = try EngineJSON.decode(EditorState.self, from: try await call("add_take", argsJSON: json))
         apply(state: st)
-        loader.loadPeaks { [weak self] all, mic, system in
-            self?.setPeaks(all: all, mic: mic, system: system)
-        }
+        reloadPeaks()
     }
 
     /// Mutes or unmutes playback (a camera take records over silent playback unless asked).

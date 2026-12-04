@@ -164,4 +164,16 @@ extension EditorTests {
         let typed = (field.value as? String ?? "").lowercased()
         XCTAssertTrue(typed.contains(" stb"), "the keys did not type into the field: \(typed)")
     }
+
+    /// The Mac's ⌘L: back to the Library from the editor.
+    @MainActor
+    func testCommandLGoesToTheLibrary() {
+        launchEditor()
+        waitForFirstFrame()
+        for _ in 0..<3 where !app.navigationBars["Library"].exists {
+            key("l", .command)
+            _ = app.navigationBars["Library"].waitForExistence(timeout: 8)
+        }
+        XCTAssertTrue(app.navigationBars["Library"].exists, "⌘L opens the Library")
+    }
 }

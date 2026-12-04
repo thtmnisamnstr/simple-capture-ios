@@ -47,6 +47,8 @@ final class LinkService {
         var peerFileName = "peers.json"
         var enabledKey = "link.enabled"
         var pairingLifetime: Duration = LinkConstants.pairSecretLifetime
+        /// How long a device that is copying may finish after the app enters the background.
+        var backgroundGrace: Duration = .seconds(25)
 
         static let standard = Options()
 
@@ -63,6 +65,8 @@ final class LinkService {
     private(set) var enabled: Bool
     private(set) var macs: [PairedMac]
     private(set) var connected = false
+    /// Changes on each move to or from the background, so a stale wait does nothing.
+    private var backgroundGeneration: UInt64 = 0
     /// The port of the running listener (tests connect to it).
     private(set) var port: UInt16?
     /// What the listener did, oldest first, without secrets (tests and the Lab).
@@ -116,7 +120,7 @@ final class LinkService {
         options: Options = .standard, defaults: UserDefaults = .standard,
         keepsScreenAwakeElsewhere: @escaping @MainActor () -> Bool = { false },
         setIdleTimerDisabled: @escaping @MainActor (Bool) -> Void = {
-            UIApplication.shared.isIdleTimerDisabled = $0
+            ScreenAwake.shared.set("link", $0)
         }
     ) {
         self.options = options
@@ -152,12 +156,12 @@ final class LinkService {
 
     // MARK: Lifecycle
 
-    /// Starts following the app's lifecycle (D.6) and the Library, and listens when Copy to Mac
-    /// is on.
+    /// Starts following the app's lifecycle (D.6: the listener stops when the app enters the
+    /// background, not when Control Center, a banner or an alert makes it inactive) and the
+    /// Library, and listens when sharing is on.
     func start(center: NotificationCenter = .default) {
         guard observers.isEmpty else { return }
-        observe(UIApplication.willResignActiveNotification, center) { $0.willResignActive() }
-        observe(UIApplication.didEnterBackgroundNotification, center) { $0.willResignActive() }
+        observe(UIApplication.didEnterBackgroundNotification, center) { $0.enteredBackground() }
         observe(UIApplication.didBecomeActiveNotification, center) { $0.didBecomeActive() }
         hubSubscription = EngineEventHub.shared.subscribe { [weak self] event in
             if case .libraryChanged = event { self?.warm() }
@@ -174,19 +178,39 @@ final class LinkService {
         apply()
     }
 
-    func willResignActive() {
+    /// The app went to the background: a device that is copying gets up to `backgroundGrace`
+    /// to finish, then hears bye{background} before iOS suspends the app.
+    func enteredBackground() {
         guard active else { return }
+        backgroundGeneration &+= 1
+        let generation = backgroundGeneration
+        record("background")
+        let task = LinkBackgroundTask()
+        task.id = UIApplication.shared.beginBackgroundTask(withName: "link-bye") { [weak self] in
+            MainActor.assumeIsolated { self?.stopForBackground(generation) }
+            task.end()
+        }
+        Task { [weak self] in
+            let deadline = ContinuousClock.now + (self?.options.backgroundGrace ?? .zero)
+            while let self, self.backgroundGeneration == generation, self.connected,
+                ContinuousClock.now < deadline
+            {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            self?.stopForBackground(generation)
+            self?.enqueue { task.end() } ?? task.end()
+        }
+    }
+
+    private func stopForBackground(_ generation: UInt64) {
+        guard active, backgroundGeneration == generation else { return }
         active = false
         record("inactive")
-        // Say bye{background} before iOS suspends the app.
-        let app = UIApplication.shared
-        let task = LinkBackgroundTask()
-        task.id = app.beginBackgroundTask(withName: "link-bye") { task.end() }
         apply()
-        enqueue { task.end() }
     }
 
     func didBecomeActive() {
+        backgroundGeneration &+= 1
         guard !active else { return }
         active = true
         record("active")
@@ -206,6 +230,12 @@ final class LinkService {
 
     /// Starts pairing with the Mac whose QR code reads `text`. Throws when it is not an `SCPAIR1`
     /// code. Turns Copy to Mac on.
+    /// The name of the device that made a pairing code, or nil when the code has none.
+    nonisolated static func pairingName(codeText text: String) throws -> String? {
+        let name = try PairingCode.parse(text.trimmingCharacters(in: .whitespacesAndNewlines)).macName
+        return name.isEmpty ? nil : name
+    }
+
     func pair(codeText text: String) throws {
         let code = try PairingCode.parse(text.trimmingCharacters(in: .whitespacesAndNewlines))
         if !enabled {
@@ -548,7 +578,7 @@ final class LinkService {
                 "simple-capture cannot use the local network. Turn it on in Settings › Privacy & Security › "
                 + "Local Network."
         }
-        return "Copy to Mac could not start. Turn it off and on again."
+        return "Your Devices could not start. Turn Let Other Devices Copy off and on again."
     }
 }
 
@@ -630,6 +660,8 @@ extension LinkService {
             paths: paths, backend: EngineLibraryBackend(client: client), activity: activity,
             options: launch.loopbackPort.map(Options.loopback(port:)) ?? .standard,
             keepsScreenAwakeElsewhere: { activity.holdsScreenAwake })
+        let incoming = service.incomingRoot
+        Task.detached(priority: .utility) { IncomingCleanup.run(root: incoming) }
         if launch.loopbackPort != nil {
             try? service.resetForTests()
             if launch.startOn { service.setEnabled(true) }

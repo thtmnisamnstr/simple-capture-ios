@@ -127,3 +127,22 @@ struct DeviceLinksTests {
         #expect(b.macs.isEmpty)
     }
 }
+
+@Suite struct LinkErrorWordingTests {
+    @Test func linkErrorsSayWhatHappenedAndWhatToDo() {
+        let bye = PeerSession.describe(LinkClientError.peerBye(.background))
+        #expect(bye.contains("left simple-capture") && bye.contains("Try again"))
+        #expect(PeerSession.describe(LinkClientError.transport(.timeout)).contains("connection"))
+        #expect(PeerSession.describe(LinkClientError.remote(.busy, "")).contains("busy"))
+        let space = PeerSession.describe(
+            LinkClientError.insufficientSpace(needed: 2_000_000_000, available: 1_000))
+        #expect(space.contains("enough space"))
+        // Never the system's "The operation couldn't be completed (SCLink.LinkClientError …)".
+        for e: LinkClientError in [
+            .transport(.closed), .shaMismatch(path: "a", expected: "b", actual: "c"), .protocolViolation("x"),
+            .remote(.internal, ""),
+        ] {
+            #expect(!PeerSession.describe(e).contains("LinkClientError"))
+        }
+    }
+}

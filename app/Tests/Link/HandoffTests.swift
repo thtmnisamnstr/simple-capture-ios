@@ -26,6 +26,17 @@ struct HandoffTests {
             info, localDirs: [("/d/Other.sc", ["x", "p-1"]), ("/d/2026-12-01 09.30.00 Walk.sc", ["p-1"])],
             peers: [])
         #expect(both == .open(dir: "/d/2026-12-01 09.30.00 Walk.sc"))
+        // As the Mac: the project itself beats a copy of it, even one in the advertised folder.
+        let own = Handoff.plan(
+            info,
+            localDirs: [("/d/2026-12-01 09.30.00 Walk.sc", ["fresh", "p-1"]), ("/d/Elsewhere.sc", ["p-1"])],
+            peers: [])
+        #expect(own == .open(dir: "/d/Elsewhere.sc"))
+        // Among equals and no folder match, the newest folder name (dates lead the names).
+        let newest = Handoff.plan(
+            info, localDirs: [("/d/2026-11-01 Walk.sc", ["p-1"]), ("/d/2026-12-02 Walk.sc", ["p-1"])],
+            peers: [])
+        #expect(newest == .open(dir: "/d/2026-12-02 Walk.sc"))
     }
 
     @Test func aPairedDeviceIsCopiedFromOtherwiseAskToPair() {

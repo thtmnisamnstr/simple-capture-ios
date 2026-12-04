@@ -273,6 +273,32 @@ import Testing
         #expect(rig.backend.calls == ["begin", "finish"])
     }
 
+    /// The Mac's Discard and Restart during a take: the take is deleted, nothing opens, and the
+    /// camera is ready again (Restart records a new take at once).
+    @Test func discardAndRestartThrowTheTakeAway() async throws {
+        let rig = try RecordRig()
+        let m = rig.model()
+        await m.appear()
+        await m.record()
+        try await Task.sleep(for: .milliseconds(400))
+        await m.discard()
+        #expect(m.phase == .ready)
+        #expect(!m.isTakeActive)
+        #expect(rig.done.isEmpty, "nothing opens in the editor")
+        #expect(rig.backend.calls.contains("discard"))
+        #expect(!rig.orientation.isLocked)
+        #expect(!rig.idleTimerDisabled)
+
+        await m.record()
+        try await Task.sleep(for: .milliseconds(400))
+        await m.restart()
+        #expect(m.phase == .recording, "Restart records again")
+        #expect(rig.backend.calls.filter { $0 == "discard" }.count == 2)
+        try await Task.sleep(for: .milliseconds(300))
+        await m.stop()
+        #expect(rig.done.count == 1, "only the last take is kept")
+    }
+
     @Test func closingBeforeATakeLeavesNothingBehind() async throws {
         let rig = try RecordRig()
         let m = rig.model()

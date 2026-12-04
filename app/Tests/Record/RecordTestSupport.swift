@@ -52,7 +52,10 @@ final class RecordRig {
     var free: Int64 = 10_000_000_000
     var thermal: ProcessInfo.ThermalState = .nominal
     var multiCam = true
-    var defaults = RecordingDefaults()
+    /// No countdown, so tests record at once; the countdown has its own test.
+    var defaults = {
+        var d = RecordingDefaults(); d.countdown = 0; return d
+    }()
     var saved: [RecordingDefaults] = []
     var sources: [SyntheticCaptureSource] = []
     var backgroundBegun = 0

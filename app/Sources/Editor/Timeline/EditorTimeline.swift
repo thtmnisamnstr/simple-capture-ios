@@ -6,7 +6,7 @@ struct EditorTimeline: UIViewRepresentable {
     var model: TimelineModel
     /// nil follows the horizontal size class (regular width shows every lane).
     var layoutStyle: TimelineLayoutStyle?
-    var thumbnail: ((TimelineItemKind, Int) -> UIImage?)?
+    var thumbnail: ((TimelineItemKind, String?, Int) -> UIImage?)?
     var actions: TimelineView.Actions
 
     func makeUIView(context: Context) -> TimelineView {

@@ -234,9 +234,9 @@ struct EditorTimelineArea: View {
     }
 
     /// Read here so the timeline is asked again once more thumbnails are decoded.
-    private var thumbnailSource: (TimelineItemKind, Int) -> UIImage? {
+    private var thumbnailSource: (TimelineItemKind, String?, Int) -> UIImage? {
         _ = model.thumbGeneration
-        return { [model] kind, index in model.thumbnail(kind, index) }
+        return { [model] kind, take, index in model.thumbnail(kind, take: take, index) }
     }
 
     private var controls: some View {

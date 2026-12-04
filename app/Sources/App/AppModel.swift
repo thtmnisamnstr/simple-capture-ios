@@ -19,7 +19,10 @@ final class AppModel {
     /// This device as a client of the other paired devices (ADR-061); nil without the link.
     private(set) var deviceLinks: DeviceLinks?
     /// The "arrived from another device" notice is showing (ADR-061).
-    private(set) var receivedNoticeVisible = false
+    /// The last thing another device sent, shown until dismissed (the link's own status moves
+    /// on as soon as the next connection starts).
+    private(set) var receivedNotice: ReceivedNotice?
+    var receivedNoticeVisible: Bool { receivedNotice != nil }
     private var lastReceivedStatus: LinkService.Status?
 
     /// The `-scDemo 1` demo project while it is being made (debug builds).
@@ -118,10 +121,11 @@ final class AppModel {
     func noteLinkStatus(_ status: LinkService.Status?) {
         guard status != lastReceivedStatus else { return }
         lastReceivedStatus = status
-        if case .received(_, _, let already)? = status, !already { receivedNoticeVisible = true }
+        // Only a new arrival replaces the notice; the status moving on doesn't hide it.
+        if let notice = ReceivedNotice(status) { receivedNotice = notice }
     }
 
-    func dismissReceivedNotice() { receivedNoticeVisible = false }
+    func dismissReceivedNotice() { receivedNotice = nil }
 
     /// Continues a project from another device (Handoff, ADR-064).
     func continueHandoff(_ info: Handoff.Info) async {
@@ -162,21 +166,38 @@ final class AppModel {
         }
     }
 
-    /// A pairing code AirDropped from another device (ADR-063): start pairing with it.
+    /// A pairing code AirDropped from another device (ADR-063). Pairing lets that device copy
+    /// to and from this one, so it waits for a yes: anyone nearby can AirDrop a file.
     private func openPairingCode(_ url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer {
             if scoped { url.stopAccessingSecurityScopedResource() }
             try? FileManager.default.removeItem(at: url)
         }
-        guard let link, let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+        guard link != nil, let text = try? String(contentsOf: url, encoding: .utf8) else { return }
         do {
-            try link.pair(codeText: text)
+            let name = try LinkService.pairingName(codeText: text)
+            pendingPairing = PendingPairing(text: text, name: name ?? "another device")
+        } catch {
+            openedMessage = "That pairing code can't be used. Show a new code on the other device."
+        }
+    }
+
+    /// A pairing code waiting for the user's yes.
+    private(set) var pendingPairing: PendingPairing?
+
+    func confirmPairing() {
+        guard let p = pendingPairing, let link else { return }
+        pendingPairing = nil
+        do {
+            try link.pair(codeText: p.text)
             router.present(.link)
         } catch {
             openedMessage = "That pairing code can't be used. Show a new code on the other device."
         }
     }
+
+    func cancelPairing() { pendingPairing = nil }
 
     /// What the last opened document did, for the notice (ADR-062).
     private(set) var openedMessage: String?
@@ -196,7 +217,7 @@ final class AppModel {
             switch try await incoming.open(url) {
             case .project(let dir, let already):
                 if already {
-                    openedMessage = "That project is already in your Library."
+                    router.arrive(dir: dir, camera: nil, message: "That project is already in your Library.")
                 } else {
                     router.arrive(dir: dir, camera: nil, message: "A project arrived in your Library.")
                 }
@@ -253,4 +274,27 @@ final class AppModel {
             #endif
         }
     }
+}
+
+/// A project or video that arrived from another device.
+nonisolated struct ReceivedNotice: Equatable, Sendable {
+    var name: String
+    var project: Bool
+
+    init(name: String, project: Bool) {
+        self.name = name
+        self.project = project
+    }
+
+    /// The notice for a link status that reports a new arrival.
+    init?(_ status: LinkService.Status?) {
+        guard case .received(let name, let project, let already)? = status, !already else { return nil }
+        self.init(name: name, project: project)
+    }
+}
+
+/// A pairing code opened from a file, waiting for the user's yes.
+nonisolated struct PendingPairing: Equatable, Sendable {
+    var text: String
+    var name: String
 }

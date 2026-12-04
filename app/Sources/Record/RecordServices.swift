@@ -127,7 +127,7 @@ struct RecordServices {
                 let task = BackgroundTask()
                 return { task.end() }
             },
-            setIdleTimerDisabled: { UIApplication.shared.isIdleTimerDisabled = $0 },
+            setIdleTimerDisabled: { ScreenAwake.shared.set("record", $0) },
             autostart: options.autostart,
             defaults: RecordingDefaults.load(),
             saveDefaults: { $0.save() })

@@ -52,9 +52,12 @@ fn parse_track(s: &str) -> Result<TrackKind, String> {
 
 /// `mic` if the recording has one, else `device_audio`, else `system_audio`.
 pub fn choose_track(p: &ProjectV1) -> Option<TrackKind> {
-    TRACK_ORDER
-        .into_iter()
-        .find(|k| p.recording.tracks.iter().any(|t| t.kind == *k))
+    TRACK_ORDER.into_iter().find(|k| {
+        p.recording
+            .tracks
+            .iter()
+            .any(|t| t.kind == *k && t.take.is_none())
+    })
 }
 
 /// A BCP 47 identifier; it also names the cached transcript's file.
@@ -204,7 +207,7 @@ fn write_wav(
         .recording
         .tracks
         .iter()
-        .filter(|t| t.kind == track)
+        .filter(|t| t.kind == track && t.take.is_none())
         .map(|t| t.id.as_str())
         .collect();
     if ids.is_empty() {
@@ -421,6 +424,34 @@ mod tests {
         assert_eq!(u16::from_le_bytes([h[34], h[35]]), 16, "16-bit");
         assert_eq!(&h[36..40], b"data");
         assert_eq!(u32::from_le_bytes([h[40], h[41], h[42], h[43]]), 32_000);
+    }
+
+    #[test]
+    fn a_camera_take_microphone_is_not_the_recording_sound() {
+        let mut p = sc_core::project::ProjectV1::new_recording(
+            "cap".into(),
+            "Captions".into(),
+            "2026-12-04T10:00:00+00:00".into(),
+            "0.1.0".into(),
+            sc_core::ClockKind::MachHost,
+        );
+        let track = |take: Option<&str>| {
+            serde_json::from_value(serde_json::json!({
+                "id": "mic", "kind": "mic", "file": "tracks/mic.sctrk", "container": "sctrk",
+                "codec": "sctrk", "first_sample_offset_ns": 0, "duration_ns": null,
+                "fragment_interval_s": 1.0, "take": take,
+                "health": { "frames": 0, "dropped": 0, "writer_not_ready": 0, "gaps": [] }
+            }))
+            .expect("mic track")
+        };
+        p.recording.tracks.push(track(Some("camera-2")));
+        assert_eq!(
+            choose_track(&p),
+            None,
+            "a take's microphone runs on its own clock"
+        );
+        p.recording.tracks[0] = track(None);
+        assert_eq!(choose_track(&p), Some(TrackKind::Mic));
     }
 
     #[test]

@@ -750,6 +750,24 @@ fn camera_takes_are_added_in_the_editor() {
         dir.join("tracks/camera-2.sctrk").exists(),
         "moved into tracks/"
     );
+    let thumbs = rig
+        .events
+        .wait_for("editor-media", Duration::from_secs(20), |v| {
+            v["take_thumbs"]["take"] == "camera-2"
+                && v["take_thumbs"]["ready"]
+                    .as_array()
+                    .is_some_and(|r| !r.is_empty())
+        })
+        .expect("the take's own thumbnails");
+    let step = thumbs["take_thumbs"]["step_ms"].as_i64().expect("step");
+    assert!(
+        dir.join(format!("thumbs/k-camera-2-{step}-0.png")).exists(),
+        "{thumbs}"
+    );
+    assert!(
+        dir.join("thumbs/peaks-take-camera-2-v1.bin").exists(),
+        "the take's microphone has its own waveform"
+    );
 
     call(&s, "add_take", json!({ "take": take(2, 1_500_000_000) })).expect("second take");
     let d = doc_of(&state(&s));

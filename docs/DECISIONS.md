@@ -2179,3 +2179,56 @@ replaces or fills in.
   drawn on the phone's camera lane (take clips show a solid colour); Add Yourself in the Library
   stays for projects without a camera. Live camera capture is a device check (MANUAL_TEST "Camera
   takes").
+
+## ADR-066: Parity and device-link review fixes
+
+- **Status:** Accepted (2026-12-04). Replaces docs/PLAN.md M9.2's "`busy` while that project is
+  open in the editor" and changes the D.6 listener trigger from "will resign active" to "entered
+  background" (the D.6 table's own wording).
+- **Context:** The owner asked for a full analysis of parity between the Mac and the phone, the
+  phone as a value-add, and smooth device-to-device communication. Read-only reviews of both
+  repos (iOS 4050c0e, desktop 8343675) found bugs and drift; this ADR covers the phone-side fixes
+  that need no owner decision. Mac-side fixes go through desktop PRs (link reliability, undo
+  steps, shared landing).
+- **Evidence:** `camera_takes_are_added_in_the_editor` now waits for `take_thumbs` and the
+  take's `peaks-take-…` file; `a_camera_take_microphone_is_not_the_recording_sound`;
+  `EditorTimelineMappingTests` (take thumbnails, take waveform, never the recording's mic under a
+  take); `LinkServiceLoopbackTests` (inactive keeps serving, background says bye after the grace);
+  `onlyAddYourselfMakesAProjectBusy`; `HandoffTests` (own id beats a copy, newest folder);
+  `ReceivedNoticeTests`, `IncomingCleanupTests`, `ScreenAwakeTests`, `LinkErrorWordingTests`,
+  `discardAndRestartThrowTheTakeAway`, `EditorKeyboardUITests.testCommandLGoesToTheLibrary`.
+- **Decision:**
+  - Camera takes (desktop ADR-080 parity): the main waveform and captions skip take tracks; each
+    take gets its own thumbnails (`k-<take>-…`, `take_thumbs` event) and waveform
+    (`peaks-take-<take>-v1.bin`), drawn on its clips; the camera thumbnails follow
+    `main_camera_track` as on the Mac.
+  - Link lifecycle: the listener stops only when the app enters the background, and a connected
+    device gets up to 25 s (in a background task) to finish before `bye{background}`. Control
+    Center, banners and alerts no longer cut a copy.
+  - A project open in the editor is served as `ready`, as the Mac does (its editor saves
+    atomically; the `rev`/`changed` check catches a project that changes mid-copy). Add
+    Yourself still makes its project `busy`. This lets Handoff copy what the phone is editing.
+  - Handoff matching follows the Mac's `find_local`: the project itself before a copy made from
+    it, then the advertised folder, then the newest folder name.
+  - Opening a `.scpair` file asks "Pair with “name”?" first: anyone nearby can AirDrop a file.
+  - The "arrived" notice is kept by the app until dismissed, not read from the link's status.
+  - Send to Device restarts browsing when sharing is turned on there; showing a code retries a
+    device that reappears and stops browsing when it ends.
+  - The screen-awake flag is held per reason (`ScreenAwake`), so a finished copy can't let the
+    screen sleep mid-export or mid-recording.
+  - Unfinished copies in `.sc-incoming` are removed after 7 days untouched; the folder is
+    excluded from iCloud Backup.
+  - Link errors are worded for people (what happened, what to do), never the system's
+    "SCLink.LinkClientError" text.
+  - Harmonized with the Mac: 3-second countdown by default; "Let Other Devices Copy with This
+    iPhone/iPad" and "Your Devices" wording; Restart and Discard during a camera take, asked
+    first with the Mac's questions; ⌘L opens the Library; an already-present project that is
+    opened again opens instead of only saying so.
+- **Alternatives:** keeping the editor's project `busy` and making Handoff wait (the user would
+  have to leave the editor on the phone to continue on the Mac); stopping the listener on resign
+  active with a shorter restart (every pull-down of Control Center would still drop a copy).
+- **Consequences:** A copy can now run while the project is being edited; if an edit lands
+  mid-copy, the copy fails with "changed" and trying again takes the new version. The UI tests
+  that record pass `-recording.countdown 0`. Owner decisions from the same review (phone as Mac
+  remote, phone as mic or second camera, send-back replacing the original, rev-aware Handoff,
+  continued-processing copies, automatic sending) are listed in STATUS "Questions for the owner".

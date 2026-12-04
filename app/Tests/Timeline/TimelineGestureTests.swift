@@ -147,7 +147,7 @@ private final class Recorder {
         view.model = m
         let rec = Recorder()
         let image = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
-        view.thumbnail = { _, _ in
+        view.thumbnail = { _, _, _ in
             rec.thumbCalls += 1
             return image
         }

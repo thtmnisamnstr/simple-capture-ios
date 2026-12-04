@@ -12,7 +12,15 @@ struct SimpleCaptureApp: App {
                 .preferredColorScheme(app.launch.appearance)
                 .launchTextSize(app.launch.largestText)
         }
-        .commands { EditorCommands() }
+        .commands {
+            EditorCommands()
+            // The Mac's ⌘L (app menu › Library). Not over a sheet, recording or Add Yourself.
+            CommandGroup(after: .newItem) {
+                Button("Library") { app.router.showLibrary() }
+                    .keyboardShortcut("l", modifiers: .command)
+                    .disabled(app.router.cover != nil || app.router.sheet != nil)
+            }
+        }
     }
 }
 

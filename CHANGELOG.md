@@ -6,6 +6,19 @@ The first release of simple-capture for iPhone and iPad: a camera recorder and l
 that shares its project format with simple-capture for Mac. No account, and the app never
 connects to the internet.
 
+### Screen recording
+- Record the whole screen or a selection, with app and microphone sound, through the system's
+  screen broadcast; Screen + Camera adds a live camera bubble where iOS allows it, or Add
+  Yourself right after. A Control Center and Action button control, a Dynamic Island timer, and
+  a notice when a recording made in another app is saved.
+
+### Your devices
+- Copy projects and exported videos both ways between iPhones, iPads and Macs over the local
+  network after pairing once with a typed code (or a pairing file sent with AirDrop), or send
+  one thing with AirDrop and the share sheet. Copies carry on where they stopped, show progress
+  in the Dynamic Island, and land once (a project that is already here opens instead).
+- Handoff: an open project continues on another device, copied over first if needed.
+
 ### Library
 - Every project as a poster with its title, length and date, in a grid that gains columns on
   wider screens. Rename, delete (with a confirmation), export and Add Yourself from a project's
@@ -41,6 +54,9 @@ connects to the internet.
   and in, out and loop animations, moved, resized and rotated on the preview.
 - Blur and black boxes drawn on the preview with their own timing.
 - Remove Silences: a suggested level, the list of quiet parts, and one-step removal.
+- Captions from on-device speech recognition, edited like text.
+- More camera takes recorded in the editor, each cut and placed on the camera lane with its own
+  thumbnails and waveform; Restart or Discard during a take.
 
 ### Export
 - MP4 (H.264 or HEVC), MOV (H.264 or HEVC) and GIF, with quality, frame rate and size choices,
@@ -50,5 +66,5 @@ connects to the internet.
   an export interrupted by leaving the app starts again from the beginning.
 
 ### Settings
-- Recording defaults (cameras, microphone, frame rate), storage used per project and free
+- Recording defaults (cameras, microphone, frame rate, a 3-second countdown as on the Mac), storage used per project and free
   space, the licenses of the bundled software, and the privacy policy.

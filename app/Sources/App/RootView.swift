@@ -71,6 +71,18 @@ private struct RootNavigation: View {
         ) {
             Button("OK", role: .cancel) {}
         }
+        .alert(
+            "Pair with \u{201C}\(app.pendingPairing?.name ?? "")\u{201D}?",
+            isPresented: Binding(
+                get: { app.pendingPairing != nil }, set: { if !$0 { app.cancelPairing() } })
+        ) {
+            Button("Pair") { app.confirmPairing() }
+            Button("Cancel", role: .cancel) { app.cancelPairing() }
+        } message: {
+            Text(
+                "Pair only with your own devices. A paired device can copy projects and videos to and from this one."
+            )
+        }
         .onChange(of: app.link?.status) { _, status in app.noteLinkStatus(status) }
         .task { await app.startLaunch() }
     }

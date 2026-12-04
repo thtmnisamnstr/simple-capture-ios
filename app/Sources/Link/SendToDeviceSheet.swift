@@ -38,7 +38,7 @@ struct SendToDeviceSheet: View {
                 if let link, let links {
                     if !link.enabled {
                         Section {
-                            Button("Turn On Copying with Your Devices") { link.setEnabled(true) }
+                            Button("Turn On Your Devices") { link.setEnabled(true) }
                                 .accessibilityIdentifier("send-turn-on")
                         } footer: {
                             Text("Copying is off on this \(UIDevice.current.model).")
@@ -83,8 +83,9 @@ struct SendToDeviceSheet: View {
                         Text("Send \u{201C}\(item.title)\u{201D} to")
                     } footer: {
                         Text(
-                            "A device appears here when simple-capture is open on it with Your Devices on. On a Mac, "
-                                + "open Your Devices and turn on Let Other Devices Copy with This Mac.")
+                            "A device appears here when simple-capture is open on it. On an iPhone or iPad, Let Other "
+                                + "Devices Copy must be on in Your Devices; a Mac has it on unless it was turned off."
+                        )
                     }
                     Section {
                         ShareLink(item: shareURL, preview: SharePreview(item.title)) {
@@ -114,6 +115,7 @@ struct SendToDeviceSheet: View {
             if let s = session { links?.release(s) }
             links?.stopBrowsing()
         }
+        .onChange(of: link?.enabled) { _, _ in links?.refreshBrowsing() }
         .accessibilityIdentifier("send-sheet")
     }
 
@@ -167,9 +169,9 @@ struct ReceivedBanner: View {
     @State private var saved: String?
 
     var body: some View {
-        if let link = app.link, case .received(let name, let project, let already) = link.status, !already,
-            app.receivedNoticeVisible
-        {
+        if let link = app.link, let notice = app.receivedNotice {
+            let name = notice.name
+            let project = notice.project
             VStack(alignment: .leading, spacing: 8) {
                 Label(
                     project

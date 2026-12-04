@@ -27,6 +27,7 @@ struct LinkServiceLoopbackTests {
     {
         var options = LinkService.Options.loopback(port: 0)
         options.keyAccount = "link-key-test-\(UUID().uuidString)"
+        options.backgroundGrace = .milliseconds(300)
         let defaults = UserDefaults(suiteName: "link-test-\(UUID().uuidString)")!
         let service = LinkService(
             paths: env.paths, backend: EngineLibraryBackend(client: env.client),
@@ -117,8 +118,15 @@ struct LinkServiceLoopbackTests {
         #expect(library.items.first?.on_mac == true, "the Library shows On your Mac")
         try await LinkFixtures.waitUntil("copied status") { service.status == .copied(title: "Export Proof") }
 
-        // D.6: resigning active says bye{background} and stops listening.
+        // Control Center, a banner or an alert only make the app inactive: the Mac keeps copying.
         center.post(name: UIApplication.willResignActiveNotification, object: nil)
+        try await client.ping()
+        #expect(service.port != nil)
+
+        // D.6: entering the background says bye{background} and stops listening, once the
+        // connected Mac has had its grace to finish (the test's is short).
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        try await LinkFixtures.waitUntil("bye after the grace") { service.status == .paused }
         do {
             try await client.ping()
             Issue.record("the phone should have said bye")

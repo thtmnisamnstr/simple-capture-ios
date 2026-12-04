@@ -40,6 +40,7 @@ import Testing
         d.set(24, forKey: RecordingDefaults.Keys.fps)
         d.set("yes", forKey: RecordingDefaults.Keys.microphone)
         #expect(RecordingDefaults.load(from: d) == RecordingDefaults())
+        #expect(RecordingDefaults().countdown == 3, "the Mac's default countdown")
     }
 
     private func item(_ title: String, bytes: Int64) -> ProjectSummary {

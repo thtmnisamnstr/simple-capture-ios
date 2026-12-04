@@ -31,6 +31,8 @@ final class DeviceLinks {
     /// Local Network access is off for this app (iOS settings).
     private(set) var localNetworkDenied = false
     private var awake = false
+    /// Showing a code holds one of the browsing counts.
+    private var showBrowsing = false
     private var endBackground: (() -> Void)?
 
     /// Copies running now, for the app-wide progress notice.
@@ -106,14 +108,18 @@ final class DeviceLinks {
         }
         let until = Date().addingTimeInterval(LinkConstants.pairSecretLifetime.seconds)
         showing = .waiting(code: code, until: until)
+        showBrowsing = true
         startBrowsing()
         showTask = Task { [weak self] in
+            // Each device in pairing mode is tried once while it stays listed, and again when it
+            // reappears (as the Mac does), so one that was still starting gets another chance.
             var tried: Set<String> = []
             while !Task.isCancelled, Date() < until {
                 guard let self else { return }
                 let candidates =
                     self.pairingEndpoints?()
                     ?? self.services.filter(\.pairing).map(\.endpoint)
+                tried.formIntersection(candidates.map { "\($0)" })
                 for endpoint in candidates where !tried.contains("\(endpoint)") {
                     tried.insert("\(endpoint)")
                     if let peer = await self.tryPair(at: endpoint, code: code, me: me, key: key) {
@@ -122,6 +128,7 @@ final class DeviceLinks {
                             role: peer.role,
                             key: peer.key)
                         self.showing = .paired(name: peer.deviceName)
+                        self.endShowBrowsing()
                         return
                     }
                 }
@@ -129,6 +136,7 @@ final class DeviceLinks {
             }
             guard !Task.isCancelled else { return }
             self?.showing = .failed("The code expired before another device used it. Show a new code.")
+            self?.endShowBrowsing()
         }
     }
 
@@ -146,6 +154,14 @@ final class DeviceLinks {
         showTask?.cancel()
         showTask = nil
         showing = .idle
+        endShowBrowsing()
+    }
+
+    /// Balances the `startBrowsing()` that showing a code made.
+    private func endShowBrowsing() {
+        guard showBrowsing else { return }
+        showBrowsing = false
+        stopBrowsing()
     }
 
     // MARK: Sessions
@@ -190,11 +206,11 @@ final class DeviceLinks {
         guard busy != awake else { return }
         awake = busy
         if busy {
-            UIApplication.shared.isIdleTimerDisabled = true
+            ScreenAwake.shared.set("copy", true)
             let task = BackgroundTask()
             endBackground = { task.end() }
         } else {
-            if !service.connected { UIApplication.shared.isIdleTimerDisabled = false }
+            ScreenAwake.shared.set("copy", false)
             endBackground?()
             endBackground = nil
         }
@@ -366,7 +382,50 @@ final class PeerSession {
 
     nonisolated static func describe(_ error: any Error) -> String {
         if let f = error as? Failure { return f.errorDescription ?? "Copying failed." }
+        if let e = error as? LinkClientError { return describe(e) }
         return "Copying failed: \(error.localizedDescription)"
+    }
+
+    /// Plain words for what went wrong on the link, saying what to do next. What was copied so
+    /// far is kept, so trying again carries on.
+    nonisolated static func describe(_ e: LinkClientError) -> String {
+        let again = "Try again to carry on where it stopped."
+        switch e {
+        case .peerBye(let reason) where reason == .background:
+            return
+                "The other device left simple-capture, so copying paused. Open simple-capture on it. \(again)"
+        case .peerBye:
+            return "The other device stopped the copy."
+        case .transport(.timeout), .transport(.closed), .transport(.network):
+            return "The connection to the other device was lost. Keep both devices nearby and awake. \(again)"
+        case .transport(.connectFailed):
+            return
+                "The other device didn't accept the connection. Make sure both are on the same Wi-Fi and simple-capture is open on it."
+        case .insufficientSpace(let needed, let available):
+            let f = ByteCountFormatter()
+            return
+                "There isn't enough space: this needs \(f.string(fromByteCount: needed)) and \(f.string(fromByteCount: available)) is free."
+        case .shaMismatch:
+            return "A file arrived damaged and was thrown away. \(again)"
+        case .remote(let code, _) where code == .busy:
+            return "The other device is busy with another copy. \(again) in a moment."
+        case .remote(let code, _) where code == .changed:
+            return "The project changed on the other device while it was being copied. Try again."
+        case .remote(let code, _) where code == .notReady:
+            return
+                "That project is still being recorded or changed on the other device. Try again when it's finished."
+        case .remote(let code, _) where code == .notFound:
+            return "That project or video is no longer on the other device."
+        case .remote(let code, _) where code == .versionUnsupported:
+            return "The other device needs a newer version of simple-capture."
+        case .remote(_, let message) where !message.isEmpty:
+            return "Copying failed: \(message)"
+        case .transport(.frame), .protocolViolation, .badPath, .remote:
+            return
+                "The other device sent something this version can't read. Update simple-capture on both devices."
+        case .io(let why):
+            return "Copying failed: \(why)"
+        }
     }
 }
 

@@ -472,6 +472,35 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - CT6. "Play the video's sound" with headphones: you hear the video while recording; the take's microphone has only your voice.
 - CT7. Export: each take appears and is heard only where its clips are. Copy the project to the Mac: the Mac shows the same takes.
 
+## Parity and device-link fixes (ADR-066)
+
+- **PL1 Take thumbnails and waveforms:** in the editor, record two camera takes. Expected: each
+  take's clips on the camera lane show its own pictures and, under them, its own microphone
+  waveform; the main waveform and captions are unchanged by the takes.
+- **PL2 Control Center mid-copy:** start copying a large project from the phone to the Mac (or
+  the Mac pulling from the phone), then pull down Control Center and Notification Center and
+  close them. Expected: the copy carries on.
+- **PL3 Leave mid-copy:** start a copy and press Home. Expected: the copy keeps going for up to
+  about 25 s; a longer one pauses and the Mac says the phone left simple-capture; open the app
+  and try again: it carries on where it stopped.
+- **PL4 Handoff from the phone while editing:** open a project the Mac doesn't have in the phone's
+  editor; on the Mac, click the Handoff icon. Expected: the Mac copies it and opens it.
+- **PL5 Pairing file from AirDrop:** AirDrop a pairing code to the phone and open it. Expected:
+  "Pair with “name”?" with Pair and Cancel; Cancel pairs nothing.
+- **PL6 Arrival notice:** send a video from the Mac, then (before dismissing the notice) open
+  Your Devices on the Mac again. Expected: the "arrived in Exports" notice and Save to Photos stay
+  until Dismiss.
+- **PL7 Send to Device with sharing off:** turn off Let Other Devices Copy, open Send to Device,
+  tap Turn On Your Devices. Expected: nearby devices appear without closing the sheet.
+- **PL8 Screen awake:** export a long video while a copy finishes. Expected: the screen stays on
+  until the export ends.
+- **PL9 Restart and Discard:** during a camera take, tap … › Restart Take › Restart. Expected: a
+  new take starts and the first is gone. Then … › Discard Take › Discard: the camera preview
+  returns and nothing new is in the Library.
+- **PL10 iPad keyboard:** in the editor with a keyboard, press ⌘L. Expected: the Library.
+- **PL11 Countdown:** with a fresh install, record a camera take. Expected: a 3-2-1 countdown
+  (Settings › Countdown › Off turns it off).
+
 ## Captions (M10)
 
 Device: an iPhone or iPad on iOS 26 or later, debug or release build, no `SC_CAPTIONS_FAKE`.

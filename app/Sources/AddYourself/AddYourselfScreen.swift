@@ -159,7 +159,7 @@ final class AddYourselfModel {
                 await s.cancel()
                 return
             }
-            UIApplication.shared.isIdleTimerDisabled = true
+            ScreenAwake.shared.set("add-yourself", true)
             refreshRoute()
             stage = .recording
             ticker = Task {
@@ -186,7 +186,7 @@ final class AddYourselfModel {
         if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
         routeObserver = nil
         Task {
-            defer { UIApplication.shared.isIdleTimerDisabled = false }
+            defer { ScreenAwake.shared.set("add-yourself", false) }
             do {
                 _ = try await session.finish()
                 onDone(projectDir)
@@ -199,7 +199,7 @@ final class AddYourselfModel {
     func cancel() async {
         cancelled = true
         ticker?.cancel()
-        UIApplication.shared.isIdleTimerDisabled = false
+        ScreenAwake.shared.set("add-yourself", false)
         session?.recorder.setInterruptionHandler(nil)
         if let session { await session.cancel() }
         session = nil

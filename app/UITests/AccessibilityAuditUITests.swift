@@ -31,21 +31,23 @@ enum Audit {
     /// Labels of system-styled text: Form footers and standard row titles.
     static let excusedLabels: Set<String> = [
         "Saves these settings under a name. Your last settings for each format are remembered.",
-        "New recordings start with these settings. With both cameras, some devices record the front camera at 720p, and at 60 fps some record one camera at a time.",
+        "New recordings start with these settings. Screen recordings use the screen's own resolution. With both cameras, some devices record the front camera at 720p, and at 60 fps some record one camera at a time.",
         "Frame rate", "Microphone", "Resolution", "Record", "Countdown",
+        // The Export sheet's sound switch (a standard Toggle row in its Form).
+        "Include Sound",
         // Storage rows: a bold "Total" title and "Available", plain LabeledContent rows checked
         // at the largest text size.
         "Total", "Available",
-        // The Copy to Mac row's title (a standard Label in a Form row, like the titles above).
-        "Copy to Mac", "Copy with Your Devices",
+        // The Your Devices row's title (a standard Label in a Form row, like the titles above).
+        "Your Devices", "Let Other Devices Copy with This iPhone", "Let Other Devices Copy with This iPad",
         // A plain Form row in the system body style (Settings > Storage with no projects).
         "No projects yet.",
         // Send to Device's Form footers (system footnote style, checked at the largest size).
         "AirDrop needs no pairing. A project opens in simple-capture on the other device.",
-        "A device appears here when simple-capture is open on it with Your Devices on. On a Mac, open Your Devices and turn on Let Other Devices Copy with This Mac.",
+        "A device appears here when simple-capture is open on it. On an iPhone or iPad, Let Other Devices Copy must be on in Your Devices; a Mac has it on unless it was turned off.",
         "Copying is off on this iPhone.", "Copying is off on this iPad.",
         // A system ShareLink row title in a Form (the same standard row label as above).
-        "AirDrop, Messages and More…", "Turn On Copying with Your Devices",
+        "AirDrop, Messages and More…", "Turn On Your Devices",
     ]
 
     /// Bars whose text stops growing at a capped size and shows the Large Content Viewer
@@ -163,7 +165,10 @@ final class AccessibilityAuditUITests: XCTestCase {
 
     @MainActor
     func testRecordReadyAudit() throws {
-        let app = launch(["-scScreen", "record", "-scSyntheticCamera", "1", "-scRecordSource", "camera"])
+        let app = launch([
+            "-scScreen", "record", "-scSyntheticCamera", "1", "-scRecordSource", "camera",
+            "-recording.countdown", "0",
+        ])
         XCTAssertTrue(app.buttons["record.toggle"].waitForExistence(timeout: 60))
         let enabled = NSPredicate(format: "isEnabled == true")
         XCTAssertEqual(

@@ -3,7 +3,16 @@
 Plan: [PLAN.md](PLAN.md) (frozen). Owner instruction 2026-12-01: carry on past ★ gates without
 stopping; gates stay open until the owner runs them on a device.
 
-**Next task:** the remaining work is the owner's ★ gates and the desktop tasks listed under "Start here" (D2.1 approval, D3, D4.3, D6, D7.2 helper, D7.3, D8, D9).
+**Next task:** the remaining work is the owner's ★ gates, the owner decisions in "Questions for the owner" 9, and the desktop tasks listed under "Start here" (D2.1 approval, D3, D4.3, D7.2 helper, D8, D9).
+
+**Parity and device-link review (2026-12-04, ADR-066):** four read-only reviews (feature parity,
+duplicated code, the phone as a value-add, device-to-device communication) were turned into
+fixes: camera-take thumbnails and waveforms and take sound kept out of the main waveform and
+captions; sharing survives Control Center and banners; Handoff can copy a project open in the
+phone's editor; `.scpair` asks first; arrival notice kept; per-reason screen-awake; staging
+cleanup; readable link errors; Mac-matching countdown, wording, Restart/Discard and ⌘L. Mac-side
+fixes are desktop PRs (link reliability ADR-082, undo steps, shared landing ADR-084). Checks:
+MANUAL_TEST "Parity and device-link fixes".
 
 ## Notes on the plan vs this machine (2026-12-01)
 
@@ -39,7 +48,7 @@ exports and push both ways (#24, ADR-074) and D6 (#25, ADR-075: the helper bundl
 Library's "Copy with iPhone or iPad…" and "Send to iPhone or iPad…"; D6.4's wording waits on #17;
 the desktop STATUS carries "RELEASE HOLD: device link in progress" until Gate D6). The iOS engine
 pin is desktop main 8343675. **D2.1 #17 waits for your approval of the SPEC wording (★ Gate
-D2).** Not started: D7.3 (captions in the Mac editor), D8, D9.
+D2).** D7.3 (captions in the Mac editor) is done (desktop #29, ADR-079). Not started: D8, D9.
 
 **Copy to and from the Mac (2026-12-03, ADR-059):** the phone serves its Exports (Export →
 Mac, or Library › Exports) and receives projects (into the Library) and videos (into Exports) from
@@ -206,7 +215,18 @@ Export (1.65×) and Decode (677 fps) all still PASS.
    sheet is open with the switch on (ADR-076, trap 29), so "Send to Device" from the phone finds
    the Mac only then. Desktop #28 (ADR-078) added a remembered "Keep sharing while simple-capture
    is open" checkbox, off by default. Should it be on by default (the Local Network prompt would
-   then appear the first time the Mac app opens)?
+   then appear the first time the Mac app opens)? **Answered 2026-12-03: on by default (desktop
+   #30, ADR-081).**
+9. **The phone as a value-add to the Mac (2026-12-04 review):** each needs a yes before building:
+   (a) the phone as a remote for the Mac recorder (Record/Stop/Pause/switch source/markers; a new
+   optional `markers` field in the project format); (b) the phone as a synced wireless microphone
+   or second camera angle for a Mac recording, merged as a mic track or camera take (needs the
+   link kept alive in the background during a session); (c) "send back" replacing the original
+   on the device it came from, keeping a backup, instead of making "Project 2"; (d) Handoff that
+   knows which copy is newer (a `rev` key in the Handoff data, a contract change); (e) copies
+   that continue after the phone locks (iOS 26 `BGContinuedProcessingTask`); (f) optionally send
+   new recordings to the Mac automatically; (g) Mac Continuity Camera polish (switch when the
+   iPhone is mounted, warn when Reactions are on, record Desk View alongside the face camera).
 
 ## Blocked
 

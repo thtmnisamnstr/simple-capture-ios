@@ -137,12 +137,76 @@ import UIKit
         defer { try? FileManager.default.removeItem(at: dir) }
         try Data([1, 2, 3]).write(to: thumbs.appendingPathComponent("peaks-v1.bin"))
         try Data([4]).write(to: thumbs.appendingPathComponent("peaks-mic-v1.bin"))
+        try Data([7, 8]).write(to: thumbs.appendingPathComponent("peaks-take-camera-2-v1.bin"))
         let loader = EditorMediaLoader(projectDir: dir.path)
-        let got: ([UInt8], [UInt8], [UInt8]) = await withCheckedContinuation { c in
-            loader.loadPeaks { a, m, s in c.resume(returning: (a, m, s)) }
+        let got: EditorMediaLoader.Peaks = await withCheckedContinuation { c in
+            loader.loadPeaks(takes: ["camera-2", "camera-3"]) { c.resume(returning: $0) }
         }
-        #expect(got.0 == [1, 2, 3])
-        #expect(got.1 == [4])
-        #expect(got.2 == [])
+        #expect(got.all == [1, 2, 3])
+        #expect(got.mic == [4])
+        #expect(got.system == [])
+        // camera-3 has no waveform yet.
+        #expect(got.takes == ["camera-2": [7, 8]])
+    }
+
+    /// Desktop ADR-080: a take's clips show the take's own pictures and microphone, and the
+    /// take's microphone is not part of the recording's sound lanes.
+    @Test func cameraTakesShowTheirOwnThumbnailsAndWaveform() throws {
+        let st = try Self.fixture()
+        var doc = st.doc
+        var take = try #require(doc.camera_edl?.clips.first)
+        take.id = "take-clip"
+        take.source = "camera-2"
+        doc.camera_edl?.clips.append(take)
+        doc.audio_mix["mic"] = AudioMixEntry(gain_db: 0, muted: true)
+        let tracks =
+            st.tracks + [
+                EditorTrack(id: "camera-2", kind: .camera, take: "camera-2"),
+                EditorTrack(id: "mic-2", kind: .mic, take: "camera-2"),
+            ]
+        let takeThumbs = TimelineThumbs(stepMs: 500, count: 2, w: 96, h: 96, ready: [0])
+        let media = EditorMediaState(
+            peaksMic: [3], cameraThumbs: TimelineThumbs(stepMs: 1000, count: 3, w: 96, h: 96, ready: [1]),
+            takePeaks: ["camera-2": [9]], takeThumbs: ["camera-2": takeThumbs])
+        let m = EditorTimelineMapping.timeline(doc: doc, tracks: tracks, media: media)
+
+        #expect(m.cameraClips?.last?.take == "camera-2")
+        #expect(m.thumbSet(.cameraClip, take: "camera-2") == takeThumbs)
+        #expect(m.thumbSet(.cameraClip, take: nil)?.ready == [1])
+        #expect(m.thumbSet(.cameraClip, take: "camera-9") == nil)
+        let mic = try #require(m.audio.first { $0.id == "mic" })
+        #expect(mic.peaks(take: nil) == [3])
+        #expect(mic.peaks(take: "camera-2") == [9])
+        #expect(mic.peaks(take: "camera-9") == [], "never the recording's microphone under a take")
+        // Muting the recording's microphone mutes the lane; the take's own track doesn't count.
+        #expect(mic.muted)
+    }
+
+    @Test func takeThumbnailsAreTheirOwnFiles() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let thumbs = dir.appendingPathComponent("thumbs")
+        try FileManager.default.createDirectory(at: thumbs, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).pngData { ctx in
+            UIColor.blue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+        try png.write(to: thumbs.appendingPathComponent("k-camera-2-1000-0.png"))
+        let loader = EditorMediaLoader(projectDir: dir.path)
+        let done: [Int] = await withCheckedContinuation { c in
+            loader.decode(.take("camera-2"), stepMs: 1000, indexes: [0]) { c.resume(returning: $0) }
+        }
+        #expect(done == [0])
+        #expect(loader.cached(.take("camera-2"), stepMs: 1000, index: 0) != nil)
+        #expect(loader.cached(.camera, stepMs: 1000, index: 0) == nil)
+    }
+
+    @Test func theTakeThumbnailsEventDecodes() throws {
+        let json = """
+            {"session":3,"take_thumbs":{"step_ms":1000,"count":2,"w":96,"h":96,"ready":[0,1],"take":"camera-2"}}
+            """
+        let m = try EngineJSON.decode(EditorMedia.self, from: json)
+        #expect(m.take_thumbs?.take == "camera-2")
+        #expect(m.take_thumbs?.ready == [0, 1])
     }
 }

@@ -21,7 +21,9 @@ struct CopyToMacScreen: View {
         Form {
             Section {
                 Toggle(isOn: Binding(get: { link.enabled }, set: { link.setEnabled($0) })) {
-                    Label("Copy with Your Devices", systemImage: "laptopcomputer.and.iphone")
+                    Label(
+                        "Let Other Devices Copy with This \(UIDevice.current.model)",
+                        systemImage: "laptopcomputer.and.iphone")
                 }
                 .accessibilityIdentifier("link-enabled")
             } footer: {
@@ -160,7 +162,7 @@ struct CopyToMacScreen: View {
         } footer: {
             Text(
                 "To pair, show a code on one device and type it on the other. On a Mac, use simple-capture's "
-                    + "Copy with Your Devices. Keep simple-capture open on both while copying. What other devices "
+                    + "Your Devices. Keep simple-capture open on both while copying. What other devices "
                     + "send appears in the Library (projects) and in Exports (videos). To send one thing without "
                     + "pairing, use Share and AirDrop.")
         }

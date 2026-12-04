@@ -1,9 +1,11 @@
 # simple-capture for iPhone and iPad
 
-A camera recorder and light video editor for iPhone and iPad. Record yourself with the back and
-front cameras at once, import screen recordings made with the iPhone's or iPad's built-in screen
-recorder, cut them down, add text, blur boxes and a camera bubble, and export MP4, MOV or GIF to
-Photos or Files. The app does not record the screen itself.
+A screen and camera recorder and light video editor for iPhone and iPad. Record the screen
+(whole or a selection, with a camera bubble), yourself with the back and front cameras at once,
+or both; import any video; cut it down, add text, captions, blur boxes and more camera takes; and
+export MP4, MOV or GIF to Photos or Files. Projects and videos move between your iPhones, iPads
+and Macs with AirDrop or a paired local link, and Handoff continues an open project on another
+device.
 
 ## How it relates to the Mac app
 

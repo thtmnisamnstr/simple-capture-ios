@@ -126,14 +126,20 @@ final class LinkUITests: XCTestCase {
         let copied = await until(10) { status.label.contains("is on") }
         XCTAssertTrue(copied, status.label)
 
-        // D.6: leaving the screen says bye{background}.
+        // D.6: leaving the screen says bye{background}, after up to 25 s for a connected device
+        // to finish what it was copying (ADR-066).
         XCUIDevice.shared.press(.home)
-        do {
-            try await client.ping()
-            XCTFail("the phone should have said bye")
-        } catch LinkClientError.peerBye(let reason) {
-            XCTAssertEqual(reason, .background)
+        let left = Date()
+        var bye: ByeReason?
+        while bye == nil, Date().timeIntervalSince(left) < 40 {
+            do {
+                try await client.ping()
+                try await Task.sleep(for: .seconds(1))
+            } catch LinkClientError.peerBye(let reason) {
+                bye = reason
+            }
         }
+        XCTAssertEqual(bye, .background, "the phone should have said bye")
         await client.close(reason: nil)
 
         // Back on screen, the listener returns and the same key works.

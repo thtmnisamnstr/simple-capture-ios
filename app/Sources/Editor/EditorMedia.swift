@@ -7,11 +7,19 @@ import UIKit
 /// on the main thread; decoded images live in a memory cache the timeline's `thumbnail` closure
 /// reads (the timeline contract: return an image already in memory, or nil).
 nonisolated final class EditorMediaLoader: @unchecked Sendable {
-    nonisolated enum Lane: Sendable {
+    nonisolated enum Lane: Hashable, Sendable {
         case screen
         case camera
+        /// A camera take, by its camera track id.
+        case take(String)
 
-        var prefix: String { self == .screen ? "t" : "c" }
+        var prefix: String {
+            switch self {
+            case .screen: "t"
+            case .camera: "c"
+            case .take(let id): "k-\(id)-"
+            }
+        }
     }
 
     private let dir: URL
@@ -71,18 +79,29 @@ nonisolated final class EditorMediaLoader: @unchecked Sendable {
         return UIImage(cgImage: cg)
     }
 
-    /// Reads the three peak files off the main thread.
-    func loadPeaks(
-        done: @escaping @MainActor @Sendable (_ all: [UInt8], _ mic: [UInt8], _ system: [UInt8]) -> Void
-    ) {
+    /// The peak files, read off the main thread: every track, the microphone, device and system
+    /// sound, and each camera take's microphone.
+    nonisolated struct Peaks: Sendable {
+        var all: [UInt8] = []
+        var mic: [UInt8] = []
+        var system: [UInt8] = []
+        var takes: [String: [UInt8]] = [:]
+    }
+
+    /// Reads the peak files off the main thread; `takes` are the camera takes' track ids.
+    func loadPeaks(takes: [String], done: @escaping @MainActor @Sendable (Peaks) -> Void) {
         queue.async { [dir] in
             func read(_ name: String) -> [UInt8] {
                 (try? Data(contentsOf: dir.appendingPathComponent(name))).map { [UInt8]($0) } ?? []
             }
-            let all = read("peaks-v1.bin")
-            let mic = read("peaks-mic-v1.bin")
-            let system = read("peaks-system-v1.bin")
-            DispatchQueue.main.async { MainActor.assumeIsolated { done(all, mic, system) } }
+            var p = Peaks(
+                all: read("peaks-v1.bin"), mic: read("peaks-mic-v1.bin"), system: read("peaks-system-v1.bin"))
+            for id in takes {
+                let v = read("peaks-take-\(id)-v1.bin")
+                if !v.isEmpty { p.takes[id] = v }
+            }
+            let peaks = p
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(peaks) } }
         }
     }
 

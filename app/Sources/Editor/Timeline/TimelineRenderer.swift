@@ -11,7 +11,7 @@ struct TimelineRenderer {
     let draggedKey: String?
     let dropBoundary: (kind: TimelineItemKind, index: Int)?
     let playhead: Int64
-    let thumbnail: ((TimelineItemKind, Int) -> UIImage?)?
+    let thumbnail: ((TimelineItemKind, String?, Int) -> UIImage?)?
 
     private var geometry: TimelineGeometry { scene.geometry }
     private var viewport: TimelineViewport { scene.viewport }
@@ -170,8 +170,7 @@ struct TimelineRenderer {
             (camera ? UIColor.systemTeal.withAlphaComponent(0.32) : UIColor.systemGray3).setFill()
         }
         ctx.fill(it.frame)
-        // A take's pictures are not in the recording camera's thumbnails.
-        if take == nil { drawThumbs(ctx, it, track: track) }
+        drawThumbs(ctx, it, track: track)
         ctx.restoreGState()
         UIColor.separator.setStroke()
         path.lineWidth = 1
@@ -217,12 +216,13 @@ struct TimelineRenderer {
 
     private func drawThumbs(_ ctx: CGContext, _ it: TimelinePlacedItem, track: CGRect) {
         let camera = it.ref.kind == .cameraClip
-        guard let set = camera ? scene.model.cameraThumbs : scene.model.thumbs, set.count > 0, set.h > 0,
+        let clips = scene.model.clips(for: it.ref.kind)
+        let i = it.index
+        let take = i < clips.count ? clips[i].take : nil
+        guard let set = scene.model.thumbSet(it.ref.kind, take: take), set.count > 0, set.h > 0,
             let thumbnail
         else { return }
-        let clips = scene.model.clips(for: it.ref.kind)
         let st = camera ? scene.cameraStarts : scene.starts
-        let i = it.index
         guard i + 1 < st.count else { return }
         let h = Double(it.frame.height)
         let tileW = max(24, Double(set.w) / Double(set.h) * h)
@@ -235,7 +235,7 @@ struct TimelineRenderer {
                 st[i] + Int64(((tx + tileW / 2 - x0) / viewport.pxPerSec * Double(TimelineMath.ns)).rounded())
             if let loc = TimelineMath.locate(clips, st, min(mid, st[i + 1] - 1)) {
                 let idx = TimelineMath.thumbIndex(recNs: loc.recNs, stepMs: set.stepMs, count: set.count)
-                if set.ready.contains(idx), let img = thumbnail(it.ref.kind, idx) {
+                if set.ready.contains(idx), let img = thumbnail(it.ref.kind, take, idx) {
                     img.draw(in: CGRect(x: tx, y: Double(it.frame.minY), width: tileW, height: h))
                 }
             }
@@ -331,7 +331,8 @@ struct TimelineRenderer {
         (muted ? UIColor.systemGray.withAlphaComponent(0.18) : UIColor.systemGreen.withAlphaComponent(0.2))
             .setFill()
         path.fill()
-        guard !lane.peaks.isEmpty else { return }
+        let peaks = lane.peaks(take: clips[it.index].take)
+        guard !peaks.isEmpty else { return }
         (muted ? UIColor.systemGray : UIColor.systemGreen).setFill()
         let x0 = Double(it.frame.minX)
         let from = max(x0, Double(track.minX))
@@ -342,7 +343,7 @@ struct TimelineRenderer {
         while px < to {
             let tl = st[it.index] + Int64(((px - x0) / viewport.pxPerSec * Double(TimelineMath.ns)).rounded())
             if let m = TimelineMath.peak(
-                lane.peaks, clips: clips, starts: st, index: it.index, tl: tl, pxPerSec: viewport.pxPerSec)
+                peaks, clips: clips, starts: st, index: it.index, tl: tl, pxPerSec: viewport.pxPerSec)
             {
                 let h = max(0.5, Double(m) / 255 * hMax)
                 ctx.fill(CGRect(x: px, y: mid - h, width: 1.5, height: h * 2))

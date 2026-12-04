@@ -324,6 +324,34 @@ final class RecordModel {
         await finishTake()
     }
 
+    private var discarding = false
+
+    /// The Mac's Discard: stops and deletes this take, and the camera preview comes back.
+    func discard() async {
+        guard isTakeActive, phase != .starting, finishTask == nil, let r = recorder else { return }
+        phase = .finishing
+        // The recorder reports finishing while it stops; that must not save the take.
+        discarding = true
+        defer { discarding = false }
+        do {
+            try await r.discard()
+        } catch {
+            notice = "The take could not be deleted: \(error.localizedDescription)"
+        }
+        recorder = nil
+        elapsedNs = 0
+        warning = nil
+        endTakeChrome()
+        await prepare()
+    }
+
+    /// The Mac's Restart: throws this take away and records again.
+    func restart() async {
+        await discard()
+        guard phase == .ready else { return }
+        await record()
+    }
+
     /// The scene went to the background (D.6): stop and finalize the take now.
     func sceneEnteredBackground() {
         guard isTakeActive, finishTask == nil else { return }
@@ -373,7 +401,7 @@ final class RecordModel {
 
     /// Brings `phase` in line with the recorder.
     private func sync() {
-        guard let r = recorder else { return }
+        guard let r = recorder, !discarding else { return }
         switch r.state {
         case .recording:
             if phase == .starting || phase == .paused { phase = .recording }

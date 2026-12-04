@@ -13,8 +13,8 @@ nonisolated struct RecordingDefaults: Equatable, Sendable {
         static let microphone = "recording.microphone"
         /// Int: one of `RecordingDefaults.frameRates`.
         static let fps = "recording.fps"
-        /// Int: seconds before a camera take starts, one of `countdowns` (0 = off; the Mac's
-        /// countdown, ADR-063).
+        /// Int: seconds before a camera take starts, one of `countdowns` (0 = off; 3 by default,
+        /// as on the Mac, ADR-063 and ADR-066).
         static let countdown = "recording.countdown"
     }
 
@@ -24,7 +24,7 @@ nonisolated struct RecordingDefaults: Equatable, Sendable {
     var mode: CameraCaptureSource.Mode = .both
     var microphone = true
     var fps = 30
-    var countdown = 0
+    var countdown = 3
 
     static func load(from defaults: UserDefaults = .standard) -> RecordingDefaults {
         var out = RecordingDefaults()

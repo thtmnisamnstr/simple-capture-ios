@@ -6,7 +6,10 @@ One row per file ported into `rust/sc-mobile` or the Swift mirrors (docs/PLAN.md
 |---|---|---|
 | `app/src/editor.rs` | 8343675 | `rust/sc-mobile/src/editor.rs` (`Core` → `Engine`; `rect`, `pick_color`, `export`, window code removed; `EditorSession` handle, layer and active gate added; `missing_files_error` refuses missing track files) |
 | `app/src/editor_render.rs` | 8343675 | `rust/sc-mobile/src/editor_render.rs` (native surface only; layer handshake and active gate on the session Condvar) |
-| `app/src/editor_media.rs` | 8343675 | `rust/sc-mobile/src/editor_media.rs` (emit and decoder calls changed; thumbnail renders wait for the active gate) |
+| `app/src/editor_media.rs` | 8343675 | `rust/sc-mobile/src/editor_media.rs` (emit and decoder calls changed; thumbnail renders wait for the active gate; camera-take thumbnails and waveforms ported 2026-12-04, ADR-066) |
+| `app/src/editor_take.rs` | 8343675 | `rust/sc-mobile/src/editor.rs` `editor_add_take` and `rust/sc-mobile/src/assemble.rs` `new_take` (ADR-065: the take arrives as recorded files, not a running recorder) |
+| `app/src/captions.rs` | 8343675 | `rust/sc-mobile/src/captions.rs` (`choose_track`, the WAV, caption items and the cache; recognition is the phone's Speech framework, not the helper; camera-take microphones skipped as on the Mac, ADR-066) |
+| `crates/export/src/encode.rs` | 8343675 | `rust/sc-mobile/src/export_run.rs` (the bitrate target and HEVC gain; the phone's writers) |
 | `app/src/library.rs` | 8343675 | `rust/sc-mobile/src/library.rs` (verbatim, plus the phone's `on_mac` marker and `poster`; unreadable folders listed, `.sc-incoming` skipped) |
 | `app/src/exports.rs` | 8343675 | `rust/sc-mobile/src/exports.rs` (store, options, estimate, presets; folder bookmarks and file actions dropped; phone format whitelist) |
 | `app/src/dto.rs` | 8343675 | `rust/sc-mobile/src/dto.rs` (`export_state`, `export_progress`, `recovery` only) |

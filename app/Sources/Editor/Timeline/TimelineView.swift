@@ -25,11 +25,11 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
 
     var actions = Actions()
 
-    /// Supplies a thumbnail image by track and index (see `TimelineThumbs`). It runs on the main
+    /// Supplies a thumbnail image by track, camera take (nil for the recording's own) and index (see `TimelineThumbs`). It runs on the main
     /// thread while drawing, so it must return an image already decoded in memory (or nil) and
     /// never read the disk; the editor decodes thumbnails elsewhere and marks them `ready`. The
     /// view keeps what it returns, so it is asked at most once per index of a thumbnail set.
-    var thumbnail: ((TimelineItemKind, Int) -> UIImage?)? {
+    var thumbnail: ((TimelineItemKind, String?, Int) -> UIImage?)? {
         didSet { setNeedsDisplay() }
     }
 
@@ -638,18 +638,18 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         TimelineRenderer(
             view: self, scene: scene, items: placedItems, hoverKey: hover?.key, draggedKey: draggedKey,
             dropBoundary: dropBoundary, playhead: shownPlayhead,
-            thumbnail: thumbnail == nil ? nil : { [unowned self] kind, index in cachedThumbnail(kind, index) }
+            thumbnail: thumbnail == nil
+                ? nil : { [unowned self] kind, take, index in cachedThumbnail(kind, take, index) }
         ).draw(in: ctx, bounds: bounds)
     }
 
     /// The image for a thumbnail, asking `thumbnail` only the first time for each index of a set.
-    private func cachedThumbnail(_ kind: TimelineItemKind, _ index: Int) -> UIImage? {
-        guard let thumbnail, let set = kind == .cameraClip ? model.cameraThumbs : model.thumbs else {
-            return nil
-        }
-        let key = "\(kind.rawValue):\(set.stepMs):\(set.count):\(set.w)x\(set.h):\(index)" as NSString
+    private func cachedThumbnail(_ kind: TimelineItemKind, _ take: String?, _ index: Int) -> UIImage? {
+        guard let thumbnail, let set = model.thumbSet(kind, take: take) else { return nil }
+        let key =
+            "\(kind.rawValue):\(take ?? ""):\(set.stepMs):\(set.count):\(set.w)x\(set.h):\(index)" as NSString
         if let img = thumbCache.object(forKey: key) { return img }
-        guard let img = thumbnail(kind, index) else { return nil }
+        guard let img = thumbnail(kind, take, index) else { return nil }
         thumbCache.setObject(img, forKey: key)
         return img
     }

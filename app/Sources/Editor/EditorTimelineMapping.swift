@@ -11,6 +11,10 @@ nonisolated struct EditorMediaState: Equatable, Sendable {
     var peaksSystem: [UInt8] = []
     var thumbs: TimelineThumbs?
     var cameraThumbs: TimelineThumbs?
+    /// `peaks-take-<id>-v1.bin`: each camera take's microphone, by its camera track id.
+    var takePeaks: [String: [UInt8]] = [:]
+    /// Each camera take's decoded thumbnails, by its camera track id.
+    var takeThumbs: [String: TimelineThumbs] = [:]
 }
 
 /// Maps the engine document (`Doc`, `EditorState`) and `editor-media` state onto the timeline's
@@ -55,6 +59,7 @@ nonisolated enum EditorTimelineMapping {
         m.audio = audioLanes(doc: doc, tracks: tracks, media: media, hasCamera: overlay != nil)
         m.thumbs = media.thumbs
         m.cameraThumbs = overlay == nil ? nil : media.cameraThumbs
+        m.takeThumbs = media.takeThumbs
         return m
     }
 
@@ -63,7 +68,9 @@ nonisolated enum EditorTimelineMapping {
     static func audioLanes(doc: Doc, tracks: [EditorTrack], media: EditorMediaState, hasCamera: Bool)
         -> [TimelineAudioLane]
     {
-        let audio = tracks.filter { $0.kind.isAudio }
+        // A camera take's microphone plays with its own clips (`takePeaks`), not the recording's.
+        let audio = tracks.filter { $0.kind.isAudio && $0.take == nil }
+        let takeMics = tracks.contains { $0.kind == .mic && $0.take != nil }
         func muted(_ ids: [String]) -> Bool {
             !ids.isEmpty && ids.allSatisfy { doc.audio_mix[$0]?.muted ?? false }
         }
@@ -84,11 +91,12 @@ nonisolated enum EditorTimelineMapping {
                     muted: muted(device)))
         }
         let mic = audio.filter { $0.kind == .mic }.map(\.id)
-        if !mic.isEmpty {
+        if !mic.isEmpty || takeMics {
             out.append(
                 TimelineAudioLane(
-                    id: "mic", title: "Microphone", peaks: media.peaksMic, follows: .camera, muted: muted(mic)
-                ))
+                    id: "mic", title: "Microphone", peaks: media.peaksMic, follows: .camera,
+                    muted: muted(mic),
+                    takePeaks: media.takePeaks))
         }
         return out
     }

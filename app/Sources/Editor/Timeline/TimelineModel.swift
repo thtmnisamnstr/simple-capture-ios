@@ -17,6 +17,8 @@ nonisolated struct TimelineModel: Equatable, Sendable {
     var audio: [TimelineAudioLane] = []
     var thumbs: TimelineThumbs?
     var cameraThumbs: TimelineThumbs?
+    /// Each camera take's own thumbnails, by its camera track id (desktop ADR-080).
+    var takeThumbs: [String: TimelineThumbs] = [:]
     /// Timeline positions of camera keyframes.
     var cameraKeyMarks: [Int64] = []
     /// Shaded spans, such as the silences the Remove Silences panel found.
@@ -41,6 +43,12 @@ nonisolated struct TimelineModel: Equatable, Sendable {
     }
 
     func isSelected(_ ref: TimelineItemRef) -> Bool { selection.contains(ref) }
+
+    /// The thumbnails a clip shows: a take's own, else its lane's.
+    func thumbSet(_ kind: TimelineItemKind, take: String?) -> TimelineThumbs? {
+        if let take { return takeThumbs[take] }
+        return kind == .cameraClip ? cameraThumbs : thumbs
+    }
 }
 
 nonisolated struct TimelineRange: Hashable, Sendable {
@@ -120,6 +128,14 @@ nonisolated struct TimelineAudioLane: Hashable, Sendable, Identifiable {
     var peaks: [UInt8]
     var follows: Follows = .main
     var muted = false
+    /// Each camera take's microphone, in the take's own time, by its camera track id.
+    var takePeaks: [String: [UInt8]] = [:]
+
+    /// The peaks under a clip: a take's own microphone, else the lane's.
+    func peaks(take: String?) -> [UInt8] {
+        guard let take else { return peaks }
+        return takePeaks[take] ?? []
+    }
 }
 
 nonisolated enum TimelineLaneKind: Hashable, Sendable {

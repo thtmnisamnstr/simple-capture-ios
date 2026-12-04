@@ -1,8 +1,10 @@
 import Foundation
 import Observation
 
-/// Which projects the app is changing right now, for the link's `state` (docs/PLAN.md M9.2): a
-/// project open in the editor or getting Add Yourself tracks is `busy`. A take the recorder is
+/// Which projects the app is changing right now, for the link's `state` (docs/PLAN.md M9.2, as
+/// changed by ADR-066): a project getting Add Yourself tracks is `busy`. One open in the editor
+/// is not, as on the Mac: the editor saves atomically and a copy that sees the project change
+/// mid-way fails its `rev` check, so Handoff can copy what is being edited. A take the recorder is
 /// writing is already `recording` in its `project.json`, and any folder holding the engine's
 /// `.lock` (a take between begin and finish, `add_tracks`) is `busy` too; the provider checks
 /// both itself.
@@ -11,8 +13,8 @@ nonisolated protocol ProjectActivitySource: Sendable {
     func busyDirs() async -> Set<String>
 }
 
-/// The app's activity, read from the router: the editor route and the Add Yourself cover name the
-/// project they work on.
+/// The app's activity, read from the router: the Add Yourself cover names the project it works
+/// on.
 @MainActor
 @Observable
 final class ProjectActivity: ProjectActivitySource {
@@ -24,9 +26,6 @@ final class ProjectActivity: ProjectActivitySource {
 
     var busy: Set<String> {
         var out = Set<String>()
-        for route in router.path {
-            if case .editor(let dir) = route { out.insert(Self.standard(dir)) }
-        }
         if case .addYourself(let dir, _) = router.cover { out.insert(Self.standard(dir)) }
         return out
     }

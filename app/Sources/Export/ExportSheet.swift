@@ -40,7 +40,7 @@ struct ExportSheet: View {
                 services: ExportSheetModel.Services(
                     exportsDir: app.paths.tmp.appendingPathComponent("exports", isDirectory: true),
                     keptExportsDir: ExportsFolder(projects: app.paths.projects).url,
-                    setIdleTimerDisabled: { UIApplication.shared.isIdleTimerDisabled = $0 }),
+                    setIdleTimerDisabled: { ScreenAwake.shared.set("export", $0) }),
                 destination: ExportLaunchOptions.current.destination(paths: app.paths) ?? .photos)
             model = m
             #if DEBUG
