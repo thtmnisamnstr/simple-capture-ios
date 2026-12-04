@@ -106,6 +106,7 @@ struct ChoiceGrid<Item: Hashable>: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(on ? AnyButtonStyle(.borderedProminent) : AnyButtonStyle(.bordered))
+                .tint(on ? Color.accentFill : Color.accentColor)
                 .accessibilityLabel(spoken?(item) ?? label(item))
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityIdentifier(id(item))

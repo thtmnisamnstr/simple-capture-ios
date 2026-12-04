@@ -317,7 +317,9 @@ struct LibraryScreen: View {
     @ViewBuilder private func accessibilityActions(for item: ProjectSummary) -> some View {
         if LibraryActions.canEdit(item) {
             Button("Export") { router.present(.export(projectDir: item.dir)) }
-            Button("Send to Device") { router.present(.send(.project(dir: item.dir, title: item.title))) }
+            Button("Send to Device\u{2026}") {
+                router.present(.send(.project(dir: item.dir, title: item.title)))
+            }
             Button("Rename") { startRename(item) }
             if LibraryActions.canAddYourself(item) {
                 Button("Add Yourself") { router.present(.addYourself(projectDir: item.dir)) }
@@ -454,8 +456,8 @@ private struct LibraryCard: View {
                 .lineLimit(3)
                 .multilineTextAlignment(.leading)
             // Not `.secondary`: grey subheadline text on white is under 4.5:1.
-            Text(LibraryFormat.when(item.created_at))
-                .font(.subheadline)
+            Text(LibraryFormat.detail(item))
+                .font(.subheadline.monospacedDigit())
                 .foregroundStyle(Color(uiColor: .label).opacity(0.72))
             if let reason = item.unreadable {
                 Text(reason)
@@ -536,7 +538,7 @@ private struct BadgeView: View {
         case .recovered: .orange
         case .damaged: .red
         case .unreadable: .gray
-        case .onMac: .blue
+        case .onMac: .accentColor
         }
     }
 }

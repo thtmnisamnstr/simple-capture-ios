@@ -142,7 +142,7 @@ struct CaptionsPanelContent: View {
                     Label("Regenerate", systemImage: "arrow.triangle.2.circlepath")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.borderedProminent).tint(.accentFill)
                 .disabled(!captions.canRegenerate)
                 .accessibilityHint("Places the captions through the clips as they are now")
                 .accessibilityIdentifier("captions-regenerate")
@@ -156,7 +156,7 @@ struct CaptionsPanelContent: View {
                 )
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.borderedProminent).tint(.accentFill)
             .disabled(!captions.canGenerate)
             .accessibilityHint(captions.count > 0 ? "Replaces the current captions" : "")
             .accessibilityIdentifier("captions-generate")

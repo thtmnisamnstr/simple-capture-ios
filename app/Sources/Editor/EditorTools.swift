@@ -33,7 +33,7 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
     var stripTitle: String {
         switch self {
         case .silences: "Silences"
-        case .clip: "Speed"
+        case .clip: "Clip"
         default: title
         }
     }
@@ -42,7 +42,7 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .clip: "gauge.with.dots.needle.67percent"
         case .text: "textformat"
-        case .blur: "eye.slash"
+        case .blur: "mosaic"
         case .camera: "person.crop.square"
         case .frame: "aspectratio"
         case .audio: "speaker.wave.2"

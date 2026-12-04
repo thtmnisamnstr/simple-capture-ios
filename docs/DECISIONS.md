@@ -2450,3 +2450,42 @@ replaces or fills in.
 - **Consequences:** A capture that ends in the background has about 25 s for the Mac to pull it;
   a longer pull resumes when the app is next opened (the Mac's pending scan, D8). The phone
   serves `capture` and `clock` to every client; old Macs never ask.
+
+## ADR-072: One look with the Mac app
+
+- **Status:** Accepted (2026-12-04). Replaces the red accent of ADR-049's contrast notes.
+- **Context:** The owner asked for the two apps' design to match wherever desktop and touch don't
+  need to differ. A code audit of both found the phone's accent was red (#C62828 / #FF6B6B)
+  while the Mac's is Simple Balance green with red kept for record, stop and destructive actions
+  (desktop ADR-053), so on the phone ordinary buttons and selections looked like Delete. Take
+  colours, the waveform, marker flags, take numbering, a few icons, the Settings order and some
+  labels also differed.
+- **Evidence:** the audit (both repos' code, desktop 53c165e); accessibility audit UI tests on
+  every screen; unit tests for the Library card line.
+- **Decision:**
+  - Accent: `AccentColor` is the Mac's green, #176B4B light and #58C795 dark (the Mac's
+    `--accent-ink`, for text and icons); a second asset `AccentFill` (#176B4B / #1C7C58, the
+    Mac's `--accent`) fills prominent buttons and timeline text spans under white text. No single
+    dark-mode green passes 4.5:1 both as text on dark and under white text, which is why the Mac
+    splits them too. Record, Stop and destructive buttons stay explicitly red.
+  - Timeline: camera takes use the Mac's take palette (purple, orange, pink, green in turn) and
+    are numbered "Take 1, 2, …" in recording order as on the Mac; the waveform is the Mac's green
+    band with white bars; marker flags are orange (yellow is selection).
+  - Icons: blur is `mosaic` everywhere; Share… is `square.and.arrow.up.on.square` everywhere,
+    Export `square.and.arrow.up`; the camera device is `video`; recording a camera take is
+    "Record Camera…" as on the Mac.
+  - Editor: the Export button is the Mac's green "Export…" (icon only at compact width or
+    accessibility sizes); the first tool's strip label is "Clip", as the Mac's inspector tab.
+  - Library: cards show "date · size" as the Mac's; the "On your Mac" badge uses the accent.
+  - Settings › Recording follows the Mac's recorder order: frame rate, resolution, countdown.
+    Export quality "Custom" as on the Mac.
+  - Kept different on purpose: layouts (Mac sidebar inspector vs phone tool sheets and iPad
+    column), native controls on each platform, hover vs context menus and 44 pt targets,
+    Dynamic Type vs the Mac's fixed sizes, the full-screen Record screen vs the Mac's floating
+    recorder, the Exports screen (the Mac uses Finder), and "Delete" with Recently Deleted vs the
+    Mac's "Move to Trash".
+- **Alternatives:** keeping the red accent (the Mac moved off red for the same reason in its
+  ADR-053).
+- **Consequences:** The Mac follows in a desktop PR: Inspector tabs Clip, Text, Camera, Frame,
+  Audio; Playback and Timeline menus with the phone's command names; text, blur and devices
+  icons; Damaged badges red; timeline lanes in the phone's order.

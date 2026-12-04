@@ -225,6 +225,14 @@ enum LibrarySamples {
         #expect(yesterday.hasPrefix("Yesterday ") && yesterday.contains("11:59"))
         #expect(older.hasPrefix("Nov 2, 2026 ") && older.contains("8:05"))
         #expect(LibraryFormat.when("garbage", now: now) == "garbage")
+        var item = ProjectSummary(
+            dir: "/p/A.sc", title: "A", created_at: "garbage", state: .finalized, duration_ns: 1,
+            edited_ns: 1,
+            bytes: 48_000_000, has_camera: false, modified_s: 0)
+        #expect(
+            LibraryFormat.detail(item, now: now) == "garbage \u{00B7} 48 MB", "the Mac's date \u{00B7} size")
+        item.bytes = 0
+        #expect(LibraryFormat.detail(item, now: now).hasPrefix("garbage \u{00B7} "))
     }
 
     @Test func accessibilityLabelSaysEverything() {

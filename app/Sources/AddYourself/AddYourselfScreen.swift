@@ -274,7 +274,7 @@ private struct AddYourselfConfirm: View {
                     Label("Start Recording", systemImage: "record.circle")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.borderedProminent).tint(.accentFill)
                 .accessibilityHint(
                     "Plays the clip and records you with the \(model.cameraName) and microphone."
                 )

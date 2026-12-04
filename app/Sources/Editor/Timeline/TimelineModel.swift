@@ -17,6 +17,9 @@ nonisolated struct TimelineModel: Equatable, Sendable {
     var audio: [TimelineAudioLane] = []
     var thumbs: TimelineThumbs?
     var cameraThumbs: TimelineThumbs?
+    /// The camera takes' camera track ids in recording order: "Take 1" is the first (desktop
+    /// Timeline.svelte `takeName`).
+    var takes: [String] = []
     /// Each camera take's own thumbnails, by its camera track id (desktop ADR-080).
     var takeThumbs: [String: TimelineThumbs] = [:]
     /// Timeline positions of camera keyframes.
@@ -45,6 +48,15 @@ nonisolated struct TimelineModel: Equatable, Sendable {
     }
 
     func isSelected(_ ref: TimelineItemRef) -> Bool { selection.contains(ref) }
+
+    /// "Take N" for a clip of a camera take, numbered as on the Mac.
+    func takeLabel(_ take: String?) -> String? {
+        guard let take else { return nil }
+        return takes.firstIndex(of: take).map { "Take \($0 + 1)" } ?? "Take"
+    }
+
+    /// The take's place in the Mac's take palette (0 when unknown).
+    func takeIndex(_ take: String) -> Int { takes.firstIndex(of: take) ?? 0 }
 
     /// The thumbnails a clip shows: a take's own, else its lane's.
     func thumbSet(_ kind: TimelineItemKind, take: String?) -> TimelineThumbs? {

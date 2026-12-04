@@ -12,7 +12,7 @@ nonisolated enum TimelineAccessibility {
             let name = it.ref.kind == .cameraClip ? "Camera clip" : "Clip"
             let clips = model.clips(for: it.ref.kind)
             if it.ref.kind == .cameraClip, clips.indices.contains(it.index),
-                let take = clips[it.index].takeLabel
+                let take = model.takeLabel(clips[it.index].take)
             {
                 return "\(name) \(it.index + 1), \(take), \(span)"
             }

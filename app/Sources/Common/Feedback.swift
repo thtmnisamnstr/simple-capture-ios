@@ -42,3 +42,9 @@ extension View {
         modifier(OutcomeFeedback(outcome: outcome))
     }
 }
+
+extension Color {
+    /// The accent as a fill under white text (desktop `--accent`, ADR-072): the same green as
+    /// `Color.accentColor` in light mode, darker in dark mode so white labels stay readable.
+    static let accentFill = Color("AccentFill")
+}

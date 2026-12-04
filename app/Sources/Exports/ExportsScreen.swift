@@ -128,7 +128,7 @@ struct ExportsScreen: View {
             Label(item.isGIF ? "Show" : "Play", systemImage: "play")
         }
         ShareLink(item: item.url) {
-            Label("Share…", systemImage: "square.and.arrow.up")
+            Label("Share…", systemImage: "square.and.arrow.up.on.square")
         }
         if app.deviceLinks != nil {
             Button {

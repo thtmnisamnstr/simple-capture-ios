@@ -27,7 +27,7 @@ struct SilencesPanel: View {
                 Label("Remove Silences", systemImage: "waveform.badge.minus")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.borderedProminent).tint(.accentFill)
             .disabled(!search.canRemove || model.phase != .ready)
             .accessibilityIdentifier("silences-remove")
             list

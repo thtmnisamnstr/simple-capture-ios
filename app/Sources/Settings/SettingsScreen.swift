@@ -74,7 +74,7 @@ struct SettingsScreen: View {
                     Text(RecordingDefaults.modeTitle(m)).tag(m)
                 }
             } label: {
-                Label("Cameras", systemImage: "camera")
+                Label("Cameras", systemImage: "video")
             }
             .pickerStyle(.navigationLink)
             .accessibilityIdentifier("settings-cameras")
@@ -91,6 +91,12 @@ struct SettingsScreen: View {
             }
             .pickerStyle(.navigationLink)
             .accessibilityIdentifier("settings-frame-rate")
+            LabeledContent {
+                Text("Camera 1080p HD")
+            } label: {
+                Label("Resolution", systemImage: "rectangle.on.rectangle")
+            }
+            .accessibilityIdentifier("settings-resolution")
             Picker(selection: $countdown) {
                 ForEach(RecordingDefaults.countdowns, id: \.self) { c in
                     Text(c == 0 ? "Off" : "\(c) seconds").tag(c)
@@ -100,12 +106,6 @@ struct SettingsScreen: View {
             }
             .pickerStyle(.navigationLink)
             .accessibilityIdentifier("settings-countdown")
-            LabeledContent {
-                Text("Camera 1080p HD")
-            } label: {
-                Label("Resolution", systemImage: "rectangle.on.rectangle")
-            }
-            .accessibilityIdentifier("settings-resolution")
         } header: {
             Text("Recording")
         } footer: {

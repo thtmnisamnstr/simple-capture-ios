@@ -136,7 +136,8 @@ struct TimelineRenderer {
         for m in scene.model.markers {
             let x = viewport.viewX(m.tlNs)
             guard x > viewport.trackX - 10, x < viewport.trackX + viewport.trackWidth + 10 else { continue }
-            UIColor.systemYellow.setFill()
+            // Orange as on the Mac, so a flag never reads as the yellow selection.
+            UIColor.systemOrange.setFill()
             ctx.fill(CGRect(x: x - 0.75, y: 2, width: 1.5, height: h - 3))
             let flag = UIBezierPath()
             flag.move(to: CGPoint(x: x, y: 2))
@@ -181,11 +182,12 @@ struct TimelineRenderer {
     private func drawClip(_ ctx: CGContext, _ it: TimelinePlacedItem, path: UIBezierPath, track: CGRect) {
         let camera = it.ref.kind == .cameraClip
         let clips = scene.model.clips(for: it.ref.kind)
-        let take = it.index < clips.count ? clips[it.index].takeLabel : nil
+        let takeID = it.index < clips.count ? clips[it.index].take : nil
+        let take = scene.model.takeLabel(takeID)
         ctx.saveGState()
         path.addClip()
-        if take != nil {
-            UIColor.systemIndigo.withAlphaComponent(0.4).setFill()
+        if let takeID {
+            Self.takeColor(scene.model.takeIndex(takeID)).setFill()
         } else {
             (camera ? UIColor.systemTeal.withAlphaComponent(0.32) : UIColor.systemGray3).setFill()
         }
@@ -288,12 +290,22 @@ struct TimelineRenderer {
         }
     }
 
+    /// The Mac's TAKE_COLORS (desktop Timeline.svelte): purple, orange, pink, green, in turn.
+    static func takeColor(_ index: Int) -> UIColor {
+        let palette: [UIColor] = [
+            UIColor.systemPurple.withAlphaComponent(0.34), UIColor.systemOrange.withAlphaComponent(0.34),
+            UIColor.systemPink.withAlphaComponent(0.30), UIColor.systemGreen.withAlphaComponent(0.32),
+        ]
+        return palette[max(0, index) % palette.count]
+    }
+
     private func drawSpan(
         _ ctx: CGContext, _ it: TimelinePlacedItem, style: TimelineSpanItem.Style, path: UIBezierPath
     ) {
         let fill: UIColor =
             switch style {
-            case .text: view.tintColor.withAlphaComponent(0.75)
+            // The accent fill (desktop `--accent`), so the white label stays readable in dark mode.
+            case .text: (UIColor(named: "AccentFill") ?? view.tintColor).withAlphaComponent(0.75)
             case .blur: UIColor.systemGray.withAlphaComponent(0.7)
             case .black: UIColor.label.withAlphaComponent(0.75)
             }
@@ -309,7 +321,7 @@ struct TimelineRenderer {
         let symbol: String =
             switch style {
             case .text: "textformat"
-            case .blur: "drop.halffull"
+            case .blur: "mosaic"
             case .black: "rectangle.fill"
             }
         let textColor: UIColor = style == .black ? .systemBackground : .white
@@ -348,12 +360,15 @@ struct TimelineRenderer {
         let st = camera ? scene.cameraStarts : scene.starts
         guard it.index < clips.count else { return }
         let muted = lane.muted || clips[it.index].muted
-        (muted ? UIColor.systemGray.withAlphaComponent(0.18) : UIColor.systemGreen.withAlphaComponent(0.2))
+        // The Mac's waveform: a green band with white bars; grey when muted (desktop Timeline.svelte).
+        (muted
+            ? UIColor.systemGray.withAlphaComponent(0.18)
+            : UIColor(red: 47 / 255, green: 160 / 255, blue: 111 / 255, alpha: 0.85))
             .setFill()
         path.fill()
         let peaks = lane.peaks(take: clips[it.index].take)
         guard !peaks.isEmpty else { return }
-        (muted ? UIColor.systemGray : UIColor.systemGreen).setFill()
+        (muted ? UIColor.systemGray : UIColor.white.withAlphaComponent(0.9)).setFill()
         let x0 = Double(it.frame.minX)
         let from = max(x0, Double(track.minX))
         let to = min(Double(it.frame.maxX), Double(track.maxX))

@@ -238,7 +238,7 @@ struct EditorScreen: View {
             Text(message)
         } actions: {
             Button("Try Again") { Task { await model.open() } }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.borderedProminent).tint(.accentFill)
             Button("Back to Library", action: back)
         }
         .frame(maxHeight: .infinity)

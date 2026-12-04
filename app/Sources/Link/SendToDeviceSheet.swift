@@ -194,7 +194,7 @@ struct ReceivedBanner: View {
                                 }
                             }
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.borderedProminent).tint(.accentFill)
                         .accessibilityIdentifier("received-save")
                     }
                     Button("Dismiss") { app.dismissReceivedNotice() }
@@ -223,7 +223,7 @@ struct ArrivalBanner: View {
                 Label(a.message, systemImage: "checkmark.circle")
                 HStack {
                     Button("Open") { router.openPendingArrival() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.borderedProminent).tint(.accentFill)
                         .accessibilityIdentifier("arrival-open")
                     Button("Later") { router.dismissPendingArrival() }
                         .buttonStyle(.bordered)

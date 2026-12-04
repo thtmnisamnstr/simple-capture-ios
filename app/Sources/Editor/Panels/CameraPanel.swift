@@ -21,11 +21,9 @@ struct CameraPanel: View {
             Button {
                 model.takeRequested = true
             } label: {
-                Label(
-                    model.cameraTarget == nil ? "Record Yourself" : "Record Another Camera Take",
-                    systemImage: "person.crop.square.badge.camera"
-                )
-                .frame(maxWidth: .infinity, minHeight: 44)
+                // The Mac's "Record Camera…" (desktop Editor.svelte), for a first take or another.
+                Label("Record Camera\u{2026}", systemImage: "video.badge.plus")
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.bordered)
             .accessibilityHint("Records your camera from the playhead while the video plays.")

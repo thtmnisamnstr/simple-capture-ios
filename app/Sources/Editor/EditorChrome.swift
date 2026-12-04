@@ -7,6 +7,8 @@ struct EditorTopBar: View {
     var onBack: () -> Void
     var onRename: () -> Void
     var onExport: () -> Void
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 4) {
@@ -65,13 +67,24 @@ struct EditorTopBar: View {
             .hoverEffect()
             .accessibilityIdentifier("editor-redo")
 
+            // The Mac's green "Export…" button; icon only where the bar is narrow or the text large.
             Button(action: onExport) {
-                Label("Export", systemImage: "square.and.arrow.up")
-                    .labelStyle(.iconOnly)
-                    .frame(minWidth: 44, minHeight: 44)
+                if sizeClass == .regular && !typeSize.isAccessibilitySize {
+                    Label("Export\u{2026}", systemImage: "square.and.arrow.up")
+                        .frame(minHeight: 30)
+                } else {
+                    Label("Export\u{2026}", systemImage: "square.and.arrow.up")
+                        .labelStyle(.iconOnly)
+                        .frame(minWidth: 30, minHeight: 30)
+                }
             }
+            .buttonStyle(.borderedProminent).tint(.accentFill)
+            .buttonBorderShape(.capsule)
             .disabled(model.phase != .ready)
+            .padding(.leading, 4)
+            .frame(minHeight: 44)
             .hoverEffect()
+            .accessibilityLabel("Export")
             .accessibilityIdentifier("editor-export")
         }
         .padding(.horizontal, 8)

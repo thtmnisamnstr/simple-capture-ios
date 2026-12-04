@@ -26,7 +26,7 @@ struct ExportSheet: View {
                     message: error, identifier: "export-failure"
                 ) {
                     Button("Done", action: onDone)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.borderedProminent).tint(.accentFill)
                         .accessibilityIdentifier("export-done")
                 }
             } else {
@@ -143,7 +143,7 @@ struct ExportSheetContent: View {
                 message: model.notice ?? "Choose where in Files to save it.", identifier: "export-ready"
             ) {
                 Button("Save to Files…") { showFilesPicker = true }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.borderedProminent).tint(.accentFill)
                     .accessibilityIdentifier("export-save-files")
                 Button("Discard", role: .destructive) { finish() }
                     .accessibilityIdentifier("export-discard")
@@ -154,14 +154,14 @@ struct ExportSheetContent: View {
             ) {
                 if let kept = model.keptURL {
                     ShareLink(item: kept) {
-                        Label("Share…", systemImage: "square.and.arrow.up")
+                        Label("Share…", systemImage: "square.and.arrow.up.on.square")
                     }
                     .buttonStyle(.bordered)
                     .accessibilityHint("AirDrop, Messages, or another app.")
                     .accessibilityIdentifier("export-share")
                 }
                 Button("Done") { finish() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.borderedProminent).tint(.accentFill)
                     .accessibilityIdentifier("export-done")
             }
         case .failed(let message):
@@ -170,7 +170,7 @@ struct ExportSheetContent: View {
                 identifier: "export-failure"
             ) {
                 Button("Try Again") { model.tryAgain() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.borderedProminent).tint(.accentFill)
                     .accessibilityIdentifier("export-try-again")
                 Button("Done") { finish() }
                     .accessibilityIdentifier("export-done")
@@ -221,7 +221,7 @@ struct ExportSheetContent: View {
                 Label("Export", systemImage: "square.and.arrow.up")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.borderedProminent).tint(.accentFill)
             .controlSize(.large)
             .disabled(!model.canStart)
             .accessibilityHint(model.canStart ? "" : model.blocker ?? "Waiting for the estimate.")
@@ -229,7 +229,10 @@ struct ExportSheetContent: View {
         }
         .padding(.horizontal)
         .padding(.vertical, 10)
-        .background(.bar)
+        // Opaque, like the editor's bars: form text scrolled under a translucent bar mixed with
+        // the green Export button and failed the contrast audit.
+        .background(Color(.systemGroupedBackground))
+        .overlay(alignment: .top) { Divider() }
     }
 
     private func finish() {

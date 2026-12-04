@@ -182,7 +182,7 @@ struct CameraTakeSheet: View {
                 button
             }
             .padding()
-            .navigationTitle("Record a Camera Take")
+            .navigationTitle("Record Camera")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

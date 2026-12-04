@@ -79,7 +79,7 @@
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.borderedProminent).tint(.accentFill)
                 .disabled(model.isBusy)
                 .accessibilityIdentifier("lab-run-all")
                 Toggle(isOn: $model.quick) {

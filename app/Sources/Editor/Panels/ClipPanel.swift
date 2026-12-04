@@ -85,6 +85,7 @@ struct ClipPanel: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(on ? AnyButtonStyle(.borderedProminent) : AnyButtonStyle(.bordered))
+                    .tint(on ? Color.accentFill : Color.accentColor)
                     .accessibilityLabel("Speed \(s.label)")
                     .accessibilityAddTraits(on ? .isSelected : [])
                     .accessibilityIdentifier("clip-speed-\(s.speed.num)-\(s.speed.den)")

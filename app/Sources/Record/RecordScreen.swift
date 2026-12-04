@@ -632,7 +632,7 @@ struct PermissionExplainer: View {
             } label: {
                 Text("Continue").frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.borderedProminent).tint(.accentFill)
             .accessibilityIdentifier("record.explainer.continue")
             Button {
                 Task { await model.declinePermission() }
@@ -660,7 +660,7 @@ struct PermissionDenied: View {
             } label: {
                 Text("Open Settings").frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.borderedProminent).tint(.accentFill)
             .accessibilityIdentifier("record.denied.settings")
             CloseButton(model: model)
         }
@@ -679,7 +679,7 @@ struct FailureCard: View {
                 } label: {
                     Text("Try Again").frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.borderedProminent).tint(.accentFill)
                 .accessibilityIdentifier("record.failed.retry")
             }
             CloseButton(model: model)
@@ -698,7 +698,7 @@ struct StoppedCard: View {
             } label: {
                 Text("Open Recording").frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.borderedProminent).tint(.accentFill)
             .accessibilityIdentifier("record.stopped.open")
         }
     }

@@ -268,7 +268,7 @@ private struct ImportFailedView: View {
         Button(action: onRetry) {
             Text("Choose Another Clip").frame(minHeight: 44)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.borderedProminent).tint(.accentFill)
         .accessibilityIdentifier("import-retry")
         Button(action: onClose) {
             Text("Close").frame(minHeight: 44)

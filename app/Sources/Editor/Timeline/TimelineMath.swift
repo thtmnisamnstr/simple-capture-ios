@@ -21,12 +21,6 @@ nonisolated struct TimelineClip: Hashable, Sendable, Identifiable {
     /// recording's own camera.
     var take: String? = nil
 
-    /// "Take 2" for `camera-2`.
-    var takeLabel: String? {
-        guard let take else { return nil }
-        let n = take.split(separator: "-").last.flatMap { Int($0) }
-        return n.map { "Take \($0)" } ?? "Take"
-    }
 }
 
 /// A clip found at a timeline time: its index, timeline span and the recording time shown.

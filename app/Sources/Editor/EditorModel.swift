@@ -288,6 +288,7 @@ final class EditorModel {
             return
         }
         timelineBase = EditorTimelineMapping.timeline(doc: doc, tracks: state?.tracks ?? [], media: media)
+        timelineBase.takes = takeIDs
         timelineBase.markers = markers.map { TimelineMarkerFlag(tlNs: $0.tl_ns, label: $0.label) }
     }
 

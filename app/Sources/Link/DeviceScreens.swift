@@ -28,7 +28,7 @@ struct ShowCodeSheet: View {
                         Label(message, systemImage: "exclamationmark.triangle")
                             .accessibilityIdentifier("show-code-failed")
                         Button("Show a New Code") { links.showCode() }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.borderedProminent).tint(.accentFill)
                     }
                 }
                 .padding(24)

@@ -56,7 +56,7 @@ struct CaptureForMacScreen: View {
                     Label("Start", systemImage: "record.circle")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.borderedProminent).tint(.accentFill)
                 .controlSize(.large)
                 .disabled((!mic && !camera) || starting)
                 .accessibilityIdentifier("capture-start")
@@ -71,7 +71,7 @@ struct CaptureForMacScreen: View {
                     Label("Stop Recording Here", systemImage: "stop.circle")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.borderedProminent).tint(.accentFill)
                 .controlSize(.large)
                 .accessibilityHint("Stops this \(UIDevice.current.model)'s part; the Mac keeps recording.")
                 .accessibilityIdentifier("capture-stop")

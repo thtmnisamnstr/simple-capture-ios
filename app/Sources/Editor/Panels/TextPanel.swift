@@ -31,7 +31,7 @@ struct TextPanel: View {
                 Label("Add Text at Playhead", systemImage: "plus")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.borderedProminent).tint(.accentFill)
             .disabled(model.phase != .ready)
             .accessibilityIdentifier("text-add")
             Text(

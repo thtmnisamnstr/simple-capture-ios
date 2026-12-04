@@ -183,7 +183,7 @@ nonisolated enum ExportChoices {
             case .balanced: "Balanced"
             case .high: "High"
             case .targetSize: "Size Limit"
-            case .custom: "Custom Bitrate"
+            case .custom: "Custom"
             }
         }
     }

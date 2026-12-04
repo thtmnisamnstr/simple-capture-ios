@@ -46,7 +46,7 @@ struct BlurPanel: View {
             Label("Add Box", systemImage: "plus")
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.borderedProminent).tint(.accentFill)
         .disabled(model.phase != .ready)
         .accessibilityHint("Adds a blur box in the middle of the screen from the playhead")
         .accessibilityIdentifier("blur-add")

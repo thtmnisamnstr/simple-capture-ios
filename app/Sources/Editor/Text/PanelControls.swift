@@ -85,6 +85,7 @@ struct ChoiceRow<T: Hashable>: View {
                     .frame(minWidth: 44, minHeight: 32)
             }
             .buttonStyle(on ? AnyButtonStyle(.borderedProminent) : AnyButtonStyle(.bordered))
+            .tint(on ? Color.accentFill : Color.accentColor)
             .frame(minHeight: 44)
             .accessibilityLabel(title.isEmpty ? c.label : "\(title): \(c.label)")
             .accessibilityAddTraits(on ? .isSelected : [])

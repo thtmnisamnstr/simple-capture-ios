@@ -267,6 +267,12 @@ nonisolated enum LibraryFormat {
         return frac.date(from: rfc3339)
     }
 
+    /// The card's second line, as the Mac's: "Today 10:00 · 48 MB" (desktop Library.svelte).
+    static func detail(_ item: ProjectSummary, now: Date = Date()) -> String {
+        let size = ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file)
+        return "\(when(item.created_at, now: now)) \u{00B7} \(size)"
+    }
+
     /// "Today 10:00", "Yesterday 10:00", or "Dec 1, 2026 10:00" (desktop `whenLabel`).
     static func when(
         _ rfc3339: String, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current
