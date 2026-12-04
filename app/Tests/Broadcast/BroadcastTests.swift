@@ -129,7 +129,10 @@ struct ScreenRecordingChoicesTests {
                 audioNs += Int64(chunk) * 1_000_000_000 / Int64(rate)
             }
             take.append(try videoBuffer(pool: pool, hostNs: t), kind: .video, orientation: 1)
-            usleep(4_000)
+            // At the screen's own pace, as ReplayKit delivers it: the extension drops a frame
+            // when the writer isn't ready (live input), so feeding 30 frames in 0.1 s made a
+            // slow CI runner drop most of them.
+            usleep(UInt32(frameNs / 1_000))
         }
         return take
     }
