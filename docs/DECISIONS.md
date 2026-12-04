@@ -2298,3 +2298,65 @@ replaces or fills in.
 - **Consequences:** The remote works while simple-capture is in front on the phone. Remote and
   the copy session to the same Mac are separate connections (the Mac serves up to four,
   desktop ADR-082).
+
+## ADR-070: The phone's capture engine for a Mac recording
+
+- **Status:** Accepted (2026-12-04). First iOS part (I3) of desktop ADR-086 (the phone as a
+  synced microphone and/or camera for a Mac recording); the link, the waiting screen and the
+  device gate come with I4 and I5.
+- **Context:** The Mac records one camera and one microphone; the phone can now be either. Its
+  files are merged into the Mac's recording as ordinary tracks, so they must be stamped in the
+  Mac's recording time: Mac host time minus the Mac's start, with the Mac's pauses left in as
+  gaps (the Mac's EDL cuts them), and with the drift between the two clocks corrected while
+  writing (audio is placed by sample count). The phone's own takes (G.3) remove pauses and start
+  at the first main frame, so they cannot be reused as they are.
+- **Evidence:** `LinkedTimebaseTests` (first model taken as is, the `ClockFit::mac_of_phone`
+  inverse, no jump at an update, 100 ppm and 200 ppm slews meeting the target after 10 s and
+  250 s, a pending meeting point replaced, slopes within 200 ppm of their model, 40 random
+  updates continuous and increasing, a skew over 200 ppm refused), `LinkedRecordingClockTests`
+  (nothing kept before the sync or the start, pauses as gaps, late pause and resume, replayed
+  commands, first stop wins, elapsed time), `RecorderLinkedTests` (a microphone-only capture
+  keeps recording when the app goes to the background and keeps its pause in the file; a camera
+  capture ends as `interrupted:locked`; a microphone interruption ends with its reason; a take
+  the Mac never started is discarded; a local recorder ignores linked commands),
+  `CaptureFolderBackendTests` (the desktop golden `capture_v1.json` decodes strictly to the
+  contract value and round-trips; unknown keys survive; the backend writes the golden shape);
+  562 unit tests pass.
+- **Decision:**
+  - `LinkedTimebase` holds `L`, the phone-to-Mac mapping, as the segments `capture.json`
+    `applied` lists: the first `cap_sync` model is taken as is; each later one keeps `L`
+    continuous and slews at `1/(1+s′) + clamp(error / 10 s, ±200 ppm)` until it meets the model,
+    with the meeting point logged as its own segment (dropped if a newer update comes first).
+    Until the Mac's start is known no sample has been stamped, so `LinkedRecordingClock.sync`
+    moves `L` to the new model at once (spec §5 says only "start with `L = T`").
+  - `LinkedRecordingClock`: `rec = L(h) − S`; a sample is dropped before `S`, inside a Mac pause
+    `[a, b)` or at or after the stop; pauses are not subtracted. Start keeps its first instant,
+    a pause or resume already heard is ignored, the first stop wins, so the Mac can replay its
+    log after a reconnect. `elapsedNs` leaves pauses out, like the Mac's timer.
+  - `Recorder` takes a `Timebase` (`local`, today's behaviour and the default, or `linked`). A
+    linked recorder needs no main video track; `start()` arms it (the source runs, nothing is
+    written) and `sync`, `start(atMac:)`, `pause(atMac:)`, `resume(atMac:)` and
+    `stop(atMac:ended:)` follow the Mac. Going to the background does not stop a capture with no
+    video; with video it ends as `interrupted:locked`. Other interruptions end it as
+    `interrupted:<reason>`, heat as `interrupted:thermal`, a failed write as
+    `interrupted:write_failed`, low storage as `no_space`, a plain `stop()` as `user`.
+  - `MicCaptureSource` is an `AVCaptureSession` with the microphone alone, on the app's audio
+    session, delivering through the same sink calls as `CameraCaptureSource`.
+  - `CaptureFolderBackend` writes `<Application Support>/simple-capture/captures/<session>/` with
+    `tracks/camera.mov` and `tracks/mic.mov`, and `capture.json` last and atomically. The Swift
+    mirror `CaptureManifest` follows `sc_core::remote_capture::CaptureManifest` field for field
+    and keeps unknown keys; its golden fixture is copied from the desktop repo into
+    `app/Tests/Capture/Fixtures/` until the engine pin includes it.
+- **Alternatives:** `tracks/mic.m4a` as spec §3 names it: `TrackWriter` writes QuickTime files,
+  as the Mac's own microphone tracks are (`tracks/mic.mov`), and the manifest names the file, so
+  `.mov` keeps one writer and one container (the merge takes the extension from `file`).
+  Reusing `RecordingClock` with past instants: it removes pauses, which samples already written
+  cannot follow. A separate recorder class for captures: it would copy the writers, the device
+  checks and the stop logic.
+- **Consequences:** Nothing is wired to the link yet: I4's `MacCaptureSession` creates the
+  recorder with `.linked`, calls `sync` on each `cap_sync`, `start(atMac:)`, `pause(atMac:)`,
+  `resume(atMac:)` and `stop(atMac:ended:)` on the matching messages (and `stop(atMac: nil,
+  ended: "mac_lost")` after 10 minutes without the Mac), reads `elapsedNs`, `state` and `ended`
+  for `cap_status`, and checks free space at arm. Whether an audio-only capture session keeps
+  running in the background is a device-gate item. After the engine bump that brings desktop
+  ADR-086 (D5), the copied fixture should be compared with the engine's.
