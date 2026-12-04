@@ -39,6 +39,12 @@ enum Audit {
         "Copy to Mac", "Copy with Your Devices",
         // A plain Form row in the system body style (Settings > Storage with no projects).
         "No projects yet.",
+        // Send to Device's Form footers (system footnote style, checked at the largest size).
+        "AirDrop needs no pairing. A project opens in simple-capture on the other device.",
+        "A device appears here when simple-capture is open on it with Your Devices on. On a Mac, open Your Devices and turn on Let Other Devices Copy with This Mac.",
+        "Copying is off on this iPhone.", "Copying is off on this iPad.",
+        // A system ShareLink row title in a Form (the same standard row label as above).
+        "AirDrop, Messages and More…", "Turn On Copying with Your Devices",
     ]
 
     /// Bars whose text stops growing at a capped size and shows the Large Content Viewer

@@ -42,7 +42,10 @@ nonisolated struct IncomingDocuments: Sendable {
             do {
                 try fm.createDirectory(at: stage, withIntermediateDirectories: true)
                 try fm.copyItem(at: url, to: staged)
-                for junk in [".lock"] { try? fm.removeItem(at: staged.appendingPathComponent(junk)) }
+                // Markers about the sending device's copy are not true here.
+                for junk in [".lock", ".on-mac.json"] {
+                    try? fm.removeItem(at: staged.appendingPathComponent(junk))
+                }
                 let r = try await backend.land(staged: staged.path, name: url.lastPathComponent)
                 try? fm.removeItem(at: stage)
                 return .project(dir: r.dir, already: r.already)
@@ -54,6 +57,9 @@ nonisolated struct IncomingDocuments: Sendable {
         if ExportsFolder.extensions.contains(ext) {
             let folder = ExportsFolder(projects: projects)
             folder.ensure()
+            if let twin = PhoneLinkReceiver.twin(of: url, named: url.lastPathComponent, in: folder) {
+                return .video(name: twin)
+            }
             let tmp = projects.appendingPathComponent(
                 ".sc-incoming/opened/\(UUID().uuidString)", isDirectory: true)
             do {

@@ -95,6 +95,18 @@ struct RecordContent: View {
                 phaseContent
             }
         }
+        .sensoryFeedback(trigger: model.phase) { old, new in
+            switch (old, new) {
+            case (.starting, .recording), (.ready, .recording): .start
+            case (_, .finishing): .stop
+            case (_, .failed): .error
+            default: nil
+            }
+        }
+        .onChange(of: model.phase) { old, new in
+            if new == .recording, old != .paused { Announce.say("Recording.") }
+            if new == .finishing { Announce.say("Saving the take.") }
+        }
     }
 
     /// What the bubble keeps clear of, measured from the screen edges: the safe area (the preview

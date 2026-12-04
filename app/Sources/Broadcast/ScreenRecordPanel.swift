@@ -11,6 +11,8 @@ struct ScreenRecordPanel: View {
 
     @State private var defaults = ScreenRecordingDefaults.load()
     @State private var picker = BroadcastPickerHandle()
+    /// The system's own broadcast button, shown when it can't be pressed for the user.
+    @State private var systemButtonShown = false
     @State private var editingSelection = false
     @State private var notice: String?
     @State private var liveCamera: LiveScreenCamera?
@@ -26,10 +28,12 @@ struct ScreenRecordPanel: View {
 
     var body: some View {
         ZStack {
-            BroadcastPicker(handle: picker)
-                .frame(width: 1, height: 1)
-                .opacity(0.02)
-                .accessibilityHidden(true)
+            if !systemButtonShown {
+                BroadcastPicker(handle: picker)
+                    .frame(width: 1, height: 1)
+                    .opacity(0.02)
+                    .accessibilityHidden(true)
+            }
             ScrollView {
                 VStack(spacing: 20) {
                     topBar
@@ -51,7 +55,20 @@ struct ScreenRecordPanel: View {
                         Banner(symbol: "exclamationmark.circle", text: message)
                             .accessibilityIdentifier("record.screen.notice")
                     }
-                    recordButton
+                    if systemButtonShown {
+                        VStack(spacing: 8) {
+                            BroadcastPicker(handle: picker)
+                                .frame(width: 72, height: 72)
+                                .background(Circle().fill(Color(uiColor: .secondarySystemBackground)))
+                                .accessibilityLabel("Screen recording")
+                            Text("Tap to choose simple-capture and start recording.")
+                                .font(.footnote)
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("record.system-button")
+                    } else {
+                        recordButton
+                    }
                     Text(footnote)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -73,6 +90,12 @@ struct ScreenRecordPanel: View {
             }
         }
         .task(id: cameraKey) { await syncLiveCamera() }
+        .sensoryFeedback(trigger: live?.manifest.id) { old, new in
+            new != nil && old == nil ? .start : nil
+        }
+        .onChange(of: live?.manifest.id) { old, new in
+            if new != nil, old == nil { Announce.say("Recording your screen.") }
+        }
         .onDisappear {
             // A camera not yet tied to a recording is not needed any more.
             if let cam = liveCamera, cam.broadcastID == nil {
@@ -226,7 +249,7 @@ struct ScreenRecordPanel: View {
             requestedAt: Date())
         recordings?.request(request)
         if !picker.open() {
-            notice = "This device can't record its screen."
+            systemButtonShown = true
         }
     }
 
@@ -420,6 +443,45 @@ struct LiveStatusPill: View {
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("record.screen.status")
+        }
+    }
+}
+
+/// The screen recording's state wherever the Record screen is not showing (ADR-063): running
+/// (with the time and a way back to Stop), being saved, or failed.
+struct ScreenRecordingStatus: View {
+    let recordings: ScreenRecordings
+    var openRecord: () -> Void
+
+    var body: some View {
+        if let live = recordings.live {
+            HStack(spacing: 12) {
+                LiveStatusPill(entry: live)
+                Spacer(minLength: 0)
+                Button("Stop…", action: openRecord)
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("Opens the Record screen, where you stop the screen recording.")
+                    .accessibilityIdentifier("library.recording.stop")
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("library.recording")
+        } else if let saving = recordings.saving {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Saving your screen recording…").font(.callout)
+                ProgressView(value: saving)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("library.recording.saving")
+        } else if let failure = recordings.failure {
+            HStack(alignment: .top) {
+                Label(failure, systemImage: "exclamationmark.triangle")
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button("Dismiss") { recordings.clearFailure() }
+                    .buttonStyle(.bordered)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("library.recording.failed")
         }
     }
 }

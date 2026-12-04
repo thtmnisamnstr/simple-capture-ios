@@ -51,6 +51,9 @@ struct SendToDeviceSheet: View {
                         Label(error, systemImage: "exclamationmark.triangle")
                             .accessibilityIdentifier("send-error")
                     }
+                    if links.localNetworkDenied {
+                        LocalNetworkDeniedRow()
+                    }
                     Section {
                         let devices = link.macs.filter(\.bothWays)
                         if devices.isEmpty {
@@ -80,7 +83,18 @@ struct SendToDeviceSheet: View {
                         Text("Send \u{201C}\(item.title)\u{201D} to")
                     } footer: {
                         Text(
-                            "Devices appear here when simple-capture is open on them with copying turned on.")
+                            "A device appears here when simple-capture is open on it with Your Devices on. On a Mac, "
+                                + "open Your Devices and turn on Let Other Devices Copy with This Mac.")
+                    }
+                    Section {
+                        ShareLink(item: shareURL, preview: SharePreview(item.title)) {
+                            Label("AirDrop, Messages and More…", systemImage: "square.and.arrow.up")
+                        }
+                        .accessibilityIdentifier("send-share")
+                    } footer: {
+                        Text(
+                            "AirDrop needs no pairing. A project opens in simple-capture on the other device."
+                        )
                     }
                 } else {
                     Text("Copying with your devices is unavailable.")
@@ -97,10 +111,17 @@ struct SendToDeviceSheet: View {
         }
         .onAppear { links?.startBrowsing() }
         .onDisappear {
-            let s = session
-            Task { await s?.close() }
+            if let s = session { links?.release(s) }
+            links?.stopBrowsing()
         }
         .accessibilityIdentifier("send-sheet")
+    }
+
+    private var shareURL: URL {
+        switch item {
+        case .project(let dir, _): URL(fileURLWithPath: dir)
+        case .video(let path): URL(fileURLWithPath: path)
+        }
     }
 
     private var isBusy: Bool {
@@ -126,7 +147,7 @@ struct SendToDeviceSheet: View {
     private func send(to mac: PairedMac, _ links: DeviceLinks) async {
         error = nil
         do {
-            if let old = session { await old.close() }
+            if let old = session { links.release(old) }
             let s = try await links.connect(to: mac)
             session = s
             switch item {
@@ -186,6 +207,58 @@ struct ReceivedBanner: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("received-banner")
             .onChange(of: name) { _, _ in saved = nil }
+        }
+    }
+}
+
+/// "Your screen recording is saved · Open" while the user is busy elsewhere (ADR-063).
+struct ArrivalBanner: View {
+    let router: AppRouter
+
+    var body: some View {
+        if let a = router.pendingArrival {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(a.message, systemImage: "checkmark.circle")
+                HStack {
+                    Button("Open") { router.openPendingArrival() }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("arrival-open")
+                    Button("Later") { router.dismissPendingArrival() }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("arrival-later")
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: 520, alignment: .leading)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+            .padding()
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("arrival-banner")
+        }
+    }
+}
+
+/// Copies running with other devices, wherever you are in the app, with Cancel (ADR-063).
+struct TransferBanner: View {
+    let links: DeviceLinks?
+
+    var body: some View {
+        if let links, let s = links.busySessions.first, let text = s.workingText {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(text).font(.callout)
+                    if let f = s.workingFraction { ProgressView(value: f) } else { ProgressView() }
+                }
+                Button("Cancel") { Task { await s.cancel() } }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("transfer-cancel")
+            }
+            .padding(14)
+            .frame(maxWidth: 520)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+            .padding()
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("transfer-banner")
         }
     }
 }

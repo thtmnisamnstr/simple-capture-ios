@@ -68,6 +68,40 @@ nonisolated struct NoEngineLibraryBackend: LibraryBackend {
 }
 
 /// The Library's ordering (desktop `sortItems(…, 'newest')`, engine/ui/src/lib/appinfo.ts).
+/// How the Library is sorted (the Mac's Library sorts, ADR-063).
+nonisolated enum LibrarySort: String, CaseIterable, Sendable {
+    case newest, oldest, longest, largest, name
+
+    var title: String {
+        switch self {
+        case .newest: "Newest First"
+        case .oldest: "Oldest First"
+        case .longest: "Longest First"
+        case .largest: "Largest First"
+        case .name: "Name"
+        }
+    }
+
+    /// `items` sorted, and filtered by `query` (title, case- and accent-insensitive).
+    func apply(_ items: [ProjectSummary], query: String) -> [ProjectSummary] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let found =
+            q.isEmpty
+            ? items
+            : items.filter {
+                $0.title.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            }
+        let newest = LibraryOrder.newestFirst(found)
+        switch self {
+        case .newest: return newest
+        case .oldest: return newest.reversed()
+        case .longest: return newest.sorted { $0.length_ns > $1.length_ns }
+        case .largest: return newest.sorted { $0.bytes > $1.bytes }
+        case .name: return newest.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        }
+    }
+}
+
 nonisolated enum LibraryOrder {
     /// Newest `created_at` first; ties by folder path so the order is stable.
     static func newestFirst(_ items: [ProjectSummary]) -> [ProjectSummary] {

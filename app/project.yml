@@ -125,6 +125,19 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: com.simplecapture.record-screen
+            UIApplicationShortcutItemTitle: Record Screen
+            UIApplicationShortcutItemIconSymbolName: record.circle
+          - UIApplicationShortcutItemType: com.simplecapture.record-camera
+            UIApplicationShortcutItemTitle: Record Camera
+            UIApplicationShortcutItemIconSymbolName: video
+          - UIApplicationShortcutItemType: com.simplecapture.import
+            UIApplicationShortcutItemTitle: Import
+            UIApplicationShortcutItemIconSymbolName: square.and.arrow.down
+          - UIApplicationShortcutItemType: com.simplecapture.devices
+            UIApplicationShortcutItemTitle: Your Devices
+            UIApplicationShortcutItemIconSymbolName: laptopcomputer.and.iphone
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         # A project folder travels as one item (AirDrop, Files, share sheet; ADR-062). The Mac
@@ -138,7 +151,19 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension:
                 - sc
+          - UTTypeIdentifier: com.simplecapture.pairing
+            UTTypeDescription: simple-capture pairing code
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - scpair
         CFBundleDocumentTypes:
+          - CFBundleTypeName: simple-capture pairing code
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes:
+              - com.simplecapture.pairing
           - CFBundleTypeName: simple-capture project
             CFBundleTypeRole: Editor
             LSHandlerRank: Owner

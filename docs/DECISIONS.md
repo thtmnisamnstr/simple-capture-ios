@@ -2052,3 +2052,48 @@ replaces or fills in.
 - **Consequences:** Declaring the package type makes the Files app show each project as one
   item (opening it there opens simple-capture). Whether AirDrop between an iPhone and a Mac keeps
   a package intact is a device check (MANUAL_TEST "AirDrop").
+
+## ADR-063: Review fixes: never interrupt, transfers that survive, effortless pairing, parity
+
+- **Status:** Accepted (2026-12-03). From the owner's request for a general review (parity with
+  the Mac, the phone augmenting the Mac, smooth device communication, an Apple-quality feel) and
+  three read-only reviews (feature parity, device-transfer journeys, Apple integration).
+- **Context:** The reviews found: a finished screen recording or an opened file closed whatever
+  was on screen (an export in progress was cancelled); a running screen recording was invisible
+  outside the Record screen; phone-started copies died when their sheet closed or the screen
+  locked; Local Network denial showed as "Not nearby"; Mac-only wording on the phone; video
+  copies duplicated as "name 2"; `.on-mac.json` travelled with AirDrop; only Forget All; no search
+  or sort; no haptics or announcements; Exports rows were not buttons; a broken private-view
+  lookup in the broadcast picker would have said "can't record".
+- **Evidence:** `LibrarySortTests` (sorts, accent-insensitive search, Quick Action routing),
+  `IncomingDocumentsTests`, `DeviceLinksTests`, `LinkUITests`, `SendToDeviceUITests`,
+  `ExportsUITests`, `LibraryUITests`, `ScreenRecordUITests`, the accessibility audits; 506 unit
+  tests pass.
+- **Decision:**
+  - Navigation: `AppRouter.arrive` opens a finished recording or opened project only when the
+    user is not busy (a sheet, Add Yourself, or another project in the editor); otherwise an
+    "… is saved · Open / Later" notice. The Library shows a running screen recording (time,
+    Stop…), its saving progress and failures.
+  - Transfers: sessions belong to `DeviceLinks`, outlive their screen, keep the screen awake and
+    hold a background task while copying, show an app-wide progress notice with Cancel; browsing
+    is reference-counted and only runs with copying on; Local Network denial shows a row with Open
+    Settings; video copies dedupe by content everywhere; markers about the sender's copy are
+    stripped from opened projects; Forget one device (swipe or menu); the typing side says "Paired
+    with …"; status names the connected device.
+  - Pairing without typing: Show a Code also offers "Send Code with AirDrop…" (a `.scpair` file,
+    UTI `com.simplecapture.pairing`; opening it starts pairing); Enter a Code is a sheet with a
+    Paste button (Universal Clipboard).
+  - One place to send: Send to Device lists nearby paired devices and, below, the share sheet
+    (AirDrop, Messages…); a finished export kept in Exports offers Share… at once.
+  - Library: search and the Mac's sorts (newest, oldest, longest, largest, name); a Your Devices
+    toolbar button; "Rename Project" everywhere; tapping a take still being saved says so.
+  - Feel: success/error/start/stop haptics and VoiceOver announcements for recording, export and
+    import; Exports rows are buttons opening Quick Look (videos and GIFs); Home Screen Quick
+    Actions (Record Screen, Record Camera, Import, Your Devices) through a scene delegate; the
+    system broadcast button is shown if it can't be pressed for the user; wording says "no
+    internet" and "Exports (for your devices)" instead of Mac-only phrases.
+- **Alternatives:** keeping per-screen sessions (copies lost on Back); a QR for pairing (owner
+  declined).
+- **Consequences:** Widgets, Live Activities, Control Center controls, App Intents/Shortcuts, a
+  Share extension and Handoff are D.7 non-goals or need entitlements: listed for the owner in
+  docs/STATUS.md "Questions for the owner".

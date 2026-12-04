@@ -59,6 +59,9 @@ final class ExportSheetModel {
     let backend: any ExportBackend
     private let services: Services
 
+    /// The finished file when it was kept in Exports (so it can be shared at once).
+    private(set) var keptURL: URL?
+
     /// The device's kept Exports folder (the Mac destination), when the screen has one.
     var keptExportsDir: URL? { services.keptExportsDir }
 
@@ -406,10 +409,11 @@ final class ExportSheetModel {
         case .mac(let dir):
             do {
                 let kept = try ExportsFolder(url: dir).adopt(url)
+                keptURL = kept
                 outputURL = nil
                 phase = .finished(
-                    "Saved \u{201C}\(kept.lastPathComponent)\u{201D} for your Mac. On the Mac, open Copy with "
-                        + "iPhone or iPad. It is also in Exports.")
+                    "Saved \u{201C}\(kept.lastPathComponent)\u{201D} in Exports, ready for your Mac and other "
+                        + "devices.")
             } catch {
                 removeOutput()
                 phase = .failed("The export could not be saved: \(Self.describe(error))")

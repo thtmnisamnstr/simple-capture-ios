@@ -57,6 +57,14 @@ struct ShowCodeSheet: View {
         )
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
+        if let file = PairingCodeFile.write(code) {
+            ShareLink(item: file, preview: SharePreview("simple-capture pairing code")) {
+                Label("Send Code with AirDrop…", systemImage: "airplayaudio")
+            }
+            .buttonStyle(.bordered)
+            .accessibilityHint("Between your own devices it arrives without asking, and opening it pairs.")
+            .accessibilityIdentifier("show-code-airdrop")
+        }
         if let typed = code.typed {
             Text(typed)
                 .font(.system(.largeTitle, design: .monospaced).bold())
@@ -145,9 +153,10 @@ struct PeerScreen: View {
                 self.error = PeerSession.describe(error)
             }
         }
+        .onAppear { links.startBrowsing() }
         .onDisappear {
-            let s = session
-            Task { await s?.close() }
+            if let s = session { links.release(s) }
+            links.stopBrowsing()
         }
         .sheet(isPresented: $sendingProject) {
             SendPickerSheet(title: "Send a Project", items: projectChoices) { url, name in
@@ -256,5 +265,85 @@ struct SendPickerSheet: View {
             }
             .task { loaded = await items() }
         }
+    }
+}
+
+/// iOS's Local Network switch for simple-capture is off, so no device can be found (ADR-063).
+struct LocalNetworkDeniedRow: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(
+                "simple-capture can't see your other devices. Allow Local Network access in Settings.",
+                systemImage: "wifi.exclamationmark")
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            .buttonStyle(.bordered)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("link-network-denied")
+    }
+}
+
+/// A pairing code as a tiny file (`.scpair`, `com.simplecapture.pairing`), so it can be AirDropped
+/// between your own devices instead of typed (ADR-063). It carries the same text as the code.
+enum PairingCodeFile {
+    static let fileExtension = "scpair"
+
+    static func write(_ code: PairingCode) -> URL? {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pairing", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent(
+            "Pair with \(code.macName.isEmpty ? "simple-capture" : code.macName).scpair")
+        guard (try? Data(code.text.utf8).write(to: url, options: .atomic)) != nil else { return nil }
+        return url
+    }
+}
+
+/// "Enter a Code": type it, or paste it (Universal Clipboard from the other device).
+struct EnterCodeSheet: View {
+    var pair: (String) -> Void
+    @State private var text = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("XXXXX-XXXXX", text: $text)
+                        .font(.system(.title2, design: .monospaced))
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .submitLabel(.go)
+                        .onSubmit(submit)
+                        .accessibilityLabel("Pairing code")
+                        .accessibilityIdentifier("link-enter-code-field")
+                    PasteButton(payloadType: String.self) { strings in
+                        if let s = strings.first { text = s.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    }
+                } footer: {
+                    Text("Type the code the other device shows, or copy it there and paste it here.")
+                }
+            }
+            .navigationTitle("Enter a Code")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Pair", action: submit)
+                        .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityIdentifier("link-enter-code-pair")
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func submit() {
+        let t = text
+        dismiss()
+        pair(t)
     }
 }

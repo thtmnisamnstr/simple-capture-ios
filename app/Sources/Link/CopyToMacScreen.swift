@@ -11,7 +11,6 @@ struct CopyToMacScreen: View {
     @State private var links: DeviceLinks?
     @State private var showingCode = false
     @State private var entering = false
-    @State private var typed = ""
     @State private var codeError: String?
     @State private var confirmForget = false
     #if DEBUG
@@ -45,27 +44,15 @@ struct CopyToMacScreen: View {
         .accessibilityIdentifier("link-screen")
         .onAppear {
             if links == nil { links = app?.deviceLinks ?? DeviceLinks(service: link) }
-            if link.enabled { links?.startBrowsing() }
+            links?.startBrowsing()
         }
         .onDisappear { links?.stopBrowsing() }
-        .onChange(of: link.enabled) { _, on in
-            if on { links?.startBrowsing() } else { links?.stopBrowsing() }
-        }
+        .onChange(of: link.enabled) { _, _ in links?.refreshBrowsing() }
         .sheet(isPresented: $showingCode) {
             if let links { ShowCodeSheet(links: links) }
         }
-        .alert("Enter a Code", isPresented: $entering) {
-            TextField("XXXXX-XXXXX", text: $typed)
-                .textInputAutocapitalization(.characters)
-                .autocorrectionDisabled()
-                .accessibilityIdentifier("link-enter-code-field")
-            Button("Pair") {
-                startPairing(typed)
-                typed = ""
-            }
-            Button("Cancel", role: .cancel) { typed = "" }
-        } message: {
-            Text("Type the code shown on the other device.")
+        .sheet(isPresented: $entering) {
+            EnterCodeSheet { startPairing($0) }
         }
         .confirmationDialog(
             "Forget all devices?", isPresented: $confirmForget, titleVisibility: .visible
@@ -96,7 +83,7 @@ struct CopyToMacScreen: View {
     private var statusSection: some View {
         Section("Status") {
             Label {
-                Text(link.status.text)
+                Text(link.statusText)
             } icon: {
                 Image(systemName: link.status.symbol)
                     .foregroundStyle(link.status.isFailure ? Color.orange : Color.accentColor)
@@ -108,6 +95,9 @@ struct CopyToMacScreen: View {
                     .accessibilityLabel("Pairing")
                 Button("Cancel Pairing", role: .cancel) { link.cancelPairing() }
                     .accessibilityIdentifier("link-cancel-pairing")
+            }
+            if links?.localNetworkDenied == true {
+                LocalNetworkDeniedRow()
             }
             if link.connected {
                 Label(
@@ -132,6 +122,14 @@ struct CopyToMacScreen: View {
             }
             ForEach(link.macs) { mac in
                 deviceRow(mac)
+                    .swipeActions {
+                        Button("Forget", role: .destructive) { try? link.forget(mac) }
+                    }
+                    .contextMenu {
+                        Button("Forget This Device", systemImage: "trash", role: .destructive) {
+                            try? link.forget(mac)
+                        }
+                    }
             }
             Button {
                 showingCode = true

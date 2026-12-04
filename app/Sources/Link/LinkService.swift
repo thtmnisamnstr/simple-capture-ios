@@ -30,6 +30,8 @@ final class LinkService {
         case copied(title: String)
         /// The Mac sent a project or an export (ADR-059).
         case received(name: String, project: Bool, already: Bool)
+        /// Pairing finished on this side, the side that typed the code (ADR-061).
+        case paired(name: String)
         /// The app is not active; the listener is stopped until it is.
         case paused
         case failed(String)
@@ -66,7 +68,22 @@ final class LinkService {
     /// What the listener did, oldest first, without secrets (tests and the Lab).
     private(set) var log: [String] = []
     /// Who is connected to this device's listener, from its `hello` (ADR-076).
-    private(set) var connectedPeerName: String?
+    private(set) var connectedPeerName: String? {
+        didSet { if let connectedPeerName { lastPeerName = connectedPeerName } }
+    }
+    /// The last device that connected, for "… is on <device>" after it has gone.
+    private(set) var lastPeerName: String?
+
+    /// `status.text` with the other device's name where the status is about it.
+    var statusText: String {
+        let who = connectedPeerName ?? lastPeerName
+        switch status {
+        case .connected: return who.map { "Connected to \($0)." } ?? status.text
+        case .sending(let title): return who.map { "Copying “\(title)” to \($0)…" } ?? status.text
+        case .copied(let title): return who.map { "“\(title)” is on \($0)." } ?? status.text
+        default: return status.text
+        }
+    }
 
     let options: Options
     let provider: LibraryProjectProvider
@@ -255,6 +272,17 @@ final class LinkService {
         }
     }
 
+    /// Forgets one device: its key and its row. It can still connect to this device until this
+    /// device's key is replaced (Forget All Devices), as in G.5.
+    func forget(_ mac: PairedMac) throws {
+        if let id = mac.device_id { try? peerKey(id).delete() }
+        var c = peers.load()
+        c.macs.removeAll { $0.mac_id == mac.mac_id }
+        try peers.save(c)
+        macs = c.macs
+        record("forgot one")
+    }
+
     /// Replaces the link key and forgets every device; they all need to pair again.
     func forgetAllMacs() throws {
         endPairing()
@@ -351,7 +379,10 @@ final class LinkService {
             guard server === new else { return }
             port = bound
             record(wanted == .normal ? "listening" : "pairing")
-            status = idleStatus
+            if case .paired = status, wanted == .normal {
+            } else {
+                status = idleStatus
+            }
             if wanted == .normal { warm() }
         } catch {
             guard server === new else { return }
@@ -385,6 +416,7 @@ final class LinkService {
             setConnected(false)
             if case .copied = status {
             } else if case .received = status {
+            } else if case .paired = status {
             } else {
                 status = idleStatus
             }
@@ -404,6 +436,7 @@ final class LinkService {
                     ?? peer.deviceName, model: peer.model, role: peer.role, key: peer.key)
             endPairing()
             apply()
+            status = .paired(name: peer.deviceName)
         case .pairingFailed(let code):
             record("pairing failed")
             endPairing()
@@ -546,21 +579,22 @@ extension LinkService.Status {
         switch self {
         case .off: "Off"
         case .starting: "Starting…"
-        case .listening: "Ready. On your Mac, open Copy with iPhone or iPad to copy projects and videos."
+        case .listening: "Ready. Your paired devices can copy projects and videos with this one."
         case .pairing(let name):
             name.isEmpty
                 ? "Waiting for the other device. Keep this screen open."
                 : "Waiting for \(name). Keep this screen open."
-        case .connected: "Connected to your Mac."
+        case .connected: "Connected."
         case .preparing(let title): "Preparing “\(title)”…"
-        case .sending(let title): "Copying “\(title)” to your Mac…"
-        case .copied(let title): "“\(title)” is on your Mac."
+        case .sending(let title): "Copying “\(title)” to the other device…"
+        case .copied(let title): "“\(title)” is on the other device."
         case .received(let name, let project, let already):
             already
                 ? "“\(name)” was already here."
                 : project
-                    ? "“\(name)” arrived from your Mac. It is in the Library."
-                    : "“\(name)” arrived from your Mac. It is in Exports."
+                    ? "“\(name)” arrived. It is in the Library."
+                    : "“\(name)” arrived. It is in Exports."
+        case .paired(let name): "Paired with \(name). You can now copy either way."
         case .paused: "Paused while simple-capture is in the background."
         case .failed(let message): message
         }
@@ -570,9 +604,9 @@ extension LinkService.Status {
         switch self {
         case .off: "laptopcomputer.slash"
         case .starting, .listening: "antenna.radiowaves.left.and.right"
-        case .pairing: "qrcode.viewfinder"
+        case .pairing: "number"
         case .connected, .preparing, .sending: "laptopcomputer.and.arrow.down"
-        case .copied: "checkmark.circle"
+        case .copied, .paired: "checkmark.circle"
         case .received: "tray.and.arrow.down"
         case .paused: "pause.circle"
         case .failed: "exclamationmark.triangle"

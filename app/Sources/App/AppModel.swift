@@ -56,11 +56,8 @@ final class AppModel {
                 inbox: BroadcastInbox.live(), backend: EngineRecordingBackend(client: client),
                 projectsDir: paths.projects
             ) { summary, request, cameraAdded in
-                if let camera = request?.camera, !cameraAdded {
-                    router.present(.addYourself(projectDir: summary.dir, camera: camera))
-                } else {
-                    router.openEditor(summary.dir)
-                }
+                let camera = cameraAdded ? nil : request?.camera
+                router.arrive(dir: summary.dir, camera: camera, message: "Your screen recording is saved.")
             }
         } catch {
             startupError = EngineErrorText.of(error)
@@ -126,6 +123,22 @@ final class AppModel {
 
     func dismissReceivedNotice() { receivedNoticeVisible = false }
 
+    /// A pairing code AirDropped from another device (ADR-063): start pairing with it.
+    private func openPairingCode(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer {
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            try? FileManager.default.removeItem(at: url)
+        }
+        guard let link, let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+        do {
+            try link.pair(codeText: text)
+            router.present(.link)
+        } catch {
+            openedMessage = "That pairing code can't be used. Show a new code on the other device."
+        }
+    }
+
     /// What the last opened document did, for the notice (ADR-062).
     private(set) var openedMessage: String?
 
@@ -134,15 +147,22 @@ final class AppModel {
     /// A project or video handed over by AirDrop, Files or the share sheet (ADR-062).
     func openIncoming(_ url: URL) async {
         guard client != nil else { return }
+        if url.pathExtension.lowercased() == PairingCodeFile.fileExtension {
+            openPairingCode(url)
+            return
+        }
         let incoming = IncomingDocuments(projects: paths.projects, backend: libraryBackend)
         do {
             switch try await incoming.open(url) {
             case .project(let dir, let already):
-                openedMessage = already ? "That project is already in your Library." : nil
-                router.openEditor(dir)
+                if already {
+                    openedMessage = "That project is already in your Library."
+                } else {
+                    router.arrive(dir: dir, camera: nil, message: "A project arrived in your Library.")
+                }
             case .video(let name):
                 openedMessage = "\u{201C}\(name)\u{201D} is in Exports."
-                router.present(.exports)
+                if !router.isBusy { router.present(.exports) }
             }
         } catch {
             openedMessage = error.localizedDescription

@@ -1,4 +1,4 @@
-import AVKit
+import QuickLook
 import SwiftUI
 
 /// The device's kept exports (ADR-059): made for the Mac, or sent from the Mac to post from here.
@@ -8,7 +8,7 @@ struct ExportsScreen: View {
     @State private var items: [ExportsFolder.Item] = []
     @State private var message: String?
     @State private var deleting: ExportsFolder.Item?
-    @State private var playing: ExportsFolder.Item?
+    @State private var previewing: URL?
     @State private var sending: ExportsFolder.Item?
     @Environment(\.dismiss) private var dismiss
 
@@ -22,7 +22,7 @@ struct ExportsScreen: View {
                         Label("No Exports Here", systemImage: "tray")
                     } description: {
                         Text(
-                            "Export a project to Mac, or send a video from simple-capture on your Mac, "
+                            "Export a project to Exports, or send a video from your Mac or another device, "
                                 + "and it appears here.")
                     }
                     .accessibilityIdentifier("exports.empty")
@@ -46,6 +46,10 @@ struct ExportsScreen: View {
                         .frame(maxWidth: .infinity)
                         .background(.regularMaterial)
                         .accessibilityIdentifier("exports.message")
+                        .task(id: message) {
+                            try? await Task.sleep(for: .seconds(5))
+                            self.message = nil
+                        }
                 }
             }
             .refreshable { reload() }
@@ -63,11 +67,7 @@ struct ExportsScreen: View {
             .sheet(item: $sending) { item in
                 SendToDeviceSheet(app: app, item: .video(path: item.url.path))
             }
-            .sheet(item: $playing) { item in
-                VideoPlayer(player: AVPlayer(url: item.url))
-                    .ignoresSafeArea()
-                    .accessibilityLabel("Playing \(item.name)")
-            }
+            .quickLookPreview($previewing, in: items.map(\.url))
         }
         .accessibilityIdentifier("exports.screen")
     }
@@ -77,6 +77,19 @@ struct ExportsScreen: View {
     }
 
     private func row(_ item: ExportsFolder.Item) -> some View {
+        Button {
+            previewing = item.url
+        } label: {
+            rowLabel(item)
+        }
+        .foregroundStyle(.primary)
+        .contextMenu { actions(item) }
+        .accessibilityHint(item.isGIF ? "Shows the GIF." : "Plays the video.")
+        .accessibilityActions { actions(item) }
+        .accessibilityIdentifier("exports.item.\(item.name)")
+    }
+
+    private func rowLabel(_ item: ExportsFolder.Item) -> some View {
         HStack(spacing: 12) {
             Image(systemName: item.isGIF ? "photo" : "film")
                 .font(.title2)
@@ -104,24 +117,17 @@ struct ExportsScreen: View {
             .accessibilityIdentifier("exports.actions.\(item.name)")
         }
         .contentShape(.rect)
-        .onTapGesture { if !item.isGIF { playing = item } }
-        .contextMenu { actions(item) }
-        .accessibilityElement(children: .combine)
-        .accessibilityActions { actions(item) }
-        .accessibilityIdentifier("exports.item.\(item.name)")
     }
 
     @ViewBuilder
     private func actions(_ item: ExportsFolder.Item) -> some View {
-        if !item.isGIF {
-            Button {
-                playing = item
-            } label: {
-                Label("Play", systemImage: "play")
-            }
+        Button {
+            previewing = item.url
+        } label: {
+            Label(item.isGIF ? "Show" : "Play", systemImage: "play")
         }
         ShareLink(item: item.url) {
-            Label("Share", systemImage: "square.and.arrow.up")
+            Label("Share…", systemImage: "square.and.arrow.up")
         }
         if app.deviceLinks != nil {
             Button {

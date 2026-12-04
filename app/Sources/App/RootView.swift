@@ -42,8 +42,17 @@ private struct RootNavigation: View {
                     .launchStyle(app.launch)
             }
         }
-        .overlay(alignment: .top) { ReceivedBanner(app: app) }
+        .overlay(alignment: .top) {
+            VStack(spacing: 0) {
+                ReceivedBanner(app: app)
+                ArrivalBanner(router: router)
+                TransferBanner(links: app.deviceLinks)
+            }
+        }
         .onOpenURL { url in Task { await app.openIncoming(url) } }
+        .onChange(of: QuickActions.shared.pending, initial: true) { _, _ in
+            if app.client != nil { QuickActions.shared.route(router) }
+        }
         .alert(
             app.openedMessage ?? "",
             isPresented: Binding(

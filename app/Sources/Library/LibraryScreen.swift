@@ -8,6 +8,7 @@ struct LibraryScreen: View {
     let app: AppModel
     @State private var model: LibraryModel
     @State private var renaming: ProjectSummary?
+    @State private var savingNotice: String?
     @State private var draft = ""
     @State private var deleting: ProjectSummary?
     @State private var explaining: ProjectSummary?
@@ -21,12 +22,19 @@ struct LibraryScreen: View {
 
     private var router: AppRouter { app.router }
 
+    @State private var query = ""
+    @AppStorage("library.sort") private var sort: LibrarySort = .newest
+
+    private var shown: [ProjectSummary] { sort.apply(model.items, query: query) }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 notices
                 if model.loaded && model.items.isEmpty {
                     emptyState
+                } else if !query.isEmpty && shown.isEmpty {
+                    ContentUnavailableView.search(text: query)
                 } else {
                     grid
                 }
@@ -36,6 +44,7 @@ struct LibraryScreen: View {
         }
         .refreshable { await model.load() }
         .navigationTitle("Library")
+        .searchable(text: $query, prompt: "Search projects")
         .toolbar { toolbar }
         .safeAreaInset(edge: .bottom) { bottomBar }
         .task {
@@ -55,7 +64,7 @@ struct LibraryScreen: View {
         }
         .onChange(of: app.demo) { _, _ in Task { await model.load() } }
         .alert(
-            "Rename Recording",
+            "Rename Project",
             isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
             presenting: renaming
         ) { item in
@@ -69,7 +78,7 @@ struct LibraryScreen: View {
             }
             .accessibilityIdentifier("library.rename.confirm")
         } message: { _ in
-            Text("The project folder is renamed to match.")
+            Text("Type a new name for this project.")
         }
         .alert(
             explaining.map { "Can’t Open “\($0.title)”" } ?? "Can’t Open",
@@ -118,6 +127,18 @@ struct LibraryScreen: View {
             Notice(text: error)
                 .accessibilityIdentifier("library.error")
         }
+        if let savingNotice {
+            Notice(text: savingNotice)
+                .onTapGesture { self.savingNotice = nil }
+                .task {
+                    try? await Task.sleep(for: .seconds(4))
+                    self.savingNotice = nil
+                }
+                .accessibilityIdentifier("library.saving")
+        }
+        if let recordings = app.screenRecordings {
+            ScreenRecordingStatus(recordings: recordings) { router.present(.record) }
+        }
     }
 
     private var columns: [GridItem] {
@@ -131,7 +152,7 @@ struct LibraryScreen: View {
 
     private var grid: some View {
         LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
-            ForEach(model.items) { item in
+            ForEach(shown) { item in
                 // A Button, not a tap gesture: with `contextMenu` a tap gesture can also fire at
                 // the end of the long press and open the editor under the menu.
                 Button {
@@ -171,7 +192,8 @@ struct LibraryScreen: View {
         switch LibraryActions.tap(item) {
         case .open(let dir): router.openEditor(dir)
         case .explain: explaining = item
-        case .nothing: break
+        case .nothing:
+            savingNotice = "\u{201C}\(item.title)\u{201D} is still being saved. It opens when it is ready."
         }
     }
 
@@ -179,7 +201,7 @@ struct LibraryScreen: View {
         switch LibraryActions.tap(item) {
         case .open: "Opens the editor."
         case .explain: "Says why it can’t be opened."
-        case .nothing: ""
+        case .nothing: "Still being saved."
         }
     }
 
@@ -258,6 +280,32 @@ struct LibraryScreen: View {
     // MARK: bars
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Picker("Sort", selection: $sort) {
+                    ForEach(LibrarySort.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .accessibilityLabel("Sort")
+            .accessibilityValue(sort.title)
+            .accessibilityIdentifier("library.sort")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                router.present(.link)
+            } label: {
+                Image(systemName: "laptopcomputer.and.iphone")
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .accessibilityLabel("Your Devices")
+            .accessibilityHint("Copy projects and videos with your other iPhones, iPads and Macs.")
+            .accessibilityIdentifier("library.devices")
+        }
         ToolbarItem(placement: .topBarTrailing) {
             Button {
                 router.present(.exports)

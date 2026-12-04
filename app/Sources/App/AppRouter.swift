@@ -50,6 +50,52 @@ final class AppRouter {
     var sheet: Sheet?
     var cover: Cover?
 
+    /// A project that became ready while the user was busy elsewhere (an export, another
+    /// project, a sheet): offered by a notice instead of taking the screen away.
+    struct Arrival: Equatable {
+        var message: String
+        var dir: String
+        var camera: BroadcastRequest.Camera?
+    }
+
+    private(set) var pendingArrival: Arrival?
+
+    /// True when jumping to another screen would interrupt the user: a sheet is up, Add
+    /// Yourself is running, or a project is open in the editor. The Record screen is not busy:
+    /// the editor opening after a recording is what it promises.
+    var isBusy: Bool {
+        if sheet != nil { return true }
+        if case .addYourself = cover { return true }
+        return cover == nil && !path.isEmpty
+    }
+
+    /// A finished screen recording or an opened project: open it now, or offer it when the user
+    /// is busy (ADR-063). With `camera`, Add Yourself opens on it (Screen + Camera "right after").
+    func arrive(dir: String, camera: BroadcastRequest.Camera?, message: String) {
+        if isBusy {
+            pendingArrival = Arrival(message: message, dir: dir, camera: camera)
+        } else {
+            open(Arrival(message: message, dir: dir, camera: camera))
+        }
+    }
+
+    func openPendingArrival() {
+        guard let a = pendingArrival else { return }
+        pendingArrival = nil
+        open(a)
+    }
+
+    func dismissPendingArrival() { pendingArrival = nil }
+
+    private func open(_ a: Arrival) {
+        if let camera = a.camera {
+            path = [.editor(projectDir: a.dir)]
+            present(.addYourself(projectDir: a.dir, camera: camera))
+        } else {
+            openEditor(a.dir)
+        }
+    }
+
     func openEditor(_ projectDir: String) {
         sheet = nil
         cover = nil

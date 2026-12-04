@@ -147,6 +147,7 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.3 Store text and screenshots: appstore/ios metadata and check.py (no screen-recording claim); `just store-shots` writes 6.9-inch and 13-inch PNGs
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
 - [ ] M12 iCloud outbox (optional)
+- [x] SR.6 Review fixes (ADR-063): never interrupt, transfers survive and cancel, AirDropped pairing codes and Paste, Send sheet with AirDrop, search and sort, Quick Actions, haptics and announcements, Quick Look Exports; 506 unit tests and the affected UI suites pass
 - [x] SR.5 AirDrop and the share sheet (ADR-062): `.sc` package type, Share…/Send to Device…, opening AirDropped projects and videos, arrival notice; QR pairing removed (typed codes only); `IncomingDocumentsTests`, `SendToDeviceUITests` and the link UI tests pass
 - [x] SR.4 Your Devices: every paired iPhone, iPad and Mac copies with every other (ADR-061, desktop ADR-076 #26): `DeviceLinksTests` (pairing both ways with a typed code, fetch and send both directions, wrong code), `LinkUITests`, `SettingsUITests`, audits pass
 - [x] SR.3 Screen recording feedback (ADR-060): Home Screen drawing and dimmed outside the selection in the app; Stop from the app tried and withdrawn at the owner's request; `ScreenRecordUITests` pass
@@ -191,6 +192,17 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 6. **Captions permission (M10.2):** SpeechAnalyzer on a file appears to need no permission, so no
    usage string was added; if Generate prompts or fails on your device, add
    NSSpeechRecognitionUsageDescription (manual test CAP-2).
+
+7. **Deeper system integration (D.7 lists these as non-goals; say which you want):** App Intents
+   and Shortcuts/Siri ("Open Record", "Send latest to Mac"), a Control Center control and Lock
+   Screen/Action button entry for Record, a Live Activity (Dynamic Island) while recording or
+   copying, a Share extension ("Edit in simple-capture" from Photos), and Handoff "Continue on
+   Mac". Widgets/Live Activities/Control need a widget extension target and a new bundle ID; the
+   Share extension needs an App Group on a new App ID; Handoff uses Apple's transport.
+8. **Mac keeps sharing while the app is open:** today the Mac accepts copies only while its Your
+   Devices sheet is open with the switch on (ADR-076, trap 29), so "Send to Device" from the
+   phone finds the Mac only then. Allow a remembered "Let other devices copy with this Mac while
+   simple-capture is open"?
 
 ## Blocked
 

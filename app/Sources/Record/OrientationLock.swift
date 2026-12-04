@@ -118,4 +118,14 @@ final class OrientationLockAppDelegate: NSObject, UIApplicationDelegate {
     ) -> UIInterfaceOrientationMask {
         OrientationLock.shared.supportedOrientations(default: OrientationLock.infoPlistMask())
     }
+
+    /// Quick Actions arrive through this scene delegate (ADR-063).
+    func application(
+        _ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        config.delegateClass = QuickActionSceneDelegate.self
+        return config
+    }
 }

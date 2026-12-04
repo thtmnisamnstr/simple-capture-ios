@@ -164,7 +164,7 @@ struct SettingsScreen: View {
         } footer: {
             Text(
                 "Record your screen, your cameras and your microphone, edit, and export. No account and "
-                    + "no network: what you record stays on this device."
+                    + "no internet: what you record stays on your own devices."
             )
         }
     }

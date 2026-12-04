@@ -90,7 +90,7 @@ final class LibraryUITests: XCTestCase {
         // Rename through the long-press menu and the alert.
         openMenu(demo)
         try menuButton(app, "Rename").tap()
-        let alert = app.alerts["Rename Recording"]
+        let alert = app.alerts["Rename Project"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         let field = alert.textFields.firstMatch
         field.tap()

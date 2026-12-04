@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import SCLink
 import SCLinkProtocol
+import UIKit
 
 /// This device as a client of other simple-capture devices (ADR-076): it finds them nearby,
 /// pairs by showing a code that another device scans or types, and opens a session with a
@@ -23,7 +24,17 @@ final class DeviceLinks {
 
     let service: LinkService
     private var browser: LinkBrowser?
+    private var browsers = 0
     private var showTask: Task<Void, Never>?
+    /// Open sessions; a busy one outlives the screen that started it (ADR-063).
+    private(set) var sessions: [PeerSession] = []
+    /// Local Network access is off for this app (iOS settings).
+    private(set) var localNetworkDenied = false
+    private var awake = false
+    private var endBackground: (() -> Void)?
+
+    /// Copies running now, for the app-wide progress notice.
+    var busySessions: [PeerSession] { sessions.filter(\.isBusy) }
     /// Tests pair against a listener on 127.0.0.1 instead of browsing (trap 22).
     var pairingEndpoints: (@MainActor () -> [LinkEndpoint])?
 
@@ -35,10 +46,14 @@ final class DeviceLinks {
 
     // MARK: Finding devices
 
+    /// Starts finding devices; balanced by `stopBrowsing()` (screens can overlap).
     func startBrowsing() {
-        guard browser == nil, service.options.advertise else { return }
+        browsers += 1
+        guard browser == nil, service.options.advertise, service.enabled else { return }
         let b = LinkBrowser(
-            onState: { _ in },
+            onState: { [weak self] state in
+                Task { @MainActor in self?.localNetworkDenied = state == .denied }
+            },
             onServices: { [weak self] list in
                 Task { @MainActor in self?.services = list }
             })
@@ -47,9 +62,24 @@ final class DeviceLinks {
     }
 
     func stopBrowsing() {
+        browsers = max(browsers - 1, 0)
+        guard browsers == 0 else { return }
         browser?.stop()
         browser = nil
         services = []
+    }
+
+    /// Restarts browsing after copying was turned on while a screen was browsing.
+    func refreshBrowsing() {
+        guard browsers > 0 else { return }
+        if service.enabled, browser == nil {
+            browsers -= 1
+            startBrowsing()
+        } else if !service.enabled {
+            browser?.stop()
+            browser = nil
+            services = []
+        }
     }
 
     /// The service of a paired device that is listening now (not in pairing mode).
@@ -129,7 +159,40 @@ final class DeviceLinks {
         var options = Self.clientOptions
         options.identity = service.ownIdentity
         let client = try await LinkClient.connect(to: where_, key: key, options: options)
-        return PeerSession(mac: mac, client: client, links: self)
+        let session = PeerSession(mac: mac, client: client, links: self)
+        sessions.append(session)
+        return session
+    }
+
+    /// The screen that opened `session` went away: close it now, or when its copy finishes.
+    func release(_ session: PeerSession) {
+        if session.isBusy {
+            session.closeWhenIdle = true
+        } else {
+            sessions.removeAll { $0 === session }
+            Task { await session.close() }
+        }
+    }
+
+    /// A session's activity changed: keep the screen awake and ask for background time while
+    /// anything is copying, and close released sessions that are done.
+    func sessionChanged(_ session: PeerSession) {
+        if !session.isBusy, session.closeWhenIdle {
+            sessions.removeAll { $0 === session }
+            Task { await session.close() }
+        }
+        let busy = sessions.contains(where: \.isBusy)
+        guard busy != awake else { return }
+        awake = busy
+        if busy {
+            UIApplication.shared.isIdleTimerDisabled = true
+            let task = BackgroundTask()
+            endBackground = { task.end() }
+        } else {
+            if !service.connected { UIApplication.shared.isIdleTimerDisabled = false }
+            endBackground?()
+            endBackground = nil
+        }
     }
 }
 
@@ -162,7 +225,36 @@ final class PeerSession {
     private weak var links: DeviceLinks?
     private(set) var projects: [SCLinkProtocol.ProjectSummary] = []
     private(set) var exports: [ExportSummary] = []
-    private(set) var activity: Activity = .idle
+    private(set) var activity: Activity = .idle {
+        didSet { links?.sessionChanged(self) }
+    }
+    /// Close once the running copy ends (its screen was closed).
+    var closeWhenIdle = false
+    private var canceled = false
+
+    var isBusy: Bool {
+        if case .working = activity { return true }
+        return false
+    }
+
+    /// What is running, for the progress notice.
+    var workingText: String? {
+        if case .working(let text, _) = activity { return text }
+        return nil
+    }
+
+    var workingFraction: Double? {
+        if case .working(_, let f) = activity { return f }
+        return nil
+    }
+
+    /// Stops the running copy; nothing half-copied is kept (staging is resumable or removed).
+    func cancel() async {
+        guard isBusy else { return }
+        canceled = true
+        await client.close(reason: .user)
+        activity = .failed("Canceled.")
+    }
     private(set) var loaded = false
 
     init(mac: PairedMac, client: LinkClient, links: DeviceLinks) {
@@ -201,7 +293,7 @@ final class PeerSession {
                     ? "\u{201C}\(p.title)\u{201D} was already here."
                     : "\u{201C}\(p.title)\u{201D} is in your Library.")
         } catch {
-            activity = .failed(PeerSession.describe(error))
+            activity = .failed(canceled ? "Canceled." : PeerSession.describe(error))
         }
     }
 
@@ -217,6 +309,11 @@ final class PeerSession {
                 Task { @MainActor [weak self] in
                     self?.progress("Copying \u{201C}\(e.name)\u{201D}…", progress)
                 }
+            }
+            if let twin = PhoneLinkReceiver.twin(of: file, named: e.name, in: service.exportsFolder) {
+                try? FileManager.default.removeItem(at: tmp)
+                activity = .done("\u{201C}\(twin)\u{201D} was already in Exports.")
+                return
             }
             let kept = try service.exportsFolder.adopt(file)
             try? FileManager.default.removeItem(at: tmp)

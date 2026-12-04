@@ -123,7 +123,7 @@ final class LinkUITests: XCTestCase {
         // The form is a lazy list: bring the status row back on screen.
         for _ in 0..<3 where !element(app, "link-status").exists { app.swipeDown() }
         let status = element(app, "link-status")
-        let copied = await until(10) { status.label.contains("is on your Mac") }
+        let copied = await until(10) { status.label.contains("is on") }
         XCTAssertTrue(copied, status.label)
 
         // D.6: leaving the screen says bye{background}.

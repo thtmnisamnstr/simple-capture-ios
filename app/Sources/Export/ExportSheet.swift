@@ -73,6 +73,14 @@ struct ExportSheetContent: View {
     @Bindable var model: ExportSheetModel
     var onDone: () -> Void
 
+    private var exportOutcome: OutcomeFeedback.Outcome? {
+        switch model.phase {
+        case .finished(let text): .success(text)
+        case .failed(let text): .failure(text)
+        default: nil
+        }
+    }
+
     @State private var showFilesPicker = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -81,6 +89,7 @@ struct ExportSheetContent: View {
             content
                 .navigationTitle("Export")
                 .navigationBarTitleDisplayMode(.inline)
+                .outcomeFeedback(exportOutcome)
                 .toolbar { toolbar }
         }
         .interactiveDismissDisabled(model.isExporting)
@@ -139,6 +148,14 @@ struct ExportSheetContent: View {
             ExportMessageView(
                 symbol: "checkmark.circle.fill", title: message, message: nil, identifier: "export-success"
             ) {
+                if let kept = model.keptURL {
+                    ShareLink(item: kept) {
+                        Label("Share…", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("AirDrop, Messages, or another app.")
+                    .accessibilityIdentifier("export-share")
+                }
                 Button("Done") { finish() }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("export-done")
@@ -277,7 +294,8 @@ private struct ExportForm: View {
                     Label("Photos", systemImage: "photo.on.rectangle").tag(DestinationChoice.photos)
                     Label("Files", systemImage: "folder").tag(DestinationChoice.files)
                     if model.keptExportsDir != nil {
-                        Label("Mac", systemImage: "laptopcomputer").tag(DestinationChoice.mac)
+                        Label("Exports (for your devices)", systemImage: "tray.full").tag(
+                            DestinationChoice.mac)
                     }
                     if case .folder = model.destination {
                         Label("Test folder", systemImage: "hammer").tag(DestinationChoice.folder)
@@ -298,8 +316,9 @@ private struct ExportForm: View {
                     Text("Name tokens: {title} {date} {time} {size} {fps} {format}")
                 } else if case .mac = model.destination {
                     Text(
-                        "Kept in this device's Exports. On your Mac, open Copy with iPhone or iPad to copy it; "
-                            + "Copy to Mac must be on in Settings.")
+                        "Kept in Exports on this device, ready to AirDrop, share or send to your other devices. "
+                            + "Your Mac and other devices can also copy it from here when Your Devices is on."
+                    )
                 }
             }
 
