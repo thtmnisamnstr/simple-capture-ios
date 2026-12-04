@@ -160,21 +160,28 @@ struct TimelineRenderer {
 
     private func drawClip(_ ctx: CGContext, _ it: TimelinePlacedItem, path: UIBezierPath, track: CGRect) {
         let camera = it.ref.kind == .cameraClip
+        let clips = scene.model.clips(for: it.ref.kind)
+        let take = it.index < clips.count ? clips[it.index].takeLabel : nil
         ctx.saveGState()
         path.addClip()
-        (camera ? UIColor.systemTeal.withAlphaComponent(0.32) : UIColor.systemGray3).setFill()
+        if take != nil {
+            UIColor.systemIndigo.withAlphaComponent(0.4).setFill()
+        } else {
+            (camera ? UIColor.systemTeal.withAlphaComponent(0.32) : UIColor.systemGray3).setFill()
+        }
         ctx.fill(it.frame)
-        drawThumbs(ctx, it, track: track)
+        // A take's pictures are not in the recording camera's thumbnails.
+        if take == nil { drawThumbs(ctx, it, track: track) }
         ctx.restoreGState()
         UIColor.separator.setStroke()
         path.lineWidth = 1
         path.stroke()
 
-        let clips = scene.model.clips(for: it.ref.kind)
         guard it.index < clips.count else { return }
         let c = clips[it.index]
         var x = Double(it.frame.minX) + 6
         let y = Double(it.frame.minY) + 4
+        if let take { x += chip(take, symbol: "person.crop.square", at: x, y: y, max: it.frame.maxX) + 4 }
         if !TimelineMath.sameSpeed(c.speed, .normal) {
             x +=
                 chip(

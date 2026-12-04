@@ -17,6 +17,16 @@ nonisolated struct TimelineClip: Hashable, Sendable, Identifiable {
     var speed: TimelineSpeed = .normal
     var muted: Bool = false
     var hidden: Bool = false
+    /// On the camera lane: the camera take this clip plays (desktop ADR-080); nil is the
+    /// recording's own camera.
+    var take: String? = nil
+
+    /// "Take 2" for `camera-2`.
+    var takeLabel: String? {
+        guard let take else { return nil }
+        let n = take.split(separator: "-").last.flatMap { Int($0) }
+        return n.map { "Take \($0)" } ?? "Take"
+    }
 }
 
 /// A clip found at a timeline time: its index, timeline span and the recording time shown.

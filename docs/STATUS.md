@@ -38,7 +38,7 @@ the `sc-companion link` helper with its Rust wrapper), D5.1-D5.3, D7.1, the D7.2
 exports and push both ways (#24, ADR-074) and D6 (#25, ADR-075: the helper bundled, and the Mac
 Library's "Copy with iPhone or iPad…" and "Send to iPhone or iPad…"; D6.4's wording waits on #17;
 the desktop STATUS carries "RELEASE HOLD: device link in progress" until Gate D6). The iOS engine
-pin is desktop main 9cd4e70. **D2.1 #17 waits for your approval of the SPEC wording (★ Gate
+pin is desktop main 8343675. **D2.1 #17 waits for your approval of the SPEC wording (★ Gate
 D2).** Not started: D7.3 (captions in the Mac editor), D8, D9.
 
 **Copy to and from the Mac (2026-12-03, ADR-059):** the phone serves its Exports (Export →
@@ -147,6 +147,7 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.3 Store text and screenshots: appstore/ios metadata and check.py (no screen-recording claim); `just store-shots` writes 6.9-inch and 13-inch PNGs
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
 - [ ] M12 iCloud outbox (optional)
+- [x] SR.8 Camera takes in the editor (ADR-065, desktop ADR-080 #31): `camera_takes_are_added_in_the_editor`, mirror fixtures, `EditorM4UITests.testRecordingCameraTakesInTheEditor` pass; device checks CT1-CT7
 - [x] SR.7 Record control, Live Activities, Handoff (ADR-064): widget extension (control + Live Activity), `simplecapture://record`, Handoff advertise/continue; `ControlRequestsTests`, `HandoffTests` pass; device checks CH1-CH6
 - [x] SR.6 Review fixes (ADR-063): never interrupt, transfers survive and cancel, AirDropped pairing codes and Paste, Send sheet with AirDrop, search and sort, Quick Actions, haptics and announcements, Quick Look Exports; 506 unit tests and the affected UI suites pass
 - [x] SR.5 AirDrop and the share sheet (ADR-062): `.sc` package type, Share…/Send to Device…, opening AirDropped projects and videos, arrival notice; QR pairing removed (typed codes only); `IncomingDocumentsTests`, `SendToDeviceUITests` and the link UI tests pass

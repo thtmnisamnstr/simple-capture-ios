@@ -403,12 +403,15 @@ nonisolated struct Clip: Hashable, Sendable {
     var muted: Bool
     /// A gap on its track: keeps its length, shows and plays nothing. Omitted from JSON when false.
     var hidden: Bool = false
+    /// On the camera lane: the camera take this clip plays (its camera track id); nil plays the
+    /// recording's own camera (desktop ADR-080).
+    var source: String? = nil
     var extra: JSONObject = [:]
 }
 
 nonisolated extension Clip: Codable {
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, src_in_rec_ns, src_out_rec_ns, speed, muted, hidden
+        case id, src_in_rec_ns, src_out_rec_ns, speed, muted, hidden, source
     }
 
     init(from decoder: any Decoder) throws {
@@ -419,6 +422,7 @@ nonisolated extension Clip: Codable {
         speed = try c.decode(Speed.self, forKey: .speed)
         muted = try c.decode(Bool.self, forKey: .muted)
         hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
+        source = try c.decodeIfPresent(String.self, forKey: .source)
         extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "Clip")
     }
 
@@ -432,6 +436,7 @@ nonisolated extension Clip: Codable {
         if hidden {
             try c.encode(hidden, forKey: .hidden)
         }
+        try c.encodeIfPresent(source, forKey: .source)
         try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }
 }

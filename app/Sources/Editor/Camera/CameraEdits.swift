@@ -64,8 +64,12 @@ nonisolated enum CameraEdits {
         return frame?.camera_rec_ns ?? locate(doc.cameraClips) ?? screen
     }
 
-    /// The camera overlay the editor edits (the desktop edits the first).
-    static func overlay(_ doc: Doc?) -> CameraOverlay? { doc?.camera_layout.overlays.first }
+    /// The camera overlay the editor edits: the one placing the camera shown now (a take's, when a
+    /// take plays at the playhead; desktop ADR-080), else the first.
+    static func overlay(_ doc: Doc?, showing id: String? = nil) -> CameraOverlay? {
+        if let id, let o = doc?.camera_layout.overlays.first(where: { $0.id == id }) { return o }
+        return doc?.camera_layout.overlays.first
+    }
 
     /// True when a keyframe sits within a millisecond of `rec`.
     static func keyHere(_ overlay: CameraOverlay, _ rec: Int64) -> Bool {
@@ -188,7 +192,9 @@ nonisolated struct CameraTarget: Hashable, Sendable {
     var rec: Int64
 
     init?(doc: Doc?, frame: EditorFrame?, playheadNs: Int64) {
-        guard let doc, let overlay = CameraEdits.overlay(doc) else { return nil }
+        guard let doc, let overlay = CameraEdits.overlay(doc, showing: frame?.camera_overlay) else {
+            return nil
+        }
         let rec = CameraEdits.recNs(doc: doc, frame: frame, playheadNs: playheadNs)
         guard let key = CameraEdits.keyAt(overlay.keyframes, rec) else { return nil }
         self.overlay = overlay

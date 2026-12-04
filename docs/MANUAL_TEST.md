@@ -462,6 +462,16 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - CH5. Open a project in the iPhone editor with the Mac nearby (same Apple ID, Handoff on): the Mac's Dock shows simple-capture's Handoff icon; clicking it opens the project on the Mac (copied over Your Devices if the Mac did not have it). Then the other way: open a project on the Mac, continue on the iPhone from the app switcher.
 - CH6. Handoff from a device that is not paired: "Pair <device> in Your Devices to continue its projects here."
 
+## Camera takes (ADR-065, desktop ADR-080)
+
+- CT1. A screen recording with no camera: Camera › Record Yourself, Front, Record. After 3-2-1 the video plays silently from the playhead; talk; Stop. Expected: a "Take 2" clip on the camera lane from the playhead; playing it shows you in the bubble with your voice.
+- CT2. Move the playhead later, Record Another Camera Take, Back camera, record 5 s. Expected: "Take 3" from there; the back camera is shown where it plays.
+- CT3. Record a take over part of an earlier take: the earlier one is cut there (no doubled voices).
+- CT4. Split, trim, slide and delete take clips on the camera lane; Undo and Redo each step.
+- CT5. With a take at the playhead, change the bubble's size and position: only that take's placement changes.
+- CT6. "Play the video's sound" with headphones: you hear the video while recording; the take's microphone has only your voice.
+- CT7. Export: each take appears and is heard only where its clips are. Copy the project to the Mac: the Mac shows the same takes.
+
 ## Captions (M10)
 
 Device: an iPhone or iPad on iOS 26 or later, debug or release build, no `SC_CAPTIONS_FAKE`.

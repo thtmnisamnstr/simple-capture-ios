@@ -46,9 +46,25 @@ nonisolated enum Handoff {
         case pairFirst(deviceName: String)
     }
 
-    static func plan(_ info: Info, localDirs: [(dir: String, projectID: String?)], peers: [PairedMac]) -> Plan
+    /// The ids a local project answers to: its own and, for a copy that got a fresh id, the id
+    /// of the project it was copied from (`imported_from.project_id`, as the Mac matches).
+    static func ids(of dir: URL) -> [String] {
+        guard let data = try? Data(contentsOf: dir.appendingPathComponent("project.json")),
+            let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return [] }
+        var out: [String] = []
+        if let id = o["id"] as? String { out.append(id) }
+        if let from = (o["imported_from"] as? [String: Any])?["project_id"] as? String { out.append(from) }
+        return out
+    }
+
+    static func plan(_ info: Info, localDirs: [(dir: String, projectIDs: [String])], peers: [PairedMac])
+        -> Plan
     {
-        if let local = localDirs.first(where: { $0.projectID == info.projectID }) {
+        let matches = localDirs.filter { $0.projectIDs.contains(info.projectID) }
+        if let local = matches.first(where: { ($0.dir as NSString).lastPathComponent == info.folder })
+            ?? matches.first
+        {
             return .open(dir: local.dir)
         }
         if let peer = peers.first(where: { $0.device_id == info.deviceID && $0.bothWays }) {

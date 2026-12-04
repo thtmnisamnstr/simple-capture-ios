@@ -284,15 +284,18 @@
   "tracks": [
     {
       "id": "screen-000",
-      "kind": "screen"
+      "kind": "screen",
+      "take": null
     },
     {
       "id": "camera",
-      "kind": "camera"
+      "kind": "camera",
+      "take": null
     },
     {
       "id": "mic",
-      "kind": "mic"
+      "kind": "mic",
+      "take": null
     }
   ]
 }

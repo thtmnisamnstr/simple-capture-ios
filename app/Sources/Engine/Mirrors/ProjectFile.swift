@@ -206,6 +206,8 @@ nonisolated struct RecordingTrack: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var kind: TrackKind
     var segment_id: String? = nil
+    /// A camera take's camera track and the microphone recorded with it (desktop ADR-080).
+    var take: String? = nil
     var file: String
     /// `"mov_fragmented"` (phone and Mac) or `"sctrk"` (synthetic).
     var container: String

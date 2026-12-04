@@ -127,9 +127,7 @@ final class AppModel {
     func continueHandoff(_ info: Handoff.Info) async {
         guard let link, let links = deviceLinks else { return }
         let items = (try? await library().items) ?? []
-        let local = items.map {
-            (dir: $0.dir, projectID: LibraryProjectProvider.projectID(URL(fileURLWithPath: $0.dir)))
-        }
+        let local = items.map { (dir: $0.dir, projectIDs: Handoff.ids(of: URL(fileURLWithPath: $0.dir))) }
         switch Handoff.plan(info, localDirs: local, peers: link.macs) {
         case .open(let dir):
             router.openEditor(dir)

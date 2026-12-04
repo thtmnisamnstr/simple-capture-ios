@@ -3,7 +3,7 @@ mod common;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{Rig, Spec, call, eventually, full, make_project};
+use common::{Rig, Spec, call, eventually, full, make_project, write_audio, write_video};
 use sc_core::edit::{Clipboard, Doc, Edge, EditOp, Track};
 use sc_core::project::ProjectV1;
 use serde_json::{Value, json};
@@ -694,4 +694,88 @@ fn a_stale_handle_dropped_during_open_never_closes_the_new_project() {
         );
         new.close().expect("close");
     }
+}
+
+/// Desktop ADR-080 / iOS ADR-065: a camera take recorded in the phone editor goes on the camera
+/// lane at the playhead as one undo step, under fresh ids, and a second take goes in too.
+#[test]
+fn camera_takes_are_added_in_the_editor() {
+    let rig = Rig::new("takes");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    let scratch = rig.projects().join(".takes-test");
+    std::fs::create_dir_all(&scratch).expect("scratch");
+    let size = sc_geometry::SizePx { w: 64, h: 64 };
+    let take = |n: u32, at: i64| {
+        let cam = format!("cam{n}.sctrk");
+        let mic = format!("mic{n}.sctrk");
+        write_video(&scratch, &cam, size, 1, 10 + n);
+        write_audio(&scratch, &mic, &vec![0.1f32; 48_000]);
+        json!({
+            "camera": {"kind": "camera", "file": scratch.join(&cam), "first_sample_rec_ns": 0, "frames": 0, "dropped": 0},
+            "mic": {"kind": "mic", "file": scratch.join(&mic), "first_sample_rec_ns": 0, "frames": 0, "dropped": 0},
+            "device": {"id": "front-uid", "name": "Front Camera"},
+            "t0_rec_ns": 0, "end_rec_ns": 1_000_000_000, "at_tl_ns": at
+        })
+    };
+    let r = call(&s, "add_take", json!({ "take": take(1, 500_000_000) })).expect("add take");
+    assert!(r["warnings"].as_array().expect("warnings").is_empty());
+    let d = doc_of(&state(&s));
+    let lane = d.camera_edl.as_ref().expect("the camera is unlinked");
+    assert!(
+        lane.clips
+            .iter()
+            .any(|c| c.source.as_deref() == Some("camera-2")),
+        "{:?}",
+        lane.clips
+    );
+    let p = ProjectV1::load(&dir).expect("saved");
+    assert!(
+        p.recording
+            .tracks
+            .iter()
+            .any(|t| t.id == "camera-2" && t.take.as_deref() == Some("camera-2"))
+    );
+    assert!(
+        p.recording
+            .tracks
+            .iter()
+            .any(|t| t.take.as_deref() == Some("camera-2") && t.id.starts_with("mic"))
+    );
+    assert!(
+        dir.join("tracks/camera-2.sctrk").exists(),
+        "moved into tracks/"
+    );
+
+    call(&s, "add_take", json!({ "take": take(2, 1_500_000_000) })).expect("second take");
+    let d = doc_of(&state(&s));
+    let sources: Vec<_> = d
+        .camera_edl
+        .as_ref()
+        .expect("lane")
+        .clips
+        .iter()
+        .filter_map(|c| c.source.clone())
+        .collect();
+    assert!(
+        sources.contains(&"camera-2".into()) && sources.contains(&"camera-3".into()),
+        "{sources:?}"
+    );
+
+    let undone = doc_of(&call(&s, "undo", json!({})).expect("undo"));
+    assert!(
+        !undone
+            .camera_edl
+            .as_ref()
+            .expect("lane")
+            .clips
+            .iter()
+            .any(|c| c.source.as_deref() == Some("camera-3")),
+        "one undo step removes the second take's clip"
+    );
+    call(&s, "close", json!({})).expect("close");
 }

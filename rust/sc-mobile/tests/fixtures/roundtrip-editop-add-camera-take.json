@@ -1,0 +1,25 @@
+{
+  "at_tl_ns": 12000000000,
+  "key": {
+    "center_norm": {
+      "x": 0.91,
+      "y": 0.84
+    },
+    "corner_radius": 0.0,
+    "easing": "linear",
+    "mirror": false,
+    "pan_norm": {
+      "x": 0.0,
+      "y": 0.0
+    },
+    "shape": "circle",
+    "size_norm": 0.26,
+    "t_rec_ns": 0,
+    "visible": true,
+    "zoom": 1.0
+  },
+  "op": "add_camera_take",
+  "src_in_rec_ns": 85000000,
+  "src_out_rec_ns": 30085000000,
+  "track_id": "camera-2"
+}

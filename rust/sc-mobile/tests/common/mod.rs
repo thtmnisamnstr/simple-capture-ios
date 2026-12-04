@@ -217,6 +217,7 @@ pub fn make_project(projects: &Path, spec: &Spec) -> PathBuf {
         id: "screen-000".into(),
         kind: TrackKind::Screen,
         segment_id: Some("s0".into()),
+        take: None,
         file: "tracks/screen-000.sctrk".into(),
         container: "sctrk".into(),
         codec: "sctrk".into(),
@@ -259,6 +260,7 @@ pub fn make_project(projects: &Path, spec: &Spec) -> PathBuf {
             id: "camera".into(),
             kind: TrackKind::Camera,
             segment_id: None,
+            take: None,
             file: "tracks/camera.sctrk".into(),
             container: "sctrk".into(),
             codec: "sctrk".into(),
@@ -284,6 +286,7 @@ pub fn make_project(projects: &Path, spec: &Spec) -> PathBuf {
             id: "mic".into(),
             kind: TrackKind::Mic,
             segment_id: None,
+            take: None,
             file: "tracks/mic.sctrk".into(),
             container: "sctrk".into(),
             codec: "sctrk".into(),
@@ -310,7 +313,7 @@ pub fn make_project(projects: &Path, spec: &Spec) -> PathBuf {
     dir
 }
 
-fn write_video(dir: &Path, file: &str, size: SizePx, seconds: i64, source: u32) -> u64 {
+pub fn write_video(dir: &Path, file: &str, size: SizePx, seconds: i64, source: u32) -> u64 {
     let spec = VideoWriterSpec {
         size,
         fps: 30,
@@ -350,7 +353,7 @@ fn write_video(dir: &Path, file: &str, size: SizePx, seconds: i64, source: u32) 
     u64::from(n)
 }
 
-fn write_audio(dir: &Path, file: &str, samples: &[f32]) {
+pub fn write_audio(dir: &Path, file: &str, samples: &[f32]) {
     let mut w = SctrkWriterFactory
         .audio(
             &dir.join(file),

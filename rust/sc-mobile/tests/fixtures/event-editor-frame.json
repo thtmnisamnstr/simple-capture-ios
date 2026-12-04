@@ -5,6 +5,7 @@
     "x": 48.8,
     "y": 48.599999999999994
   },
+  "camera_overlay": "cam0",
   "camera_rec_ns": 1000000000,
   "canvas_px": {
     "h": 360,

@@ -176,7 +176,7 @@ fn track_json(p: &ProjectV1) -> Value {
         p.recording
             .tracks
             .iter()
-            .map(|t| json!({ "id": t.id, "kind": kind(t.kind) }))
+            .map(|t| json!({ "id": t.id, "kind": kind(t.kind), "take": t.take }))
             .collect(),
     )
 }
@@ -250,6 +250,16 @@ impl Engine {
             "captions_status" | "captions_audio" | "captions_apply" | "captions_remove" => {
                 self.editor_captions(action, args)
             }
+            "add_take" => self.editor_add_take(&arg::<crate::assemble::TakeSpec>(args, "take")?),
+            "set_muted" => {
+                // While a camera take records, the timeline plays silently unless asked (the
+                // microphone would pick it up; desktop ADR-080). Reset to false afterwards.
+                let muted = arg::<bool>(args, "muted")?;
+                if let Some(p) = lock(&self.editor.playback).as_ref() {
+                    p.set_muted(muted);
+                }
+                Ok(json!({ "muted": muted }))
+            }
             "export_start" => Err("start an export with EditorSession.start_export".into()),
             a if a.starts_with("export_") => self.export_action(a, args),
             other => Err(format!("unknown editor action {other:?}")),
@@ -278,16 +288,7 @@ impl Engine {
         missing_files_error(&project, dir)?;
         self.editor_save_now();
         let doc = sc_player::timeline_doc(&project);
-        let rec_len = project.duration_ns().unwrap_or_else(|| doc.duration()).max(
-            doc.edl
-                .clips
-                .iter()
-                .chain(doc.camera_clips().clips.iter())
-                .filter(|c| !c.hidden)
-                .map(|c| c.src_out_rec_ns)
-                .max()
-                .unwrap_or(0),
-        );
+        let limits = Limits::for_project(&project, &doc);
         let fps = project.recording.screen.fps_requested.clamp(1, 120);
         let project = Arc::new(project);
         let playback = sc_player::output::Playback::start(
@@ -308,9 +309,7 @@ impl Engine {
             dir: dir.to_path_buf(),
             project: project.clone(),
             history: History::new(doc),
-            limits: Limits {
-                rec_len_ns: rec_len,
-            },
+            limits,
             clipboard: Clipboard::default(),
             playhead: 0,
             playing: false,
@@ -385,7 +384,7 @@ impl Engine {
         self.with_session(|s| {
             let changed = s
                 .history
-                .apply(op, s.limits, coalesce)
+                .apply(op, &s.limits, coalesce)
                 .map_err(|e| e.to_string())?;
             Ok(if changed {
                 self.doc_changed(s)
@@ -427,7 +426,7 @@ impl Engine {
             if cut {
                 s.history.seal();
                 s.history
-                    .apply(&del, s.limits, None)
+                    .apply(&del, &s.limits, None)
                     .map_err(|e| e.to_string())?;
                 let mut v = self.doc_changed(s);
                 v["clipboard_ns"] = json!(len);
@@ -448,7 +447,7 @@ impl Engine {
             };
             s.history.seal();
             s.history
-                .apply(&op, s.limits, None)
+                .apply(&op, &s.limits, None)
                 .map_err(|e| e.to_string())?;
             Ok(self.doc_changed(s))
         })
@@ -573,6 +572,57 @@ impl Engine {
         }
         let bg = sc_core::project::copy_background_asset(src, &dir).map_err(|e| e.to_string())?;
         serde_json::to_value(bg).map_err(|e| e.to_string())
+    }
+
+    /// A camera take recorded while the timeline played from `at_tl_ns` (desktop ADR-080, iOS
+    /// ADR-065): its files move into the project, its clip goes on the camera lane as one undo
+    /// step, playback restarts with the new tracks, and the project is saved. Same steps as the
+    /// Mac's `finish_take`.
+    fn editor_add_take(self: &Arc<Self>, spec: &crate::assemble::TakeSpec) -> Reply {
+        let (take, warnings) =
+            crate::assemble::new_take(spec, &*self.decoder).map_err(|e| e.to_string())?;
+        let (id, dir, project) = {
+            let mut g = lock(&self.editor.session);
+            let s = g.as_mut().ok_or("no project is open in the editor")?;
+            let dir = s.dir.clone();
+            let mut p = (*s.project).clone();
+            s.history.doc().apply_to(&mut p);
+            let imported =
+                sc_core::takes::import_take(&mut p, &dir, &take).map_err(|e| e.to_string())?;
+            let project = Arc::new(p);
+            s.project = project.clone();
+            s.limits.takes = Limits::of(&project, s.limits.rec_len_ns).takes;
+            s.history.seal();
+            let applied = s.history.apply(
+                &sc_core::takes::take_op(&imported, &take, spec.at_tl_ns, None),
+                &s.limits,
+                None,
+            );
+            s.history.seal();
+            if let Some(old) = lock(&self.editor.playback).take() {
+                old.pause();
+            }
+            *lock(&self.editor.playback) = Some(sc_player::output::Playback::start(
+                project.clone(),
+                &dir,
+                self.decoder.clone(),
+                s.history.doc().clone(),
+            ));
+            if let Err(e) = applied {
+                s.changed_at = Some(Instant::now());
+                return Err(format!(
+                    "The take was kept in the project but could not be placed: {e}"
+                ));
+            }
+            s.playhead = spec.at_tl_ns;
+            self.doc_changed(s);
+            (s.id, dir, project)
+        };
+        crate::editor_media::spawn(self, id, dir, project);
+        self.editor_save_now();
+        let mut v = self.editor_state()?;
+        v["warnings"] = json!(warnings);
+        Ok(v)
     }
 
     pub fn editor_close(&self) -> Reply {

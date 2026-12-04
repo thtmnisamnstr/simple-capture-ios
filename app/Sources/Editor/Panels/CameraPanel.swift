@@ -18,12 +18,24 @@ struct CameraPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            Button {
+                model.takeRequested = true
+            } label: {
+                Label(
+                    model.cameraTarget == nil ? "Record Yourself" : "Record Another Camera Take",
+                    systemImage: "person.crop.square.badge.camera"
+                )
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityHint("Records your camera from the playhead while the video plays.")
+            .accessibilityIdentifier("camera-record-take")
             if let t = model.cameraTarget {
                 options(t)
                 keyframes(t)
                 tracks
             } else {
-                Text("This recording has no camera.")
+                Text("This recording has no camera yet.")
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("camera-none")
             }

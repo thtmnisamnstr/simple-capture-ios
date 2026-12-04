@@ -10,6 +10,12 @@ nonisolated enum TimelineAccessibility {
             return "Gap, \(span)"
         case .clip, .audio:
             let name = it.ref.kind == .cameraClip ? "Camera clip" : "Clip"
+            let clips = model.clips(for: it.ref.kind)
+            if it.ref.kind == .cameraClip, clips.indices.contains(it.index),
+                let take = clips[it.index].takeLabel
+            {
+                return "\(name) \(it.index + 1), \(take), \(span)"
+            }
             return "\(name) \(it.index + 1), \(span)"
         case .span(.text):
             let content = model.text.indices.contains(it.index) ? model.text[it.index].label : ""

@@ -2145,3 +2145,37 @@ replaces or fills in.
   registers it); the Mac App Store profile regeneration noted in ADR-058 covers the group.
   Control, Dynamic Island and Handoff are device checks (MANUAL_TEST "Control, Dynamic Island,
   Handoff").
+
+## ADR-065: Camera takes on the phone
+
+- **Status:** Accepted (2026-12-03). The phone side of desktop ADR-080 (PR #31). Owner: "you
+  should be able to record additional selfie/camera recordings in the edit screen … If there is
+  no selfie recording, you should be able to add one. If there already is one, you should be able
+  to add multiple more … 100% possible on both MacOS and iOS."
+- **Context:** The engine (ADR-080) models each later camera recording as a take with its own
+  clock, placed on the camera lane by `add_camera_take`, with its microphone heard only under its
+  clips; edits on the camera lane work on take clips. The phone had only Add Yourself (one camera,
+  refused when a camera exists).
+- **Evidence:** `camera_takes_are_added_in_the_editor` (two takes under fresh ids, on the lane,
+  saved; one undo removes the second), `MirrorFixtureTests` (`add_camera_take`, `Clip.source`,
+  `Track.take` round-trip), `EditorM4UITests.testRecordingCameraTakesInTheEditor` (two takes
+  recorded with the simulator's synthetic camera land as `camera-2` and `camera-3`); 516 unit
+  tests pass.
+- **Decision:** Camera panel › "Record Yourself" (no camera yet) or "Record Another Camera Take"
+  opens a short sheet over the editor (its preview stays in view): Front or Back, "Play the
+  video's sound" (on when headphones are connected), Record. After a 3-2-1 countdown the timeline
+  plays from the playhead (muted unless asked, via the new `set_muted` editor action) while the
+  camera and microphone record with the Add Yourself recorder (`t0` = the host time playback
+  started, so file time 0 is that moment); Stop, or the end of the timeline, finishes the files
+  and `add_take` puts the take at the playhead as one undo step (Rust: `assemble::new_take`
+  probes the files like `add_tracks`, then the Mac's `finish_take` steps). The camera controls
+  edit the overlay of the camera showing at the playhead (`editor-frame.camera_overlay`, now
+  emitted by the phone too), so each take is placed on its own; the camera lane draws take clips
+  in indigo with a "Take N" badge (and VoiceOver says it). The Rust port follows the engine API
+  changes (`Limits::of`, `&Limits`, `Track.take`, `Clip.source`).
+- **Alternatives:** recording while the raw clip plays (Add Yourself's way): wrong once the
+  timeline is edited.
+- **Consequences:** Take thumbnails and waveforms (`k-<take>…`, `peaks-take-…`) are not yet
+  drawn on the phone's camera lane (take clips show a solid colour); Add Yourself in the Library
+  stays for projects without a camera. Live camera capture is a device check (MANUAL_TEST "Camera
+  takes").

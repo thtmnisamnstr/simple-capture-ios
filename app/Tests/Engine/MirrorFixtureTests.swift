@@ -150,7 +150,7 @@ import Testing
         "move-clip", "slide-clip", "set-speed", "set-muted", "set-linked", "set-camera-key",
         "set-camera-static", "delete-camera-key", "set-track-mix", "set-canvas", "upsert-text",
         "delete-text", "upsert-redaction", "delete-redactions", "set-segment-framing",
-        "set-segment-framing-default",
+        "set-segment-framing-default", "add-camera-take",
     ]
 
     /// Fixtures whose Swift mirror lives in a file this stream does not own and is known to be

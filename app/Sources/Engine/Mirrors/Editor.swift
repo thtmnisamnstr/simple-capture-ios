@@ -123,6 +123,9 @@ nonisolated enum EditOp: Hashable, Sendable {
     case setLinked(linked: Bool)
     /// Moves an unlinked clip along its track, as far as its neighbours allow.
     case slideClip(id: String, by_tl_ns: Int64)
+    /// A recorded camera take onto the camera lane at `at_tl_ns` (desktop ADR-080).
+    case addCameraTake(
+        track_id: String, at_tl_ns: Int64, src_in_rec_ns: Int64, src_out_rec_ns: Int64, key: CameraKey?)
     /// One recorded section's own framing; `nil` goes back to the canvas default.
     case setSegmentFraming(segment_id: String, framing: SegmentFraming?)
 
@@ -150,6 +153,7 @@ nonisolated enum EditOp: Hashable, Sendable {
         case .deleteRedactions: "delete_redactions"
         case .setLinked: "set_linked"
         case .slideClip: "slide_clip"
+        case .addCameraTake: "add_camera_take"
         case .setSegmentFraming: "set_segment_framing"
         }
     }
@@ -159,7 +163,7 @@ nonisolated extension EditOp: Codable {
     enum CodingKeys: String, CodingKey {
         case op, at_tl_ns, track, clip_id, edge, rec_ns, a_tl_ns, b_tl_ns, ranges, ids, clipboard
         case id, to_index, speed, muted, overlay_id, key, t_rec_ns, track_id, gain_db, canvas, item
-        case linked, by_tl_ns, segment_id, framing
+        case linked, by_tl_ns, segment_id, framing, src_in_rec_ns, src_out_rec_ns
     }
 
     init(from decoder: any Decoder) throws {
@@ -191,6 +195,11 @@ nonisolated extension EditOp: Codable {
         case "delete_redactions": self = .deleteRedactions(ids: try v(.ids))
         case "set_linked": self = .setLinked(linked: try v(.linked))
         case "slide_clip": self = .slideClip(id: try v(.id), by_tl_ns: try v(.by_tl_ns))
+        case "add_camera_take":
+            self = .addCameraTake(
+                track_id: try v(.track_id), at_tl_ns: try v(.at_tl_ns), src_in_rec_ns: try v(.src_in_rec_ns),
+                src_out_rec_ns: try v(.src_out_rec_ns),
+                key: try c.decodeIfPresent(CameraKey.self, forKey: .key))
         case "set_segment_framing":
             self = .setSegmentFraming(
                 segment_id: try v(.segment_id),
@@ -252,6 +261,12 @@ nonisolated extension EditOp: Codable {
         case .slideClip(let id, let by):
             try c.encode(id, forKey: .id)
             try c.encode(by, forKey: .by_tl_ns)
+        case .addCameraTake(let track, let at, let a, let b, let key):
+            try c.encode(track, forKey: .track_id)
+            try c.encode(at, forKey: .at_tl_ns)
+            try c.encode(a, forKey: .src_in_rec_ns)
+            try c.encode(b, forKey: .src_out_rec_ns)
+            try c.encodeIfPresent(key, forKey: .key)
         case .setSegmentFraming(let segment, let framing):
             try c.encode(segment, forKey: .segment_id)
             try c.encode(framing, forKey: .framing)
@@ -275,6 +290,8 @@ nonisolated enum TrackKind: String, Codable, Hashable, Sendable, CaseIterable {
 nonisolated struct EditorTrack: Codable, Hashable, Sendable, Identifiable {
     var id: String
     var kind: TrackKind
+    /// A camera take's camera or microphone track (desktop ADR-080).
+    var take: String? = nil
 }
 
 nonisolated struct EditorSegment: Codable, Hashable, Sendable, Identifiable {
@@ -345,6 +362,8 @@ nonisolated struct EditorFrame: Codable, Hashable, Sendable {
     var rec_ns: Int64
     var camera_rec_ns: Int64? = nil
     var segment: String? = nil
+    /// The overlay placing the camera shown now: the recording camera's, or a take's.
+    var camera_overlay: String? = nil
 }
 
 /// Thumbnails of one lane that are ready on disk.

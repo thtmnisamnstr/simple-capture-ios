@@ -15,8 +15,17 @@ struct HandoffTests {
     }
 
     @Test func aProjectAlreadyHereOpens() {
-        let plan = Handoff.plan(info, localDirs: [("/d/Walk.sc", "p-1"), ("/d/Other.sc", "p-2")], peers: [])
+        let plan = Handoff.plan(
+            info, localDirs: [("/d/Walk.sc", ["p-1"]), ("/d/Other.sc", ["p-2"])], peers: [])
         #expect(plan == .open(dir: "/d/Walk.sc"))
+        // A copy that got a fresh id still answers to the original's id (imported_from).
+        let copy = Handoff.plan(info, localDirs: [("/d/Walk 2.sc", ["fresh", "p-1"])], peers: [])
+        #expect(copy == .open(dir: "/d/Walk 2.sc"))
+        // Several matches: the advertised folder name wins.
+        let both = Handoff.plan(
+            info, localDirs: [("/d/Other.sc", ["x", "p-1"]), ("/d/2026-12-01 09.30.00 Walk.sc", ["p-1"])],
+            peers: [])
+        #expect(both == .open(dir: "/d/2026-12-01 09.30.00 Walk.sc"))
     }
 
     @Test func aPairedDeviceIsCopiedFromOtherwiseAskToPair() {

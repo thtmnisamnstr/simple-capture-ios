@@ -156,7 +156,11 @@ pub fn render_loop(core: Weak<Engine>) {
         }
         if let Some(doc) = snap.doc.clone() {
             match video.as_mut() {
-                Some((id, v)) if *id == snap.id => v.set_doc(doc),
+                Some((id, v)) if *id == snap.id => {
+                    // A camera take added in the editor brings new tracks (desktop ADR-080).
+                    v.set_project(&snap.project);
+                    v.set_doc(doc);
+                }
                 _ => {
                     video = match TimelineVideo::open(
                         &snap.project,
@@ -306,6 +310,7 @@ pub fn render_loop(core: Weak<Engine>) {
                     "screen": screen,
                     "rec_ns": composed.rec_ns,
                     "camera_rec_ns": composed.camera_rec_ns,
+                    "camera_overlay": composed.camera_overlay,
                     "segment": composed.screen.as_ref().map(|f| f.segment_id.clone()),
                 });
                 if told.as_ref() != Some(&frame) {

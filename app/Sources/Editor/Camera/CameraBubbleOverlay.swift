@@ -227,6 +227,7 @@ struct CameraBubbleOverlay: View {
                 p += [
                     "linked=\(doc.linked ? 1 : 0)",
                     "cam_edl=\((doc.camera_edl?.clips ?? []).map { "\($0.hidden ? "g" : "c")\(($0.src_out_rec_ns - $0.src_in_rec_ns) / 1_000_000)" }.joined(separator: ","))",
+                    "takes=\((doc.camera_edl?.clips ?? []).compactMap(\.source).joined(separator: ","))",
                     "aspect=\(c.aspect.rawValue)", "fit=\(c.fit.rawValue)", "bg=\(Self.bg(c.background))",
                 ]
                 let seg = model.frame?.segment

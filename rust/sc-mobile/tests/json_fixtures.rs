@@ -698,9 +698,20 @@ fn edit_op_examples() {
         speed: full::speed(),
         muted: true,
         hidden: false,
+        source: Some("camera-2".into()),
         extra: Default::default(),
     };
     let ops: Vec<(&str, EditOp)> = vec![
+        (
+            "add-camera-take",
+            EditOp::AddCameraTake {
+                track_id: "camera-2".into(),
+                at_tl_ns: 12_000_000_000,
+                src_in_rec_ns: 85_000_000,
+                src_out_rec_ns: 30_085_000_000,
+                key: Some(sc_core::project::CameraKey::default_placement()),
+            },
+        ),
         (
             "split",
             EditOp::Split {

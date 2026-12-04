@@ -21,7 +21,7 @@ nonisolated enum EditorTimelineMapping {
         TimelineClip(
             id: c.id, srcInRecNs: c.src_in_rec_ns, srcOutRecNs: c.src_out_rec_ns,
             speed: TimelineSpeed(num: Int64(c.speed.num), den: Int64(c.speed.den)), muted: c.muted,
-            hidden: c.hidden)
+            hidden: c.hidden, take: c.source)
     }
 
     static func clips(_ edl: Edl) -> [TimelineClip] { edl.clips.map(clip) }

@@ -394,4 +394,33 @@ final class EditorM4UITests: XCTestCase {
             }
         }
     }
+
+    /// Desktop ADR-080 / iOS ADR-065: a camera take recorded in the editor (the synthetic camera
+    /// in the simulator) lands on the camera lane as "Take 2"; a second one as "Take 3".
+    @MainActor
+    func testRecordingCameraTakesInTheEditor() throws {
+        launch(camera: true)
+        waitForFrame()
+        for n in [2, 3] {
+            openPanel("camera", large: false)
+            let ask = element("camera-record-take")
+            reveal(ask)
+            ask.tap()
+            let record = app.buttons["take-record"]
+            XCTAssertTrue(record.waitForExistence(timeout: 20), "the take recorder opens")
+            record.tap()
+            XCTAssertTrue(
+                element("take-recording").waitForExistence(timeout: 30), "recording after the countdown")
+            sleep(2)
+            app.buttons["take-stop"].tap()
+            // Saved when the recorder is ready again; then close it to see the timeline.
+            XCTAssertTrue(record.waitForExistence(timeout: 60))
+            let enabled = NSPredicate(format: "isEnabled == true")
+            XCTAssertEqual(
+                XCTWaiter().wait(for: [expectation(for: enabled, evaluatedWith: record)], timeout: 60),
+                .completed)
+            app.buttons["take-cancel"].tap()
+            waitFor("takes", timeout: 30) { $0.contains("camera-\(n)") }
+        }
+    }
 }

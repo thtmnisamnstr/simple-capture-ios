@@ -5,6 +5,7 @@
       {
         "id": "clip-1",
         "muted": true,
+        "source": "camera-2",
         "speed": {
           "den": 2,
           "num": 3

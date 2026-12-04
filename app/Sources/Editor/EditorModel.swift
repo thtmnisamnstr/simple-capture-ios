@@ -66,6 +66,8 @@ final class EditorModel {
 
     // Playback
     private(set) var playheadNs: Int64 = 0
+    /// The Camera panel asked to record a camera take; the editor screen shows the recorder.
+    var takeRequested = false
     private(set) var playing = false
     private(set) var scrubbing = false
 
@@ -389,6 +391,22 @@ final class EditorModel {
     }
 
     func undo() async { await update("undo") { EngineArgs.none } }
+
+    /// Adds a camera take recorded while the timeline played (desktop ADR-080, iOS ADR-065): its
+    /// files move into the project and its clip goes on the camera lane as one undo step.
+    func addTake(_ spec: TakeSpec) async throws {
+        let json = "{\"take\":" + (try RecordingJSON.encode(spec)) + "}"
+        let st = try EngineJSON.decode(EditorState.self, from: try await call("add_take", argsJSON: json))
+        apply(state: st)
+        loader.loadPeaks { [weak self] all, mic, system in
+            self?.setPeaks(all: all, mic: mic, system: system)
+        }
+    }
+
+    /// Mutes or unmutes playback (a camera take records over silent playback unless asked).
+    func setPlaybackMuted(_ muted: Bool) async {
+        _ = try? await call("set_muted", argsJSON: "{\"muted\":\(muted)}")
+    }
 
     func redo() async { await update("redo") { EngineArgs.none } }
 

@@ -174,7 +174,7 @@ pub fn with_captions(
     doc: &Doc,
     items: &[TextItem],
     marker: Option<&OutputCaptions>,
-    lim: sc_core::edit::Limits,
+    lim: &sc_core::edit::Limits,
 ) -> Result<Doc, String> {
     let mut next = doc.clone();
     let old = caption_ids(doc);
@@ -373,7 +373,7 @@ impl Engine {
             let doc = s.history.doc().clone();
             let items = caption_items(&doc, &transcript.words, track, &transcript.locale);
             let marker = OutputCaptions::new(track, &transcript.locale, &doc);
-            let next = with_captions(&doc, &items, Some(&marker), s.limits)?;
+            let next = with_captions(&doc, &items, Some(&marker), &s.limits)?;
             let mut v = self.commit_captions(s, next);
             v["count"] = json!(items.len());
             v["locale"] = json!(transcript.locale);
@@ -386,7 +386,7 @@ impl Engine {
         self.with_session(|s| {
             let doc = s.history.doc().clone();
             let removed = caption_ids(&doc).len();
-            let next = with_captions(&doc, &[], None, s.limits)?;
+            let next = with_captions(&doc, &[], None, &s.limits)?;
             let mut v = self.commit_captions(s, next);
             v["removed"] = json!(removed);
             Ok(v)

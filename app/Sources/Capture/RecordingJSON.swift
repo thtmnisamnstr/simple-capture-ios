@@ -230,3 +230,21 @@ nonisolated enum RecordingJSON {
         try JSONDecoder().decode(type, from: Data(json.utf8))
     }
 }
+
+/// `add_take` (desktop ADR-080, iOS ADR-065): a camera take recorded in the editor while the
+/// timeline played from `at_tl_ns`; file time 0 is when it started playing.
+nonisolated struct TakeSpec: Codable, Equatable, Sendable {
+    var camera: AddTracksTrack
+    var mic: AddTracksTrack?
+    var device: RecordingDevice?
+    var t0RecNs: Int64
+    var endRecNs: Int64
+    var atTlNs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case camera, mic, device
+        case t0RecNs = "t0_rec_ns"
+        case endRecNs = "end_rec_ns"
+        case atTlNs = "at_tl_ns"
+    }
+}

@@ -322,6 +322,7 @@ fn phone_track(
         id: id.to_string(),
         kind: kind.track_kind(),
         segment_id: (kind == PhoneTrackKind::Screen).then(|| SEGMENT_ID.to_string()),
+        take: None,
         file,
         container: CONTAINER.to_string(),
         codec: if is_video { VIDEO_CODEC } else { AUDIO_CODEC }.to_string(),
@@ -1073,4 +1074,89 @@ pub fn add_tracks(dir: &Path, spec_json: &str, decoder: &dyn Decoder) -> ScResul
     let spec: AddTracksSpec = serde_json::from_str(spec_json)?;
     let _lock = ProjectLock::acquire(dir).map_err(|e| core_err("lock the project", e))?;
     append_tracks(dir, &spec, decoder)
+}
+
+/// A camera take recorded in the editor (desktop ADR-080, iOS ADR-065): the camera file and the
+/// microphone recorded with it, in the take's own time (file time 0 is the moment the timeline
+/// started playing at `at_tl_ns`), and where it stopped.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TakeSpec {
+    pub camera: AddTrack,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mic: Option<AddTrack>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceSpec>,
+    /// Take time at which the timeline started being heard (usually 0).
+    pub t0_rec_ns: i64,
+    /// Take time at which it stopped.
+    pub end_rec_ns: i64,
+    /// Timeline time the take was recorded from (the playhead).
+    pub at_tl_ns: i64,
+}
+
+/// The engine's `NewTake` for `spec`: each file probed like `add_tracks`'s (offset, length,
+/// health); an unreadable microphone is left out with a warning, an unreadable camera refuses.
+pub fn new_take(
+    spec: &TakeSpec,
+    decoder: &dyn Decoder,
+) -> ScResult<(sc_core::takes::NewTake, Vec<String>)> {
+    let build = |t: &AddTrack, id: &str| -> Result<(Track, PathBuf), String> {
+        let src = PathBuf::from(&t.file);
+        let video = t.kind.is_video();
+        let audio = t.audio.map(|a| (a.sample_rate, a.channels));
+        let probed = probe_track(decoder, &src, video, audio.or(Some((48_000, 1))))?;
+        let vspec = t.video.or_else(|| {
+            probed.probe.size.map(|s| VideoSpec {
+                width: s.w,
+                height: s.h,
+                fps: nominal_fps(&probed.probe, t.first_sample_rec_ns),
+            })
+        });
+        let aspec = t.audio.or(Some(AudioSpec {
+            sample_rate: 48_000,
+            channels: 1,
+        }));
+        let ext = src
+            .extension()
+            .and_then(|e| e.to_str())
+            .map_or_else(|| "mov".to_string(), str::to_ascii_lowercase);
+        let mut track = phone_track(id, t.kind, format!("tracks/{id}.{ext}"), vspec, aspec);
+        if video && let Some(d) = &spec.device {
+            track.device = Some(device_info(d));
+        }
+        let r = TrackResult {
+            first_sample_rec_ns: t.first_sample_rec_ns,
+            frames: t.frames,
+            dropped: t.dropped,
+        };
+        apply_probe(&mut track, &r, &probed);
+        Ok((track, src))
+    };
+    if spec.camera.kind != PhoneTrackKind::Camera {
+        return Err(ScError::msg("a take's picture must be a camera track"));
+    }
+    let (camera, camera_from) = build(&spec.camera, CAMERA_TRACK_ID)
+        .map_err(|e| ScError::msg(format!("the camera is unreadable: {e}")))?;
+    let mut warnings = Vec::new();
+    let mic = match &spec.mic {
+        Some(m) if m.kind == PhoneTrackKind::Mic => match build(m, MIC_TRACK_ID) {
+            Ok(x) => Some(x),
+            Err(e) => {
+                warnings.push(format!("mic track unreadable: {e}"));
+                None
+            }
+        },
+        Some(_) => return Err(ScError::msg("a take's sound must be a microphone track")),
+        None => None,
+    };
+    Ok((
+        sc_core::takes::NewTake {
+            camera,
+            camera_from,
+            mic,
+            t0_rec_ns: spec.t0_rec_ns.max(0),
+            end_rec_ns: spec.end_rec_ns,
+        },
+        warnings,
+    ))
 }

@@ -13,6 +13,7 @@ struct EditorScreen: View {
     @State private var inspectorTool: EditorTool = .clip
     @State private var exporting = false
     @State private var renaming = false
+    @State private var showingTake = false
     @State private var titleDraft = ""
     /// The editor's frame in global coordinates, and the top of an open tool sheet: at compact
     /// width the layout moves up above the sheet's small detent so the timeline stays visible.
@@ -84,6 +85,19 @@ struct EditorScreen: View {
             activity.isEligibleForPublicIndexing = false
         }
         .onDisappear { Task { await model.close() } }
+        .onChange(of: model.takeRequested) { _, asked in
+            guard asked else { return }
+            let hadSheet = sheetTool != nil
+            sheetTool = nil
+            Task {
+                // One sheet at a time: let the tool sheet go first.
+                if hadSheet { try? await Task.sleep(for: .milliseconds(450)) }
+                showingTake = true
+            }
+        }
+        .sheet(isPresented: $showingTake, onDismiss: { model.takeRequested = false }) {
+            CameraTakeSheet(model: CameraTakeModel(editor: model))
+        }
         .onChange(of: model.selection) { _, selection in openToolForSelection(selection) }
         .onChange(of: model.phase) { _, phase in
             if phase == .ready, let tool = app.launch.tool.flatMap(EditorTool.init(rawValue:)) {
