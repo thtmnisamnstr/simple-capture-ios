@@ -315,7 +315,13 @@ final class MacCaptureSession {
         guard !r.mic || roles.mic else {
             throw LinkCaptureError(.notReady, "the phone does not offer its microphone")
         }
-        guard store.record(r.session) == nil else {
+        if store.record(r.session) != nil {
+            // The Mac resends its whole log after a reconnect (desktop ADR-086), arm included,
+            // even once this take has ended: answer as the first time and change nothing.
+            if r.session == session, owner == who {
+                touch(peer)
+                return armedTracks
+            }
             throw LinkCaptureError(.changed, "the phone already has this session")
         }
         let need = r.camera == nil ? Self.minFreeMicOnly : Self.minFreeWithCamera

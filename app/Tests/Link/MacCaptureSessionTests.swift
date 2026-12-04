@@ -201,6 +201,8 @@ struct MacCaptureSessionTests {
         #expect(session.state == .finished && !session.holdsListener)
         #expect(!w.audio.active, "Mic mode gives the audio session back once finished")
         #expect(try await w.stop() == result, "a replayed stop answers as the first time")
+        #expect(try await w.arm() == tracks, "a replayed arm after the take answers the same")
+        #expect(session.state == .finished, "and changes nothing")
         #expect(
             try session.sync(
                 CapSyncRequest(id: 2, session: Self.s1, anchorMacNs: 0, offsetNs: 0, skewPpm: 0, rttNs: 0),
