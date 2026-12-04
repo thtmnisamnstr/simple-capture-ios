@@ -36,6 +36,12 @@ nonisolated struct LinkKeyStore: Sendable {
         return key
     }
 
+    /// Stores `key` (a paired device's link key), replacing what was there.
+    func set(_ key: Data) throws {
+        try delete()
+        try write(key)
+    }
+
     func delete() throws {
         let status = SecItemDelete(baseQuery as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.keychain(status) }

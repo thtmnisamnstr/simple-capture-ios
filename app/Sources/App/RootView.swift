@@ -42,6 +42,16 @@ private struct RootNavigation: View {
                     .launchStyle(app.launch)
             }
         }
+        .overlay(alignment: .top) { ReceivedBanner(app: app) }
+        .onOpenURL { url in Task { await app.openIncoming(url) } }
+        .alert(
+            app.openedMessage ?? "",
+            isPresented: Binding(
+                get: { app.openedMessage != nil }, set: { if !$0 { app.clearOpenedMessage() } })
+        ) {
+            Button("OK", role: .cancel) {}
+        }
+        .onChange(of: app.link?.status) { _, status in app.noteLinkStatus(status) }
         .task { await app.startLaunch() }
     }
 
@@ -60,13 +70,17 @@ private struct RootNavigation: View {
                 .presentationDetents([.large])
                 .presentationSizing(.form)
                 .launchStyle(app.launch)
+        case .send(let item):
+            SendToDeviceSheet(app: app, item: item)
+                .presentationDetents([.large])
+                .launchStyle(app.launch)
         case .exports:
             ExportsScreen(app: app)
                 .presentationDetents([.large])
                 .presentationSizing(.form)
                 .launchStyle(app.launch)
         case .link:
-            CopyToMacSheet(link: app.link)
+            CopyToMacSheet(link: app.link, app: app)
                 .presentationDetents([.large])
                 .presentationSizing(.form)
                 .launchStyle(app.launch)

@@ -424,10 +424,18 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - YD2. On the iPhone open the iPad: its projects and videos are listed. Copy Here a project: it appears in the iPhone's Library and plays. Copy Here a video: it is in Exports.
 - YD3. Send a Project… and Send a Video… from the iPhone to the iPad. Expected: they arrive (Library and Exports on the iPad); sending again says it was already there.
 - YD4. Repeat YD2 from the iPad to the iPhone (the other direction, no new pairing).
-- YD5. Scan a Code instead of typing it (iPhone scans the iPad's QR). Expected: same result as YD1.
 - YD6. Type a wrong code three times. Expected: "The code didn't match…"; a fresh code then pairs.
-- YD7. Mac: in the Mac app's Copy with Your Devices, Pair a Device shows a code; on the phone Enter a Code. Then copy both ways from the phone (the Mac must have "Let other devices copy with this Mac" on) and from the Mac.
+- YD7. Mac: in the Mac app's Copy with Your Devices, Pair a Device shows a code (no QR); on the phone Enter a Code. Then copy both ways from the phone (the Mac must have "Let other devices copy with this Mac" on) and from the Mac.
 - YD8. Forget All Devices on the iPhone. Expected: the list empties; the iPad can no longer open the iPhone until they pair again.
+
+## AirDrop and the share sheet (ADR-062)
+
+- AD1. iPhone Library › a project › Share… › AirDrop › your Mac. Expected: the Mac receives one `.sc` item (not a folder of files); opening it adds it to the Mac Library.
+- AD2. Mac (Finder or the app's Share…) › AirDrop a project to the iPhone. Expected: "Open in simple-capture"; it opens in the editor; doing it again says it is already in your Library.
+- AD3. AirDrop a project iPhone → iPad, and Mac → Mac. Expected: as AD2.
+- AD4. AirDrop an exported video from the Mac to the iPhone. Expected: it lands in Photos. Opening a video from Files with simple-capture puts it in Exports.
+- AD5. Library › a project › Send to Device… with a paired iPad nearby. Expected: it is sent; the iPad shows "arrived" with the project in its Library. Send a video from Exports: the iPad's notice offers Save to Photos.
+- AD6. In the Files app, On My iPhone › simple-capture: each project shows as one item; tapping it opens simple-capture.
 
 ## Captions (M10)
 

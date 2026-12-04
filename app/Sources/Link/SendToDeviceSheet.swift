@@ -1,0 +1,191 @@
+import SwiftUI
+
+/// What "Send to Device…" sends: a Library project or a video from Exports.
+enum SendItem: Hashable, Identifiable {
+    case project(dir: String, title: String)
+    case video(path: String)
+
+    var id: String {
+        switch self {
+        case .project(let dir, _): "p:\(dir)"
+        case .video(let path): "v:\(path)"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .project(_, let title): title
+        case .video(let path): (path as NSString).lastPathComponent
+        }
+    }
+}
+
+/// Sends one project or video to a paired iPhone, iPad or Mac that is nearby (ADR-061): the
+/// quickest way to move a recording to the Mac for editing, or an export to the phone to post.
+struct SendToDeviceSheet: View {
+    let app: AppModel
+    let item: SendItem
+    @State private var session: PeerSession?
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    private var link: LinkService? { app.link }
+    private var links: DeviceLinks? { app.deviceLinks }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let link, let links {
+                    if !link.enabled {
+                        Section {
+                            Button("Turn On Copying with Your Devices") { link.setEnabled(true) }
+                                .accessibilityIdentifier("send-turn-on")
+                        } footer: {
+                            Text("Copying is off on this \(UIDevice.current.model).")
+                        }
+                    }
+                    if let session {
+                        progress(session)
+                    }
+                    if let error {
+                        Label(error, systemImage: "exclamationmark.triangle")
+                            .accessibilityIdentifier("send-error")
+                    }
+                    Section {
+                        let devices = link.macs.filter(\.bothWays)
+                        if devices.isEmpty {
+                            Text("No devices yet. Pair one in Settings › Your Devices.")
+                                .accessibilityIdentifier("send-no-devices")
+                        }
+                        ForEach(devices) { mac in
+                            let nearby = links.online(mac) != nil
+                            Button {
+                                Task { await send(to: mac, links) }
+                            } label: {
+                                Label {
+                                    VStack(alignment: .leading) {
+                                        Text(mac.mac_name)
+                                        Text(nearby ? "Nearby" : "Not nearby")
+                                            .font(.footnote)
+                                            .foregroundStyle(Color(uiColor: .label).opacity(0.72))
+                                    }
+                                } icon: {
+                                    Image(systemName: mac.symbol)
+                                }
+                            }
+                            .disabled(!nearby || isBusy)
+                            .accessibilityIdentifier("send-device")
+                        }
+                    } header: {
+                        Text("Send \u{201C}\(item.title)\u{201D} to")
+                    } footer: {
+                        Text(
+                            "Devices appear here when simple-capture is open on them with copying turned on.")
+                    }
+                } else {
+                    Text("Copying with your devices is unavailable.")
+                }
+            }
+            .navigationTitle("Send to Device")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .accessibilityIdentifier("send-done")
+                }
+            }
+        }
+        .onAppear { links?.startBrowsing() }
+        .onDisappear {
+            let s = session
+            Task { await s?.close() }
+        }
+        .accessibilityIdentifier("send-sheet")
+    }
+
+    private var isBusy: Bool {
+        if case .working = session?.activity { return true }
+        return false
+    }
+
+    @ViewBuilder
+    private func progress(_ s: PeerSession) -> some View {
+        switch s.activity {
+        case .idle: EmptyView()
+        case .working(let text, let f):
+            VStack(alignment: .leading) {
+                Text(text)
+                if let f { ProgressView(value: f) } else { ProgressView() }
+            }
+            .accessibilityElement(children: .combine)
+        case .done(let text): Label(text, systemImage: "checkmark.circle")
+        case .failed(let text): Label(text, systemImage: "exclamationmark.triangle")
+        }
+    }
+
+    private func send(to mac: PairedMac, _ links: DeviceLinks) async {
+        error = nil
+        do {
+            if let old = session { await old.close() }
+            let s = try await links.connect(to: mac)
+            session = s
+            switch item {
+            case .project(let dir, let title): await s.send(project: URL(fileURLWithPath: dir), title: title)
+            case .video(let path): await s.send(video: URL(fileURLWithPath: path))
+            }
+        } catch {
+            self.error = PeerSession.describe(error)
+        }
+    }
+}
+
+/// A short notice anywhere in the app when another device sent something (ADR-061), with Save
+/// to Photos for a video, the usual next step for an export made on the Mac.
+struct ReceivedBanner: View {
+    let app: AppModel
+    @State private var saved: String?
+
+    var body: some View {
+        if let link = app.link, case .received(let name, let project, let already) = link.status, !already,
+            app.receivedNoticeVisible
+        {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(
+                    project
+                        ? "\u{201C}\(name)\u{201D} arrived. It is in your Library."
+                        : "\u{201C}\(name)\u{201D} arrived in Exports.",
+                    systemImage: "tray.and.arrow.down")
+                if let saved {
+                    Text(saved).font(.footnote)
+                }
+                HStack {
+                    if !project {
+                        Button("Save to Photos") {
+                            Task {
+                                let url = link.exportsFolder.url.appendingPathComponent(name)
+                                do {
+                                    try await PhotosExportDestination.save(url)
+                                    saved = "Saved to Photos."
+                                } catch {
+                                    saved = error.localizedDescription
+                                }
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("received-save")
+                    }
+                    Button("Dismiss") { app.dismissReceivedNotice() }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("received-dismiss")
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: 520, alignment: .leading)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+            .padding()
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("received-banner")
+            .onChange(of: name) { _, _ in saved = nil }
+        }
+    }
+}

@@ -17,10 +17,12 @@ final class AppRouter {
         case link
         case lab
         case exports
+        case send(SendItem)
 
         var id: String {
             switch self {
             case .exports: "exports"
+            case .send(let item): "send:\(item.id)"
             case .importer: "import"
             case .export(let dir): "export:\(dir)"
             case .settings: "settings"

@@ -38,7 +38,7 @@ the `sc-companion link` helper with its Rust wrapper), D5.1-D5.3, D7.1, the D7.2
 exports and push both ways (#24, ADR-074) and D6 (#25, ADR-075: the helper bundled, and the Mac
 Library's "Copy with iPhone or iPad…" and "Send to iPhone or iPad…"; D6.4's wording waits on #17;
 the desktop STATUS carries "RELEASE HOLD: device link in progress" until Gate D6). The iOS engine
-pin is desktop main de561db. **D2.1 #17 waits for your approval of the SPEC wording (★ Gate
+pin is desktop main f924ee6. **D2.1 #17 waits for your approval of the SPEC wording (★ Gate
 D2).** Not started: D7.3 (captions in the Mac editor), D8, D9.
 
 **Copy to and from the Mac (2026-12-03, ADR-059):** the phone serves its Exports (Export →
@@ -147,6 +147,9 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.3 Store text and screenshots: appstore/ios metadata and check.py (no screen-recording claim); `just store-shots` writes 6.9-inch and 13-inch PNGs
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
 - [ ] M12 iCloud outbox (optional)
+- [x] SR.5 AirDrop and the share sheet (ADR-062): `.sc` package type, Share…/Send to Device…, opening AirDropped projects and videos, arrival notice; QR pairing removed (typed codes only); `IncomingDocumentsTests`, `SendToDeviceUITests` and the link UI tests pass
+- [x] SR.4 Your Devices: every paired iPhone, iPad and Mac copies with every other (ADR-061, desktop ADR-076 #26): `DeviceLinksTests` (pairing both ways with a typed code, fetch and send both directions, wrong code), `LinkUITests`, `SettingsUITests`, audits pass
+- [x] SR.3 Screen recording feedback (ADR-060): Home Screen drawing and dimmed outside the selection in the app; Stop from the app tried and withdrawn at the owner's request; `ScreenRecordUITests` pass
 - [x] SR.2 Copy to and from the Mac, projects and exports (ADR-059, desktop ADR-074 #24 and D6 #25): engine pin de561db; `LinkServiceLoopbackTests.aMacSendsAndFetchesProjectsAndExports` (export listed and pulled; export pushed twice, second `already`; own project `already`; edited copy lands with a fresh id), `a_project_from_the_mac_lands_once`, `ExportsFolderTests`, `ExportsUITests`, `LinkUITests` pass
 - [x] SR.1 Screen recording (owner request 2026-12-03, ADR-058): `just test-rust` (screen case, mirror), `BroadcastImportTests`/`BroadcastGeometryTests`/`ScreenRecordingChoicesTests` (20 unit tests pass), `ScreenRecordUITests` (2 UI tests incl. audit pass); broadcast on a device is a gate item
 

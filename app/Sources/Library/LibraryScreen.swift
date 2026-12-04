@@ -215,6 +215,18 @@ struct LibraryScreen: View {
             Label("Export", systemImage: "square.and.arrow.up")
         }
         .disabled(!editable)
+        ShareLink(
+            item: URL(fileURLWithPath: item.dir), preview: SharePreview(item.title)
+        ) {
+            Label("Share…", systemImage: "square.and.arrow.up.on.square")
+        }
+        .disabled(!editable)
+        Button {
+            router.present(.send(.project(dir: item.dir, title: item.title)))
+        } label: {
+            Label("Send to Device…", systemImage: "paperplane")
+        }
+        .disabled(!editable)
         Button {
             startRename(item)
         } label: {
@@ -232,6 +244,7 @@ struct LibraryScreen: View {
     @ViewBuilder private func accessibilityActions(for item: ProjectSummary) -> some View {
         if LibraryActions.canEdit(item) {
             Button("Export") { router.present(.export(projectDir: item.dir)) }
+            Button("Send to Device") { router.present(.send(.project(dir: item.dir, title: item.title))) }
             Button("Rename") { startRename(item) }
             if LibraryActions.canAddYourself(item) {
                 Button("Add Yourself") { router.present(.addYourself(projectDir: item.dir)) }

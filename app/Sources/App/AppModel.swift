@@ -16,6 +16,11 @@ final class AppModel {
     /// Screen recordings from the broadcast extension (ADR-058); nil when the engine did not
     /// start.
     private(set) var screenRecordings: ScreenRecordings?
+    /// This device as a client of the other paired devices (ADR-061); nil without the link.
+    private(set) var deviceLinks: DeviceLinks?
+    /// The "arrived from another device" notice is showing (ADR-061).
+    private(set) var receivedNoticeVisible = false
+    private var lastReceivedStatus: LinkService.Status?
 
     /// The `-scDemo 1` demo project while it is being made (debug builds).
     enum DemoState: Equatable {
@@ -45,6 +50,7 @@ final class AppModel {
             self.client = client
             lifecycle = AppLifecycle(client: client)
             link = LinkService.make(paths: paths, client: client, router: router)
+            deviceLinks = link.map { DeviceLinks(service: $0) }
             let router = self.router
             screenRecordings = ScreenRecordings(
                 inbox: BroadcastInbox.live(), backend: EngineRecordingBackend(client: client),
@@ -110,6 +116,38 @@ final class AppModel {
     }
 
     static let demoTitle = "Demo"
+
+    /// Shows the arrival notice when the link reports a new arrival.
+    func noteLinkStatus(_ status: LinkService.Status?) {
+        guard status != lastReceivedStatus else { return }
+        lastReceivedStatus = status
+        if case .received(_, _, let already)? = status, !already { receivedNoticeVisible = true }
+    }
+
+    func dismissReceivedNotice() { receivedNoticeVisible = false }
+
+    /// What the last opened document did, for the notice (ADR-062).
+    private(set) var openedMessage: String?
+
+    func clearOpenedMessage() { openedMessage = nil }
+
+    /// A project or video handed over by AirDrop, Files or the share sheet (ADR-062).
+    func openIncoming(_ url: URL) async {
+        guard client != nil else { return }
+        let incoming = IncomingDocuments(projects: paths.projects, backend: libraryBackend)
+        do {
+            switch try await incoming.open(url) {
+            case .project(let dir, let already):
+                openedMessage = already ? "That project is already in your Library." : nil
+                router.openEditor(dir)
+            case .video(let name):
+                openedMessage = "\u{201C}\(name)\u{201D} is in Exports."
+                router.present(.exports)
+            }
+        } catch {
+            openedMessage = error.localizedDescription
+        }
+    }
 
     #if DEBUG
         /// `-scFresh 1`: removes every `.sc` folder before the engine opens the projects folder.

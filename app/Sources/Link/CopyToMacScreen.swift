@@ -1,12 +1,17 @@
 import SwiftUI
 
-/// Copy to Mac (docs/PLAN.md M9.3, D.8 Settings row): the switch, live status, the paired Macs,
-/// pairing by QR code and Forget All Macs. Pushed from Settings; `-scScreen link` shows it as a
-/// sheet (`CopyToMacSheet`).
+/// Your Devices (docs/PLAN.md M9.3, D.8 Settings row; ADR-076): the switch that lets paired
+/// devices copy with this one, live status, the paired iPhones, iPads and Macs (open one to copy
+/// with it), pairing (show a code, scan one, or type one) and Forget All Devices. Pushed from
+/// Settings; `-scScreen link` shows it as a sheet (`CopyToMacSheet`).
 struct CopyToMacScreen: View {
     let link: LinkService
+    var app: AppModel? = nil
 
-    @State private var scanning = false
+    @State private var links: DeviceLinks?
+    @State private var showingCode = false
+    @State private var entering = false
+    @State private var typed = ""
     @State private var codeError: String?
     @State private var confirmForget = false
     #if DEBUG
@@ -17,45 +22,64 @@ struct CopyToMacScreen: View {
         Form {
             Section {
                 Toggle(isOn: Binding(get: { link.enabled }, set: { link.setEnabled($0) })) {
-                    Label("Copy to Mac", systemImage: "laptopcomputer.and.iphone")
+                    Label("Copy with Your Devices", systemImage: "laptopcomputer.and.iphone")
                 }
                 .accessibilityIdentifier("link-enabled")
             } footer: {
                 Text(
-                    "Copy projects and exported videos between this device and simple-capture on your own "
-                        + "Mac, either way, over your Wi-Fi network. Nothing goes to the internet. The first time you turn this on, iOS asks whether simple-capture may find "
-                        + "devices on your local network.")
+                    "Copy projects and exported videos between this \(UIDevice.current.model) and your other "
+                        + "iPhones, iPads and Macs with simple-capture, either way, over your Wi-Fi network. "
+                        + "Nothing goes to the internet. The first time you turn this on, iOS asks whether "
+                        + "simple-capture may find devices on your local network.")
             }
 
             if link.enabled {
                 statusSection
-                macsSection
                 #if DEBUG
                     debugSection
                 #endif
+                macsSection
             }
         }
-        .navigationTitle("Copy to Mac")
+        .navigationTitle("Your Devices")
         .accessibilityIdentifier("link-screen")
-        .sheet(isPresented: $scanning) {
-            PairingScannerSheet { text in
-                scanning = false
-                startPairing(text)
+        .onAppear {
+            if links == nil { links = app?.deviceLinks ?? DeviceLinks(service: link) }
+            if link.enabled { links?.startBrowsing() }
+        }
+        .onDisappear { links?.stopBrowsing() }
+        .onChange(of: link.enabled) { _, on in
+            if on { links?.startBrowsing() } else { links?.stopBrowsing() }
+        }
+        .sheet(isPresented: $showingCode) {
+            if let links { ShowCodeSheet(links: links) }
+        }
+        .alert("Enter a Code", isPresented: $entering) {
+            TextField("XXXXX-XXXXX", text: $typed)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("link-enter-code-field")
+            Button("Pair") {
+                startPairing(typed)
+                typed = ""
             }
+            Button("Cancel", role: .cancel) { typed = "" }
+        } message: {
+            Text("Type the code shown on the other device.")
         }
         .confirmationDialog(
-            "Forget all Macs?", isPresented: $confirmForget, titleVisibility: .visible
+            "Forget all devices?", isPresented: $confirmForget, titleVisibility: .visible
         ) {
-            Button("Forget All Macs", role: .destructive) {
+            Button("Forget All Devices", role: .destructive) {
                 do {
                     try link.forgetAllMacs()
                 } catch {
-                    codeError = "The Macs could not be forgotten. Try again."
+                    codeError = "The devices could not be forgotten. Try again."
                 }
             }
             .accessibilityIdentifier("link-forget-confirm")
         } message: {
-            Text("Every Mac will need to scan a new code before it can copy recordings again.")
+            Text("Every device will need to pair again before it can copy with this one.")
         }
         .alert(
             "Could not pair",
@@ -86,55 +110,92 @@ struct CopyToMacScreen: View {
                     .accessibilityIdentifier("link-cancel-pairing")
             }
             if link.connected {
-                Label("The screen stays on while your Mac is connected.", systemImage: "sun.max")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("link-awake")
+                Label(
+                    "Connected to \(link.connectedPeerName ?? "another device"). The screen stays on meanwhile.",
+                    systemImage: "sun.max"
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("link-awake")
             }
         }
     }
 
-    // MARK: Macs
+    // MARK: Devices
 
     private var macsSection: some View {
         Section {
             if link.macs.isEmpty {
-                Text("No Macs yet.")
+                Text("No devices yet.")
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("link-no-macs")
             }
             ForEach(link.macs) { mac in
-                LabeledContent {
-                    Text(mac.paired_at, format: .dateTime.day().month().year())
-                } label: {
-                    Label(mac.mac_name, systemImage: "laptopcomputer")
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("link-mac")
+                deviceRow(mac)
             }
             Button {
-                scanning = true
+                showingCode = true
             } label: {
-                Label("Pair a Mac", systemImage: "qrcode.viewfinder")
+                Label("Show a Code", systemImage: "number")
             }
             .disabled(link.isPairing)
-            .accessibilityHint("Scan the code simple-capture shows on your Mac")
-            .accessibilityIdentifier("link-pair")
+            .accessibilityHint("Another device types it to pair with this one.")
+            .accessibilityIdentifier("link-show-code")
+            Button {
+                entering = true
+            } label: {
+                Label("Enter a Code", systemImage: "keyboard")
+            }
+            .disabled(link.isPairing)
+            .accessibilityHint("Type the code another device shows.")
+            .accessibilityIdentifier("link-enter-code")
             if !link.macs.isEmpty {
                 Button(role: .destructive) {
                     confirmForget = true
                 } label: {
-                    Label("Forget All Macs", systemImage: "trash")
+                    Label("Forget All Devices", systemImage: "trash")
                 }
                 .accessibilityIdentifier("link-forget-all")
             }
         } header: {
-            Text("Paired Macs")
+            Text("Your Devices")
         } footer: {
             Text(
-                "On your Mac, open simple-capture and choose Copy with iPhone or iPad; then tap Pair a Mac and "
-                    + "scan the code it shows. Keep simple-capture open on this device while copying. Projects "
-                    + "your Mac sends appear in the Library, and videos in Exports.")
+                "To pair, show a code on one device and type it on the other. On a Mac, use simple-capture's "
+                    + "Copy with Your Devices. Keep simple-capture open on both while copying. What other devices "
+                    + "send appears in the Library (projects) and in Exports (videos). To send one thing without "
+                    + "pairing, use Share and AirDrop.")
+        }
+    }
+
+    @ViewBuilder
+    private func deviceRow(_ mac: PairedMac) -> some View {
+        let online = links?.online(mac) != nil
+        let label = Label {
+            VStack(alignment: .leading) {
+                Text(mac.mac_name)
+                Text(
+                    !mac.bothWays
+                        ? "It can copy with you. To open it from here, pair again."
+                        : online ? "Nearby" : "Not nearby"
+                )
+                .font(.footnote)
+                .foregroundStyle(Color(uiColor: .label).opacity(0.72))
+            }
+        } icon: {
+            Image(systemName: mac.symbol)
+        }
+        if let links, mac.bothWays, online {
+            NavigationLink {
+                PeerScreen(links: links, mac: mac, app: app)
+            } label: {
+                label
+            }
+            .accessibilityIdentifier("link-mac")
+        } else {
+            label
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("link-mac")
         }
     }
 
@@ -161,7 +222,7 @@ struct CopyToMacScreen: View {
             try link.pair(codeText: text)
         } catch {
             codeError =
-                "That is not a simple-capture pairing code. On your Mac, show a new code and scan it again."
+                "That is not a simple-capture pairing code. Show a new code on the other device and try again."
         }
     }
 }
@@ -169,15 +230,17 @@ struct CopyToMacScreen: View {
 /// `-scScreen link`: the Copy to Mac screen on its own, as a sheet with a Done button.
 struct CopyToMacSheet: View {
     let link: LinkService?
+    var app: AppModel? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             Group {
                 if let link {
-                    CopyToMacScreen(link: link)
+                    CopyToMacScreen(link: link, app: app)
                 } else {
-                    ContentUnavailableView("Copy to Mac is unavailable", systemImage: "laptopcomputer.slash")
+                    ContentUnavailableView(
+                        "Copying with your devices is unavailable", systemImage: "laptopcomputer.slash")
                 }
             }
             .toolbar {

@@ -4,23 +4,24 @@ import SwiftUI
 /// paired; it opens `CopyToMacScreen`.
 struct CopyToMacSettingsSection: View {
     let link: LinkService?
+    var app: AppModel? = nil
 
     var body: some View {
-        Section("Copy to Mac") {
+        Section("Your Devices") {
             if let link {
                 NavigationLink {
-                    CopyToMacScreen(link: link)
+                    CopyToMacScreen(link: link, app: app)
                 } label: {
                     LabeledContent {
                         Text(Self.summary(enabled: link.enabled, macs: link.macs.count))
                             .accessibilityIdentifier("settings-copy-to-mac-value")
                     } label: {
-                        Label("Copy to Mac", systemImage: "laptopcomputer.and.iphone")
+                        Label("Copy with Your Devices", systemImage: "laptopcomputer.and.iphone")
                     }
                 }
                 .accessibilityIdentifier("settings-copy-to-mac")
             } else {
-                Label("Copy to Mac is unavailable", systemImage: "laptopcomputer.slash")
+                Label("Copying with your devices is unavailable", systemImage: "laptopcomputer.slash")
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("settings-copy-to-mac")
             }
@@ -31,8 +32,8 @@ struct CopyToMacSettingsSection: View {
         guard enabled else { return "Off" }
         switch macs {
         case 0: return "On"
-        case 1: return "On, 1 Mac"
-        default: return "On, \(macs) Macs"
+        case 1: return "On, 1 device"
+        default: return "On, \(macs) devices"
         }
     }
 }

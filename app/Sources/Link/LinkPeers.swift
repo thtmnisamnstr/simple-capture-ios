@@ -1,14 +1,27 @@
 import Foundation
 import UIKit
 
-/// A Mac this phone paired with. Only names and dates: the key lives in the Keychain.
+/// A device this phone paired with: a Mac, or (ADR-076) another iPhone or iPad. Only names and
+/// dates: a device paired both ways has its link key in the Keychain (`LinkService.peerKey`).
 nonisolated struct PairedMac: Codable, Equatable, Hashable, Sendable, Identifiable {
-    /// Eight lowercase hex digits from the QR code.
+    /// Eight lowercase hex digits: the device's Bonjour TXT `id`.
     var mac_id: String
     var mac_name: String
     var paired_at: Date
+    /// The device's full id, model and role (`mac`, `phone`, `peer`), from a pairing both ways.
+    var device_id: String? = nil
+    var model: String? = nil
+    var role: String? = nil
 
     var id: String { mac_id }
+    /// This phone can also connect to it (it handed its key over when pairing).
+    var bothWays: Bool { device_id != nil }
+    var isMac: Bool { role == nil || role == "mac" }
+
+    var symbol: String {
+        if isMac { return "laptopcomputer" }
+        return (model ?? "").lowercased().contains("ipad") ? "ipad" : "iphone"
+    }
 }
 
 /// What the phone remembers about the link besides the key: its own `device_id` and the paired

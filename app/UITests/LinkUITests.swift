@@ -120,6 +120,8 @@ final class LinkUITests: XCTestCase {
         }
         XCTAssertEqual(Rev.compute(manifest.files), manifest.rev)
         try await client.done(project: demo.id, rev: manifest.rev)
+        // The form is a lazy list: bring the status row back on screen.
+        for _ in 0..<3 where !element(app, "link-status").exists { app.swipeDown() }
         let status = element(app, "link-status")
         let copied = await until(10) { status.label.contains("is on your Mac") }
         XCTAssertTrue(copied, status.label)

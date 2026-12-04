@@ -15,7 +15,8 @@ enum Audit {
         // The user's video.
         "editor-preview", "record.preview",
         // System bar buttons in sheet navigation bars (Liquid Glass style, system font).
-        "add-yourself-cancel", "import-close", "settings-done", "export-close", "exports.done",
+        "add-yourself-cancel", "import-close", "settings-done", "export-close", "exports.done", "send-done",
+        "show-code-done", "link-done",
         // A standard menu Picker's value, drawn in the system's secondary style.
         "settings-resolution", "settings-frame-rate", "settings-cameras",
         // The Copy to Mac row's value: the same system LabeledContent value as the rows above,
@@ -35,7 +36,7 @@ enum Audit {
         // at the largest text size.
         "Total", "Available",
         // The Copy to Mac row's title (a standard Label in a Form row, like the titles above).
-        "Copy to Mac",
+        "Copy to Mac", "Copy with Your Devices",
         // A plain Form row in the system body style (Settings > Storage with no projects).
         "No projects yet.",
     ]

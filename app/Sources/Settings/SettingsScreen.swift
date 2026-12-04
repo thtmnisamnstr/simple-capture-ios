@@ -19,7 +19,7 @@ struct SettingsScreen: View {
         NavigationStack {
             Form {
                 recording
-                CopyToMacSettingsSection(link: app.link)
+                CopyToMacSettingsSection(link: app.link, app: app)
                 storageSection
                 about
                 #if DEBUG

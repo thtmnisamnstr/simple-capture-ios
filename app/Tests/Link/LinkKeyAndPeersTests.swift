@@ -40,8 +40,8 @@ struct LinkKeyAndPeersTests {
     @Test func settingsSummarisesTheSwitchAndTheMacs() {
         #expect(CopyToMacSettingsSection.summary(enabled: false, macs: 2) == "Off")
         #expect(CopyToMacSettingsSection.summary(enabled: true, macs: 0) == "On")
-        #expect(CopyToMacSettingsSection.summary(enabled: true, macs: 1) == "On, 1 Mac")
-        #expect(CopyToMacSettingsSection.summary(enabled: true, macs: 3) == "On, 3 Macs")
+        #expect(CopyToMacSettingsSection.summary(enabled: true, macs: 1) == "On, 1 device")
+        #expect(CopyToMacSettingsSection.summary(enabled: true, macs: 3) == "On, 3 devices")
     }
 
     @Test func aDeniedLocalNetworkSaysWhereToTurnItOn() {

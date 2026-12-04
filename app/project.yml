@@ -127,11 +127,35 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        # A project folder travels as one item (AirDrop, Files, share sheet; ADR-062). The Mac
+        # app declares the same type.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.simplecapture.project
+            UTTypeDescription: simple-capture project
+            UTTypeConformsTo:
+              - com.apple.package
+              - public.composite-content
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - sc
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: simple-capture project
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes:
+              - com.simplecapture.project
+          - CFBundleTypeName: Video
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.mpeg-4
+              - com.apple.quicktime-movie
+              - com.compuserve.gif
         ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: simple-capture uses the camera to record video.
         NSMicrophoneUsageDescription: simple-capture uses the microphone to record sound with your video.
         NSPhotoLibraryAddUsageDescription: simple-capture saves the videos you export to your photo library.
-        NSLocalNetworkUsageDescription: simple-capture uses the local network only to copy your recordings to your own Mac.
+        NSLocalNetworkUsageDescription: simple-capture uses the local network only to copy recordings between your own devices.
         NSBonjourServices:
           - _simplecapture._tcp
         # Picture in Picture keeps the live camera of Screen + Camera running (ADR-058).

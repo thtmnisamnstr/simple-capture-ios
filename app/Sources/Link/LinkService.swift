@@ -65,12 +65,15 @@ final class LinkService {
     private(set) var port: UInt16?
     /// What the listener did, oldest first, without secrets (tests and the Lab).
     private(set) var log: [String] = []
+    /// Who is connected to this device's listener, from its `hello` (ADR-076).
+    private(set) var connectedPeerName: String?
 
     let options: Options
     let provider: LibraryProjectProvider
     /// Exports served to the Mac and received from it, and projects received (ADR-059).
     let exportsFolder: ExportsFolder
     private let receiver: PhoneLinkReceiver
+    private let libraryBackend: any LibraryBackend
     private let stagingRoot: URL
     private let keys: LinkKeyStore
     private let peers: LinkPeerFile
@@ -117,6 +120,7 @@ final class LinkService {
             backend: backend, activity: activity, cache: cache, onActivity: { a in sink.send(a) })
         exportsFolder = ExportsFolder(projects: paths.projects)
         receiver = PhoneLinkReceiver(backend: backend, exports: exportsFolder, projects: paths.projects)
+        libraryBackend = backend
         stagingRoot = paths.projects.appendingPathComponent(".sc-incoming", isDirectory: true)
             .appendingPathComponent("from-mac", isDirectory: true)
         sink.target = self
@@ -212,10 +216,50 @@ final class LinkService {
 
     var isPairing: Bool { pairingCode != nil }
 
-    /// Replaces the link key and forgets every Mac; they all need to pair again.
+    // MARK: Peers (ADR-076)
+
+    /// Who this device is, for `hello` and `pair` when it connects to another device.
+    var ownIdentity: SCLink.DeviceInfo {
+        SCLink.DeviceInfo(
+            deviceID: deviceID, deviceName: LinkDeviceDescription.name(),
+            model: LinkDeviceDescription.model(),
+            app: "simple-capture \(AppModel.appVersion)", role: "phone")
+    }
+
+    /// This device's long-term link key (handed to a device it pairs with).
+    func ownKey() throws -> Data { try keys.key() }
+
+    /// Where the link key of a device paired both ways is kept.
+    func peerKey(_ deviceID: String) -> LinkKeyStore {
+        LinkKeyStore(account: "\(options.keyAccount)-peer-\(deviceID)")
+    }
+
+    /// `Documents/.sc-incoming`: where copies are staged before they land (the Library skips it).
+    var incomingRoot: URL { stagingRoot.deletingLastPathComponent() }
+
+    /// Moves a project fetched from another device into the Library.
+    func landProject(staged: URL, name: String) async throws -> LibraryLandResult {
+        try await libraryBackend.land(staged: staged.path, name: name)
+    }
+
+    /// Remembers a device paired both ways (either side showed the code).
+    func savePeer(deviceID: String, name: String, model: String, role: String?, key: Data) {
+        do {
+            try peerKey(deviceID).set(key)
+            let mac = PairedMac(
+                mac_id: String(deviceID.prefix(8)).lowercased(), mac_name: name, paired_at: Date(),
+                device_id: deviceID, model: model, role: role)
+            macs = try peers.add(mac).macs
+        } catch {
+            status = .failed("The paired device could not be saved. Try pairing again.")
+        }
+    }
+
+    /// Replaces the link key and forgets every device; they all need to pair again.
     func forgetAllMacs() throws {
         endPairing()
         _ = try keys.replace()
+        for m in macs { if let id = m.device_id { try? peerKey(id).delete() } }
         macs = try peers.removeAllMacs().macs
         record("forgot-all")
         restart(reason: .user)
@@ -333,8 +377,11 @@ final class LinkService {
             record("connected")
             setConnected(true)
             if pairingCode == nil { status = .connected }
+        case .identified(let peer):
+            connectedPeerName = peer.deviceName
         case .disconnected:
             record("disconnected")
+            connectedPeerName = nil
             setConnected(false)
             if case .copied = status {
             } else if case .received = status {
@@ -348,6 +395,22 @@ final class LinkService {
                 macs = saved.macs
             }
             endPairing()
+            apply()
+        case .pairedBothWays(let peer):
+            record("paired both ways")
+            savePeer(
+                deviceID: peer.deviceID,
+                name: pairingCode.map { $0.macName.isEmpty ? peer.deviceName : $0.macName }
+                    ?? peer.deviceName, model: peer.model, role: peer.role, key: peer.key)
+            endPairing()
+            apply()
+        case .pairingFailed(let code):
+            record("pairing failed")
+            endPairing()
+            status = .failed(
+                code == "wrong_code"
+                    ? "The code didn't match. Show a new code on the other device and try again."
+                    : "Pairing didn't finish. Try again with a new code.")
             apply()
         case .markedDone:
             record("done")
@@ -484,7 +547,10 @@ extension LinkService.Status {
         case .off: "Off"
         case .starting: "Starting…"
         case .listening: "Ready. On your Mac, open Copy with iPhone or iPad to copy projects and videos."
-        case .pairing(let name): "Waiting for \(name). Keep this screen open."
+        case .pairing(let name):
+            name.isEmpty
+                ? "Waiting for the other device. Keep this screen open."
+                : "Waiting for \(name). Keep this screen open."
         case .connected: "Connected to your Mac."
         case .preparing(let title): "Preparing “\(title)”…"
         case .sending(let title): "Copying “\(title)” to your Mac…"

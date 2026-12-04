@@ -1967,6 +1967,10 @@ replaces or fills in.
 ## ADR-060: Screen recording feedback: stop from the app, a picture of the screen, dimmed outside
 
 - **Status:** Accepted (2026-12-03). Updates ADR-058 after the owner's iPad feedback.
+  **Update (2026-12-03):** stopping from the app is withdrawn. On the iPad, iOS showed "Live
+  Broadcast to simple-capture has stopped due to: …" and the owner prefers the system sheet for
+  both start and stop; Stop opens the sheet again and the extension no longer listens for a stop
+  notification. The rest of this ADR stands.
 - **Context:** The owner asked that (1) the part of the screen outside a selection be greyed while
   recording, (2) the Home Screen be shown when choosing what to record, (3) Record and Stop not
   go through iOS's "Screen Broadcast" sheet, or the sheet say "Recording", and (4) the app get out
@@ -1990,3 +1994,61 @@ replaces or fills in.
 - **Consequences:** A forum report says ending broadcasts with `finishBroadcastWithError` can
   leave `replayd` holding memory; a device check (MANUAL_TEST "Screen recording" step 11) records
   ten stop-from-app recordings in a row.
+
+## ADR-061: Your Devices: the phone copies with every paired iPhone, iPad and Mac
+
+- **Status:** Accepted (2026-12-03). The phone side of desktop ADR-076 (PR #26); extends ADR-059.
+  Owner request: "If a device is paired with a computer (or if 2 devices are paired or 2 computers
+  are paired) via simple-capture, they should be able to transfer between each other." The owner
+  chose Apple devices only for now.
+- **Context:** Until now the phone only listened (a Mac connected to it). Phone↔phone needs the
+  phone to connect too, and to pair by showing a code as well as by scanning one.
+- **Evidence:** `DeviceLinksTests` (two devices over 127.0.0.1: A shows a typed code, B types it
+  in lower case, both save each other with keys; A fetches B's project and video and sends a
+  video; B connects back to A; a wrong typed code pairs nothing), `LinkServiceLoopbackTests`,
+  `LinkUITests`, `SettingsUITests`, the accessibility audits.
+- **Decision:** Copy to Mac becomes **Your Devices** (same switch and identifiers): "Show a Code"
+  (the typed `XXXXX-XXXXX` code; this device then looks for listeners in pairing mode and pairs
+  both ways with the one that accepts it) and "Enter a Code" (this device listens with that
+  code). No QR codes (owner, 2026-12-03: QR is cumbersome between two Macs); the QR scanner is
+  removed. A pasted SCPAIR1/SCPAIR2 text still parses (debug paste field, older Macs). A device paired both ways keeps its link key
+  in the Keychain (`<account>-peer-<device id>`, AfterFirstUnlockThisDeviceOnly, not synced);
+  `peers.json` stays key-free. Paired devices show Nearby or Not nearby (Bonjour, browsed only
+  while the screen is open); opening a nearby one lists its projects and videos with Copy Here
+  (projects land through `library_land`, videos in Exports) and a Send menu (a Library project or
+  an Exports video). Forget All Devices also deletes the peer keys. The Info.plist Local Network
+  text now says "between your own devices".
+- **Alternatives:** keeping phones server-only (no phone↔phone); storing peer keys in
+  `peers.json` (G.5 keeps keys out of files).
+- **Consequences:** A Mac paired before ADR-076 is listed with "To open it from here, pair again"
+  (it never handed its key over). Real Bonjour discovery and the Local Network prompt are device
+  checks (MANUAL_TEST "Your Devices").
+
+## ADR-062: Sending with AirDrop and the share sheet, alongside the paired link
+
+- **Status:** Accepted (2026-12-03). Owner: "is the device pairing really necessary … Can't
+  Apple's sharing basically handle it (like AirDrop)?"; asked to choose, the owner chose both:
+  AirDrop and the share sheet for everyday sending, the paired link (typed code only) for
+  browsing another device's projects and videos.
+- **Context:** AirDrop between devices on the same Apple ID needs no pairing and no Local
+  Network prompt, and works Mac↔Mac, phone↔phone and across; a video AirDropped to an iPhone
+  goes straight to Photos. A project is a folder, so it must travel as one document.
+- **Evidence:** `IncomingDocumentsTests` (an AirDropped project in `Documents/Inbox` lands once and
+  the Inbox copy is removed; the same project opened again from Files is `already` and stays
+  put; a video goes to Exports; other files are refused; Info.plist declares the type),
+  `SendToDeviceUITests` (with the audit), `LibraryUITests`, `LinkUITests`, `ExportsUITests`.
+- **Decision:** The app exports the UTI `com.simplecapture.project` (conforms to
+  `com.apple.package` and `public.composite-content`, extension `sc`) and claims it as owner, plus
+  MP4, QuickTime and GIF as an alternate viewer. A Library project's menu has **Share…** (the
+  share sheet with the project package: AirDrop, Messages, Files…) and **Send to Device…** (a
+  nearby paired device over the link). Exports rows have Share and Send to Device. Opening a
+  `.sc` (AirDrop "Open in simple-capture", Files) copies it through `library_land` and opens the
+  editor; opening a video copies it to Exports. Something arriving over the link shows a notice
+  anywhere in the app, with Save to Photos for a video. The Mac app declares the same UTI and
+  opens `.sc` packages (desktop follow-up PR).
+- **Alternatives:** AirDrop only (no way to fetch from another device without walking to it);
+  the link only (pairing for every pair of devices, the Local Network prompt, the Mac server
+  entitlement).
+- **Consequences:** Declaring the package type makes the Files app show each project as one
+  item (opening it there opens simple-capture). Whether AirDrop between an iPhone and a Mac keeps
+  a package intact is a device check (MANUAL_TEST "AirDrop").

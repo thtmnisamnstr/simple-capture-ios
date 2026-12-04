@@ -1,0 +1,276 @@
+import Foundation
+import Observation
+import SCLink
+import SCLinkProtocol
+
+/// This device as a client of other simple-capture devices (ADR-076): it finds them nearby,
+/// pairs by showing a code that another device scans or types, and opens a session with a
+/// paired device to fetch or send projects and videos. Browsing runs only while the Your Devices
+/// screen is open; nothing here starts at launch.
+@Observable
+final class DeviceLinks {
+    enum Showing: Equatable {
+        case idle
+        /// The code on screen, and when it stops working.
+        case waiting(code: PairingCode, until: Date)
+        case paired(name: String)
+        case failed(String)
+    }
+
+    /// Nearby simple-capture devices (their listeners), from Bonjour.
+    private(set) var services: [LinkBrowser.Service] = []
+    private(set) var showing: Showing = .idle
+
+    let service: LinkService
+    private var browser: LinkBrowser?
+    private var showTask: Task<Void, Never>?
+    /// Tests pair against a listener on 127.0.0.1 instead of browsing (trap 22).
+    var pairingEndpoints: (@MainActor () -> [LinkEndpoint])?
+
+    static let clientOptions = LinkClient.Options(app: "simple-capture \(AppModel.appVersion)")
+
+    init(service: LinkService) {
+        self.service = service
+    }
+
+    // MARK: Finding devices
+
+    func startBrowsing() {
+        guard browser == nil, service.options.advertise else { return }
+        let b = LinkBrowser(
+            onState: { _ in },
+            onServices: { [weak self] list in
+                Task { @MainActor in self?.services = list }
+            })
+        browser = b
+        b.start()
+    }
+
+    func stopBrowsing() {
+        browser?.stop()
+        browser = nil
+        services = []
+    }
+
+    /// The service of a paired device that is listening now (not in pairing mode).
+    func online(_ mac: PairedMac) -> LinkBrowser.Service? {
+        services.first { $0.id == mac.mac_id && !$0.pairing }
+    }
+
+    // MARK: Showing a code
+
+    /// Shows a new code (QR and typed) and pairs with the device that scans or types it: this
+    /// device looks for listeners in pairing mode and tries the code on each until one accepts,
+    /// for as long as the code lives.
+    func showCode() {
+        cancelShowing()
+        let me = service.ownIdentity
+        let code: PairingCode
+        let key: Data
+        do {
+            code = try PairingCode.generate(shownBy: String(me.deviceID.prefix(8)), name: me.deviceName)
+            key = try service.ownKey()
+        } catch {
+            showing = .failed("A pairing code could not be made. Try again.")
+            return
+        }
+        let until = Date().addingTimeInterval(LinkConstants.pairSecretLifetime.seconds)
+        showing = .waiting(code: code, until: until)
+        startBrowsing()
+        showTask = Task { [weak self] in
+            var tried: Set<String> = []
+            while !Task.isCancelled, Date() < until {
+                guard let self else { return }
+                let candidates =
+                    self.pairingEndpoints?()
+                    ?? self.services.filter(\.pairing).map(\.endpoint)
+                for endpoint in candidates where !tried.contains("\(endpoint)") {
+                    tried.insert("\(endpoint)")
+                    if let peer = await self.tryPair(at: endpoint, code: code, me: me, key: key) {
+                        self.service.savePeer(
+                            deviceID: peer.deviceID, name: peer.deviceName, model: peer.model,
+                            role: peer.role,
+                            key: peer.key)
+                        self.showing = .paired(name: peer.deviceName)
+                        return
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(700))
+            }
+            guard !Task.isCancelled else { return }
+            self?.showing = .failed("The code expired before another device used it. Show a new code.")
+        }
+    }
+
+    private func tryPair(at endpoint: LinkEndpoint, code: PairingCode, me: SCLink.DeviceInfo, key: Data) async
+        -> PairedPeer?
+    {
+        var options = Self.clientOptions
+        options.identity = me
+        return try? await LinkClient.pair(
+            at: endpoint, code: code, ownIdentity: me, ownKey: key, options: options
+        ) { _ in }
+    }
+
+    func cancelShowing() {
+        showTask?.cancel()
+        showTask = nil
+        showing = .idle
+    }
+
+    // MARK: Sessions
+
+    /// Connects to a paired device. Throws when it is not nearby or refuses the key.
+    func connect(to mac: PairedMac, endpoint: LinkEndpoint? = nil) async throws -> PeerSession {
+        guard let id = mac.device_id, let key = try service.peerKey(id).read() else {
+            throw PeerSession.Failure.notBothWays
+        }
+        guard let where_ = endpoint ?? online(mac)?.endpoint else { throw PeerSession.Failure.notNearby }
+        var options = Self.clientOptions
+        options.identity = service.ownIdentity
+        let client = try await LinkClient.connect(to: where_, key: key, options: options)
+        return PeerSession(mac: mac, client: client, links: self)
+    }
+}
+
+/// One open connection to another device: its projects and videos, fetching and sending.
+@Observable
+final class PeerSession {
+    enum Failure: LocalizedError {
+        case notBothWays
+        case notNearby
+
+        var errorDescription: String? {
+            switch self {
+            case .notBothWays:
+                "This device can copy to you, but you can't reach it from here. Pair again from this device."
+            case .notNearby:
+                "This device isn't nearby. Open simple-capture on it, with copying turned on."
+            }
+        }
+    }
+
+    enum Activity: Equatable {
+        case idle
+        case working(String, Double?)
+        case done(String)
+        case failed(String)
+    }
+
+    let mac: PairedMac
+    private let client: LinkClient
+    private weak var links: DeviceLinks?
+    private(set) var projects: [SCLinkProtocol.ProjectSummary] = []
+    private(set) var exports: [ExportSummary] = []
+    private(set) var activity: Activity = .idle
+    private(set) var loaded = false
+
+    init(mac: PairedMac, client: LinkClient, links: DeviceLinks) {
+        self.mac = mac
+        self.client = client
+        self.links = links
+    }
+
+    var service: LinkService? { links?.service }
+
+    func reload() async {
+        do {
+            projects = try await client.list().filter { $0.state == .ready }
+            exports = (try? await client.exports()) ?? []
+            loaded = true
+        } catch {
+            activity = .failed(PeerSession.describe(error))
+        }
+    }
+
+    /// Copies a project into this device's Library.
+    func get(_ p: SCLinkProtocol.ProjectSummary) async {
+        guard let service else { return }
+        activity = .working("Copying \u{201C}\(p.title)\u{201D}…", 0)
+        let part = service.incomingRoot.appendingPathComponent("from-peer/\(p.id).part", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: part, withIntermediateDirectories: true)
+            _ = try await client.pull(project: p.id, into: part) { progress in
+                Task { @MainActor [weak self] in
+                    self?.progress("Copying \u{201C}\(p.title)\u{201D}…", progress)
+                }
+            }
+            let landed = try await service.landProject(staged: part, name: p.name)
+            activity = .done(
+                landed.already
+                    ? "\u{201C}\(p.title)\u{201D} was already here."
+                    : "\u{201C}\(p.title)\u{201D} is in your Library.")
+        } catch {
+            activity = .failed(PeerSession.describe(error))
+        }
+    }
+
+    /// Copies a video into this device's Exports.
+    func get(_ e: ExportSummary) async {
+        guard let service else { return }
+        activity = .working("Copying \u{201C}\(e.name)\u{201D}…", 0)
+        let tmp = service.incomingRoot.appendingPathComponent(
+            "from-peer/videos-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+            let file = try await client.pullExport(id: e.id, to: tmp) { progress in
+                Task { @MainActor [weak self] in
+                    self?.progress("Copying \u{201C}\(e.name)\u{201D}…", progress)
+                }
+            }
+            let kept = try service.exportsFolder.adopt(file)
+            try? FileManager.default.removeItem(at: tmp)
+            activity = .done("\u{201C}\(kept.lastPathComponent)\u{201D} is in Exports.")
+        } catch {
+            try? FileManager.default.removeItem(at: tmp)
+            activity = .failed(PeerSession.describe(error))
+        }
+    }
+
+    /// Sends a project folder or a video file to the other device.
+    func send(project dir: URL, title: String) async {
+        await send(.project, dir, title)
+    }
+
+    func send(video url: URL) async {
+        await send(.export, url, url.lastPathComponent)
+    }
+
+    private func send(_ kind: PushKind, _ url: URL, _ title: String) async {
+        activity = .working("Sending \u{201C}\(title)\u{201D}…", 0)
+        do {
+            let r = try await client.push(kind: kind, source: url) { progress in
+                Task { @MainActor [weak self] in self?.progress("Sending \u{201C}\(title)\u{201D}…", progress)
+                }
+            }
+            activity = .done(
+                r.already
+                    ? "\u{201C}\(title)\u{201D} was already on \(mac.mac_name)."
+                    : "Sent \u{201C}\(title)\u{201D} to \(mac.mac_name).")
+        } catch {
+            activity = .failed(PeerSession.describe(error))
+        }
+    }
+
+    private func progress(_ text: String, _ p: PullProgress) {
+        guard case .working = activity else { return }
+        let f = p.totalBytes > 0 ? Double(p.doneBytes) / Double(p.totalBytes) : nil
+        activity = .working(text, f)
+    }
+
+    func close() async {
+        await client.close()
+    }
+
+    nonisolated static func describe(_ error: any Error) -> String {
+        if let f = error as? Failure { return f.errorDescription ?? "Copying failed." }
+        return "Copying failed: \(error.localizedDescription)"
+    }
+}
+
+extension Duration {
+    nonisolated var seconds: TimeInterval {
+        let (s, atto) = components
+        return TimeInterval(s) + TimeInterval(atto) / 1e18
+    }
+}

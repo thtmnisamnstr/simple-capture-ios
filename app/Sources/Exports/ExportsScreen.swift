@@ -9,6 +9,7 @@ struct ExportsScreen: View {
     @State private var message: String?
     @State private var deleting: ExportsFolder.Item?
     @State private var playing: ExportsFolder.Item?
+    @State private var sending: ExportsFolder.Item?
     @Environment(\.dismiss) private var dismiss
 
     private var folder: ExportsFolder { ExportsFolder(projects: app.paths.projects) }
@@ -58,6 +59,9 @@ struct ExportsScreen: View {
                 }
             } message: {
                 Text("The file is removed from this device. Copies in Photos or on your Mac are kept.")
+            }
+            .sheet(item: $sending) { item in
+                SendToDeviceSheet(app: app, item: .video(path: item.url.path))
             }
             .sheet(item: $playing) { item in
                 VideoPlayer(player: AVPlayer(url: item.url))
@@ -118,6 +122,13 @@ struct ExportsScreen: View {
         }
         ShareLink(item: item.url) {
             Label("Share", systemImage: "square.and.arrow.up")
+        }
+        if app.deviceLinks != nil {
+            Button {
+                sending = item
+            } label: {
+                Label("Send to Device…", systemImage: "paperplane")
+            }
         }
         Button {
             Task { await saveToPhotos(item) }
