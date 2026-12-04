@@ -55,8 +55,10 @@ actor LibraryProjectProvider: ProjectProvider {
     private let activity: any ProjectActivitySource
     private let cache: LinkHashCache
     private let onActivity: @Sendable (ProviderActivity) -> Void
-    /// Whether `projects()` may ask the engine to draw a missing poster.
+    /// Whether `projects()` may ask the engine to draw a missing poster (in the background).
     private let renderPosters: Bool
+    /// Folders whose poster the engine is drawing for a later list.
+    private var postersDrawing: Set<String> = []
 
     init(
         backend: any LibraryBackend, activity: any ProjectActivitySource, cache: LinkHashCache,
@@ -97,11 +99,13 @@ actor LibraryProjectProvider: ProjectProvider {
                 rev = r
                 markersChanged = clearStaleMarker(f.dir, rev: r) || markersChanged
             }
+            // A missing poster is drawn in the background, never while the device waits for the
+            // list: drawing several on a slow device ran past the 30 s request limit.
             var poster: PosterInfo?
-            if f.state != .recording,
-                let jpeg = await posterJPEG(f, render: f.state == .ready && renderPosters)
-            {
+            if f.state != .recording, let jpeg = await posterJPEG(f, render: false) {
                 poster = PosterInfo(bytes: Int64(jpeg.count), sha256: FileHash.sha256(of: jpeg))
+            } else if f.state == .ready, renderPosters {
+                drawPosterLater(f.dir.lastPathComponent)
             }
             out.append(
                 SCLinkProtocol.ProjectSummary(
@@ -284,6 +288,19 @@ actor LibraryProjectProvider: ProjectProvider {
         guard let m = OnMacMarker.read(dir), m.rev != rev else { return false }
         OnMacMarker.remove(dir)
         return true
+    }
+
+    private func drawPosterLater(_ name: String) {
+        guard postersDrawing.insert(name).inserted else { return }
+        let backend = backend
+        Task.detached(priority: .utility) { [weak self] in
+            _ = try? await backend.poster(name: name)
+            await self?.posterDrawn(name)
+        }
+    }
+
+    private func posterDrawn(_ name: String) {
+        postersDrawing.remove(name)
     }
 
     /// The poster JPEG. `render` false uses only a poster the engine already drew.

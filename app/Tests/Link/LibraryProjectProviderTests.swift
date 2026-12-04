@@ -146,6 +146,20 @@ struct LibraryProjectProviderTests {
         #expect(backend.posterCalls == calls, "the PNG and the JPEG are cached")
     }
 
+    /// A list never waits for a poster to be drawn (it ran past the request limit on a slow
+    /// device); the poster is drawn in the background and the next list has it.
+    @Test func aMissingPosterIsDrawnAfterTheListNotDuringIt() async throws {
+        let (p, _) = provider()
+        let first = try #require(try await p.projects().first { $0.id == "id-a" })
+        #expect(first.poster == nil)
+        var listed: PosterInfo?
+        for _ in 0..<100 where listed == nil {
+            try await Task.sleep(for: .milliseconds(50))
+            listed = try await p.projects().first { $0.id == "id-a" }?.poster
+        }
+        #expect(listed != nil, "drawn in the background")
+    }
+
     @Test func openFileReadsFromAnOffsetAndRefusesUnsentPaths() async throws {
         let (p, _) = provider()
         let reader = try await p.openFile(project: "id-a", path: "tracks/screen-000.mov", offset: 199_990)
