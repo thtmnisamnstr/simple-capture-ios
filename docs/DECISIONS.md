@@ -2360,3 +2360,72 @@ replaces or fills in.
   for `cap_status`, and checks free space at arm. Whether an audio-only capture session keeps
   running in the background is a device-gate item. After the engine bump that brings desktop
   ADR-086 (D5), the copied fixture should be compared with the engine's.
+
+## ADR-071: Record for this Mac: the phone's capture session, served over the link
+
+- **Status:** Accepted (2026-12-04). The iOS parts I4 and I5 of desktop ADR-086 (the phone as a
+  synced microphone and/or camera for a Mac recording), on the engine pin 53c165e (desktop D5
+  #37, D6 #40, D7 #41). The Mac side (D8, D9) is built in the desktop repo. Provisional until
+  the Feature 2 device gate.
+- **Context:** ADR-070 gave the phone a recorder that stamps samples in Mac time. The desktop's
+  SCLink (D6) defines the `cap_*` requests, the timed pings (features `capture` and `clock`), TXT
+  `cap`, and the `CaptureProvider` protocol a phone's `LinkServer` takes; its
+  `DirectoryCaptureProvider` documents the rules the phone must follow (ownership by device id,
+  replays answered as before, 2 GB / 500 MB at arm). The listener stops when the app enters the
+  background (D.6), which would end a Mic capture with the phone locked.
+- **Evidence:** `MacCaptureSessionTests` (9 tests: every transition from waiting to merged,
+  replays of start, pause, resume and stop, Camera mode with its microphone, the owner taking
+  over on a new connection while another Mac hears `busy`, `no_space` at 2 GB / 500 MB, the
+  10-minute `mac_lost` rule with an injected clock (armed: put away; recording: stopped and
+  saved; another Mac's polls do not count), a call ending the take as `interrupted:call`, a stop
+  on the phone as `user`, the audio-interruption reasons), `CaptureProjectProviderTests` (served
+  but never listed, tracks first and `capture.json` last, no dot files, unfinished folders
+  `not_ready`, bytes read reported, `done` marks merged, merged ones deleted after 7 days),
+  `LinkServiceLoopbackTests.aMacRecordsWithThePhoneAndPullsTheCapture` (a real `LinkClient` with
+  the Mac's identity sees TXT `cap=m` and features `capture`/`clock`, times pings, arms, syncs,
+  starts, pauses, resumes, stops, replays the stop, pulls `cap-<session>` byte for byte with the
+  ordinary pull and says `done`) and `aCaptureHoldsTheListenerAcrossTheBackground`.
+- **Decision:**
+  - `MacCaptureSession` (main actor, `@Observable`) is the state machine `idle → waiting →
+    connected → armed → recording ⇄ paused → finishing → finished | failed`; `MacCaptureLink`
+    is the `CaptureProvider` the server takes and hops each request to it. `cap_hello` moves
+    waiting to connected. `cap_arm` checks the roles offered, free space (2 GB with a camera,
+    500 MB without), begins the audio session, builds `Recorder(timebase: .linked)` with
+    `MicCaptureSource` (microphone only) or `CameraCaptureSource` (front or back, always with its
+    microphone, which the Mac keeps muted as a backup when the phone is only the camera) and
+    `CaptureFolderBackend`, and starts it (the source runs, nothing is written). `cap_sync`,
+    `cap_start`, `cap_pause`, `cap_resume` and `cap_stop` map to `sync`, `start(atMac:)`,
+    `pause(atMac:)`, `resume(atMac:)` and `stop(atMac:ended: "stopped")`. `cap_cancel` discards
+    the live capture or deletes a finished one. Arming the armed session answers the same
+    tracks; arming another session while only armed replaces it; while recording it is
+    `changed`.
+  - A session belongs to the device id that armed it; any connection from that device goes on
+    with it (the server already closes its stale connection), another device hears `busy`. The
+    mode is entered for one Mac from its Your Devices screen; another Mac's `cap_hello` and
+    `cap_arm` hear `not_ready` (a Mac paired before ADR-076 has no device id, and then any Mac
+    is accepted).
+  - Every request from the owner counts as contact; after 10 minutes without one (checked every
+    10 s) a recording stops as `mac_lost` and an armed capture is put away.
+  - A call: `RecordAudioSession` reports `AVAudioSession.interruptionNotification` (began) as
+    `call` (`mic_muted` for the built-in microphone muted); the session ends the take as
+    `interrupted:call` (an armed one is put away). Whichever of the audio-session and the
+    capture-session interruption arrives first names the reason.
+  - `CaptureStore` lists `<captures>/<session>/` and keeps `.sc-capture.json` beside the files
+    (the Mac, its name, its project id, when it was made and merged; a dot file, never sent).
+    `CaptureProjectProvider` wraps `LibraryProjectProvider`: `cap-<session>` resolves to a
+    finished folder (hashes computed once, as the folder never changes), is never listed, and
+    `done` marks it merged; merged captures are deleted 7 days later, checked when the mode is
+    entered and at launch.
+  - `LinkService` passes `capture:` and the TXT (`cap` while in the mode, updated with
+    `setTXT`) to its server. `holdForCapture` is set while a capture is armed, recording, paused
+    or finishing: entering the background then leaves the listener running (the `audio`
+    background mode keeps a Mic capture alive). When the capture ends in the background, the
+    usual grace (a background task, up to 25 s while a device is connected) lets the Mac pull
+    before the phone says `bye{background}`.
+- **Alternatives:** Making `MacCaptureSession` itself conform to the Sendable `CaptureProvider`
+  (an isolated conformance; the adapter keeps the main-actor state simple). A capture index file
+  for all folders (a record per folder survives a crash with its files). Accepting any paired
+  Mac in the mode (the screen says "Record for this Mac").
+- **Consequences:** A capture that ends in the background has about 25 s for the Mac to pull it;
+  a longer pull resumes when the app is next opened (the Mac's pending scan, D8). The phone
+  serves `capture` and `clock` to every client; old Macs never ask.

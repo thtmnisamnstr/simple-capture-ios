@@ -38,6 +38,13 @@ final class FakeAudioSession: RecordAudioSessionControlling {
         if active { ended += 1 }
         active = false
     }
+
+    /// The interruption handler the owner registered; tests call it to simulate a phone call.
+    private(set) var interruption: (@MainActor (String) -> Void)?
+
+    func onInterruption(_ handler: (@MainActor (String) -> Void)?) {
+        interruption = handler
+    }
 }
 
 /// A configurable world for `RecordModel`: fake permissions, small synthetic sources, a fake

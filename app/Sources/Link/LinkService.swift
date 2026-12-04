@@ -14,6 +14,10 @@ import UIKit
 /// - Resigning active says `bye{background}` to a connected Mac and stops listening; becoming
 ///   active starts it again (D.6).
 /// - The screen stays awake while a Mac is connected.
+/// - "Record for this Mac" (desktop ADR-086, iOS ADR-071): `capture` is the link's capture
+///   provider and its finished captures are served as `cap-<session>`. While a capture is under
+///   way (`holdForCapture`) entering the background leaves the listener running, so a Mic
+///   capture goes on with the phone locked; once it ends there, the usual grace lets the Mac pull.
 /// - Keys stay in the Keychain and in `LinkServer`; nothing here logs or shows them (trap 31).
 @Observable
 final class LinkService {
@@ -91,6 +95,14 @@ final class LinkService {
 
     let options: Options
     let provider: LibraryProjectProvider
+    /// "Record for this Mac" (ADR-071).
+    let capture: MacCaptureSession
+    /// What the server serves: the Library and the finished captures.
+    private let projects: CaptureProjectProvider
+    /// A capture is under way: entering the background does not stop the listener.
+    private(set) var holdForCapture = false
+    /// The app is in the background (the listener may still run for a capture).
+    private var inBackground: Bool
     /// Exports served to the Mac and received from it, and projects received (ADR-059).
     let exportsFolder: ExportsFolder
     private let receiver: PhoneLinkReceiver
@@ -121,7 +133,8 @@ final class LinkService {
         keepsScreenAwakeElsewhere: @escaping @MainActor () -> Bool = { false },
         setIdleTimerDisabled: @escaping @MainActor (Bool) -> Void = {
             ScreenAwake.shared.set("link", $0)
-        }
+        },
+        captureEnvironment: MacCaptureEnvironment? = nil
     ) {
         self.options = options
         self.defaults = defaults
@@ -134,17 +147,37 @@ final class LinkService {
         deviceID = contents.device_id
         macs = contents.macs
         enabled = defaults.bool(forKey: options.enabledKey)
-        active = UIApplication.shared.applicationState != .background
+        let isActive = UIApplication.shared.applicationState != .background
+        active = isActive
+        inBackground = !isActive
         let cache = LinkHashCache(url: dir.appendingPathComponent("hashes.json"))
         let sink = ActivitySink()
-        provider = LibraryProjectProvider(
+        let library = LibraryProjectProvider(
             backend: backend, activity: activity, cache: cache, onActivity: { a in sink.send(a) })
+        provider = library
         exportsFolder = ExportsFolder(projects: paths.projects)
         receiver = PhoneLinkReceiver(backend: backend, exports: exportsFolder, projects: paths.projects)
         libraryBackend = backend
         stagingRoot = paths.projects.appendingPathComponent(".sc-incoming", isDirectory: true)
             .appendingPathComponent("from-mac", isDirectory: true)
+        let capture = MacCaptureSession(
+            store: CaptureStore(root: CaptureFolderBackend.root(in: paths)),
+            environment: captureEnvironment
+                ?? .live(
+                    device: CaptureDevice(
+                        name: LinkDeviceDescription.name(), model: LinkDeviceDescription.model(),
+                        id: contents.device_id)))
+        self.capture = capture
+        projects = CaptureProjectProvider(
+            base: library, store: capture.store,
+            onSending: { session, fraction in
+                Task { @MainActor in capture.sendingProgress(session, fraction) }
+            },
+            onMerged: { session in
+                Task { @MainActor in capture.markedMerged(session) }
+            })
         sink.target = self
+        capture.onChange = { [weak self] in self?.captureChanged() }
     }
 
     /// A fresh start for UI tests: Copy to Mac off and no paired Macs.
@@ -182,6 +215,15 @@ final class LinkService {
     /// to finish, then hears bye{background} before iOS suspends the app.
     func enteredBackground() {
         guard active else { return }
+        inBackground = true
+        if holdForCapture {
+            record("background, held for capture")
+            return
+        }
+        beginBackgroundGrace()
+    }
+
+    private func beginBackgroundGrace() {
         backgroundGeneration &+= 1
         let generation = backgroundGeneration
         record("background")
@@ -211,6 +253,7 @@ final class LinkService {
 
     func didBecomeActive() {
         backgroundGeneration &+= 1
+        inBackground = false
         guard !active else { return }
         active = true
         record("active")
@@ -353,6 +396,12 @@ final class LinkService {
         }
     }
 
+    /// The Bonjour TXT record the listener advertises, or nil when it is stopped (tests).
+    func advertisedTXT() async -> [String: String]? {
+        await settle()
+        return await server?.advertisedTXT()
+    }
+
     /// Waits until every queued listener change has finished (tests).
     func settle() async {
         while let q = queue {
@@ -389,12 +438,12 @@ final class LinkService {
             app: "simple-capture \(AppModel.appVersion)")
         exportsFolder.ensure()
         let new = LinkServer(
-            provider: provider, exports: DirectoryExportProvider(folder: exportsFolder.url),
-            receiver: receiver,
+            provider: projects, exports: DirectoryExportProvider(folder: exportsFolder.url),
+            receiver: receiver, capture: MacCaptureLink(session: capture),
             stagingRoot: stagingRoot, device: device,
             configuration: .init(
                 mode: wanted, linkKey: key, port: options.port, advertise: options.advertise,
-                loopbackOnly: options.loopbackOnly))
+                loopbackOnly: options.loopbackOnly, txt: capture.txt))
         server = new
         serverMode = wanted
         let events = new.events
@@ -440,6 +489,7 @@ final class LinkService {
             if pairingCode == nil { status = .connected }
         case .identified(let peer):
             connectedPeerName = peer.deviceName
+            capture.heard(from: peer)
         case .disconnected:
             record("disconnected")
             connectedPeerName = nil
@@ -503,6 +553,19 @@ final class LinkService {
         case .copied(let title): status = .copied(title: title)
         case .markersChanged: EngineEventHub.shared.deliver(.libraryChanged)
         }
+    }
+
+    /// The capture's roles or state changed: the Bonjour TXT `cap` follows the roles, and the
+    /// background hold follows the state. A capture that ends in the background gets the usual
+    /// grace (a background task) so the Mac can pull it.
+    private func captureChanged() {
+        let txt = capture.txt
+        enqueue { await self.server?.setTXT(txt) }
+        let hold = capture.holdsListener
+        guard hold != holdForCapture else { return }
+        holdForCapture = hold
+        record(hold ? "capture hold" : "capture released")
+        if !hold, inBackground, active { beginBackgroundGrace() }
     }
 
     private func setConnected(_ on: Bool) {

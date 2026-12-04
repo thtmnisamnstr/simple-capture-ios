@@ -22,7 +22,10 @@ struct LinkServiceLoopbackTests {
         var values: [Bool] = []
     }
 
-    private func makeService(_ env: EngineTestEnvironment, idle: IdleTimer, center: NotificationCenter)
+    private func makeService(
+        _ env: EngineTestEnvironment, idle: IdleTimer, center: NotificationCenter,
+        capture: MacCaptureEnvironment? = nil
+    )
         -> LinkService
     {
         var options = LinkService.Options.loopback(port: 0)
@@ -32,9 +35,167 @@ struct LinkServiceLoopbackTests {
         let service = LinkService(
             paths: env.paths, backend: EngineLibraryBackend(client: env.client),
             activity: FixedProjectActivity(),
-            options: options, defaults: defaults, setIdleTimerDisabled: { idle.values.append($0) })
+            options: options, defaults: defaults, setIdleTimerDisabled: { idle.values.append($0) },
+            captureEnvironment: capture)
         service.start(center: center)
         return service
+    }
+
+    /// Synthetic sources and a fake audio session for "Record for this Mac".
+    private static func captureEnvironment() -> MacCaptureEnvironment {
+        MacCaptureEnvironment(
+            makeSource: { MacCaptureEnvironment.syntheticSource(camera: $0 != nil) },
+            audioSession: FakeAudioSession(), recorderEnvironment: RecorderTests.quietEnvironment(),
+            device: CaptureDevice(name: "Test iPhone", model: "iPhone17,1", id: "phone-1"))
+    }
+
+    /// The Mac's identity in `hello`, as the Mac's helper sends it (ADR-076).
+    static let mac = SCLink.DeviceInfo(
+        deviceID: "c0ffee00c0ffee00", deviceName: "Test Mac", model: "Mac15,3", app: "simple-capture-tests",
+        role: "mac")
+    static let macOptions = LinkClient.Options(
+        app: "simple-capture-tests", connectTimeout: .seconds(5), identity: mac)
+
+    /// Pairs the service with the test client and returns the link key.
+    private func pairedKey(_ service: LinkService) async throws -> Data {
+        try service.pair(codeText: Self.code.text)
+        await service.settle()
+        let paired = try await LinkClient.pair(
+            at: try endpoint(service), code: Self.code, options: Self.clientOptions
+        ) { _ in }
+        try await LinkFixtures.waitUntil("normal mode") {
+            service.status == .listening && service.port != nil
+        }
+        return paired.key
+    }
+
+    /// Desktop ADR-086 / iOS ADR-071: a real `LinkClient` as the Mac's helper finds the phone in
+    /// "Record for this Mac" (TXT `cap`, features `capture` and `clock`), times pings, arms,
+    /// syncs, starts, pauses, resumes and stops a microphone capture, then pulls
+    /// `cap-<session>` with the ordinary pull and says `done`.
+    @Test func aMacRecordsWithThePhoneAndPullsTheCapture() async throws {
+        let env = try EngineTestEnvironment()
+        defer { env.remove() }
+        let center = NotificationCenter()
+        let service = makeService(env, idle: IdleTimer(), center: center, capture: Self.captureEnvironment())
+        defer {
+            service.stop(center: center)
+            try? LinkKeyStore(account: service.options.keyAccount).delete()
+        }
+        let key = try await pairedKey(service)
+        #expect(await service.advertisedTXT()?["cap"] == nil)
+        await service.capture.enter(
+            CaptureOfferRoles(mic: true, camera: nil), macID: Self.mac.deviceID, macName: "Test Mac")
+        #expect(await service.advertisedTXT()?["cap"] == "m")
+
+        let client = try await LinkClient.connect(
+            to: try endpoint(service), key: key, options: Self.macOptions)
+        defer { Task { await client.close() } }
+        let features = await client.peer.features
+        #expect(features.contains(LinkFeature.capture) && features.contains(LinkFeature.clock))
+        let hello = try await client.capHello()
+        #expect(hello.mic && hello.camera == nil && hello.state == .connected)
+
+        let session = "5eed5eed5eed5eed"
+        let tracks = try await client.capArm(
+            session: session, mic: true, camera: nil, title: "Talk", macProjectID: "m-1")
+        #expect(tracks.map(\.kind) == ["mic"])
+        var samples: [SyncSample] = []
+        for _ in 0..<4 { samples.append(try await client.syncPing()) }
+        let best = try #require(samples.min { $0.delayNs < $1.delayNs })
+        #expect(best.delayNs >= 0 && best.t2 >= best.t1, "the phone stamps t2 and t3 in the same host clock")
+        #expect(
+            try await client.capSync(
+                session: session, anchorMacNs: best.t1, offsetNs: Int64(best.offsetNs.rounded()), skewPpm: 0,
+                rttNs: best.delayNs) == .armed)
+        let start = HostClock.nowNs()
+        #expect(try await client.capStart(session: session, startMacNs: start) == .recording)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(try await client.capPause(session: session, atMacNs: HostClock.nowNs()) == .paused)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(try await client.capResume(session: session, atMacNs: HostClock.nowNs()) == .recording)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(try await client.capStatus().elapsedNs > 0)
+        let stopped = try await client.capStop(session: session, atMacNs: HostClock.nowNs())
+        #expect(stopped.project == "cap-\(session)" && stopped.ended == CaptureEnded.stopped)
+        let replayed = try await client.capStop(session: session, atMacNs: HostClock.nowNs())
+        #expect(
+            replayed.project == stopped.project && replayed.totalBytes == stopped.totalBytes
+                && replayed.ended == stopped.ended, "a replayed stop answers as the first time")
+        #expect(try await client.capList().map(\.state) == [.finished])
+        #expect(try await client.list().allSatisfy { !$0.id.hasPrefix("cap-") }, "captures are never listed")
+
+        let part = env.paths.tmp.appendingPathComponent("mac/cap-\(session).part", isDirectory: true)
+        try FileManager.default.createDirectory(at: part, withIntermediateDirectories: true)
+        let manifest = try await client.pull(project: stopped.project, into: part)
+        #expect(manifest.files.map(\.path) == ["tracks/mic.mov", "capture.json"])
+        #expect(manifest.totalBytes == stopped.totalBytes)
+        let folder = service.capture.store.folder(session)
+        for f in manifest.files {
+            #expect(
+                try Data(contentsOf: part.appendingPathComponent(f.path))
+                    == Data(contentsOf: folder.appendingPathComponent(f.path)),
+                "\(f.path) arrives byte for byte")
+        }
+        let pulled = try EngineJSON.decode(
+            CaptureManifest.self, from: Data(contentsOf: part.appendingPathComponent("capture.json")),
+            strict: true)
+        #expect(
+            pulled.start_mac_ns == start && pulled.mac_device_id == Self.mac.deviceID
+                && pulled.pauses_mac.count == 1)
+        try await LinkFixtures.waitUntil("sent") { service.capture.sending == 1 }
+
+        try await client.done(project: stopped.project, rev: manifest.rev)
+        try await LinkFixtures.waitUntil("merged") { service.capture.merged }
+        #expect(try await client.capList().first?.merged == true)
+
+        await service.capture.leave()
+        #expect(await service.advertisedTXT()?["cap"] == nil)
+    }
+
+    /// iOS ADR-071: while a capture is under way the listener keeps running in the background
+    /// (a Mic capture with the phone locked); once it finishes there, the usual grace runs and
+    /// the phone says bye{background}.
+    @Test func aCaptureHoldsTheListenerAcrossTheBackground() async throws {
+        let env = try EngineTestEnvironment()
+        defer { env.remove() }
+        let center = NotificationCenter()
+        let service = makeService(env, idle: IdleTimer(), center: center, capture: Self.captureEnvironment())
+        defer {
+            service.stop(center: center)
+            try? LinkKeyStore(account: service.options.keyAccount).delete()
+        }
+        let key = try await pairedKey(service)
+        await service.capture.enter(
+            CaptureOfferRoles(mic: true, camera: nil), macID: nil, macName: "Test Mac")
+        let client = try await LinkClient.connect(
+            to: try endpoint(service), key: key, options: Self.macOptions)
+        defer { Task { await client.close(reason: nil) } }
+        let session = "0badc0de0badc0de"
+        _ = try await client.capHello()
+        _ = try await client.capArm(session: session, mic: true, camera: nil)
+        #expect(service.holdForCapture)
+
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        try await Task.sleep(for: .seconds(1))
+        #expect(service.port != nil && service.status != .paused, "the listener outlives the grace")
+        let now = HostClock.nowNs()
+        try await client.capSync(session: session, anchorMacNs: now, offsetNs: 0, skewPpm: 0, rttNs: 0)
+        try await client.capStart(session: session, startMacNs: now)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(try await client.capStatus().state == .recording)
+        _ = try await client.capStop(session: session, atMacNs: HostClock.nowNs())
+        try await LinkFixtures.waitUntil("released") { !service.holdForCapture }
+        #expect(service.capture.state == .finished)
+
+        try await LinkFixtures.waitUntil("bye after the grace") { service.status == .paused }
+        do {
+            try await client.ping()
+            Issue.record("the phone should have said bye")
+        } catch LinkClientError.peerBye(let reason) {
+            #expect(reason == .background)
+        }
+        #expect(service.log.contains("background, held for capture"))
     }
 
     private func endpoint(_ service: LinkService) throws -> LinkEndpoint {

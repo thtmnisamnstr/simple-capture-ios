@@ -38,3 +38,9 @@ link and need nothing on the phone). `library_land` (ADR-059) calls the shared `
 `add_take` follows the Mac's `editor_take.rs` `finish_take`. Not ported yet: `editor_media.rs`'s take
 thumbnails and waveforms (`k-<take>…`, `peaks-take-…`): the phone draws take clips without them
 (ADR-065).
+
+53c165e (desktop ADR-086 D5 #37, D6 #40, D7 #41: clock fit, capture manifest and merge, the capture
+protocol in SCLink, recorder hooks): nothing ported. The phone uses SCLink's `CaptureProvider`,
+`cap_*` messages and timed pings directly (ADR-071); `app/src/dto.rs`'s new `RecordRequest`
+fields and `ui/src/lib/types.ts`'s `phone_camera`/`phone_mic` are the Mac recorder's. The
+`capture_v1.json` fixture copied in ADR-070 matches the engine's byte for byte.
