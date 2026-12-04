@@ -2101,6 +2101,10 @@ replaces or fills in.
     result opens the editor. iPad drag and drop: drop a video on the Library (it becomes a
     project) or a `.sc` project (it is added); drag a project card out as its package and an
     Exports row out as the video.
+  - "Screen recording saved · Tap to edit it": the broadcast extension posts a local
+    notification when a recording finishes (useful when it was stopped from the status bar or
+    Control Center while in another app); iOS asks for notification permission once, the first
+    time Record is tapped. No entitlement.
 - **Alternatives:** keeping per-screen sessions (copies lost on Back); a QR for pairing (owner
   declined).
 - **Consequences:** Widgets, Live Activities, Control Center controls, App Intents/Shortcuts, a

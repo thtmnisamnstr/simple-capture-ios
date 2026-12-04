@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 /// The Record screen for Screen and Screen + Camera (ADR-058): what part of the screen to keep,
 /// which camera to add, and Record, which opens iOS's screen-recording sheet. While the
@@ -248,6 +249,21 @@ struct ScreenRecordPanel: View {
             region: defaults.area == .selection ? defaults.selection : nil, fps: RecordingDefaults.load().fps,
             requestedAt: Date())
         recordings?.request(request)
+        Task {
+            await Self.askForSavedNotice()
+            openPicker()
+        }
+    }
+
+    /// Asks once whether simple-capture may say "Screen recording saved" when a recording ends
+    /// while you're in another app (ADR-063).
+    private static func askForSavedNotice() async {
+        let center = UNUserNotificationCenter.current()
+        guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
+        _ = try? await center.requestAuthorization(options: [.alert])
+    }
+
+    private func openPicker() {
         if !picker.open() {
             systemButtonShown = true
         }
