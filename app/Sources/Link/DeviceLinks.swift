@@ -176,8 +176,21 @@ final class DeviceLinks {
         options.identity = service.ownIdentity
         let client = try await LinkClient.connect(to: where_, key: key, options: options)
         let session = PeerSession(mac: mac, client: client, links: self)
+        session.features = await client.peer.features
         sessions.append(session)
         return session
+    }
+
+    /// A bare connection for the remote (desktop ADR-085): not a copy session, so it neither
+    /// holds the screen awake nor shows in the copy notice.
+    func remoteClient(for mac: PairedMac) async throws -> LinkClient {
+        guard let id = mac.device_id, let key = try service.peerKey(id).read() else {
+            throw PeerSession.Failure.notBothWays
+        }
+        guard let where_ = online(mac)?.endpoint else { throw PeerSession.Failure.notNearby }
+        var options = Self.clientOptions
+        options.identity = service.ownIdentity
+        return try await LinkClient.connect(to: where_, key: key, options: options)
     }
 
     /// The screen that opened `session` went away: close it now, or when its copy finishes.
@@ -244,6 +257,8 @@ final class PeerSession {
     let mac: PairedMac
     private let client: LinkClient
     private weak var links: DeviceLinks?
+    /// What the other device offers (`hello_ok.features`), e.g. `remote` on a Mac.
+    var features: [String] = []
     private(set) var projects: [SCLinkProtocol.ProjectSummary] = []
     private(set) var exports: [ExportSummary] = []
     private(set) var activity: Activity = .idle {

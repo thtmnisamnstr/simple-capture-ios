@@ -519,6 +519,19 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - **MK2:** cut out the part with the first marker. Expected: its flag goes; the other moves with
   the edit.
 
+## Remote (ADR-069, desktop ADR-085)
+
+- **RM1:** on the phone, Your Devices › your Mac › Remote. Expected: "Not recording", the Mac's
+  source name, Record enabled.
+- **RM2:** tap Record. Expected: the Mac counts down and records; the phone shows "Starting in
+  3…", then "Recording" with a ticking timer within a second of the Mac.
+- **RM3:** Pause, Resume, Mark (and touch-and-hold Mark for a labelled one), Show/Hide Camera.
+  Expected: each happens on the Mac; the editor shows the markers as flags.
+- **RM4:** press Stop on the Mac itself, then Record on the phone. Expected: "The recorder changed
+  on …" and the current state, not a second recording.
+- **RM5:** quit the Mac app. Expected: "Can't reach …", and it reconnects when the app opens.
+- **RM6:** Notes: type, leave, come back. Expected: the text is still there; the Mac never sees it.
+
 ## Captions (M10)
 
 Device: an iPhone or iPad on iOS 26 or later, debug or release build, no `SC_CAPTIONS_FAKE`.

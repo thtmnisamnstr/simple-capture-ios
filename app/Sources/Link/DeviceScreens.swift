@@ -132,6 +132,20 @@ struct PeerScreen: View {
         }
         .navigationTitle(mac.mac_name)
         .toolbar {
+            if session?.features.contains(LinkFeature.remote) == true {
+                ToolbarItem(placement: .primaryAction) {
+                    NavigationLink {
+                        RemoteScreen(
+                            model: RemoteModel(macName: mac.mac_name) { [links, mac] in
+                                LinkRemoteTransport(client: try await links.remoteClient(for: mac))
+                            },
+                            notesKey: mac.device_id ?? mac.mac_id)
+                    } label: {
+                        Label("Remote", systemImage: "appletvremote.gen4")
+                    }
+                    .accessibilityIdentifier("peer-remote")
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("Send a Project…", systemImage: "film") { sendingProject = true }

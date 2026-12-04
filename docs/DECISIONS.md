@@ -2274,3 +2274,27 @@ replaces or fills in.
 - **Alternatives:** none worth keeping; the Mac's shape is the contract.
 - **Consequences:** Phone recordings have no markers until the phone can place them (Feature 2
   sessions and the remote add them on the Mac's recording).
+
+## ADR-069: The phone as a remote for the Mac's recorder
+
+- **Status:** Accepted (2026-12-04). The owner chose this feature from the value-add review
+  (STATUS question 9a). Follows desktop ADR-085 (protocol feature `remote`).
+- **Context:** The Mac's recorder can be driven by a paired device over the link: `remote_state`
+  (long poll), `remote_action` (record, stop, pause, resume, camera, mark, switch, with `expect`
+  so a double tap can't toggle twice) and `remote_sources`. The Mac offers it in
+  `hello_ok.features`.
+- **Evidence:** `RemoteModelTests` (record, pause, mark with a trimmed label and stop reach the
+  Mac with the phase the phone saw; a change made on the Mac is shown instead of toggling;
+  offline and refused say what to do and recover; the notes file name stays inside its
+  folder); 532 unit tests pass. The Mac side and the device check are desktop ADR-085's.
+- **Decision:** Your Devices › a Mac shows a Remote button when the Mac offers `remote`. The
+  Remote screen has Control (status and a ticking timer, a large Record/Stop, Pause/Resume,
+  Mark (touch and hold for a label), Show/Hide Camera, Switch Source with "Pick on Mac") and
+  Notes (large text kept on this device per Mac, never sent). It uses two bare connections (one
+  waits for state, one sends actions), retries every 3 s when the Mac can't be reached, and
+  keeps the screen awake while open.
+- **Alternatives:** a Lock Screen Live Activity with buttons (needs push updates, so internet);
+  driving the Mac through Handoff or Shortcuts (declined, ADR-064).
+- **Consequences:** The remote works while simple-capture is in front on the phone. Remote and
+  the copy session to the same Mac are separate connections (the Mac serves up to four,
+  desktop ADR-082).
