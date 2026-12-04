@@ -10,7 +10,9 @@ duplicated code, the phone as a value-add, device-to-device communication) were 
 fixes: camera-take thumbnails and waveforms and take sound kept out of the main waveform and
 captions; sharing survives Control Center and banners; Handoff can copy a project open in the
 phone's editor; `.scpair` asks first; arrival notice kept; per-reason screen-awake; staging
-cleanup; readable link errors; Mac-matching countdown, wording, Restart/Discard and ⌘L. Mac-side
+cleanup; readable link errors; Mac-matching countdown, wording, Restart/Discard and ⌘L; the
+Mac's vertical "TikTok, Reels & Shorts" export with Switch Frame to 9:16; Recently Deleted for 30
+days (ADR-067). CI had failed twice on a slow type check in LibraryScreen (fixed in d2364d2). Mac-side
 fixes are desktop PRs (link reliability ADR-082, undo steps, shared landing ADR-084). Checks:
 MANUAL_TEST "Parity and device-link fixes".
 
