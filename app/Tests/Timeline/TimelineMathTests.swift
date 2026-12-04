@@ -66,6 +66,9 @@ private func clip(_ a: Int64, _ b: Int64, _ num: Int64 = 1, _ den: Int64 = 1) ->
         #expect(TimelineMath.roundDiv(7, 3) == 2)
         #expect(TimelineMath.jsRound(2.5) == 3)
         #expect(TimelineMath.jsRound(-2.5) == -2)
+        // A zero divisor is 1, as the engine's `max(1)`, never a crash.
+        #expect(TimelineMath.floorDiv(7, 0) == 7)
+        #expect(TimelineMath.roundDiv(7, 0) == 7)
     }
 
     @Test func speedsAndLabels() {

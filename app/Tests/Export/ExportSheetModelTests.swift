@@ -219,6 +219,13 @@ struct ExportSheetModelTests {
             #expect(ExportChoices.madeFor(of: ExportChoices.phoneSettings(d.settings()))?.id == d.id)
         }
         #expect(ExportChoices.madeFor(of: ExportChoices.defaults(for: .mov)) == nil)
+        // The desktop's five destinations, the vertical one made for a 9:16 frame.
+        #expect(ExportChoices.madeFor.map(\.id) == ["email", "slack", "youtube", "vertical", "gif"])
+        #expect(ExportChoices.madeFor.first { $0.id == "vertical" }?.frame == .r9x16)
+        #expect(ExportChoices.aspect(ofRatio: [1080, 1920]) == .r9x16)
+        #expect(ExportChoices.aspect(ofRatio: [16, 9]) == .r16x9)
+        #expect(
+            ExportChoices.aspect(ofRatio: [1366, 1024]) == nil, "an original shape that is no listed one")
     }
 
     @Test func outputFileNameComesFromThePlan() {

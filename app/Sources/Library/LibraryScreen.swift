@@ -27,7 +27,12 @@ struct LibraryScreen: View {
 
     private var shown: [ProjectSummary] { sort.apply(model.items, query: query) }
 
+    // The body is split in two so the type checker stays fast on slower machines (CI).
     var body: some View {
+        withDialogs(page)
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 notices
@@ -68,49 +73,53 @@ struct LibraryScreen: View {
             }
         }
         .onChange(of: app.demo) { _, _ in Task { await model.load() } }
-        .alert(
-            "Rename Project",
-            isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
-            presenting: renaming
-        ) { item in
-            TextField("Name", text: $draft)
-                .accessibilityIdentifier("library.rename.field")
-            Button("Cancel", role: .cancel) { renaming = nil }
-            Button("Rename") {
-                let text = draft
-                renaming = nil
-                Task { await model.rename(item, to: text) }
+    }
+
+    private func withDialogs(_ content: some View) -> some View {
+        content
+            .alert(
+                "Rename Project",
+                isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
+                presenting: renaming
+            ) { item in
+                TextField("Name", text: $draft)
+                    .accessibilityIdentifier("library.rename.field")
+                Button("Cancel", role: .cancel) { renaming = nil }
+                Button("Rename") {
+                    let text = draft
+                    renaming = nil
+                    Task { await model.rename(item, to: text) }
+                }
+                .accessibilityIdentifier("library.rename.confirm")
+            } message: { _ in
+                Text("Type a new name for this project.")
             }
-            .accessibilityIdentifier("library.rename.confirm")
-        } message: { _ in
-            Text("Type a new name for this project.")
-        }
-        .alert(
-            explaining.map { "Can’t Open “\($0.title)”" } ?? "Can’t Open",
-            isPresented: Binding(get: { explaining != nil }, set: { if !$0 { explaining = nil } }),
-            presenting: explaining
-        ) { _ in
-            Button("OK", role: .cancel) { explaining = nil }
-        } message: { item in
-            Text(item.unreadable ?? "")
-        }
-        .confirmationDialog(
-            deleting.map { "Delete “\($0.title)”?" } ?? "Delete?",
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            titleVisibility: .visible,
-            presenting: deleting
-        ) { item in
-            Button("Delete", role: .destructive) {
-                deleting = nil
-                Task { await model.delete(item) }
+            .alert(
+                explaining.map { "Can’t Open “\($0.title)”" } ?? "Can’t Open",
+                isPresented: Binding(get: { explaining != nil }, set: { if !$0 { explaining = nil } }),
+                presenting: explaining
+            ) { _ in
+                Button("OK", role: .cancel) { explaining = nil }
+            } message: { item in
+                Text(item.unreadable ?? "")
             }
-            .accessibilityIdentifier("library.delete.confirm")
-            Button("Cancel", role: .cancel) { deleting = nil }
-        } message: { _ in
-            Text(
-                "Its recording and edits are deleted from this device. This can’t be undone. Videos you exported are kept."
-            )
-        }
+            .confirmationDialog(
+                deleting.map { "Delete “\($0.title)”?" } ?? "Delete?",
+                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                titleVisibility: .visible,
+                presenting: deleting
+            ) { item in
+                Button("Delete", role: .destructive) {
+                    deleting = nil
+                    Task { await model.delete(item) }
+                }
+                .accessibilityIdentifier("library.delete.confirm")
+                Button("Cancel", role: .cancel) { deleting = nil }
+            } message: { _ in
+                Text(
+                    "Its recording and edits are deleted from this device. This can’t be undone. Videos you exported are kept."
+                )
+            }
     }
 
     // MARK: content

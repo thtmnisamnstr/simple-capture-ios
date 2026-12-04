@@ -152,6 +152,16 @@ final class ExportSheetModel {
         }
     }
 
+    /// The frame's shape now, from the export options (nil when it is the original shape).
+    var frameAspect: Aspect? { options.flatMap { ExportChoices.aspect(ofRatio: $0.ratio) } }
+
+    /// After the frame changed in the editor: new options (sizes, ratio), same choices.
+    func reloadOptions() async {
+        guard let opts = try? await backend.loadOptions() else { return }
+        options = opts
+        settingsChanged()
+    }
+
     /// Call after any change to `settings`; the estimate follows after a short pause.
     func settingsChanged() {
         let fixed = coerced(settings)

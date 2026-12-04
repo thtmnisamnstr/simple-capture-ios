@@ -11,7 +11,8 @@ final class ExportSheetUITests: XCTestCase {
     @MainActor
     func testExportTheDemoProjectAndSeeTheSuccessMessage() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-scScreen", "export", "-scDemo", "1", "-scExportTo", "tmp"]
+        // A fresh Library: another test may have reshaped an existing Demo's frame.
+        app.launchArguments = ["-scScreen", "export", "-scDemo", "1", "-scExportTo", "tmp", "-scFresh", "1"]
         app.launch()
 
         let start = app.buttons["export-start"]

@@ -8,6 +8,9 @@ import UIKit
 struct ExportSheet: View {
     let app: AppModel
     let projectDir: String
+    /// Changes the project's frame shape in the open editor (the desktop's `onframe`); nil when
+    /// the sheet was opened from the Library.
+    var onFrame: ((Aspect) async -> Void)? = nil
     var onDone: () -> Void
 
     @State private var model: ExportSheetModel?
@@ -16,7 +19,7 @@ struct ExportSheet: View {
     var body: some View {
         Group {
             if let model {
-                ExportSheetContent(model: model, onDone: onDone)
+                ExportSheetContent(model: model, onFrame: onFrame, onDone: onDone)
             } else if let error = app.startupError {
                 ExportMessageView(
                     symbol: "exclamationmark.triangle.fill", title: "Export isn't available",
@@ -71,6 +74,7 @@ private struct LaunchLargestText: ViewModifier {
 /// The sheet once its model exists.
 struct ExportSheetContent: View {
     @Bindable var model: ExportSheetModel
+    var onFrame: ((Aspect) async -> Void)? = nil
     var onDone: () -> Void
 
     private var exportOutcome: OutcomeFeedback.Outcome? {
@@ -125,7 +129,7 @@ struct ExportSheetContent: View {
             ProgressView("Reading export options…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .choosing:
-            ExportForm(model: model)
+            ExportForm(model: model, onFrame: onFrame)
                 .safeAreaInset(edge: .bottom) { startBar }
         case .exporting:
             ExportProgressView(model: model)
@@ -239,6 +243,8 @@ struct ExportSheetContent: View {
 /// The choices.
 private struct ExportForm: View {
     @Bindable var model: ExportSheetModel
+    var onFrame: ((Aspect) async -> Void)?
+    @State private var reshaping = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -253,6 +259,27 @@ private struct ExportForm: View {
                 .accessibilityIdentifier("export-made-for")
             } footer: {
                 if let d = model.madeFor { Text(d.hint) }
+            }
+            if let want = model.madeFor?.frame, want != model.frameAspect {
+                Section {
+                    Text(
+                        "This is made for a \(want.rawValue) frame; yours is "
+                            + (model.frameAspect.map { $0.rawValue } ?? "the original shape") + "."
+                    )
+                    .accessibilityIdentifier("export-frame-note")
+                    if let onFrame {
+                        Button("Switch Frame to \(want.rawValue)") {
+                            reshaping = true
+                            Task {
+                                await onFrame(want)
+                                await model.reloadOptions()
+                                reshaping = false
+                            }
+                        }
+                        .disabled(reshaping)
+                        .accessibilityIdentifier("export-switch-frame")
+                    }
+                }
             }
 
             Section("Format") {

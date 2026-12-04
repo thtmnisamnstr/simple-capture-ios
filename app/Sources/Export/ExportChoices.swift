@@ -219,11 +219,12 @@ nonisolated enum ExportChoices {
         let id: String
         let label: String
         let hint: String
+        /// The frame shape it is made for; the sheet offers to switch to it (desktop `frame`).
+        var frame: Aspect? = nil
         let settings: @Sendable () -> ExportSettings
     }
 
-    /// The desktop's DESTINATIONS without the vertical one, which needs a frame change in the
-    /// editor first.
+    /// The desktop's DESTINATIONS (engine/ui/src/lib/exporting.ts).
     static let madeFor: [MadeFor] = [
         MadeFor(
             id: "email", label: "Email",
@@ -257,9 +258,29 @@ nonisolated enum ExportChoices {
                 return s
             }),
         MadeFor(
+            id: "vertical", label: "TikTok, Reels & Shorts", hint: "Vertical 1080 × 1920 MP4, high quality",
+            frame: .r9x16,
+            settings: {
+                var s = ExportSettings.forFormat(.mp4)
+                s.quality = .high
+                s.size = .long(1920)
+                s.fps = 30
+                s.audio_kbps = 192
+                return s
+            }),
+        MadeFor(
             id: "gif", label: "GIF", hint: "For docs and chat: 15 fps, 960 wide, loops forever",
             settings: { ExportSettings.forFormat(.gif) }),
     ]
+
+    /// The frame shape `ratio` (width, height) is, or nil for one of no listed shape.
+    static func aspect(ofRatio ratio: [Int]) -> Aspect? {
+        guard ratio.count == 2, ratio[0] > 0, ratio[1] > 0 else { return nil }
+        return FrameEdits.aspects.first { a in
+            let parts = a.rawValue.split(separator: ":").compactMap { Int($0) }
+            return parts.count == 2 && ratio[0] * parts[1] == ratio[1] * parts[0]
+        }
+    }
 
     /// The destination these settings match (format, video, quality and size alike).
     static func madeFor(of s: ExportSettings) -> MadeFor? {

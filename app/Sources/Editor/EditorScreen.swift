@@ -119,7 +119,13 @@ struct EditorScreen: View {
                 .launchStyle(app.launch)
         }
         .sheet(isPresented: $exporting) {
-            ExportSheet(app: app, projectDir: projectDir) { exporting = false }
+            ExportSheet(
+                app: app, projectDir: projectDir,
+                onFrame: { [model] a in
+                    guard let canvas = model.doc?.output.canvas else { return }
+                    _ = await model.send(FrameEdits.setAspect(canvas, a))
+                }
+            ) { exporting = false }
         }
         .alert("Rename Project", isPresented: $renaming) {
             TextField("Name", text: $titleDraft)

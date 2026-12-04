@@ -59,14 +59,17 @@ nonisolated enum TimelineMath {
 
     // MARK: Integer helpers matching JavaScript's Math.floor / Math.round on exact quotients
 
+    /// A zero divisor counts as 1, as the engine's `max(1)` does, so a bad speed never traps.
     static func floorDiv(_ a: Int64, _ b: Int64) -> Int64 {
+        let b = b == 0 ? 1 : b
         let q = a / b
         return (a % b != 0 && ((a < 0) != (b < 0))) ? q - 1 : q
     }
 
     /// `Math.round(a / b)`: halves round toward positive infinity.
     static func roundDiv(_ a: Int64, _ b: Int64) -> Int64 {
-        b < 0 ? floorDiv(-2 * a - b, -2 * b) : floorDiv(2 * a + b, 2 * b)
+        let b = b == 0 ? 1 : b
+        return b < 0 ? floorDiv(-2 * a - b, -2 * b) : floorDiv(2 * a + b, 2 * b)
     }
 
     /// `Math.round` for doubles (halves toward positive infinity), as a whole nanosecond.
@@ -345,7 +348,7 @@ nonisolated enum TimelineMath {
     static func trimGhost(
         clip c: TimelineClip, index: Int, starts st: [Int64], edge: TimelineEdge, rec: Int64, linked: Bool
     ) -> (start: Int64, end: Int64) {
-        func len(_ r0: Int64, _ r1: Int64) -> Int64 { (r1 - r0) * c.speed.den / c.speed.num }
+        func len(_ r0: Int64, _ r1: Int64) -> Int64 { (r1 - r0) * c.speed.den / max(c.speed.num, 1) }
         switch edge {
         case .end: return (st[index], st[index] + len(c.srcInRecNs, rec))
         case .start:
