@@ -84,6 +84,7 @@ struct ExportsScreen: View {
         }
         .foregroundStyle(.primary)
         .contextMenu { actions(item) }
+        .draggable(ExportFile(url: item.url))
         .accessibilityHint(item.isGIF ? "Shows the GIF." : "Plays the video.")
         .accessibilityActions { actions(item) }
         .accessibilityIdentifier("exports.item.\(item.name)")

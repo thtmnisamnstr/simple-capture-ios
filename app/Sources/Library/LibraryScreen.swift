@@ -43,6 +43,11 @@ struct LibraryScreen: View {
             .padding(.vertical, 8)
         }
         .refreshable { await model.load() }
+        .onChange(of: model.items) { _, items in ProjectIndex.update(items) }
+        .dropDestination(for: DroppedItem.self) { items, _ in
+            for item in items { drop(item) }
+            return !items.isEmpty
+        }
         .navigationTitle("Library")
         .searchable(text: $query, prompt: "Search projects")
         .toolbar { toolbar }
@@ -164,6 +169,7 @@ struct LibraryScreen: View {
                 .buttonStyle(.plain)
                 .hoverEffect(.lift)
                 .contextMenu { menu(for: item) }
+                .draggable(ProjectPackage(url: URL(fileURLWithPath: item.dir)))
                 .accessibilityLabel(LibraryFormat.accessibilityLabel(item))
                 .accessibilityHint(hint(for: item))
                 .accessibilityIdentifier("library.item.\(item.title)")
@@ -202,6 +208,19 @@ struct LibraryScreen: View {
         case .open: "Opens the editor."
         case .explain: "Says why it can’t be opened."
         case .nothing: "Still being saved."
+        }
+    }
+
+    /// iPad drag and drop (ADR-063): a dropped video becomes a project, a dropped project is added.
+    private func drop(_ item: DroppedItem) {
+        switch item.kind {
+        case .video:
+            router.present(.importFile(path: item.url.path))
+        case .project:
+            Task {
+                await app.openIncoming(item.url)
+                try? FileManager.default.removeItem(at: item.url.deletingLastPathComponent())
+            }
         }
     }
 

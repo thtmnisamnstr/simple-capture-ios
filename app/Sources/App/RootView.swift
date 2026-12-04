@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 
 /// The root of the app (docs/PLAN.md D.8): the Library in a `NavigationStack`, the editor pushed
@@ -50,6 +51,11 @@ private struct RootNavigation: View {
             }
         }
         .onOpenURL { url in Task { await app.openIncoming(url) } }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            if let name = ProjectIndex.folderName(from: activity) {
+                router.openEditor(app.paths.projects.appendingPathComponent(name).path)
+            }
+        }
         .onChange(of: QuickActions.shared.pending, initial: true) { _, _ in
             if app.client != nil { QuickActions.shared.route(router) }
         }

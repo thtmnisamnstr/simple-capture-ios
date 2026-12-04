@@ -1,6 +1,8 @@
+import CoreSpotlight
 import Foundation
 import Testing
 import UIKit
+import UniformTypeIdentifiers
 
 @testable import SimpleCapture
 
@@ -52,5 +54,30 @@ struct LibrarySortTests {
         actions.pending = .devices
         actions.route(router)
         #expect(router.sheet == .link)
+    }
+}
+
+/// ADR-063: Spotlight results and drag and drop helpers.
+@MainActor
+struct SpotlightAndDropTests {
+    @Test func aSpotlightResultNamesTheProjectFolder() {
+        let a = NSUserActivity(activityType: CSSearchableItemActionType)
+        a.userInfo = [CSSearchableItemActivityIdentifier: "2026-12-01 09.30.00 Walk.sc"]
+        #expect(ProjectIndex.folderName(from: a) == "2026-12-01 09.30.00 Walk.sc")
+        #expect(ProjectIndex.folderName(from: NSUserActivity(activityType: "other")) == nil)
+    }
+
+    @Test func aDroppedFileIsCopiedSomewhereOfOurs() throws {
+        let src = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "drop-\(UUID().uuidString).mov")
+        try Data([1, 2, 3]).write(to: src)
+        let copy = try DroppedItem.copy(src)
+        #expect(copy != src)
+        #expect(try Data(contentsOf: copy) == Data([1, 2, 3]))
+        #expect(copy.lastPathComponent == src.lastPathComponent)
+    }
+
+    @Test func theProjectTypeIsAPackage() {
+        #expect(UTType.simpleCaptureProject.conforms(to: .package))
     }
 }

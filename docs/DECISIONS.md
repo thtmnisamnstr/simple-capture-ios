@@ -2097,6 +2097,10 @@ replaces or fills in.
     Export › Include Sound off (MP4/MOV without audio; `check_format` and the sheet whitelist now
     allow it), and a countdown before camera takes (Settings › Countdown: Off, 3, 5, 10 s; Record
     again cancels it). Screen recordings keep iOS's own 3-second countdown.
+  - Spotlight: Library projects are indexed on the device (title, date, length, poster) and a
+    result opens the editor. iPad drag and drop: drop a video on the Library (it becomes a
+    project) or a `.sc` project (it is added); drag a project card out as its package and an
+    Exports row out as the video.
 - **Alternatives:** keeping per-screen sessions (copies lost on Back); a QR for pairing (owner
   declined).
 - **Consequences:** Widgets, Live Activities, Control Center controls, App Intents/Shortcuts, a

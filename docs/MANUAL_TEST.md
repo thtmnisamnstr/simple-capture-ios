@@ -448,6 +448,8 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - RF7. Touch and hold the app icon: Record Screen, Record Camera, Import, Your Devices each open the right screen.
 - RF8. Export with Include Sound off: the video has no audio track. Settings › Countdown 3 s: Record shows 3, 2, 1 before the take; tapping Record during it cancels.
 - RF9. Import › From Files a video in iCloud Drive: it becomes a project. Exports › a video › Edit as New Project: it becomes a project.
+- RF11. Spotlight: swipe down on the Home Screen, type a project title. Expected: the project is listed with its poster; tapping it opens the editor.
+- RF12. iPad with Files in Split View: drag a video onto the Library (it imports), drag a project card into Files (one `.sc` item), drag an Exports row into Mail.
 - RF10. VoiceOver: starting, saving and exporting are announced; Exports rows read as buttons and open Quick Look.
 
 ## Captions (M10)
