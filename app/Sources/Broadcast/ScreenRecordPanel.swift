@@ -169,7 +169,7 @@ struct ScreenRecordPanel: View {
     private var recordButton: some View {
         let recording = live != nil
         return Button {
-            if recording { stop() } else { start() }
+            if recording { picker.open() } else { start() }
         } label: {
             ZStack {
                 Circle().strokeBorder(.primary, lineWidth: 4).frame(width: 76, height: 76)
@@ -186,7 +186,7 @@ struct ScreenRecordPanel: View {
         .accessibilityLabel(recording ? "Stop recording" : "Record the screen")
         .accessibilityHint(
             recording
-                ? "Stops and saves the screen recording."
+                ? "Opens the screen recording sheet, where you stop."
                 : "Opens the screen recording sheet. Tap Start Broadcast there."
         )
         .accessibilityIdentifier("record.toggle")
@@ -214,17 +214,6 @@ struct ScreenRecordPanel: View {
     }
 
     // MARK: Actions
-
-    /// Stop ends the recording through the extension; if it has not ended a few seconds later
-    /// (an extension from an older build), the system sheet opens as a fallback.
-    private func stop() {
-        guard recordings?.stopLive() == true else { return }
-        Task {
-            try? await Task.sleep(for: .seconds(4))
-            await recordings?.refresh()
-            if recordings?.live != nil { picker.open() }
-        }
-    }
 
     private func start() {
         notice = nil

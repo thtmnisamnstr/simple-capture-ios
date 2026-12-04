@@ -69,15 +69,6 @@ final class ScreenRecordings {
 
     func clearFailure() { failure = nil }
 
-    /// Asks the extension to save and end the recording (no system sheet). Returns false when no
-    /// recording is running.
-    @discardableResult
-    func stopLive() -> Bool {
-        guard live != nil else { return false }
-        BroadcastShared.post(BroadcastShared.stopNotification)
-        return true
-    }
-
     /// Re-reads the inbox; attaches the live camera to a recording that started, stops it when
     /// the recording ended, and imports finished recordings while the app is in front.
     func refresh() async {

@@ -35,7 +35,7 @@ Hands-on checks the owner runs at ★ gates. Sections are added by the milestone
 8. Screen + Camera, Back, on an iPhone or an iPad without M1: record 15 s. Expected: after saving, Add Yourself opens with "The back camera and microphone …"; record yourself; the bubble is not mirrored.
 9. Screen + Camera, Front, on an iPad with M1 or later: the bubble shows your camera live. Start, switch to another app. Expected: your camera stays in a Picture in Picture window; after Stop the project has the camera bubble, mirrored and in sync with the screen.
 10. Open the project on the Mac (Copy to Mac or Files). Expected: it opens as a screen recording; a Selection project's source reads as a region.
-11. While recording, come back to simple-capture and tap Stop. Expected: no Screen Broadcast sheet; iOS shows "Your recording is saved in simple-capture." and the project opens. Repeat ten times in a row: every recording starts and saves (no slowdown or failure to start).
+11. While recording, come back to simple-capture and tap Stop. Expected: the Screen Broadcast sheet opens; Stop Broadcast saves the recording and the project opens.
 12. Choose Selection. Expected: the preview shows a Home Screen drawing with everything outside the box greyed; Adjust Selection shows the same.
 
 ## Record (M2)
@@ -417,6 +417,17 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - B3. Send the same video again. Expected: the Mac says it is already on your iPhone; Exports has no duplicate.
 - B4. On the Mac, send a project to the phone. Expected: it appears in the phone's Library and opens, plays and exports. Send it again: already there. Edit it on the Mac and send again: a second copy appears; the first is unchanged.
 - B5. Send a project that came from this phone back to it unchanged. Expected: "already here", no duplicate.
+
+## Your Devices (ADR-061, desktop ADR-076)
+
+- YD1. iPhone and iPad: on the iPad open Settings › Your Devices, turn it on, Show a Code. On the iPhone, Your Devices › Enter a Code and type it. Expected: both list each other as Nearby within a few seconds.
+- YD2. On the iPhone open the iPad: its projects and videos are listed. Copy Here a project: it appears in the iPhone's Library and plays. Copy Here a video: it is in Exports.
+- YD3. Send a Project… and Send a Video… from the iPhone to the iPad. Expected: they arrive (Library and Exports on the iPad); sending again says it was already there.
+- YD4. Repeat YD2 from the iPad to the iPhone (the other direction, no new pairing).
+- YD5. Scan a Code instead of typing it (iPhone scans the iPad's QR). Expected: same result as YD1.
+- YD6. Type a wrong code three times. Expected: "The code didn't match…"; a fresh code then pairs.
+- YD7. Mac: in the Mac app's Copy with Your Devices, Pair a Device shows a code; on the phone Enter a Code. Then copy both ways from the phone (the Mac must have "Let other devices copy with this Mac" on) and from the Mac.
+- YD8. Forget All Devices on the iPhone. Expected: the list empties; the iPad can no longer open the iPhone until they pair again.
 
 ## Captions (M10)
 
