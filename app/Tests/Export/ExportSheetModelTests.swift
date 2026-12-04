@@ -26,8 +26,9 @@ struct ExportSheetModelTests {
         }
         #expect(
             allowed.sorted() == [
-                "gif/gif/none", "mov/h264/aac", "mov/hevc/aac", "mp4/h264/aac", "mp4/hevc/aac",
-            ])
+                "gif/gif/none", "mov/h264/aac", "mov/h264/none", "mov/hevc/aac", "mov/hevc/none",
+                "mp4/h264/aac", "mp4/h264/none", "mp4/hevc/aac", "mp4/hevc/none",
+            ], "MP4 and MOV may leave the sound out (ADR-063)")
     }
 
     @Test func everySettingTheSheetCanMakeIsInTheWhitelist() {

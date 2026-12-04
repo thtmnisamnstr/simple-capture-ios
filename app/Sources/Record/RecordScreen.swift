@@ -134,6 +134,18 @@ struct RecordContent: View {
                 EmptyView()
             default:
                 RecordControls(model: model, regular: regular, chrome: $chrome, source: source)
+                    .overlay {
+                        if let n = model.countdown {
+                            Text("\(n)")
+                                .font(.system(size: 120, weight: .bold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .shadow(radius: 12)
+                                .contentTransition(.numericText(countsDown: true))
+                                .accessibilityLabel("Recording starts in \(n)")
+                                .accessibilityIdentifier("record.countdown")
+                        }
+                    }
+                    .sensoryFeedback(.impact(weight: .light), trigger: model.countdown)
             }
         }
     }
@@ -344,6 +356,8 @@ struct RecordButton: View {
         model.phase == .ready || model.phase == .recording || model.phase == .paused
     }
 
+    private var counting: Bool { model.countdown != nil }
+
     var body: some View {
         Button {
             Task {
@@ -363,7 +377,7 @@ struct RecordButton: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .accessibilityLabel(active ? "Stop recording" : "Record")
+        .accessibilityLabel(active ? "Stop recording" : counting ? "Cancel countdown" : "Record")
         .accessibilityHint(
             active ? "Stops and saves the take, then opens it in the editor." : "Starts recording."
         )

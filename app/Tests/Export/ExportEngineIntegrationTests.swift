@@ -98,6 +98,34 @@ struct ExportEngineIntegrationTests {
         #expect(await env.client.openSessionDir == nil)
     }
 
+    /// ADR-063: Include Sound off writes an MP4 with no audio track.
+    @Test func anMP4WithoutSound() async throws {
+        let env = try EngineTestEnvironment()
+        defer { env.remove() }
+        let dir = try await env.makeDemo(seconds: 1)
+        let backend = EngineExportBackend(client: env.client, projectDir: dir)
+        _ = try await backend.loadOptions()
+        var settings = ExportChoices.defaults(for: .mp4)
+        settings.size = .width(320)
+        settings.audio = .none
+        #expect(ExportChoices.phoneSettings(settings).audio == .none, "kept through the whitelist")
+        let estimate = try await backend.estimate(settings)
+        let url = env.paths.tmp.appendingPathComponent("silent.mp4")
+        let source = try await backend.startExport(settings, outURL: url)
+        #expect(!source.info().hasAudio)
+        let box = ExportCompletionBox()
+        let writer = ExportWriters.make(
+            source: source, outputURL: url,
+            audioBitrate: ExportChoices.audioBitrate(settings, durationNs: estimate.duration_ns),
+            progress: { box.report($0) }, completion: { box.complete($0) })
+        writer.start()
+        let result = try #require(await box.wait())
+        #expect(try result.get() == url)
+        let asset = AVURLAsset(url: url)
+        #expect(try await asset.loadTracks(withMediaType: .video).count == 1)
+        #expect(try await asset.loadTracks(withMediaType: .audio).isEmpty)
+    }
+
     @Test func shortGifOfTheDemoProject() async throws {
         let env = try EngineTestEnvironment()
         defer { env.remove() }

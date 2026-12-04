@@ -2092,6 +2092,11 @@ replaces or fills in.
     Actions (Record Screen, Record Camera, Import, Your Devices) through a scene delegate; the
     system broadcast button is shown if it can't be pressed for the user; wording says "no
     internet" and "Exports (for your devices)" instead of Mac-only phrases.
+  - Parity with the Mac: Import › From Files (any video becomes a project, the Mac's "plain
+    video" path), Exports › Edit as New Project (a video sent from the Mac becomes a project),
+    Export › Include Sound off (MP4/MOV without audio; `check_format` and the sheet whitelist now
+    allow it), and a countdown before camera takes (Settings › Countdown: Off, 3, 5, 10 s; Record
+    again cancels it). Screen recordings keep iOS's own 3-second countdown.
 - **Alternatives:** keeping per-screen sessions (copies lost on Back); a QR for pairing (owner
   declined).
 - **Consequences:** Widgets, Live Activities, Control Center controls, App Intents/Shortcuts, a

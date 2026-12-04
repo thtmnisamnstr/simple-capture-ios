@@ -88,12 +88,13 @@ pub const AUDIO_BLOCK_FRAMES: u32 = 4800;
 
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 
-/// G.2: MP4 or MOV with H.264 or HEVC and AAC, or GIF. Checked before `plan()`, which would
+/// G.2: MP4 or MOV with H.264 or HEVC and AAC (or no sound, ADR-063), or GIF. Checked before `plan()`, which would
 /// quietly normalize an unsupported pair into the format's defaults.
 pub fn check_format(st: &ExportSettings) -> ScResult<()> {
     let ok = match st.format {
         Format::Mp4 | Format::Mov => {
-            matches!(st.video, VideoCodec::H264 | VideoCodec::Hevc) && st.audio == AudioCodec::Aac
+            matches!(st.video, VideoCodec::H264 | VideoCodec::Hevc)
+                && matches!(st.audio, AudioCodec::Aac | AudioCodec::None)
         }
         Format::Gif => st.video == VideoCodec::Gif && st.audio == AudioCodec::None,
         Format::Webm | Format::Webp => false,
@@ -103,7 +104,7 @@ pub fn check_format(st: &ExportSettings) -> ScResult<()> {
     } else {
         Err(ScError::msg(format!(
             "this device cannot export {:?} with {:?} video and {:?} audio; \
-             choose MP4 or MOV (H.264 or HEVC with AAC) or GIF",
+             choose MP4 or MOV (H.264 or HEVC with AAC or no sound) or GIF",
             st.format, st.video, st.audio
         )))
     }

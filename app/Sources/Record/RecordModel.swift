@@ -39,6 +39,10 @@ final class RecordModel {
     private(set) var microphoneDenied = false
     /// Frames per second of the next take (Settings; not changed on this screen).
     let fps: Int
+    /// Seconds counted down before a take starts (Settings; 0 = start at once).
+    let countdownSeconds: Int
+    /// The countdown showing now; tapping Record again cancels it.
+    private(set) var countdown: Int?
     /// The microphone choice saved as the default: changed only by the microphone button, never
     /// by a refusal.
     private var microphoneWanted: Bool
@@ -73,6 +77,7 @@ final class RecordModel {
         self.microphoneOn = d.microphone
         self.microphoneWanted = d.microphone
         self.fps = d.fps
+        self.countdownSeconds = d.countdown
     }
 
     static func modes(multiCam: Bool) -> [CameraCaptureSource.Mode] {
@@ -250,7 +255,25 @@ final class RecordModel {
     // MARK: Take
 
     func record() async {
-        guard phase == .ready, let src = source, let backend = services.backend else { return }
+        guard phase == .ready, source != nil, services.backend != nil else { return }
+        if countdown != nil {
+            countdown = nil
+            return
+        }
+        if countdownSeconds > 0 {
+            countdown = countdownSeconds
+            while let left = countdown, left > 0 {
+                try? await Task.sleep(for: .seconds(1))
+                guard countdown != nil, phase == .ready else {
+                    countdown = nil
+                    return
+                }
+                countdown = left - 1
+            }
+            countdown = nil
+            guard phase == .ready else { return }
+        }
+        guard let src = source, let backend = services.backend else { return }
         notice = nil
         warning = nil
         if let free = services.freeBytes(), free < Recorder.minimumFreeBytes {

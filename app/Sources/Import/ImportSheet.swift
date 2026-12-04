@@ -7,12 +7,15 @@ import SwiftUI
 /// presenter opens the editor), or nil when the user closes the sheet.
 struct ImportSheet: View {
     let app: AppModel
+    /// A file to import at once (Exports › Edit as New Project) instead of offering choices.
+    var fileURL: URL? = nil
     /// Called with the new project's folder, or nil when the user cancels.
     var onDone: (String?) -> Void
 
     @State private var model: ImportModel?
     @State private var screenItem: PhotosPickerItem?
     @State private var videoItem: PhotosPickerItem?
+    @State private var choosingFile = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -33,9 +36,20 @@ struct ImportSheet: View {
         // At accessibility text sizes the choices do not fit a half-height sheet.
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .interactiveDismissDisabled(model?.stage.isBusy == true)
-        .onAppear { if model == nil { model = ImportModel(app: app) } }
+        .onAppear {
+            if model == nil {
+                let m = ImportModel(app: app)
+                model = m
+                if let fileURL { m.start(fileURL: fileURL) { dir in onDone(dir) } }
+            }
+        }
         .onChange(of: screenItem) { _, item in picked(item, as: .screenRecording) }
         .onChange(of: videoItem) { _, item in picked(item, as: .video) }
+        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.movie]) { result in
+            if case .success(let url) = result {
+                model?.start(fileURL: url) { dir in onDone(dir) }
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model?.interrupt() }
         }
@@ -51,7 +65,7 @@ struct ImportSheet: View {
     @ViewBuilder private var content: some View {
         switch model?.stage ?? .choose {
         case .choose:
-            ImportChoices(screenItem: $screenItem, videoItem: $videoItem)
+            ImportChoices(screenItem: $screenItem, videoItem: $videoItem) { choosingFile = true }
         case .fetching(let fraction):
             ImportProgressView(
                 title: "Getting the clip from Photos…", fraction: fraction, onCancel: { model?.cancel() })
@@ -71,6 +85,7 @@ struct ImportSheet: View {
 private struct ImportChoices: View {
     @Binding var screenItem: PhotosPickerItem?
     @Binding var videoItem: PhotosPickerItem?
+    var chooseFile: () -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -78,7 +93,7 @@ private struct ImportChoices: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text(
-                    "Choose what to import. The clip is copied into a new project; the original stays in Photos."
+                    "Choose what to import. The clip is copied into a new project; the original stays where it is."
                 )
                 .font(.body)
                 .foregroundStyle(Color.primary.opacity(0.75))
@@ -113,6 +128,16 @@ private struct ImportChoices: View {
                     .accessibilityLabel("Video")
                     .accessibilityHint("Opens your photo library showing videos.")
                     .accessibilityIdentifier("import-choice-video")
+
+                    Button(action: chooseFile) {
+                        ImportChoiceLabel(
+                            title: "From Files", detail: "A video in the Files app, iCloud Drive or a drive.",
+                            symbol: "folder")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("From Files")
+                    .accessibilityHint("Opens the Files browser showing videos.")
+                    .accessibilityIdentifier("import-choice-files")
                 }
             }
             .padding()

@@ -18,11 +18,14 @@ final class AppRouter {
         case lab
         case exports
         case send(SendItem)
+        /// Import a video file as a new project (from Exports).
+        case importFile(path: String)
 
         var id: String {
             switch self {
             case .exports: "exports"
             case .send(let item): "send:\(item.id)"
+            case .importFile(let path): "import-file:\(path)"
             case .importer: "import"
             case .export(let dir): "export:\(dir)"
             case .settings: "settings"

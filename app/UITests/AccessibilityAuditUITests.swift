@@ -18,7 +18,8 @@ enum Audit {
         "add-yourself-cancel", "import-close", "settings-done", "export-close", "exports.done", "send-done",
         "show-code-done", "link-done",
         // A standard menu Picker's value, drawn in the system's secondary style.
-        "settings-resolution", "settings-frame-rate", "settings-cameras",
+        "settings-resolution", "settings-frame-rate", "settings-cameras", "settings-countdown",
+        "settings-source",
         // The Copy to Mac row's value: the same system LabeledContent value as the rows above,
         // which scales with Dynamic Type (checked at the largest size) but is reported as
         // "partially unsupported".
@@ -31,7 +32,7 @@ enum Audit {
     static let excusedLabels: Set<String> = [
         "Saves these settings under a name. Your last settings for each format are remembered.",
         "New recordings start with these settings. With both cameras, some devices record the front camera at 720p, and at 60 fps some record one camera at a time.",
-        "Frame rate", "Microphone", "Resolution", "Record",
+        "Frame rate", "Microphone", "Resolution", "Record", "Countdown",
         // Storage rows: a bold "Total" title and "Available", plain LabeledContent rows checked
         // at the largest text size.
         "Total", "Available",

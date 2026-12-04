@@ -78,6 +78,54 @@ final class ImportModel {
         }
     }
 
+    /// Imports a video chosen in the Files app (or handed over by another app) as a new project
+    /// (ADR-063, the Mac's "plain video → project" parity).
+    func start(fileURL: URL, onDone: @escaping (String) -> Void) {
+        guard !stage.isBusy else { return }
+        guard let client = app.client else {
+            stage = .failed(app.startupError ?? "The engine did not start.")
+            return
+        }
+        cancelled = false
+        stage = .fetching(nil)
+        UIApplication.shared.isIdleTimerDisabled = true
+        let projects = app.paths.projects
+        let tmp = app.paths.tmp.appendingPathComponent("files-import-\(UUID().uuidString)", isDirectory: true)
+        task = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                try? FileManager.default.removeItem(at: tmp)
+                UIApplication.shared.isIdleTimerDisabled = false
+            }
+            do {
+                let copy = try Self.copyIn(fileURL, to: tmp)
+                if self.cancelled { throw ImportError.cancelled }
+                let job = ImportJob(
+                    source: copy, kind: .video, backend: EngineRecordingBackend(client: client),
+                    projectsDir: projects)
+                self.job = job
+                let summary = try await job.run { phase in
+                    Task { @MainActor in self.show(phase) }
+                }
+                self.job = nil
+                self.stage = .finishing
+                onDone(summary.dir)
+            } catch {
+                self.job = nil
+                if !self.cancelled { self.stage = .failed(Self.message(for: error)) }
+            }
+        }
+    }
+
+    nonisolated static func copyIn(_ url: URL, to dir: URL) throws -> URL {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dest = dir.appendingPathComponent(url.lastPathComponent)
+        try FileManager.default.copyItem(at: url, to: dest)
+        return dest
+    }
+
     private func show(_ phase: ImportJob.Phase) {
         guard stage.isBusy, !cancelled else { return }
         switch phase {

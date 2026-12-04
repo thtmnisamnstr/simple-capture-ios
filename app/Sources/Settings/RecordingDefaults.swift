@@ -13,13 +13,18 @@ nonisolated struct RecordingDefaults: Equatable, Sendable {
         static let microphone = "recording.microphone"
         /// Int: one of `RecordingDefaults.frameRates`.
         static let fps = "recording.fps"
+        /// Int: seconds before a camera take starts, one of `countdowns` (0 = off; the Mac's
+        /// countdown, ADR-063).
+        static let countdown = "recording.countdown"
     }
 
     static let frameRates = [30, 60]
+    static let countdowns = [0, 3, 5, 10]
 
     var mode: CameraCaptureSource.Mode = .both
     var microphone = true
     var fps = 30
+    var countdown = 0
 
     static func load(from defaults: UserDefaults = .standard) -> RecordingDefaults {
         var out = RecordingDefaults()
@@ -32,6 +37,9 @@ nonisolated struct RecordingDefaults: Equatable, Sendable {
         if let fps = defaults.object(forKey: Keys.fps) as? Int, frameRates.contains(fps) {
             out.fps = fps
         }
+        if let c = defaults.object(forKey: Keys.countdown) as? Int, countdowns.contains(c) {
+            out.countdown = c
+        }
         return out
     }
 
@@ -39,6 +47,7 @@ nonisolated struct RecordingDefaults: Equatable, Sendable {
         defaults.set(mode.rawValue, forKey: Keys.mode)
         defaults.set(microphone, forKey: Keys.microphone)
         defaults.set(fps, forKey: Keys.fps)
+        defaults.set(countdown, forKey: Keys.countdown)
     }
 
     /// What the Record screen passes to `CameraCaptureSource`.

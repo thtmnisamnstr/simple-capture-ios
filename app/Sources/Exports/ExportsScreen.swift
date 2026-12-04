@@ -141,6 +141,13 @@ struct ExportsScreen: View {
         } label: {
             Label("Save to Photos", systemImage: "photo.on.rectangle")
         }
+        if !item.isGIF {
+            Button {
+                app.router.present(.importFile(path: item.url.path))
+            } label: {
+                Label("Edit as New Project", systemImage: "film.stack")
+            }
+        }
         Button(role: .destructive) {
             deleting = item
         } label: {

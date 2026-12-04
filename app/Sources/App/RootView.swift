@@ -79,6 +79,9 @@ private struct RootNavigation: View {
                 .presentationDetents([.large])
                 .presentationSizing(.form)
                 .launchStyle(app.launch)
+        case .importFile(let path):
+            ImportSheet(app: app, fileURL: URL(fileURLWithPath: path)) { router.finished(with: $0) }
+                .launchStyle(app.launch)
         case .send(let item):
             SendToDeviceSheet(app: app, item: item)
                 .presentationDetents([.large])

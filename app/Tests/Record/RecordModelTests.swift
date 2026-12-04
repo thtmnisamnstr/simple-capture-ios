@@ -29,6 +29,26 @@ import Testing
         #expect(!rig.audio.active)
     }
 
+    /// ADR-063: the Mac's countdown before a camera take; Record again cancels it.
+    @Test func aCountdownComesBeforeTheTakeAndCanBeCanceled() async throws {
+        let rig = try RecordRig()
+        rig.defaults.countdown = 3
+        let m = rig.model()
+        await m.appear()
+        #expect(m.phase == .ready)
+        #expect(m.countdownSeconds == 3)
+        let first = Task { await m.record() }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(m.countdown == 3)
+        #expect(m.phase == .ready, "nothing records during the countdown")
+        await m.record()
+        await first.value
+        #expect(m.countdown == nil)
+        #expect(m.phase == .ready, "canceled")
+        #expect(rig.backend.calls.isEmpty)
+        await m.close()
+    }
+
     @Test func deniedCameraShowsTheDeniedStateAndOpensSettings() async throws {
         let rig = try RecordRig()
         rig.camera = .denied

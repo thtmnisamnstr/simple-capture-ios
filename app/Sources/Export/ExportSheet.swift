@@ -287,6 +287,15 @@ private struct ExportForm: View {
                 if model.sizeKey == "custom" {
                     customSizeRows
                 }
+                if model.settings.format != .gif {
+                    Toggle(
+                        "Include Sound",
+                        isOn: Binding(
+                            get: { model.settings.audio != .none },
+                            set: { model.settings.audio = $0 ? .aac : .none })
+                    )
+                    .accessibilityIdentifier("export-sound")
+                }
             }
 
             Section {

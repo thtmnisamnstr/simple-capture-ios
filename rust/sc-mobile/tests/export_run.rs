@@ -398,7 +398,7 @@ fn every_format_outside_the_whitelist_is_refused_before_planning() {
                     (
                         Format::Mp4 | Format::Mov,
                         VideoCodec::H264 | VideoCodec::Hevc,
-                        AudioCodec::Aac
+                        AudioCodec::Aac | AudioCodec::None
                     ) | (Format::Gif, VideoCodec::Gif, AudioCodec::None)
                 );
                 assert_eq!(
@@ -426,7 +426,8 @@ fn every_format_outside_the_whitelist_is_refused_before_planning() {
             }
         }
     }
-    assert_eq!(allowed, 5);
+    // MP4 and MOV × H.264 and HEVC × AAC or no sound (ADR-063), and GIF.
+    assert_eq!(allowed, 9);
 }
 
 #[test]

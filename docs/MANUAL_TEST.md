@@ -437,6 +437,19 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - AD5. Library › a project › Send to Device… with a paired iPad nearby. Expected: it is sent; the iPad shows "arrived" with the project in its Library. Send a video from Exports: the iPad's notice offers Save to Photos.
 - AD6. In the Files app, On My iPhone › simple-capture: each project shows as one item; tapping it opens simple-capture.
 
+## Review fixes (ADR-063)
+
+- RF1. Start a screen recording from Control Center while an export is running in simple-capture. Expected: the export keeps going; when the recording is saved a notice offers Open / Later.
+- RF2. Library while a screen recording runs: a "Recording 0:42 · Stop…" row; after stopping, "Saving your screen recording…".
+- RF3. Copy Here a large project from a paired device, tap Back, let the screen sit. Expected: a progress notice stays at the top with Cancel; the screen does not lock; the copy finishes.
+- RF4. Show a Code › Send Code with AirDrop… to your other device. Expected: it opens Your Devices there and pairs with no typing. Copy a code on the Mac, Enter a Code › Paste on the iPhone: pairs.
+- RF5. Turn off Local Network for simple-capture in iOS Settings, open Your Devices: "can't see your other devices" with Open Settings.
+- RF6. Library: search for part of a title (accents ignored); sort by Longest, Largest, Name.
+- RF7. Touch and hold the app icon: Record Screen, Record Camera, Import, Your Devices each open the right screen.
+- RF8. Export with Include Sound off: the video has no audio track. Settings › Countdown 3 s: Record shows 3, 2, 1 before the take; tapping Record during it cancels.
+- RF9. Import › From Files a video in iCloud Drive: it becomes a project. Exports › a video › Edit as New Project: it becomes a project.
+- RF10. VoiceOver: starting, saving and exporting are announced; Exports rows read as buttons and open Quick Look.
+
 ## Captions (M10)
 
 Device: an iPhone or iPad on iOS 26 or later, debug or release build, no `SC_CAPTIONS_FAKE`.

@@ -12,6 +12,7 @@ struct SettingsScreen: View {
     @AppStorage(RecordingDefaults.Keys.mode) private var mode: CameraCaptureSource.Mode = .both
     @AppStorage(RecordingDefaults.Keys.microphone) private var microphone = true
     @AppStorage(RecordingDefaults.Keys.fps) private var fps = 30
+    @AppStorage(RecordingDefaults.Keys.countdown) private var countdown = 0
     @State private var storage = StorageModel()
     @State private var showLab = false
 
@@ -90,6 +91,15 @@ struct SettingsScreen: View {
             }
             .pickerStyle(.navigationLink)
             .accessibilityIdentifier("settings-frame-rate")
+            Picker(selection: $countdown) {
+                ForEach(RecordingDefaults.countdowns, id: \.self) { c in
+                    Text(c == 0 ? "Off" : "\(c) seconds").tag(c)
+                }
+            } label: {
+                Label("Countdown", systemImage: "timer")
+            }
+            .pickerStyle(.navigationLink)
+            .accessibilityIdentifier("settings-countdown")
             LabeledContent {
                 Text("1080p HD")
             } label: {

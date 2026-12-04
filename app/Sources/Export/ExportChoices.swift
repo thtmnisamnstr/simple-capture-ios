@@ -41,7 +41,7 @@ nonisolated enum ExportChoices {
     /// True for the settings the phone writes (G.2); everything else is refused by Rust.
     static func isAllowed(_ s: ExportSettings) -> Bool {
         switch s.format {
-        case .mp4, .mov: videoCodecs.contains(s.video) && s.audio == .aac
+        case .mp4, .mov: videoCodecs.contains(s.video) && (s.audio == .aac || s.audio == .none)
         case .gif: s.video == .gif && s.audio == .none
         case .webm, .webp: false
         }
@@ -82,7 +82,8 @@ nonisolated enum ExportChoices {
             }
         default:
             if !videoCodecs.contains(s.video) { s.video = .h264 }
-            s.audio = .aac
+            // AAC, or no sound at all (ADR-063, as on the Mac).
+            if s.audio != .none { s.audio = .aac }
             if !videoFPS.contains(s.fps) { s.fps = 30 }
             if case .custom(_, let kbps) = s.quality, kbps == nil {
                 // AVAssetWriter takes no constant-quality setting: a CRF becomes a bitrate.
