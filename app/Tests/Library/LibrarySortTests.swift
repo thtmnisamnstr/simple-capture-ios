@@ -81,3 +81,28 @@ struct SpotlightAndDropTests {
         #expect(UTType.simpleCaptureProject.conforms(to: .package))
     }
 }
+
+/// ADR-067: Recently Deleted.
+@Suite struct RecentlyDeletedTests {
+    @Test func theDeletedItemDecodesWithItsDate() throws {
+        let json = """
+            {"items":[{"dir":"/p/.recently-deleted/A.sc","title":"A","created_at":"2026-12-04T10:00:00+00:00",
+            "state":"finalized","duration_ns":1000,"edited_ns":1000,"bytes":10,"has_camera":false,
+            "modified_s":1,"deleted_at_s":1764842400}]}
+            """
+        let r = try EngineJSON.decode(DeletedProjects.self, from: json)
+        #expect(r.items.first?.summary.title == "A")
+        #expect(r.items.first?.summary.folderName == "A.sc")
+        #expect(r.items.first?.deleted_at_s == 1_764_842_400)
+    }
+
+    @Test func daysLeftCountDownFromThirty() {
+        let now = Date()
+        #expect(RecentlyDeletedScreen.remaining(now, now: now) == "30 days left")
+        #expect(
+            RecentlyDeletedScreen.remaining(now.addingTimeInterval(-29.5 * 86_400), now: now) == "1 day left")
+        #expect(
+            RecentlyDeletedScreen.remaining(now.addingTimeInterval(-31 * 86_400), now: now)
+                == "Less than a day left")
+    }
+}

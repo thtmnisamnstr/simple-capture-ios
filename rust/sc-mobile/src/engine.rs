@@ -195,6 +195,11 @@ impl Engine {
         if removed > 0 {
             tracing::info!(removed, "stale project locks removed at launch");
         }
+        let purged =
+            crate::recently_deleted::purge_old(&projects_dir, std::time::SystemTime::now());
+        if purged > 0 {
+            tracing::info!(purged, "projects deleted more than 30 days ago removed");
+        }
         let recovery = match sc_record::recovery::scan(&projects_dir, &*decoder) {
             Ok(r) => {
                 for rep in &r {
@@ -306,9 +311,34 @@ impl Engine {
                     sc_core::Error::Locked(_) => "This recording is still in progress.".to_string(),
                     e => e.to_string(),
                 })?;
-                std::fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+                // Recently Deleted, as the Mac moves a project to the Trash (ADR-067).
+                drop(_lock);
+                crate::recently_deleted::delete(
+                    &self.projects_dir(),
+                    &dir,
+                    std::time::SystemTime::now(),
+                )?;
                 self.emit("library-changed", json!({}));
                 Ok(Value::Null)
+            }
+            "library_deleted" => {
+                let root = self.projects_dir();
+                crate::recently_deleted::purge_old(&root, std::time::SystemTime::now());
+                Ok(json!({ "items": crate::recently_deleted::list(&root) }))
+            }
+            "library_restore" => {
+                let name = args
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or("missing argument \"name\"")?;
+                let dir = crate::recently_deleted::restore(&self.projects_dir(), name)?;
+                self.emit("library-changed", json!({}));
+                Ok(json!({ "dir": dir }))
+            }
+            "library_purge" => {
+                let name = args.get("name").and_then(Value::as_str);
+                let n = crate::recently_deleted::purge(&self.projects_dir(), name)?;
+                Ok(json!({ "deleted": n }))
             }
             "poster" => {
                 let dir = self.library_dir(args)?;

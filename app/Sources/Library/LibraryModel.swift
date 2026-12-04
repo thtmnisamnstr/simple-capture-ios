@@ -7,8 +7,14 @@ nonisolated protocol LibraryBackend: Sendable {
     func library() async throws -> Library
     /// `library_rename`: returns the folder after the move.
     func rename(name: String, title: String) async throws -> String
-    /// `library_trash`: deletes the folder for good.
+    /// `library_trash`: moves the folder to Recently Deleted (ADR-067).
     func trash(name: String) async throws
+    /// `library_deleted`: what is in Recently Deleted, most recently deleted first.
+    func deleted() async throws -> [DeletedProject]
+    /// `library_restore`: puts a deleted project back in the Library.
+    func restore(name: String) async throws
+    /// `library_purge`: deletes one (or, with nil, every) deleted project for good.
+    func purge(name: String?) async throws
     /// `poster`: the path of the poster PNG.
     func poster(name: String) async throws -> String
     /// `library_land`: moves a project a Mac sent into the Library (ADR-059).
@@ -19,6 +25,9 @@ extension LibraryBackend {
     func land(staged: String, name: String) async throws -> LibraryLandResult {
         throw CocoaError(.featureUnsupported)
     }
+    func deleted() async throws -> [DeletedProject] { [] }
+    func restore(name: String) async throws { throw CocoaError(.featureUnsupported) }
+    func purge(name: String?) async throws { throw CocoaError(.featureUnsupported) }
 }
 
 nonisolated struct EngineLibraryBackend: LibraryBackend {
@@ -37,6 +46,20 @@ nonisolated struct EngineLibraryBackend: LibraryBackend {
 
     func trash(name: String) async throws {
         _ = try await client.app("library_trash", argsJSON: EngineArgs.libraryTrash(name: name))
+    }
+
+    func deleted() async throws -> [DeletedProject] {
+        let data = try await client.app("library_deleted", argsJSON: EngineArgs.none)
+        return try EngineJSON.decode(DeletedProjects.self, from: data).items
+    }
+
+    func restore(name: String) async throws {
+        _ = try await client.app("library_restore", argsJSON: try EngineJSON.args(["name": name]))
+    }
+
+    func purge(name: String?) async throws {
+        let args = try name.map { try EngineJSON.args(["name": $0]) } ?? EngineArgs.none
+        _ = try await client.app("library_purge", argsJSON: args)
     }
 
     func land(staged: String, name: String) async throws -> LibraryLandResult {
@@ -290,6 +313,8 @@ final class LibraryModel {
     /// The last error, shown above the grid until the next successful action.
     var error: String?
     private(set) var busy = false
+    /// How many projects are in Recently Deleted (the Library shows a row for them).
+    private(set) var deletedCount = 0
 
     let backend: any LibraryBackend
     private var generation = 0
@@ -304,8 +329,10 @@ final class LibraryModel {
         let mine = generation
         do {
             let lib = try await backend.library()
+            let bin = (try? await backend.deleted().count) ?? 0
             guard mine == generation else { return }
             items = LibraryOrder.newestFirst(lib.items)
+            deletedCount = bin
             error = nil
         } catch {
             guard mine == generation else { return }
@@ -321,11 +348,14 @@ final class LibraryModel {
         return await run { try await self.backend.rename(name: item.folderName, title: title) }
     }
 
-    /// Deletes `item` for good (the screen asks first). Returns false when it failed.
+    /// Moves `item` to Recently Deleted (the screen asks first). Returns false when it failed.
     @discardableResult
     func delete(_ item: ProjectSummary) async -> Bool {
         let ok = await run { try await self.backend.trash(name: item.folderName) }
-        if ok { items.removeAll { $0.dir == item.dir } }
+        if ok {
+            items.removeAll { $0.dir == item.dir }
+            deletedCount += 1
+        }
         return ok
     }
 

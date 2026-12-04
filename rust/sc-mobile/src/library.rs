@@ -244,7 +244,7 @@ fn same_content(a: &Path, b: &Path) -> bool {
 }
 
 /// A free folder name in `root`: `name`, else `<stem> 2.sc`, `<stem> 3.sc`, ….
-fn free_folder_name(root: &Path, name: &str) -> String {
+pub(crate) fn free_folder_name(root: &Path, name: &str) -> String {
     if !root.join(name).exists() {
         return name.to_string();
     }

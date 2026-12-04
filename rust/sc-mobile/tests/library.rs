@@ -83,6 +83,32 @@ fn library_lists_renames_and_trashes() {
     assert!(!rig.events.named("library-changed").is_empty());
     let lib = rig.app("library", json!({})).expect("library");
     assert_eq!(lib["items"].as_array().map(Vec::len), Some(1));
+
+    // ADR-067: it waits in Recently Deleted, comes back, and goes for good when emptied.
+    let bin = rig.app("library_deleted", json!({})).expect("deleted");
+    let items = bin["items"].as_array().expect("items");
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["title"], "Weekly update");
+    assert!(items[0]["deleted_at_s"].as_u64().expect("when") > 0);
+    rig.events.clear();
+    let back = rig
+        .app(
+            "library_restore",
+            json!({ "name": "2026-12-01 10.00.00 Weekly update.sc" }),
+        )
+        .expect("restore");
+    assert_eq!(back["dir"], json!(moved));
+    assert!(moved.is_dir());
+    assert!(!rig.events.named("library-changed").is_empty());
+    rig.app(
+        "library_trash",
+        json!({ "name": "2026-12-01 10.00.00 Weekly update.sc" }),
+    )
+    .expect("trash again");
+    let n = rig.app("library_purge", json!({})).expect("purge");
+    assert_eq!(n["deleted"], 1);
+    let bin = rig.app("library_deleted", json!({})).expect("deleted");
+    assert_eq!(bin["items"].as_array().map(Vec::len), Some(0));
 }
 
 #[test]

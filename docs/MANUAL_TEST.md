@@ -501,6 +501,16 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - **PL11 Countdown:** with a fresh install, record a camera take. Expected: a 3-2-1 countdown
   (Settings › Countdown › Off turns it off).
 
+## Recently Deleted (ADR-067)
+
+- **RD1:** delete a project. Expected: the dialog says it moves to Recently Deleted for 30 days;
+  the Library ends with "Recently Deleted 1".
+- **RD2:** open Recently Deleted, swipe the project, Restore. Expected: it is back in the Library
+  and opens in the editor.
+- **RD3:** delete two projects, Delete All, confirm. Expected: the row disappears and Settings ›
+  Storage shows the space freed.
+- **RD4:** the Files app (On My iPhone › simple-capture) doesn't show deleted projects.
+
 ## Captions (M10)
 
 Device: an iPhone or iPad on iOS 26 or later, debug or release build, no `SC_CAPTIONS_FAKE`.

@@ -43,6 +43,7 @@ struct LibraryScreen: View {
                 } else {
                     grid
                 }
+                if model.deletedCount > 0 && query.isEmpty { recentlyDeletedRow }
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
@@ -117,7 +118,7 @@ struct LibraryScreen: View {
                 Button("Cancel", role: .cancel) { deleting = nil }
             } message: { _ in
                 Text(
-                    "Its recording and edits are deleted from this device. This can’t be undone. Videos you exported are kept."
+                    "It moves to Recently Deleted at the end of the Library for 30 days. Videos you exported are kept."
                 )
             }
     }
@@ -186,6 +187,28 @@ struct LibraryScreen: View {
             }
         }
         .accessibilityIdentifier("library.grid")
+    }
+
+    /// Recently Deleted (ADR-067), at the end of the Library as in Photos and Notes.
+    private var recentlyDeletedRow: some View {
+        Button {
+            router.present(.recentlyDeleted)
+        } label: {
+            HStack {
+                Label("Recently Deleted", systemImage: "trash")
+                Spacer()
+                Text("\(model.deletedCount)").foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
+            }
+            .padding(14)
+            .frame(minHeight: 44)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Recently Deleted, \(model.deletedCount)")
+        .accessibilityHint("Deleted projects you can restore for 30 days.")
+        .accessibilityIdentifier("library.recently-deleted")
     }
 
     private var emptyState: some View {

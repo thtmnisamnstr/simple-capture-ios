@@ -61,6 +61,33 @@ nonisolated struct Library: Codable, Hashable, Sendable {
     var items: [ProjectSummary]
 }
 
+/// One item of `library_deleted` (ADR-067): a project in Recently Deleted and when it went there.
+nonisolated struct DeletedProject: Decodable, Hashable, Sendable, Identifiable {
+    var summary: ProjectSummary
+    var deleted_at_s: Int64
+
+    var id: String { summary.dir }
+    var deletedAt: Date { Date(timeIntervalSince1970: TimeInterval(deleted_at_s)) }
+
+    init(summary: ProjectSummary, deleted_at_s: Int64) {
+        self.summary = summary
+        self.deleted_at_s = deleted_at_s
+    }
+
+    private enum CodingKeys: String, CodingKey { case deleted_at_s }
+
+    init(from decoder: any Decoder) throws {
+        summary = try ProjectSummary(from: decoder)
+        deleted_at_s = try decoder.container(keyedBy: CodingKeys.self).decode(
+            Int64.self, forKey: .deleted_at_s)
+    }
+}
+
+/// Reply of `library_deleted`.
+nonisolated struct DeletedProjects: Decodable, Hashable, Sendable {
+    var items: [DeletedProject]
+}
+
 /// Reply of `library_rename` (the folder moves to follow the title).
 nonisolated struct LibraryRenameResult: Codable, Hashable, Sendable {
     var dir: String

@@ -20,10 +20,13 @@ final class AppRouter {
         case send(SendItem)
         /// Import a video file as a new project (from Exports).
         case importFile(path: String)
+        /// Deleted projects kept for 30 days (ADR-067).
+        case recentlyDeleted
 
         var id: String {
             switch self {
             case .exports: "exports"
+            case .recentlyDeleted: "recently-deleted"
             case .send(let item): "send:\(item.id)"
             case .importFile(let path): "import-file:\(path)"
             case .importer: "import"

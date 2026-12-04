@@ -20,6 +20,7 @@ pub mod export_run;
 pub mod exports;
 pub mod lab;
 pub mod library;
+pub mod recently_deleted;
 pub mod sink;
 pub mod stage;
 

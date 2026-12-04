@@ -2232,3 +2232,27 @@ replaces or fills in.
   that record pass `-recording.countdown 0`. Owner decisions from the same review (phone as Mac
   remote, phone as mic or second camera, send-back replacing the original, rev-aware Handoff,
   continued-processing copies, automatic sending) are listed in STATUS "Questions for the owner".
+
+## ADR-067: Recently Deleted
+
+- **Status:** Accepted (2026-12-04). The plan is silent (D.8 Library says only "delete, with a
+  confirmation"); this follows the Mac, which moves a deleted project to the Trash.
+- **Context:** The parity review found deleting on the phone permanent (`remove_dir_all`) while
+  the Mac's Delete can be undone from the Trash. iOS has no Trash for an app's Documents, and
+  Apple's own apps (Photos, Notes, Files) keep deleted items for 30 days in Recently Deleted.
+- **Evidence:** `recently_deleted::tests` (delete, restore under a free name, 30-day purge,
+  names stay inside the folder), `library_lists_renames_and_trashes` (the actions end to end),
+  `RecentlyDeletedTests`, `LibraryUITests.testDemoAppearsThenRenameAndDelete` (delete, then
+  restore from Recently Deleted).
+- **Decision:** `library_trash` moves the project into `<projects>/.recently-deleted/` with a
+  `.deleted-at` stamp. The dot folder keeps it out of the Library, the device link, Spotlight
+  and the Files app. New actions `library_deleted`, `library_restore` and `library_purge`;
+  anything deleted more than 30 days ago is removed at launch and when the list is read. The
+  Library ends with a "Recently Deleted" row when something is there; its screen restores
+  (swipe or menu), deletes now, or deletes all, each permanent step asked first. The delete
+  confirmation now says the project moves to Recently Deleted for 30 days.
+- **Alternatives:** an Undo banner after delete (gone once dismissed; no help a day later);
+  `FileManager.trashItem` (not available for an iOS app's container).
+- **Consequences:** Deleting no longer frees space at once; Settings › Storage still counts
+  only the Library, and Delete All in Recently Deleted frees it. A project restored while a
+  project now has its folder name gets " 2".

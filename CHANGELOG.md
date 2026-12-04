@@ -21,7 +21,7 @@ connects to the internet.
 
 ### Library
 - Every project as a poster with its title, length and date, in a grid that gains columns on
-  wider screens. Rename, delete (with a confirmation), export and Add Yourself from a project's
+  wider screens. Rename, delete (to Recently Deleted for 30 days, as the Mac's Trash), export and Add Yourself from a project's
   menu; "Recovered" badges on takes saved after a crash.
 - Projects live in the app's Documents folder, visible in the Files app, so a project can be
   copied to a Mac and opened in simple-capture for Mac.

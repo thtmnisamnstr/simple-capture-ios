@@ -115,6 +115,21 @@ final class LibraryUITests: XCTestCase {
         try confirmButton(app, "Delete").tap()
         XCTAssertTrue(app.descendants(matching: .any)["library.empty"].waitForExistence(timeout: 20))
         XCTAssertFalse(renamed.exists)
+
+        // ADR-067: it waits in Recently Deleted and comes back with Restore.
+        let bin = app.buttons["library.recently-deleted"]
+        XCTAssertTrue(bin.waitForExistence(timeout: 10), "the Recently Deleted row")
+        bin.tap()
+        let deleted = app.descendants(matching: .any)["deleted.item.Morning walk"]
+        XCTAssertTrue(deleted.waitForExistence(timeout: 10), app.debugDescription)
+        deleted.swipeLeft()
+        let restore = app.buttons["Restore"]
+        XCTAssertTrue(restore.waitForExistence(timeout: 5))
+        restore.tap()
+        XCTAssertTrue(waitUntil { !deleted.exists }, "restored")
+        app.buttons["deleted.done"].tap()
+        XCTAssertTrue(renamed.waitForExistence(timeout: 20), "the restored project is back")
+        XCTAssertFalse(app.buttons["library.recently-deleted"].exists, "nothing left in Recently Deleted")
     }
 
     @MainActor

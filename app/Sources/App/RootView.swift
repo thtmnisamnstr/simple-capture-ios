@@ -109,6 +109,12 @@ private struct RootNavigation: View {
             SendToDeviceSheet(app: app, item: item)
                 .presentationDetents([.large])
                 .launchStyle(app.launch)
+        case .recentlyDeleted:
+            RecentlyDeletedScreen(backend: app.libraryBackend) {
+                EngineEventHub.shared.deliver(.libraryChanged)
+            }
+            .presentationDetents([.large])
+            .presentationSizing(.form)
         case .exports:
             ExportsScreen(app: app)
                 .presentationDetents([.large])
