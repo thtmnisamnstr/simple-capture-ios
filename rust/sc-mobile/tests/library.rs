@@ -326,15 +326,41 @@ fn a_project_from_the_mac_lands_once() {
     p.title = "Edited on the Mac".into();
     p.save(&changed).expect("save");
     let other = rig
-        .app("library_land", json!({"staged": changed, "name": name}))
+        .app(
+            "library_land",
+            json!({"staged": changed, "name": name, "device_id": "mac-1", "rev": "r-edited"}),
+        )
         .expect("land changed");
     assert_eq!(other["already"], false);
+    assert_eq!(other["fresh_id"], true);
     let other_name = other["name"].as_str().expect("name");
     assert_ne!(other_name, name);
-    assert!(other_name.ends_with(" 2.sc"), "{other_name}");
+    assert!(
+        other_name.ends_with(" Edited on the Mac.sc"),
+        "named from its date and title, as on the Mac: {other_name}"
+    );
     let copy = ProjectV1::load(&rig.projects().join(other_name)).expect("load copy");
     assert_ne!(copy.id, original_id, "a fresh id");
     assert_eq!(copy.title, "Edited on the Mac");
+    // desktop ADR-084: where it came from, so Handoff and the Mac can match it.
+    let from = &copy.extra["imported_from"];
+    assert_eq!(from["project_id"], json!(original_id));
+    assert_eq!(from["device_id"], "mac-1");
+    assert_eq!(from["rev"], "r-edited");
+
+    // The same edited copy sent again lands once.
+    let (_, resent) = stage("e");
+    let mut p = ProjectV1::load(&resent).expect("load");
+    p.title = "Edited on the Mac".into();
+    p.save(&resent).expect("save");
+    let again = rig
+        .app(
+            "library_land",
+            json!({"staged": resent, "device_id": "mac-1", "rev": "r-edited"}),
+        )
+        .expect("land resent");
+    assert_eq!(again["already"], true);
+    assert!(!resent.exists(), "the duplicate staging is removed");
 
     let (_, broken) = stage("d");
     let track = ProjectV1::load(&broken).expect("load").recording.tracks[0]

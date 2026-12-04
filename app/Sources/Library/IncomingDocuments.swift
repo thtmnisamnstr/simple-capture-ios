@@ -46,7 +46,7 @@ nonisolated struct IncomingDocuments: Sendable {
                 for junk in [".lock", ".on-mac.json"] {
                     try? fm.removeItem(at: staged.appendingPathComponent(junk))
                 }
-                let r = try await backend.land(staged: staged.path, name: url.lastPathComponent)
+                let r = try await backend.land(staged: staged.path, deviceID: nil, rev: nil)
                 try? fm.removeItem(at: stage)
                 return .project(dir: r.dir, already: r.already)
             } catch {

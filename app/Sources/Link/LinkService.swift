@@ -285,8 +285,8 @@ final class LinkService {
     var incomingRoot: URL { stagingRoot.deletingLastPathComponent() }
 
     /// Moves a project fetched from another device into the Library.
-    func landProject(staged: URL, name: String) async throws -> LibraryLandResult {
-        try await libraryBackend.land(staged: staged.path, name: name)
+    func landProject(staged: URL, deviceID: String?, rev: String?) async throws -> LibraryLandResult {
+        try await libraryBackend.land(staged: staged.path, deviceID: deviceID, rev: rev)
     }
 
     /// Remembers a device paired both ways (either side showed the code).

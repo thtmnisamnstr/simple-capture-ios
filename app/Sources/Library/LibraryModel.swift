@@ -17,12 +17,13 @@ nonisolated protocol LibraryBackend: Sendable {
     func purge(name: String?) async throws
     /// `poster`: the path of the poster PNG.
     func poster(name: String) async throws -> String
-    /// `library_land`: moves a project a Mac sent into the Library (ADR-059).
-    func land(staged: String, name: String) async throws -> LibraryLandResult
+    /// `library_land`: moves a project another device sent into the Library, by the Mac's
+    /// landing rule (ADR-059, desktop ADR-084).
+    func land(staged: String, deviceID: String?, rev: String?) async throws -> LibraryLandResult
 }
 
 extension LibraryBackend {
-    func land(staged: String, name: String) async throws -> LibraryLandResult {
+    func land(staged: String, deviceID: String?, rev: String?) async throws -> LibraryLandResult {
         throw CocoaError(.featureUnsupported)
     }
     func deleted() async throws -> [DeletedProject] { [] }
@@ -62,9 +63,9 @@ nonisolated struct EngineLibraryBackend: LibraryBackend {
         _ = try await client.app("library_purge", argsJSON: args)
     }
 
-    func land(staged: String, name: String) async throws -> LibraryLandResult {
+    func land(staged: String, deviceID: String?, rev: String?) async throws -> LibraryLandResult {
         let data = try await client.app(
-            "library_land", argsJSON: EngineArgs.libraryLand(staged: staged, name: name))
+            "library_land", argsJSON: EngineArgs.libraryLand(staged: staged, deviceID: deviceID, rev: rev))
         return try EngineJSON.decode(LibraryLandResult.self, from: data)
     }
 

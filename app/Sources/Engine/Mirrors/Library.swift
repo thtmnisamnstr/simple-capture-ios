@@ -98,6 +98,8 @@ nonisolated struct LibraryLandResult: Codable, Hashable, Sendable {
     var dir: String
     var name: String
     var already: Bool
+    /// The copy got a fresh id because the Library has another project with its id.
+    var fresh_id: Bool? = nil
 }
 
 nonisolated enum RecoveryOutcome: String, Codable, Hashable, Sendable, CaseIterable {

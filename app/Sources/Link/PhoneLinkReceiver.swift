@@ -12,10 +12,16 @@ nonisolated struct PhoneLinkReceiver: LinkReceiver {
     let projects: URL
 
     func land(kind: PushKind, name: String, staged: URL) async throws -> LandResult {
+        try await land(kind: kind, name: name, staged: staged, from: nil)
+    }
+
+    func land(kind: PushKind, name: String, staged: URL, from sender: ConnectedPeer?) async throws
+        -> LandResult
+    {
         switch kind {
         case .project:
             do {
-                let r = try await backend.land(staged: staged.path, name: name)
+                let r = try await backend.land(staged: staged.path, deviceID: sender?.deviceID, rev: nil)
                 return LandResult(name: r.name, already: r.already)
             } catch {
                 throw ReceiverError.badRequest(EngineErrorText.of(error))

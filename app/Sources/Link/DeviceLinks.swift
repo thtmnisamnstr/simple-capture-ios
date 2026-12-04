@@ -303,12 +303,13 @@ final class PeerSession {
         let part = service.incomingRoot.appendingPathComponent("from-peer/\(p.id).part", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: part, withIntermediateDirectories: true)
-            _ = try await client.pull(project: p.id, into: part) { progress in
+            let manifest = try await client.pull(project: p.id, into: part) { progress in
                 Task { @MainActor [weak self] in
                     self?.progress("Copying \u{201C}\(p.title)\u{201D}…", progress)
                 }
             }
-            let landed = try await service.landProject(staged: part, name: p.name)
+            let landed = try await service.landProject(
+                staged: part, deviceID: mac.device_id, rev: manifest.rev)
             activity = .done(
                 landed.already
                     ? "\u{201C}\(p.title)\u{201D} was already here."

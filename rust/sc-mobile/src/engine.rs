@@ -284,20 +284,41 @@ impl Engine {
                 Ok(json!({ "dir": to }))
             }
             "library_land" => {
-                let staged = args
-                    .get("staged")
-                    .and_then(Value::as_str)
-                    .ok_or("missing argument \"staged\"")?;
-                let name = args
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .ok_or("missing argument \"name\"")?;
-                let landed =
-                    crate::library::land(&self.projects_dir(), std::path::Path::new(staged), name)?;
-                if !landed.already {
+                // One landing rule with the Mac (desktop ADR-084): `imported_from`, already-here
+                // detection and folder naming all come from `sc_core::landing`.
+                let staged = std::path::PathBuf::from(
+                    args.get("staged")
+                        .and_then(Value::as_str)
+                        .ok_or("missing argument \"staged\"")?,
+                );
+                let rev = match args.get("rev").and_then(Value::as_str) {
+                    Some(r) if !r.is_empty() => r.to_string(),
+                    _ => sc_core::landing::rev(&staged)?,
+                };
+                let origin = sc_core::landing::Origin {
+                    device_id: args
+                        .get("device_id")
+                        .and_then(Value::as_str)
+                        .map(str::to_string),
+                    rev,
+                };
+                let landed = sc_core::landing::land(&staged, &self.projects_dir(), &origin)?;
+                if landed.already {
+                    let _ = std::fs::remove_dir_all(&staged);
+                } else {
                     self.emit("library-changed", json!({}));
                 }
-                serde_json::to_value(landed).map_err(|e| e.to_string())
+                let name = landed
+                    .dir
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                Ok(json!({
+                    "dir": landed.dir,
+                    "name": name,
+                    "already": landed.already,
+                    "fresh_id": landed.fresh_id,
+                }))
             }
             "library_trash" => {
                 let dir = self.library_dir(args)?;

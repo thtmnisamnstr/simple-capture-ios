@@ -30,7 +30,7 @@ The phone side of desktop ADR-074 (exports and push, both ways) and ADR-076 (eve
 with every other) uses SimpleCaptureKit at 8343675 directly (`ExportProvider`, `LinkReceiver`, `StagingInbox` through `LinkServer`); nothing was
 ported (cacb958's `app/src/about.rs` `library_share`/`share_file` and `document::import_package` are the
 Mac's share sheet and `.sc` opening, done natively on the phone (ADR-062); f924ee6's `app/src/core.rs`, `protocol.rs` and `Desktop::choose_video` changes are the Mac
-link and need nothing on the phone). `library_land` (ADR-059) is phone-only: the Mac lands pulls with `app/src/import.rs`.
+link and need nothing on the phone). `library_land` (ADR-059) calls the shared `sc_core::landing::land` (desktop ADR-084, a83bff9), the same rule the Mac's `app/src/import.rs` uses; nothing is ported.
 
 8343675 (desktop ADR-080, camera takes): ported into `rust/sc-mobile/src/editor.rs` (`Limits::for_project`,
 `take` in the editor's track list, `&Limits` everywhere), `editor_render.rs` (`set_project` before

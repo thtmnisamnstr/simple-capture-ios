@@ -16,8 +16,10 @@ nonisolated enum EngineArgs {
         try EngineJSON.args(["name": name, "title": title])
     }
 
-    static func libraryLand(staged: String, name: String) throws -> String {
-        try EngineJSON.args(["staged": staged, "name": name])
+    /// `library_land` (desktop ADR-084): `deviceID` and `rev` become `imported_from`; without a
+    /// `rev` the engine hashes the staged files.
+    static func libraryLand(staged: String, deviceID: String?, rev: String?) throws -> String {
+        try EngineJSON.args(["staged": staged, "device_id": deviceID, "rev": rev])
     }
 
     static func libraryTrash(name: String) throws -> String {
