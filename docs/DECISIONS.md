@@ -1564,7 +1564,8 @@ replaces or fills in.
 
 ## ADR-050: The iOS app icon is the desktop glyph redrawn full-bleed, with dark and tinted variants
 
-- **Status:** Accepted (layer 3, stream m8; M8.6).
+- **Status:** Accepted (layer 3, stream m8; M8.6). Dark and tinted variants later dropped at the
+  owner's request: one green icon for every appearance, as on the Mac (commit 648f690).
 - **Context:** M8.6 asks for the icon from the desktop artwork (engine/app/icons/source.png).
   That artwork is a macOS icon: a rounded green square with a transparent margin and corners.
   iOS masks the icon itself and App Store Connect rejects icons with an alpha channel. iOS 18+
