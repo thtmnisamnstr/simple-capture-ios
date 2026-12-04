@@ -158,6 +158,7 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.3 Store text and screenshots: appstore/ios metadata and check.py (no screen-recording claim); `just store-shots` writes 6.9-inch and 13-inch PNGs
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
 - [ ] M12 iCloud outbox (optional)
+- [x] SR.9 Record for This Mac, the phone as a synced microphone or camera for a Mac recording (ADR-070, ADR-071, desktop ADR-086; I3 to I5): engine pin 53c165e, `capture_v1.json` matches the engine's byte for byte; `MacCaptureSessionTests` (11), `CaptureProjectProviderTests` (2), `LinkServiceLoopbackTests` capture pull and background hold, `CaptureForMacUITests`, `testCaptureForMacAudit` pass; device checks RC1-RC11 (needs desktop D8 and D9)
 - [x] SR.8 Camera takes in the editor (ADR-065, desktop ADR-080 #31): `camera_takes_are_added_in_the_editor`, mirror fixtures, `EditorM4UITests.testRecordingCameraTakesInTheEditor` pass; device checks CT1-CT7
 - [x] SR.7 Record control, Live Activities, Handoff (ADR-064): widget extension (control + Live Activity), `simplecapture://record`, Handoff advertise/continue; `ControlRequestsTests`, `HandoffTests` pass; device checks CH1-CH6
 - [x] SR.6 Review fixes (ADR-063): never interrupt, transfers survive and cancel, AirDropped pairing codes and Paste, Send sheet with AirDrop, search and sort, Quick Actions, haptics and announcements, Quick Look Exports; 506 unit tests and the affected UI suites pass
@@ -184,6 +185,7 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 | M10 / D7 | Captions | open |
 | M11 | TestFlight and submission | open |
 | M12 / D9 | iCloud outbox (optional) | open |
+| Feature 2 | Record for This Mac on a device with the Mac (MANUAL_TEST RC1-RC11, after desktop D9) | open |
 
 ## Questions for the owner
 

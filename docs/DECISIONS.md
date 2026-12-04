@@ -2373,12 +2373,13 @@ replaces or fills in.
   `DirectoryCaptureProvider` documents the rules the phone must follow (ownership by device id,
   replays answered as before, 2 GB / 500 MB at arm). The listener stops when the app enters the
   background (D.6), which would end a Mic capture with the phone locked.
-- **Evidence:** `MacCaptureSessionTests` (9 tests: every transition from waiting to merged,
+- **Evidence:** `MacCaptureSessionTests` (11 tests, among them every transition from waiting to merged,
   replays of start, pause, resume and stop, Camera mode with its microphone, the owner taking
   over on a new connection while another Mac hears `busy`, `no_space` at 2 GB / 500 MB, the
   10-minute `mac_lost` rule with an injected clock (armed: put away; recording: stopped and
   saved; another Mac's polls do not count), a call ending the take as `interrupted:call`, a stop
-  on the phone as `user`, the audio-interruption reasons), `CaptureProjectProviderTests` (served
+  on the phone as `user`, the audio-interruption reasons, the screen-awake rule, the status
+  wording), `CaptureProjectProviderTests` (served
   but never listed, tracks first and `capture.json` last, no dot files, unfinished folders
   `not_ready`, bytes read reported, `done` marks merged, merged ones deleted after 7 days),
   `LinkServiceLoopbackTests.aMacRecordsWithThePhoneAndPullsTheCapture` (a real `LinkClient` with
@@ -2422,6 +2423,26 @@ replaces or fills in.
     background mode keeps a Mic capture alive). When the capture ends in the background, the
     usual grace (a background task, up to 25 s while a device is connected) lets the Mac pull
     before the phone says `bye{background}`.
+  - **Screen (I5).** Your Devices › a Mac (any paired Mac; the phone serves the feature, so the
+    row shows whether or not the screen reached the Mac) › Record for This Mac: switches Mic for
+    Mac and Camera for Mac (Front/Back), remembered, and Start (asks for the microphone, and the
+    camera in Camera mode). Then the spec's states: "Choose <iPhone> in the Mac's Camera or
+    Microphone menu", "Connected to <Mac>", "Ready", "● Recording 00:42 for <Mac>", "Paused",
+    "Saving…", "Sending to <Mac> 40%" (bytes read by the pull), "Done", or the failure, with how a
+    take ended when it was not the Mac's stop. Camera mode shows the preview and Dim Screen (a
+    black cover, tap to show). Stop Recording Here (asks first) ends the phone's part as `user`;
+    Finish leaves the mode (a capture under way stops first, after asking). Leaving the screen
+    while only waiting leaves the mode; a capture under way goes on. Not Yet Collected lists
+    the other captures the Mac has not merged, each deletable (asks first). The screen stays
+    awake (`ScreenAwake` holder `capture`) in the mode, except while a Mic capture records, so
+    the phone may lock. `NSMicrophoneUsageDescription` now also names recording for your Mac
+    (plan D.6's text, extended as spec §4 asks).
+  - **Debug fake.** `-scCaptureFake flow|recording` (debug builds; the existing `-sc…` launch
+    argument style rather than the spec's `-capture-fake`) opens the screen for "Test Mac" with
+    `CaptureFakeMac`, which calls the session as the link server would and reads the finished
+    capture through `CaptureProjectProvider` as a pull would. `CaptureForMacUITests` follows it
+    from waiting to done; `AccessibilityAuditUITests.testCaptureForMacAudit` audits the setup
+    and recording states.
 - **Alternatives:** Making `MacCaptureSession` itself conform to the Sendable `CaptureProvider`
   (an isolated conformance; the adapter keeps the main-actor state simple). A capture index file
   for all folders (a record per folder survives a crash with its files). Accepting any paired

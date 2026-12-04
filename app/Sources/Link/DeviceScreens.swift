@@ -96,6 +96,7 @@ struct PeerScreen: View {
 
     var body: some View {
         List {
+            if mac.isMac { captureSection }
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .accessibilityIdentifier("peer-error")
@@ -183,6 +184,37 @@ struct PeerScreen: View {
             }
         }
         .accessibilityIdentifier("peer-screen")
+    }
+
+    /// Record for This Mac (ADR-071): the phone serves the capture, so it works whether or not
+    /// this screen reached the Mac.
+    private var captureSection: some View {
+        let capture = links.service.capture
+        return Section {
+            NavigationLink {
+                CaptureForMacScreen(capture: capture, macName: mac.mac_name, macID: mac.device_id)
+            } label: {
+                Label {
+                    VStack(alignment: .leading) {
+                        Text("Record for This Mac")
+                        Text(
+                            capture.roles != nil
+                                ? CaptureForMacScreen.statusText(
+                                    state: capture.state, device: LinkDeviceDescription.name(),
+                                    mac: capture.macName ?? mac.mac_name, elapsedNs: 0,
+                                    sending: capture.sending,
+                                    merged: capture.merged, failure: capture.failure)
+                                : "Use this \(UIDevice.current.model)'s microphone or camera in a recording on \(mac.mac_name)."
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(Color(uiColor: .label).opacity(0.72))
+                    }
+                } icon: {
+                    Image(systemName: "mic.and.signal.meter")
+                }
+            }
+            .accessibilityIdentifier("peer-capture")
+        }
     }
 
     private var projectChoices: () async -> [(URL, String)] {

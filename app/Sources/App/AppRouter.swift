@@ -22,6 +22,8 @@ final class AppRouter {
         case importFile(path: String)
         /// Deleted projects kept for 30 days (ADR-067).
         case recentlyDeleted
+        /// `-scCaptureFake`: Record for This Mac with a scripted Mac (debug builds, ADR-071).
+        case captureFake(script: String)
 
         var id: String {
             switch self {
@@ -34,6 +36,7 @@ final class AppRouter {
             case .settings: "settings"
             case .link: "link"
             case .lab: "lab"
+            case .captureFake(let script): "capture-fake:\(script)"
             }
         }
     }

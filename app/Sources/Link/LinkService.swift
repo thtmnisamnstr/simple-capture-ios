@@ -98,7 +98,7 @@ final class LinkService {
     /// "Record for this Mac" (ADR-071).
     let capture: MacCaptureSession
     /// What the server serves: the Library and the finished captures.
-    private let projects: CaptureProjectProvider
+    let projects: CaptureProjectProvider
     /// A capture is under way: entering the background does not stop the listener.
     private(set) var holdForCapture = false
     /// The app is in the background (the listener may still run for a capture).

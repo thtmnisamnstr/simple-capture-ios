@@ -532,6 +532,38 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - **RM5:** quit the Mac app. Expected: "Can't reach …", and it reconnects when the app opens.
 - **RM6:** Notes: type, leave, come back. Expected: the text is still there; the Mac never sees it.
 
+## Record for This Mac (ADR-071, desktop ADR-086)
+
+Needs the Mac app with desktop D8 and D9 (choosing the phone in the Camera and Microphone menus).
+
+- **RC1:** on the phone, Your Devices › your Mac › Record for This Mac, Mic for Mac on, Start.
+  Expected: the Mac's Microphone menu lists "<iPhone> (simple-capture)"; the phone reads "Choose
+  <iPhone> in the Mac's Camera or Microphone menu", then "Connected to <Mac>" once it is chosen.
+- **RC2:** press Record on the Mac. Expected: "Ready" during the countdown, then "● Recording 00:01
+  for <Mac>" ticking with the Mac's timer; Pause and Resume on the Mac show "Paused" and back.
+- **RC3:** lock the phone for a minute while recording, unlock, then Stop on the Mac. Expected:
+  recording went on while locked; "Sending to <Mac> NN%", then "Done"; the Mac's editor has the
+  phone's sound in step with the screen (clap on camera: within a frame).
+- **RC4:** Camera for Mac, Back. Expected: a preview to frame with; Dim Screen darkens it and a
+  tap brings it back; the recording's camera is the phone's, following cuts; the phone's own
+  sound is in the project but muted.
+- **RC5:** while recording in Camera mode, go to the Home Screen. Expected: the phone's part ends
+  ("The camera stopped when simple-capture left the screen"); the Mac still merges what was
+  recorded.
+- **RC6:** while recording in Mic mode, receive a phone call. Expected: "A call stopped the
+  recording", and what was recorded before the call merges.
+- **RC7:** while recording, turn Wi-Fi off on the Mac for a minute, then on. Expected: the Mac's
+  chip turns amber and back; the phone keeps recording; the merge is in step.
+- **RC8:** quit the Mac app while recording and leave it closed for 10 minutes. Expected: the
+  phone stops ("There was no word from the Mac for 10 minutes…") and lists the recording under
+  Not Yet Collected; the Mac collects it when it opens again.
+- **RC9:** with a second Mac, choose the same phone while the first records. Expected: the second
+  Mac is refused; the first carries on.
+- **RC10:** Not Yet Collected: delete a recording. Expected: it asks first, then it is gone.
+  A collected recording disappears from the phone 7 days after the Mac took it.
+- **RC11:** a 60-minute Mic recording with the phone locked. Expected: no drift at the end (clap
+  in step within a frame); it collects in reasonable time.
+
 ## Captions (M10)
 
 Device: an iPhone or iPad on iOS 26 or later, debug or release build, no `SC_CAPTIONS_FAKE`.

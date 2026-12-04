@@ -77,6 +77,9 @@ final class AppModel {
         screenRecordings?.start()
         if launch.demo { await ensureDemo() }
         await route(to: launch.screen)
+        #if DEBUG
+            if let script = launch.captureFake, link != nil { router.present(.captureFake(script: script)) }
+        #endif
     }
 
     /// The Library's engine calls. Without an engine (startup failed) every call fails.

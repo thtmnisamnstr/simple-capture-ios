@@ -48,6 +48,8 @@ enum Audit {
         "Copying is off on this iPhone.", "Copying is off on this iPad.",
         // A system ShareLink row title in a Form (the same standard row label as above).
         "AirDrop, Messages and More…", "Turn On Your Devices",
+        // Record for This Mac's role switches: standard Toggle row titles, like the rows above.
+        "Mic for Mac", "Camera for Mac",
     ]
 
     /// Bars whose text stops growing at a capped size and shows the Large Content Viewer
@@ -204,6 +206,21 @@ final class AccessibilityAuditUITests: XCTestCase {
         XCTAssertTrue(
             app.descendants(matching: .any)["settings-cameras"].firstMatch.waitForExistence(timeout: 60))
         try Audit.run(app, "Settings")
+    }
+
+    /// Record for This Mac (ADR-071) before it starts and while the scripted Mac records.
+    @MainActor
+    func testCaptureForMacAudit() throws {
+        let app = launch(["-scCaptureFake", "recording"])
+        XCTAssertTrue(app.buttons["capture-start"].waitForExistence(timeout: 60))
+        try Audit.run(app, "Record for This Mac")
+        app.buttons["capture-start"].tap()
+        let status = app.descendants(matching: .any)["capture-status"].firstMatch
+        let recording = NSPredicate(format: "label BEGINSWITH 'Recording'")
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [expectation(for: recording, evaluatedWith: status)], timeout: 30),
+            .completed)
+        try Audit.run(app, "Record for This Mac (recording)")
     }
 
     @MainActor

@@ -125,6 +125,16 @@ private struct RootNavigation: View {
                 .presentationDetents([.large])
                 .presentationSizing(.form)
                 .launchStyle(app.launch)
+        case .captureFake(let script):
+            #if DEBUG
+                if let link = app.link {
+                    CaptureFakeSheet(link: link, script: CaptureFakeMac.Script(rawValue: script) ?? .flow)
+                        .presentationDetents([.large])
+                        .launchStyle(app.launch)
+                }
+            #else
+                EmptyView()
+            #endif
         case .lab:
             #if DEBUG
                 LabScreen(app: app)

@@ -47,6 +47,8 @@ struct MacCaptureSessionTests {
         }
         let audio = FakeAudioSession()
         var session: MacCaptureSession!
+        /// What the session asked of the screen's idle timer, in order.
+        var awake: [Bool] = []
 
         init() throws {
             root = try LinkFixtures.tempDir("captures")
@@ -57,7 +59,8 @@ struct MacCaptureSessionTests {
                     thermalState: { .nominal }, freeBytes: { [freeBox] _ in freeBox.value },
                     checkIntervalMs: 50),
                 device: CaptureDevice(name: "Test iPhone", model: "iPhone17,1", id: "phone-1"),
-                now: { [unowned self] in self.now }, macLostAfter: 600, watchdogEvery: .seconds(3600))
+                now: { [unowned self] in self.now }, macLostAfter: 600, watchdogEvery: .seconds(3600),
+                setScreenAwake: { [unowned self] in self.awake.append($0) })
             session = MacCaptureSession(store: CaptureStore(root: root), environment: env)
         }
 
@@ -220,7 +223,8 @@ struct MacCaptureSessionTests {
                     session: Self.s1, project: "cap-\(Self.s1)", macProjectID: "p-1", state: .finished,
                     bytes: result.totalBytes, merged: false)
             ])
-        #expect(session.uncollected.map(\.session) == [Self.s1])
+        #expect(
+            session.uncollected.isEmpty, "the finished capture on screen is shown by the status, not listed")
 
         session.sendingProgress(Self.s1, 0.4)
         #expect(session.sending == 0.4)
@@ -401,6 +405,53 @@ struct MacCaptureSessionTests {
         await w.session.stopFromPhone()
         #expect(w.session.state == .finished && w.session.ended == CaptureEnded.user)
         #expect(try w.manifest(Self.s1).ended == CaptureEnded.user)
+    }
+
+    @Test func theScreenStaysAwakeUntilAMicCaptureRecordsAndCapturesCanBeDeleted() async throws {
+        let w = try World()
+        defer { w.remove() }
+        await w.session.enter(CaptureOfferRoles(mic: true, camera: nil), macID: nil, macName: "Mac A")
+        #expect(w.awake.last == true, "waiting: the Mac must find the phone")
+        _ = try await w.arm()
+        #expect(w.awake.last == true, "armed: the Mac's countdown")
+        try w.sync()
+        _ = try w.session.start(
+            CapStartRequest(id: 3, session: Self.s1, startMacNs: Self.macNow()), from: Self.macA)
+        #expect(w.awake.last == false, "a Mic capture may lock the phone once it records")
+        try await Task.sleep(for: .milliseconds(300))
+        _ = try await w.stop()
+        #expect(w.awake.last == true)
+        #expect(w.session.uncollected.isEmpty, "the capture on screen is not listed twice")
+        w.session.delete(Self.s1)
+        #expect(w.session.captures.isEmpty)
+        await w.session.leave()
+        #expect(w.awake.last == false)
+
+        await w.session.enter(CaptureOfferRoles(mic: false, camera: .front), macID: nil, macName: "Mac A")
+        try await w.record(Self.s2, camera: .front)
+        #expect(w.awake.last == true, "Camera mode keeps the screen on while recording")
+        _ = try await w.stop(Self.s2)
+        await w.session.leave()
+    }
+
+    @Test func statusWording() {
+        func text(_ state: CaptureState, sending: Double? = nil, merged: Bool = false) -> String {
+            CaptureForMacScreen.statusText(
+                state: state, device: "iPhone", mac: "Mac A", elapsedNs: 42_000_000_000, sending: sending,
+                merged: merged, failure: nil)
+        }
+        #expect(text(.waiting) == "Choose iPhone in the Mac's Camera or Microphone menu")
+        #expect(text(.connected) == "Connected to Mac A")
+        #expect(text(.armed) == "Ready")
+        #expect(text(.recording) == "● Recording 00:42 for Mac A")
+        #expect(text(.paused) == "Paused")
+        #expect(text(.finished, sending: 0.4) == "Sending to Mac A 40%")
+        #expect(text(.finished, sending: 0.4, merged: true) == "Done")
+        #expect(CaptureForMacScreen.clock(3_723_000_000_000) == "1:02:03")
+        #expect(
+            CaptureForMacScreen.spokenStatus(
+                state: .recording, text: "", mac: "Mac A", elapsedNs: 42_000_000_000)
+                == "Recording 42 seconds for Mac A")
     }
 
     @Test func audioInterruptionReasons() {

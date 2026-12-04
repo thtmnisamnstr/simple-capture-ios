@@ -36,6 +36,8 @@ struct MacCaptureEnvironment {
     var macLostAfter: TimeInterval = 600
     /// How often the `mac_lost` timer looks.
     var watchdogEvery: Duration = .seconds(10)
+    /// Keeps the screen awake (`ScreenAwake` holder `capture`).
+    var setScreenAwake: (Bool) -> Void = { ScreenAwake.shared.set("capture", $0) }
 
     /// The cameras and microphone on a device; synthetic sources and no audio session in the
     /// simulator (and with `-scSyntheticCamera 1`).
@@ -167,7 +169,7 @@ final class MacCaptureSession {
 
     /// Captures the Mac has not collected, other than the one in progress.
     var uncollected: [CaptureRecord] {
-        captures.filter { !$0.merged && !(holdsListener && $0.session == session) }
+        captures.filter { !$0.merged && !((holdsListener || state == .finished) && $0.session == session) }
     }
 
     private static let live: Set<CaptureState> = [.armed, .recording, .paused, .finishing]
@@ -615,7 +617,16 @@ final class MacCaptureSession {
     }
 
     private func changed() {
+        env.setScreenAwake(wantsScreenAwake)
         onChange?()
+    }
+
+    /// In the mode the screen stays awake, so the Mac can find the phone and Camera mode keeps
+    /// its camera; a Mic capture lets the phone lock once it records (it goes on in the
+    /// background).
+    var wantsScreenAwake: Bool {
+        guard let roles else { return false }
+        return roles.camera != nil || ![.recording, .paused, .finishing].contains(state)
     }
 
     private func beginAudio() {

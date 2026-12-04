@@ -23,6 +23,8 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
     var fresh = false
     /// `-scTool camera`: the editor opens with that tool's panel (screenshots of the panels).
     var tool: String?
+    /// `-scCaptureFake flow|recording`: Record for This Mac opens with a scripted Mac (ADR-071).
+    var captureFake: String?
 
     static func parse(_ args: [String]) -> LaunchArguments {
         var out = LaunchArguments()
@@ -43,6 +45,7 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
             out.labItem = value("-scLab")
             out.fresh = value("-scFresh") == "1"
             out.tool = value("-scTool")
+            out.captureFake = value("-scCaptureFake")
         #endif
         return out
     }
