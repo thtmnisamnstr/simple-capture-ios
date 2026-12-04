@@ -392,7 +392,7 @@ final class ExportSheetModel {
         case .failure(.cancelled):
             removeOutput()
             phase = .choosing
-            notice = "Export canceled."
+            notice = "Export cancelled."
         case .failure(let e):
             removeOutput()
             phase = .failed("Export failed: \(e.message)")

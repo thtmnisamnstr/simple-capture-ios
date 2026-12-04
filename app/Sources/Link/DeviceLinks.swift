@@ -274,7 +274,7 @@ final class PeerSession {
         guard isBusy else { return }
         canceled = true
         await client.close(reason: .user)
-        activity = .failed("Canceled.")
+        activity = .failed("Cancelled.")
     }
     private(set) var loaded = false
 
@@ -314,7 +314,7 @@ final class PeerSession {
                     ? "\u{201C}\(p.title)\u{201D} was already here."
                     : "\u{201C}\(p.title)\u{201D} is in your Library.")
         } catch {
-            activity = .failed(canceled ? "Canceled." : PeerSession.describe(error))
+            activity = .failed(canceled ? "Cancelled." : PeerSession.describe(error))
         }
     }
 

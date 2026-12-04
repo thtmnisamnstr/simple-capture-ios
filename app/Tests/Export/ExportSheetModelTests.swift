@@ -466,7 +466,7 @@ struct ExportSheetModelTests {
         #expect(w.cancelled)
         w.completion(.failure(.cancelled))
         #expect(await until { model.phase == .choosing })
-        #expect(model.notice == "Export canceled.")
+        #expect(model.notice == "Export cancelled.")
     }
 
     @Test func sceneResignStopsPullingAndActiveResumes() async throws {
