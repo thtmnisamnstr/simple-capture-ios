@@ -63,7 +63,7 @@ pub fn list(root: &Path) -> Vec<DeletedProject> {
             summary,
         })
         .collect();
-    out.sort_by(|a, b| b.deleted_at_s.cmp(&a.deleted_at_s));
+    out.sort_by_key(|d| std::cmp::Reverse(d.deleted_at_s));
     out
 }
 
