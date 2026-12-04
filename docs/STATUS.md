@@ -38,7 +38,7 @@ the `sc-companion link` helper with its Rust wrapper), D5.1-D5.3, D7.1, the D7.2
 exports and push both ways (#24, ADR-074) and D6 (#25, ADR-075: the helper bundled, and the Mac
 Library's "Copy with iPhone or iPad…" and "Send to iPhone or iPad…"; D6.4's wording waits on #17;
 the desktop STATUS carries "RELEASE HOLD: device link in progress" until Gate D6). The iOS engine
-pin is desktop main cacb958. **D2.1 #17 waits for your approval of the SPEC wording (★ Gate
+pin is desktop main 9cd4e70. **D2.1 #17 waits for your approval of the SPEC wording (★ Gate
 D2).** Not started: D7.3 (captions in the Mac editor), D8, D9.
 
 **Copy to and from the Mac (2026-12-03, ADR-059):** the phone serves its Exports (Export →
@@ -199,10 +199,11 @@ Export (1.65×) and Decode (677 fps) all still PASS.
    copying, a Share extension ("Edit in simple-capture" from Photos), and Handoff "Continue on
    Mac". Widgets/Live Activities/Control need a widget extension target and a new bundle ID; the
    Share extension needs an App Group on a new App ID; Handoff uses Apple's transport.
-8. **Mac keeps sharing while the app is open:** today the Mac accepts copies only while its Your
-   Devices sheet is open with the switch on (ADR-076, trap 29), so "Send to Device" from the
-   phone finds the Mac only then. Allow a remembered "Let other devices copy with this Mac while
-   simple-capture is open"?
+8. **Mac keeps sharing while the app is open:** the Mac accepts copies only while its Your Devices
+   sheet is open with the switch on (ADR-076, trap 29), so "Send to Device" from the phone finds
+   the Mac only then. Desktop #28 (ADR-078) added a remembered "Keep sharing while simple-capture
+   is open" checkbox, off by default. Should it be on by default (the Local Network prompt would
+   then appear the first time the Mac app opens)?
 
 ## Blocked
 
