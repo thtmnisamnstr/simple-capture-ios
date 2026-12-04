@@ -16,7 +16,8 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
     case undo, redo
     case cut, copy, paste, duplicate, selectAll
     case playPause, shuttleBack, shuttleStop, shuttleForward
-    case frameBack, frameForward, secondBack, secondForward, previousCut, nextCut, start, end
+    case frameBack, frameForward, secondBack, secondForward, previousCut, nextCut, previousMarker, nextMarker
+    case start, end
     case split, delete, markIn, markOut, clear
     case addText, addBlur
     case zoomIn, zoomOut, snapping
@@ -43,6 +44,8 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
         case .secondForward: "Forward One Second"
         case .previousCut: "Previous Cut"
         case .nextCut: "Next Cut"
+        case .previousMarker: "Previous Marker"
+        case .nextMarker: "Next Marker"
         case .start: "Go to Start"
         case .end: "Go to End"
         case .split: "Split at Playhead"
@@ -75,6 +78,8 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
         case .frameForward, .secondForward: .rightArrow
         case .previousCut: .upArrow
         case .nextCut: .downArrow
+        case .previousMarker: ";"
+        case .nextMarker: "'"
         case .start: .home
         case .end: .end
         case .split: "s"
@@ -355,6 +360,8 @@ struct EditorKeyTarget {
             case .end:
                 m.stopShuttle()
                 m.seek(m.durationNs, done: true)
+            case .previousMarker: m.jumpMarker(-1)
+            case .nextMarker: m.jumpMarker(1)
             case .split: await m.split()
             case .delete: await m.deleteKey()
             case .markIn: m.markIn()
@@ -414,6 +421,8 @@ struct EditorCommands: Commands {
             item(.secondForward)
             item(.previousCut)
             item(.nextCut)
+            item(.previousMarker)
+            item(.nextMarker)
             item(.start)
             item(.end)
         }

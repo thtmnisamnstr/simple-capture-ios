@@ -128,6 +128,26 @@ struct TimelineRenderer {
                 ])
             s.draw(at: CGPoint(x: x + 4, y: max(0, h - 6 - s.size().height)))
         }
+        drawMarkerFlags(ctx, height: h)
+    }
+
+    /// Recording markers as small flags standing on the ruler's baseline (desktop Timeline.svelte).
+    private func drawMarkerFlags(_ ctx: CGContext, height h: Double) {
+        for m in scene.model.markers {
+            let x = viewport.viewX(m.tlNs)
+            guard x > viewport.trackX - 10, x < viewport.trackX + viewport.trackWidth + 10 else { continue }
+            UIColor.systemYellow.setFill()
+            ctx.fill(CGRect(x: x - 0.75, y: 2, width: 1.5, height: h - 3))
+            let flag = UIBezierPath()
+            flag.move(to: CGPoint(x: x, y: 2))
+            flag.addLine(to: CGPoint(x: x + 8, y: 5))
+            flag.addLine(to: CGPoint(x: x, y: 8))
+            flag.close()
+            flag.fill()
+            UIColor.black.withAlphaComponent(0.35).setStroke()
+            flag.lineWidth = 0.5
+            flag.stroke()
+        }
     }
 
     // MARK: Items

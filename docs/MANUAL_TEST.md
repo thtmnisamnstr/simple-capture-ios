@@ -511,6 +511,14 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
   Storage shows the space freed.
 - **RD4:** the Files app (On My iPhone › simple-capture) doesn't show deleted projects.
 
+## Markers (ADR-068, desktop ADR-085)
+
+- **MK1:** on the Mac, record with two Mark presses (⌥⇧M); copy the project to the iPad. Expected:
+  two yellow flags on the ruler; `'` and `;` on a keyboard jump to them; VoiceOver's playhead
+  offers Next Marker and Previous Marker.
+- **MK2:** cut out the part with the first marker. Expected: its flag goes; the other moves with
+  the edit.
+
 ## Captions (M10)
 
 Device: an iPhone or iPad on iOS 26 or later, debug or release build, no `SC_CAPTIONS_FAKE`.

@@ -268,6 +268,7 @@
   "first_frame_ms": 40,
   "fps": 30,
   "frames_presented": 12,
+  "markers": [],
   "playhead_tl_ns": 1000000000,
   "playing": false,
   "project_dir": "/var/mobile/Containers/Data/Application/APP/Documents/2026-12-01 10.00.00 Synthetic.sc",

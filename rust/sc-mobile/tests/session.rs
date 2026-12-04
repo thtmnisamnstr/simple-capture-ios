@@ -797,3 +797,40 @@ fn camera_takes_are_added_in_the_editor() {
     );
     call(&s, "close", json!({})).expect("close");
 }
+
+/// Desktop ADR-085: the recording's markers come with the editor state, placed on the edited
+/// timeline (a marker in a cut-out part is not shown).
+#[test]
+fn markers_show_where_they_are_on_the_timeline() {
+    let rig = Rig::new("markers");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let mut p = ProjectV1::load(&dir).expect("load");
+    p.recording.markers = serde_json::from_value(json!([
+        {"id": "m1", "t_rec_ns": 500_000_000, "label": "Intro"},
+        {"id": "m2", "t_rec_ns": 2_500_000_000i64}
+    ]))
+    .expect("markers");
+    p.save(&dir).expect("save");
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    let st = state(&s);
+    let m = st["markers"].as_array().expect("markers");
+    assert_eq!(m.len(), 2, "{st}");
+    assert_eq!(m[0]["id"], "m1");
+    assert_eq!(m[0]["tl_ns"], 500_000_000);
+    assert_eq!(m[0]["label"], "Intro");
+    let r = call(
+        &s,
+        "edit",
+        json!({"op": {"op": "delete_range", "a_tl_ns": 0, "b_tl_ns": 1_000_000_000i64}}),
+    )
+    .expect("delete");
+    let m = r["markers"].as_array().expect("markers after the edit");
+    assert_eq!(m.len(), 1, "the cut-out marker is gone: {r}");
+    assert_eq!(m[0]["id"], "m2");
+    assert_eq!(m[0]["tl_ns"], 1_500_000_000i64);
+    call(&s, "close", json!({})).expect("close");
+}

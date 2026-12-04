@@ -125,6 +125,27 @@ final class TimelinePlayheadElement: UIAccessibilityElement {
         let x = container.viewport.viewX(t)
         accessibilityFrameInContainerSpace = CGRect(
             x: x - 22, y: 0, width: 44, height: max(44, container.geometry.rulerHeight))
+        // Recording markers (desktop ADR-085): jump to the previous or next one.
+        if !model.markers.isEmpty {
+            accessibilityCustomActions = [
+                UIAccessibilityCustomAction(name: "Previous Marker") { [weak self] _ in
+                    self?.jump(-1) ?? false
+                },
+                UIAccessibilityCustomAction(name: "Next Marker") { [weak self] _ in self?.jump(1) ?? false },
+            ]
+        }
+    }
+
+    private func jump(_ dir: Int) -> Bool {
+        guard let timeline else { return false }
+        let times = timeline.model.markers.map(\.tlNs)
+        guard
+            let t = EditorModel.markerJump(times, from: timeline.shownPlayhead, dir: dir, eps: 16_000_000)
+        else { return false }
+        timeline.actions.seek(t, true)
+        let label = timeline.model.markers.first { $0.tlNs == t }?.spoken ?? "Marker"
+        accessibilityValue = "\(label), \(TimelineMath.formatTime(t))"
+        return true
     }
 
     private func step(_ sign: Int64) {

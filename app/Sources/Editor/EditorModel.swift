@@ -188,6 +188,7 @@ final class EditorModel {
     private func apply(state st: EditorState) {
         state = st
         doc = st.doc
+        markers = st.markers ?? []
         revision = st.revision
         canUndo = st.can_undo
         canRedo = st.can_redo
@@ -272,6 +273,7 @@ final class EditorModel {
                 doc = d
                 selection = EditorEdits.prune(selection, doc: d)
             }
+            if let m = u.markers { markers = m }
             if let x = u.can_undo { canUndo = x }
             if let x = u.can_redo { canRedo = x }
         }
@@ -286,6 +288,23 @@ final class EditorModel {
             return
         }
         timelineBase = EditorTimelineMapping.timeline(doc: doc, tracks: state?.tracks ?? [], media: media)
+        timelineBase.markers = markers.map { TimelineMarkerFlag(tlNs: $0.tl_ns, label: $0.label) }
+    }
+
+    /// Recording markers on the timeline, oldest first (desktop ADR-085).
+    private(set) var markers: [TimelineMarkerItem] = []
+
+    /// `;` and `'` (desktop `jumpMarker`): the previous or next marker from the playhead, more than
+    /// half a frame away.
+    func jumpMarker(_ dir: Int) {
+        let eps = Int64(500_000_000 / max(state?.fps ?? 30, 1))
+        if let t = Self.markerJump(markers.map(\.tl_ns), from: playheadNs, dir: dir, eps: eps) {
+            seek(t, done: true)
+        }
+    }
+
+    nonisolated static func markerJump(_ times: [Int64], from t: Int64, dir: Int, eps: Int64) -> Int64? {
+        dir > 0 ? times.first { $0 > t + eps } : times.last { $0 < t - eps }
     }
 
     /// The camera takes' camera track ids (desktop ADR-080: a take's camera track is its id).

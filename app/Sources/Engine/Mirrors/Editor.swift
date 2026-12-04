@@ -309,6 +309,8 @@ nonisolated struct EditorState: Codable, Hashable, Sendable {
     var tracks: [EditorTrack]
     var segments: [EditorSegment]
     var doc: Doc
+    /// The recording's markers on the edited timeline (desktop ADR-085).
+    var markers: [TimelineMarkerItem]? = nil
     var revision: Int64
     var can_undo: Bool
     var can_redo: Bool
@@ -324,6 +326,7 @@ nonisolated struct EditorState: Codable, Hashable, Sendable {
 /// answers `{clipboard_ns}` alone.
 nonisolated struct DocUpdate: Codable, Hashable, Sendable {
     var doc: Doc? = nil
+    var markers: [TimelineMarkerItem]? = nil
     var revision: Int64? = nil
     var can_undo: Bool? = nil
     var can_redo: Bool? = nil
@@ -332,6 +335,13 @@ nonisolated struct DocUpdate: Codable, Hashable, Sendable {
 }
 
 /// Reply of `play` and `pause`.
+/// A recording marker where it shows on the timeline (`sc_core::edit::TimelineMarker`).
+nonisolated struct TimelineMarkerItem: Codable, Hashable, Sendable {
+    var id: String
+    var tl_ns: Int64
+    var label: String? = nil
+}
+
 nonisolated struct PlayState: Codable, Hashable, Sendable {
     var playhead_tl_ns: Int64
     var playing: Bool

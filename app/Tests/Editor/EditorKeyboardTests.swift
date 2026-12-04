@@ -15,9 +15,21 @@ private let NS: Int64 = 1_000_000_000
         let desktop = [
             "Space", "J", "K", "L", "←", "→", "⇧←", "⇧→", "↑", "↓", "S", "I", "O", "Delete", "T", "B", "N",
             "Esc", "Home", "End", "⌘Z", "⇧⌘Z", "⌘C", "⌘X", "⌘V", "⌘D", "⌘A", "⌘E", "⌘=", "⌘-",
+            // Recording markers (desktop ADR-085).
+            ";", "'",
         ]
         for key in desktop { #expect(bound.contains(key), "\(key) is not bound") }
         #expect(bound.count == desktop.count)
+    }
+
+    /// Desktop `markerJump`: the next marker more than `eps` after the playhead, or the previous
+    /// one more than `eps` before it.
+    @Test func markerJumpSkipsTheMarkerUnderThePlayhead() {
+        let m: [Int64] = [1 * NS, 3 * NS, 5 * NS]
+        #expect(EditorModel.markerJump(m, from: 3 * NS, dir: 1, eps: 10) == 5 * NS)
+        #expect(EditorModel.markerJump(m, from: 3 * NS + 5, dir: -1, eps: 10) == 1 * NS)
+        #expect(EditorModel.markerJump(m, from: 6 * NS, dir: 1, eps: 10) == nil)
+        #expect(EditorModel.markerJump([], from: 0, dir: -1, eps: 10) == nil)
     }
 
     @Test func onlyTheStandardEditKeysPassToATextField() {

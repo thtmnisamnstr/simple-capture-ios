@@ -21,6 +21,8 @@ nonisolated struct TimelineModel: Equatable, Sendable {
     var takeThumbs: [String: TimelineThumbs] = [:]
     /// Timeline positions of camera keyframes.
     var cameraKeyMarks: [Int64] = []
+    /// Recording markers, drawn as flags on the ruler (desktop ADR-085).
+    var markers: [TimelineMarkerFlag] = []
     /// Shaded spans, such as the silences the Remove Silences panel found.
     var marks: [TimelineRange] = []
     /// A selected time range, if any.
@@ -49,6 +51,14 @@ nonisolated struct TimelineModel: Equatable, Sendable {
         if let take { return takeThumbs[take] }
         return kind == .cameraClip ? cameraThumbs : thumbs
     }
+}
+
+nonisolated struct TimelineMarkerFlag: Hashable, Sendable {
+    var tlNs: Int64
+    var label: String?
+
+    /// What VoiceOver and the Mac's tooltip say.
+    var spoken: String { label.map { "Marker: \($0)" } ?? "Marker" }
 }
 
 nonisolated struct TimelineRange: Hashable, Sendable {

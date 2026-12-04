@@ -347,6 +347,7 @@ impl Engine {
                     "id": g.id, "start_rec_ns": g.start_rec_ns, "end_rec_ns": g.end_rec_ns,
                 })).collect::<Vec<_>>(),
                 "doc": s.history.doc(),
+                "markers": timeline_markers(&s.project, s.history.doc()),
                 "revision": s.history.revision(),
                 "can_undo": s.history.can_undo(),
                 "can_redo": s.history.can_redo(),
@@ -370,6 +371,7 @@ impl Engine {
         }
         let v = json!({
             "doc": s.history.doc(),
+            "markers": timeline_markers(&s.project, s.history.doc()),
             "revision": s.history.revision(),
             "can_undo": s.history.can_undo(),
             "can_redo": s.history.can_redo(),
@@ -1000,6 +1002,15 @@ impl EditorSession {
         self.engine.editor_close_if(self.id, true);
         Ok(())
     }
+}
+
+/// The recording's markers where they show on `doc`'s timeline: `[{id, tl_ns, label?}]`
+/// (desktop `timeline_markers`, ADR-085).
+fn timeline_markers(p: &ProjectV1, doc: &sc_core::edit::Doc) -> Value {
+    json!(sc_core::edit::markers_on_timeline(
+        &doc.edl,
+        &p.recording.markers
+    ))
 }
 
 #[cfg(test)]

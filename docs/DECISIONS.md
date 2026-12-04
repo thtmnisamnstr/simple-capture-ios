@@ -2256,3 +2256,21 @@ replaces or fills in.
 - **Consequences:** Deleting no longer frees space at once; Settings › Storage still counts
   only the Library, and Delete All in Recently Deleted frees it. A project restored while a
   project now has its folder name gets " 2".
+
+## ADR-068: Recording markers in the phone's editor
+
+- **Status:** Accepted (2026-12-04). Follows desktop ADR-085 (markers in recordings, the remote).
+- **Context:** The Mac now records markers (the Mark hotkey, and soon the phone as a remote) as
+  an optional `recording.markers` list, and its editor shows them as flags on the ruler with `;`
+  and `'` to jump. A project copied to the phone must show the same markers.
+- **Evidence:** `markers_show_where_they_are_on_the_timeline` (state carries them on the edited
+  timeline; a cut-out marker disappears after an edit), regenerated JSON fixtures with `markers`,
+  `EditorKeyboardTests` (`;` and `'` bound; `markerJump` rules), 527 unit tests pass.
+- **Decision:** the phone's `editor_state` and every doc update carry `markers` from
+  `sc_core::edit::markers_on_timeline`, as the Mac's do. The timeline draws a yellow flag on the
+  ruler at each; `;` and `'` (Playback menu: Previous Marker, Next Marker) jump more than half a
+  frame from the playhead, as the Mac's `markerJump`; VoiceOver's playhead has Previous Marker
+  and Next Marker actions. Markers are not edited on the phone (as on the Mac in v1).
+- **Alternatives:** none worth keeping; the Mac's shape is the contract.
+- **Consequences:** Phone recordings have no markers until the phone can place them (Feature 2
+  sessions and the remote add them on the Mac's recording).
