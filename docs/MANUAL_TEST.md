@@ -479,6 +479,12 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - CT6. "Play the video's sound" with headphones: you hear the video while recording; the take's microphone has only your voice.
 - CT7. Export: each take appears and is heard only where its clips are. Copy the project to the Mac: the Mac shows the same takes.
 
+## USB cameras on iPad (ADR-080)
+
+- **UC1:** iPad with USB-C: plug in a USB webcam, open a project, Camera › Record Yourself. Expected: the Camera control is a menu with Front, Back and the webcam's name. Choose the webcam and record 5 s: the take shows the webcam's picture, mirrored like the front camera.
+- **UC2:** with the webcam chosen in the take sheet, unplug it. Expected: the choice goes back to Front.
+- **UC3:** Library › Add Yourself on a project without a camera, webcam plugged in. Expected: a Camera menu on the confirm page; recording with the webcam adds its picture and the microphone. Without a webcam the confirm page has no Camera row.
+
 ## Parity and device-link fixes (ADR-066)
 
 - **PL1 Take thumbnails and waveforms:** in the editor, record two camera takes. Expected: each

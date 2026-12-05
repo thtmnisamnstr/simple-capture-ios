@@ -2706,3 +2706,26 @@ replaces or fills in.
   a file other apps can paste).
 - **Consequences:** iOS shows its paste permission prompt in the app that pastes, as for any
   copied file.
+
+## ADR-080: USB cameras on an iPad for camera takes and Add Yourself
+
+- **Status:** Accepted (2026-12-04).
+- **Context:** iPadOS 17 and later lists USB (UVC) cameras as `AVCaptureDevice.DeviceType
+  .external`. The Mac records from any camera; the phone's camera take and Add Yourself offered
+  only Front and Back.
+- **Evidence:** `CameraChoiceTests` on a fake device list (order, falling back to Front when the
+  chosen camera is unplugged, matching by id, options passed to the capture source, the list
+  following connect and disconnect notifications). The simulator has no cameras, so recording
+  from a USB camera is a device check (MANUAL_TEST UC1-UC3).
+- **Decision:** `CameraChoice` is Front, Back, or `external(id, name)`. `ExternalCameras` lists
+  `DiscoverySession([.external])` and refreshes on `wasConnected`/`wasDisconnected`. The take
+  sheet keeps its Front/Back segmented control and becomes a menu (names can be long) when a
+  USB camera is connected; Add Yourself shows a Camera menu on its confirm page only then. A
+  chosen camera that is unplugged falls back to Front. `CameraCaptureSource.Options.deviceID`
+  opens that device alone; without an exact 1080p 4:2:0 format it uses the `.high` preset. A USB
+  camera's bubble starts mirrored, like the front camera's (Camera › Mirror changes it).
+  `BroadcastRequest.Camera`, shared with the broadcast extension, is unchanged; Screen + Camera
+  and Record keep the built-in cameras.
+- **Alternatives:** offering USB cameras in Record too (a two-camera session cannot include an
+  external camera; left for later).
+- **Consequences:** No entitlement or Info.plist change: the camera permission covers USB cameras.

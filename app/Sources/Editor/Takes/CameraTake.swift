@@ -24,7 +24,7 @@ final class CameraTakeModel {
     }
 
     let editor: EditorModel
-    var camera: BroadcastRequest.Camera = .front
+    var camera: CameraChoice = .front
     var playSound = AudioRoute.headphonesConnected
     private(set) var stage: Stage = .ready
     private(set) var recorder: AddYourselfRecorder?
@@ -157,6 +157,7 @@ final class CameraTakeModel {
 /// view while the timeline plays.
 struct CameraTakeSheet: View {
     @State var model: CameraTakeModel
+    @State private var cameras = ExternalCameras()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -167,12 +168,8 @@ struct CameraTakeSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         status
                         if !model.stage.busy {
-                            Picker("Camera", selection: $model.camera) {
-                                Text("Front").tag(BroadcastRequest.Camera.front)
-                                Text("Back").tag(BroadcastRequest.Camera.back)
-                            }
-                            .pickerStyle(.segmented)
-                            .accessibilityIdentifier("take-camera")
+                            CameraChoicePicker(choice: $model.camera, options: cameras.options)
+                                .accessibilityIdentifier("take-camera")
                             Toggle("Play the video's sound", isOn: $model.playSound)
                                 .accessibilityHint("Use headphones, or the microphone records it too.")
                                 .accessibilityIdentifier("take-sound")
@@ -201,6 +198,9 @@ struct CameraTakeSheet: View {
         .presentationBackgroundInteraction(.enabled(upThrough: .height(300)))
         .interactiveDismissDisabled(model.stage.busy)
         .onDisappear { Task { await model.cancel() } }
+        .onChange(of: cameras.options) { _, options in
+            if !model.stage.busy { model.camera = CameraChoices.resolve(model.camera, in: options) }
+        }
         .accessibilityIdentifier("take-sheet")
     }
 
@@ -266,6 +266,29 @@ struct CameraTakeSheet: View {
             .tint(.red)
             .disabled(model.stage.busy)
             .accessibilityIdentifier("take-record")
+        }
+    }
+}
+
+/// Front and Back as a segmented control; a menu once a USB camera is connected (ADR-080), since
+/// its name may be long.
+struct CameraChoicePicker: View {
+    @Binding var choice: CameraChoice
+    let options: [CameraChoice]
+
+    var body: some View {
+        if options.count > 2 {
+            Picker("Camera", selection: $choice) {
+                ForEach(options) { c in
+                    Label(c.title, systemImage: c.isExternal ? "video" : "camera").tag(c)
+                }
+            }
+            .pickerStyle(.menu)
+        } else {
+            Picker("Camera", selection: $choice) {
+                ForEach(options) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
         }
     }
 }

@@ -51,6 +51,8 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         /// Keep the camera running while another app is on screen, where iOS allows it (a
         /// one-camera session; live Screen + Camera, ADR-058).
         var multitasking = false
+        /// A USB camera's `uniqueID` (ADR-080): records with it alone instead of `mode`.
+        var deviceID: String?
     }
 
     /// M0.12 fallback ladder for two cameras: (back, front).
@@ -194,6 +196,12 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         let mic = options.microphone ? AVCaptureDevice.default(for: .audio) : nil
         if options.microphone && mic == nil {
             throw CaptureError.message("No microphone is available on this device.")
+        }
+        if let id = options.deviceID {
+            guard let device = AVCaptureDevice(uniqueID: id) else {
+                throw CaptureError.message("The USB camera is not connected.")
+            }
+            return try configureSingle(device: device, mic: mic)
         }
         let back = Self.camera(.back)
         let front = Self.camera(.front)
@@ -437,7 +445,9 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         defer { if !committed { session.commitConfiguration() } }
         session.automaticallyConfiguresCaptureDeviceForWideColor = false
         Self.useAppAudioSession(session)
-        session.sessionPreset = format == nil ? .hd1920x1080 : .inputPriority
+        // A USB camera without an exact 1080p format records at the best preset it has.
+        session.sessionPreset =
+            format != nil ? .inputPriority : device.deviceType == .external ? .high : .hd1920x1080
         let input = try AVCaptureDeviceInput(device: device)
         guard session.canAddInput(input) else { throw CaptureError.message("The camera could not be used.") }
         session.addInput(input)

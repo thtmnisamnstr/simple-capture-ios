@@ -83,7 +83,8 @@ final class AddYourselfModel {
     private(set) var session: AddYourselfSession?
     let app: AppModel
     let projectDir: String
-    let camera: BroadcastRequest.Camera
+    /// Front unless Screen + Camera chose Back; a USB camera can be chosen before starting.
+    var camera: CameraChoice
     private var routeObserver: (any NSObjectProtocol)?
     private var ticker: Task<Void, Never>?
     private var cancelled = false
@@ -92,11 +93,11 @@ final class AddYourselfModel {
     init(app: AppModel, projectDir: String, camera: BroadcastRequest.Camera = .front) {
         self.app = app
         self.projectDir = projectDir
-        self.camera = camera
+        self.camera = CameraChoice(camera)
     }
 
-    /// "front camera" or "back camera", for the instructions.
-    var cameraName: String { camera == .front ? "front camera" : "back camera" }
+    /// "front camera", "back camera" or the USB camera's name, for the instructions.
+    var cameraName: String { camera.spokenName }
 
     var durationNs: Int64 { clip?.durationNs ?? 0 }
 
@@ -238,8 +239,9 @@ private struct AddYourselfContent: View {
 }
 
 private struct AddYourselfConfirm: View {
-    let model: AddYourselfModel
+    @Bindable var model: AddYourselfModel
     let onStart: () -> Void
+    @State private var cameras = ExternalCameras()
 
     var body: some View {
         ScrollView {
@@ -255,6 +257,13 @@ private struct AddYourselfConfirm: View {
                         + "and a sound track."
                 )
                 .fixedSize(horizontal: false, vertical: true)
+                // ADR-080: with a USB camera plugged into the iPad, choose which camera records.
+                if cameras.options.count > 2 {
+                    LabeledContent("Camera") {
+                        CameraChoicePicker(choice: $model.camera, options: cameras.options)
+                    }
+                    .accessibilityIdentifier("add-yourself-camera")
+                }
                 if model.headphones {
                     Label("Headphones are connected, so the clip plays aloud.", systemImage: "headphones")
                         .fixedSize(horizontal: false, vertical: true)
@@ -283,6 +292,9 @@ private struct AddYourselfConfirm: View {
             .padding()
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
+        }
+        .onChange(of: cameras.options) { _, options in
+            model.camera = CameraChoices.resolve(model.camera, in: options)
         }
     }
 }
