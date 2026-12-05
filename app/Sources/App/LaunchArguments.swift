@@ -32,6 +32,8 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
     /// menu's animation never reports itself finished, so every step after a long press waited
     /// XCUITest's full 60 s idle timeout.
     var noAnimations = false
+    /// `-scStoreShots 1`: no debug-only buttons, for App Store screenshots (`just store-shots`).
+    var storeShots = false
 
     static func parse(_ args: [String]) -> LaunchArguments {
         var out = LaunchArguments()
@@ -54,6 +56,7 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
             out.tool = value("-scTool")
             out.captureFake = value("-scCaptureFake")
             out.noAnimations = value("-scNoAnimations") == "1"
+            out.storeShots = value("-scStoreShots") == "1"
         #endif
         return out
     }

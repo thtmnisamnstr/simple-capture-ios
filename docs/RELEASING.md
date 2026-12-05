@@ -127,8 +127,10 @@ it rejects it (for example ITMS-91053 for a missing privacy manifest reason).
    simulators, sc-store-iphone and sc-store-ipad, and never opens Simulator.app). It writes five
    PNGs per device to `build/store-shots/iphone-6.9/` (1320 × 2868, iPhone 18 Pro Max) and
    `build/store-shots/ipad-13/` (2064 × 2752, iPad Pro 13-inch), the sizes App Store Connect
-   requires; it scales them down for smaller devices. Upload them in file-name order. They are
-   never committed.
+   requires; it scales them down for smaller devices. `-scStoreShots 1` hides the debug-only Lab
+   button. Look at every shot before uploading (the demo project is synthetic, and a preview
+   drawn late shows black; run it again or raise `SC_STORE_WAIT`), then upload them in
+   file-name order. They are never committed.
 4. App Review Information: sign-in not required; paste `review_notes.txt` into Notes; your
    contact details go only into App Store Connect. The notes send App Review to simple-capture
    for Mac for Remote and Record for This Mac, so a Mac version with the device link must be on

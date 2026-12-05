@@ -209,14 +209,16 @@ final class CallCounter: @unchecked Sendable {
     @Test func parsesEveryArgument() {
         let a = LaunchArguments.parse([
             "app", "-scScreen", "editor", "-scDemo", "1", "-scAppearance", "dark", "-scTextSize", "xxxl",
-            "-scNoAnimations", "1",
+            "-scNoAnimations", "1", "-scStoreShots", "1",
         ])
         #expect(a.screen == .editor)
         #expect(a.demo)
         #expect(a.appearance == .dark)
         #expect(a.largestText)
         #expect(a.noAnimations)
+        #expect(a.storeShots)
         #expect(!LaunchArguments.parse(["app"]).noAnimations)
+        #expect(!LaunchArguments.parse(["app"]).storeShots)
     }
 
     @Test func everyScreenNameIsKnown() {

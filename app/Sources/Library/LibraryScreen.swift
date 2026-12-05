@@ -442,16 +442,18 @@ struct LibraryScreen: View {
         }
         .sharedBackgroundVisibility(.hidden)
         #if DEBUG
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    router.present(.lab)
-                } label: {
-                    Image(systemName: "flask")
-                        .frame(width: 44, height: 44)
-                        .contentShape(.rect)
+            if !LaunchArguments.current.storeShots {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        router.present(.lab)
+                    } label: {
+                        Image(systemName: "flask")
+                            .frame(width: 44, height: 44)
+                            .contentShape(.rect)
+                    }
+                    .accessibilityLabel("Lab")
+                    .accessibilityIdentifier("library.lab")
                 }
-                .accessibilityLabel("Lab")
-                .accessibilityIdentifier("library.lab")
             }
         #endif
     }

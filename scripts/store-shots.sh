@@ -77,11 +77,11 @@ for kind in iphone ipad; do
   xcrun simctl bootstatus "$id" -b >/dev/null
   xcrun simctl status_bar "$id" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
     --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
-  shoot "$kind" "$name" "$dir" 01-editor -scFresh 1 -scDemo camera -scScreen editor -scAppearance light
-  shoot "$kind" "$name" "$dir" 02-library -scScreen library -scAppearance light
-  shoot "$kind" "$name" "$dir" 03-record -scFresh 1 -scScreen record -scAppearance light
-  shoot "$kind" "$name" "$dir" 04-export -scFresh 1 -scDemo camera -scScreen export -scAppearance light
-  shoot "$kind" "$name" "$dir" 05-editor-dark -scFresh 1 -scDemo camera -scScreen editor -scAppearance dark
+  shoot "$kind" "$name" "$dir" 01-editor -scFresh 1 -scDemo camera -scScreen editor -scAppearance light -scStoreShots 1
+  shoot "$kind" "$name" "$dir" 02-library -scScreen library -scAppearance light -scStoreShots 1
+  shoot "$kind" "$name" "$dir" 03-record -scFresh 1 -scScreen record -scAppearance light -scStoreShots 1
+  shoot "$kind" "$name" "$dir" 04-export -scFresh 1 -scDemo camera -scScreen export -scAppearance light -scStoreShots 1
+  shoot "$kind" "$name" "$dir" 05-editor-dark -scFresh 1 -scDemo camera -scScreen editor -scAppearance dark -scStoreShots 1
   xcrun simctl status_bar "$id" clear
   xcrun simctl shutdown "$id"
 done
