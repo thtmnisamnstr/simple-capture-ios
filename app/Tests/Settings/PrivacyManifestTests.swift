@@ -47,5 +47,10 @@ import Testing
         #expect(text.contains("only your local network"))
         #expect(text.contains("leave the device only when you export or copy them yourself"))
         #expect(text.contains("in your device backups"))
+        #expect(text.contains("Screen Broadcast sheet"))
+        #expect(text.contains("encrypted"))
+        #expect(text.contains("Recently Deleted for 30 days"))
+        #expect(text.contains("Download from Apple"))
+        #expect(text.contains("Continuity"))
     }
 }

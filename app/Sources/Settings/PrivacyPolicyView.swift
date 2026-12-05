@@ -14,13 +14,20 @@ struct PrivacyPolicyView: View {
             "What stays on your device",
             "Your recordings, edits and exports are saved in the app's folder on this device, which you "
                 + "can see in the Files app. They leave the device only when you export or copy them "
-                + "yourself, for example by saving an export to Photos or Files, or sharing it."
+                + "yourself, for example by saving an export to Photos or Files, sharing it, or copying it "
+                + "to one of your devices. A deleted project stays in Recently Deleted for 30 days. "
+                + "Project titles are added to Spotlight on this device only."
         ),
         (
             "Network",
-            "simple-capture never connects to the internet. A feature that copies a project to your own "
-                + "Mac uses only your local network, never the internet, and only when you start it "
-                + "yourself. Nothing goes through a server, and the developer never receives it."
+            "simple-capture never connects to the internet. Your Devices uses only your local network, "
+                + "and only when you turn it on: it finds your paired iPhones, iPads and Macs with Bonjour, "
+                + "and copies projects and videos, runs the Remote and records for your Mac directly "
+                + "between your devices, encrypted with a key they agreed on when you paired them. While "
+                + "you record for a Mac as its camera, the Mac also gets small, low-rate preview pictures "
+                + "that neither device stores. Nothing goes through a server, and the developer never "
+                + "receives it. Handoff passes a project's title and identifier between your devices "
+                + "through Apple's Continuity."
         ),
         (
             "Backups",
@@ -30,10 +37,19 @@ struct PrivacyPolicyView: View {
         ),
         (
             "Permissions",
-            "iOS asks before the app can use the camera and the microphone, which it uses only while you "
-                + "record, and before it adds an export to your photo library. Choosing a video to import "
-                + "uses the system photo picker, which gives the app only the video you pick. You can turn "
-                + "any permission off at any time in the Settings app."
+            "Every screen recording starts from iOS's own Screen Broadcast sheet, and the broadcast "
+                + "extension writes it only to files on this device. iOS asks before the app can use the "
+                + "camera and the microphone, which it uses only while you record (also when you record "
+                + "for your Mac), before it adds an export to your photo library, before it uses the "
+                + "local network, and before it shows a notification that a recording was saved. "
+                + "Choosing a video to import uses the system photo picker, which gives the app only the "
+                + "video you pick. You can turn any permission off at any time in the Settings app."
+        ),
+        (
+            "Captions",
+            "Captions are made on this device by iOS's speech recognition; your audio is never sent "
+                + "anywhere. If a language's speech model is missing, iOS downloads it from Apple only "
+                + "after you tap Download from Apple."
         ),
         (
             "Apple",
@@ -44,7 +60,8 @@ struct PrivacyPolicyView: View {
         ),
         (
             "Deleting your data",
-            "Delete a project from the Library, or delete the app to remove everything it saved."
+            "Delete a project from the Library (it stays in Recently Deleted for 30 days), forget a "
+                + "device in Your Devices to delete its key, or delete the app to remove everything it saved."
         ),
     ]
 
