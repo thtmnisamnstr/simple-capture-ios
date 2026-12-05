@@ -2570,3 +2570,50 @@ replaces or fills in.
 - **Consequences:** The Settings button looks like a separate circle next to the grouped
   toolbar buttons. Whether iPadOS 26.7 takes taps over all of it, and whether Captions prompts,
   are device checks (MANUAL_TEST CAP-2 and the Library section); the gates stay open.
+
+## ADR-076: Screen recordings turn ReplayKit's orientation key as the device's turn
+
+- **Status:** Accepted (2026-12-04). Corrects ADR-058's "turned upright by ReplayKit's
+  orientation" mapping after the owner's iPad (iPad8,1, iPadOS 26.7) stored a portrait Screen +
+  Camera recording upside down, in the editor and in exports.
+- **Context:** The broadcast extension stores the first frame's `RPVideoSampleOrientationKey`
+  (a `CGImagePropertyOrientation` raw value) and the importer turns the whole file by it
+  (`BroadcastGeometry.orientationTransform`). It read the key as an image-file orientation:
+  6 (`.right`) turned 90° clockwise, 8 (`.left`) 90° counter-clockwise. The stored project was
+  portrait (1342 × 1920, `frame_pt` 834 × 1194), so the frames were landscape buffers given a
+  quarter turn, and the turn was the wrong one: a half turn off.
+- **Evidence:**
+  - Apple's `CGImagePropertyOrientation` reference: `.left` "The encoded image data is rotated
+    90° clockwise from the image's intended display orientation", `.right` "rotated 90°
+    counter-clockwise". Read that way, 6 needs a clockwise turn, which is what the app did.
+  - Apple's `RPVideoSampleOrientationKey` reference says only "The sample attachment key that
+    describes the video orientation" (and marks it deprecated in the 27.0 SDKs, "No longer
+    supported"). In practice ReplayKit names how the device is turned, the opposite sense for
+    the quarter turns.
+  - WebRTC's screen capturer for broadcast extensions (react-native-webrtc
+    `ios/RCTWebRTC/ScreenCapturer.m`, fed raw key values by Jitsi's `SampleUploader.swift`)
+    maps `kCGImagePropertyOrientationLeft` to `RTCVideoRotation_90`, `Down` to `_180`,
+    `Right` to `_270`; WebRTC's rotations are clockwise. An Apple Developer Forums answer
+    (thread 126205) draws a `.right` buffer with CoreImage's `.left`.
+  - The owner's recording: a half turn off in portrait is exactly what swapping the two quarter
+    turns gives for landscape buffers. No simulator can deliver ReplayKit buffers, so this is a
+    ★ device check (MANUAL_TEST screen recording step 4, all four orientations).
+- **Decision:**
+  - `.left` (8, and 5) turns 90° clockwise; `.right` (6, and 7) 90° counter-clockwise; `.down`
+    (3, 4) a half turn; anything else is upright. The comments cite the sources above; the
+    `BroadcastTests` geometry expectations that encoded the old reading are replaced, saying why.
+  - For the next device test the project keeps the raw facts: `recording_begin`'s `screen`
+    takes an optional `capture` (`orientation`, `natural_px`, `orientation_changes`), copied
+    into `recording.extra["ios"]` next to `"origin":"broadcast"`. Additive: older apps and the
+    Mac ignore the extra keys; an older spec without `capture` writes the same extra as before.
+  - A change of the key while recording is logged (`os.Logger`, category `broadcast`) and kept
+    in the manifest (`orientationChanges`, at most 64) and in the project; the picture keeps the
+    first frame's turn. Turning mid-file would need a variable output size or letterboxing in
+    the transcoder and a second segment, which is not cheap.
+- **Alternatives:** inferring the turn from the buffer's shape against the screen's portrait
+  size (does not tell 90° from 270°); turning every frame in the extension (memory limit,
+  ADR-058); trusting the image-file reading and blaming the device (contradicts every working
+  broadcast extension found).
+- **Consequences:** iPhone landscape recordings change direction too; MANUAL_TEST step 4 now
+  covers all four orientations on both an iPhone and an iPad. A recording turned mid-way shows
+  the later part sideways, and `recording.ios.orientation_changes` says so.

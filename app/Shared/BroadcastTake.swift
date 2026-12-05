@@ -1,6 +1,7 @@
 import CoreMedia
 import CoreVideo
 import Foundation
+import os
 
 /// One screen recording as the broadcast extension writes it (ADR-058): the screen, the
 /// microphone and the apps' sound, each through the recorder's own `TrackWriter` with one
@@ -26,6 +27,7 @@ nonisolated final class BroadcastTake: @unchecked Sendable {
     static let audioRate = 48_000
     /// How often the manifest's `touchedAt` is refreshed while recording.
     static let touchEveryNs: Int64 = 2_000_000_000
+    private static let log = Logger(subsystem: "com.simplecapture.desktop", category: "broadcast")
 
     let dir: URL
     private let lock = NSLock()
@@ -102,7 +104,24 @@ nonisolated final class BroadcastTake: @unchecked Sendable {
             BroadcastShared.post(BroadcastShared.startedNotification)
         }
         guard let screen, let rec = clock.recNs(hostNs: host) else { return }
+        noteOrientation(orientation ?? 1, recNs: rec)
         if case .failed(let why) = screen.appendVideo(pb, recNs: rec) { fail(why) }
+    }
+
+    /// The device turned while recording (ADR-076). The encoder's size is fixed and the
+    /// import turns the whole file by the first frame's value, so the picture keeps that turn;
+    /// the change is logged and kept in the manifest for diagnosis. The lock is held.
+    private func noteOrientation(_ o: UInt32, recNs: Int64) {
+        let current = manifest.orientationChanges?.last?.orientation ?? manifest.orientation ?? 1
+        guard o != current else { return }
+        var changes = manifest.orientationChanges ?? []
+        guard changes.count < BroadcastManifest.maxOrientationChanges else { return }
+        changes.append(.init(recNs: recNs, orientation: o))
+        manifest.orientationChanges = changes
+        Self.log.info(
+            "screen orientation changed from \(current, privacy: .public) to \(o, privacy: .public) at \(recNs, privacy: .public) ns; keeping the first"
+        )
+        saveManifest()
     }
 
     private func appendAudio(_ sb: CMSampleBuffer, host: Int64, kind: Kind) {

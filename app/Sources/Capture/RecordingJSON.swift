@@ -65,12 +65,40 @@ nonisolated struct RecordingScreenSpec: Codable, Equatable, Sendable {
     var scale: Double
     var framePt: RectPt
     var regionPt: RectPt?
+    /// The extension's raw orientation facts, kept in `recording.ios` (ADR-076).
+    var capture: RecordingScreenCapture? = nil
 
     enum CodingKeys: String, CodingKey {
         case displayName = "display_name"
         case scale
         case framePt = "frame_pt"
         case regionPt = "region_pt"
+        case capture
+    }
+}
+
+/// What the broadcast extension saw of the picture (`screen.capture`, ADR-076).
+nonisolated struct RecordingScreenCapture: Codable, Equatable, Sendable {
+    struct Change: Codable, Equatable, Sendable {
+        var recNs: Int64
+        var orientation: UInt32
+
+        enum CodingKeys: String, CodingKey {
+            case recNs = "rec_ns"
+            case orientation
+        }
+    }
+
+    /// The first frame's `RPVideoSampleOrientationKey`.
+    var orientation: UInt32
+    /// ReplayKit's buffer size before turning.
+    var naturalPx: SizePx
+    var orientationChanges: [Change]
+
+    enum CodingKeys: String, CodingKey {
+        case orientation
+        case naturalPx = "natural_px"
+        case orientationChanges = "orientation_changes"
     }
 }
 

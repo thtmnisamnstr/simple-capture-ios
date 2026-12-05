@@ -164,6 +164,7 @@ fn begin_screen_spec() -> BeginSpec {
                 w: 600.0,
                 h: 800.0,
             }),
+            capture: None,
         }),
     }
 }

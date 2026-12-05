@@ -152,6 +152,29 @@ pub struct ScreenSpec {
     pub frame_pt: RectPt,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub region_pt: Option<RectPt>,
+    /// What the broadcast extension saw of the picture, copied into `recording.extra["ios"]`
+    /// so a wrongly turned recording can be diagnosed from its `project.json` (iOS ADR-076).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture: Option<ScreenCapture>,
+}
+
+/// The raw facts behind a screen recording's turn (iOS ADR-076).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScreenCapture {
+    /// The first frame's `RPVideoSampleOrientationKey` (a `CGImagePropertyOrientation` raw
+    /// value); the picture is turned by this one.
+    pub orientation: u32,
+    /// ReplayKit's buffer size, before turning.
+    pub natural_px: SizePx,
+    /// Later values of the key while recording (the picture keeps the first).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub orientation_changes: Vec<OrientationChange>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrientationChange {
+    pub rec_ns: i64,
+    pub orientation: u32,
 }
 
 /// `recording_begin(spec_json)`.
@@ -524,6 +547,7 @@ fn segment_source(spec: &BeginSpec) -> (SourceDescriptor, Via) {
                 scale: 1.0,
                 frame_pt: RectPt::default(),
                 region_pt: None,
+                capture: None,
             });
             let source = match s.region_pt {
                 Some(region_pt) => SourceDescriptor::Region {
@@ -636,9 +660,15 @@ fn new_project(spec: &BeginSpec, app_version: &str, created_at: String) -> Proje
             .insert("ios".into(), json!({"origin": "import", "kind": kind}));
     }
     if spec.case == RecordingCase::Screen {
-        p.recording
-            .extra
-            .insert("ios".into(), json!({"origin": "broadcast"}));
+        let mut ios = json!({"origin": "broadcast"});
+        if let Some(c) = spec.screen.as_ref().and_then(|s| s.capture.as_ref()) {
+            ios["orientation"] = json!(c.orientation);
+            ios["natural_px"] = json!(c.natural_px);
+            if !c.orientation_changes.is_empty() {
+                ios["orientation_changes"] = json!(c.orientation_changes);
+            }
+        }
+        p.recording.extra.insert("ios".into(), ios);
     }
     if p.output.canvas.aspect == sc_geometry::Aspect::Original {
         p.output.canvas.ratio = Ratio::of(size);

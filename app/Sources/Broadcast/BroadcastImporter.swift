@@ -94,10 +94,17 @@ nonisolated final class BroadcastImporter: @unchecked Sendable {
         }
         let frame = BroadcastGeometry.screenFrame(
             portraitSizePt: screen.portraitSizePt, landscape: plan.uprightLandscape, region: plan.region)
+        let capture = RecordingScreenCapture(
+            orientation: manifest.orientation ?? 1,
+            naturalPx: SizePx(w: info.naturalWidth, h: info.naturalHeight),
+            orientationChanges: (manifest.orientationChanges ?? []).map {
+                .init(recNs: $0.recNs, orientation: $0.orientation)
+            })
         let spec = RecordingSpec(
             title: projectTitle, recordingCase: .screen, tracks: specTracks, device: nil,
             screen: RecordingScreenSpec(
-                displayName: screen.name, scale: screen.scale, framePt: frame.frame, regionPt: frame.region))
+                displayName: screen.name, scale: screen.scale, framePt: frame.frame, regionPt: frame.region,
+                capture: capture))
         return (spec, out)
     }
 

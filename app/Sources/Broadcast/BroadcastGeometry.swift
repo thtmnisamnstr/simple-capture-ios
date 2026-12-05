@@ -17,13 +17,25 @@ nonisolated enum BroadcastGeometry {
         var region: CGRect?
     }
 
-    /// The transform that draws a picture stored with `CGImagePropertyOrientation` `raw`
-    /// upright (UIKit coordinates, y down; positive angles turn clockwise on screen).
+    /// The transform that draws a ReplayKit buffer upright (UIKit coordinates, y down; positive
+    /// angles turn clockwise on screen). `raw` is the buffer's `RPVideoSampleOrientationKey`, a
+    /// `CGImagePropertyOrientation` raw value (ADR-076).
+    ///
+    /// ReplayKit uses the key for how the device is turned, not in the image-file sense: read as
+    /// an image orientation, `.left` (8) would mean "the stored picture is turned 90° clockwise,
+    /// turn it back counter-clockwise", but ReplayKit's `.left` buffers need a clockwise turn
+    /// and its `.right` (6) buffers a counter-clockwise one. This is how working broadcast
+    /// extensions read it: WebRTC's screen capturer (react-native-webrtc `ScreenCapturer.m`,
+    /// used by Jitsi) maps Left to `RTCVideoRotation_90`, Down to `_180` and Right to `_270`,
+    /// WebRTC's rotations being clockwise; the Apple Developer Forums thread 126205 draws a
+    /// `.right` buffer with CoreImage's `.left`. The image-file reading turned an iPad
+    /// recording held in portrait upside down (the iPad's buffers are landscape). `.down` (3)
+    /// is a half turn either way. Mirrored values never occur and are treated as unmirrored.
     static func orientationTransform(_ raw: UInt32?) -> CGAffineTransform {
         switch raw ?? 1 {
-        case 3, 4: CGAffineTransform(rotationAngle: .pi)  // down
-        case 6, 7: CGAffineTransform(rotationAngle: .pi / 2)  // right: rotate clockwise
-        case 8, 5: CGAffineTransform(rotationAngle: -.pi / 2)  // left: rotate counter-clockwise
+        case 3, 4: CGAffineTransform(rotationAngle: .pi)  // down: half turn
+        case 8, 5: CGAffineTransform(rotationAngle: .pi / 2)  // left: turn clockwise
+        case 6, 7: CGAffineTransform(rotationAngle: -.pi / 2)  // right: turn counter-clockwise
         default: .identity
         }
     }

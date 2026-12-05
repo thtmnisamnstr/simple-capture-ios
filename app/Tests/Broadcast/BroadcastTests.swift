@@ -20,17 +20,52 @@ struct BroadcastGeometryTests {
         #expect(apply(p.transform, CGPoint(x: 10, y: 20)) == CGPoint(x: 10, y: 20))
     }
 
-    @Test func rightTurnsClockwiseIntoTheFrame() {
-        // A landscape screen stored portrait: the stored top-left corner ends up top-right.
-        let p = BroadcastGeometry.plan(natural: CGSize(width: 100, height: 200), orientation: 6, region: nil)
-        #expect(p.width == 200 && p.height == 100)
-        #expect(p.uprightLandscape)
-        let corner = apply(p.transform, .zero)
-        #expect(abs(corner.x - 200) < 0.001 && abs(corner.y) < 0.001)
+    /// ADR-076: ReplayKit's key describes how the device is turned, so `.left` (8) buffers turn
+    /// clockwise and `.right` (6) ones counter-clockwise, as WebRTC's screen capturer reads them
+    /// (Left → `RTCVideoRotation_90`, Right → `_270`, clockwise). The earlier expectations here
+    /// read the key as an image-file orientation (6 clockwise, 8 counter-clockwise), which is
+    /// what turned an iPad recording held in portrait upside down.
+    @Test func leftTurnsClockwiseAndRightCounterClockwise() {
+        // A landscape screen stored portrait.
         let left = BroadcastGeometry.plan(
             natural: CGSize(width: 100, height: 200), orientation: 8, region: nil)
-        let c2 = apply(left.transform, .zero)
-        #expect(abs(c2.x) < 0.001 && abs(c2.y - 100) < 0.001, "left: top-left goes to bottom-left")
+        #expect(left.width == 200 && left.height == 100)
+        #expect(left.uprightLandscape)
+        let c1 = apply(left.transform, .zero)
+        #expect(abs(c1.x - 200) < 0.001 && abs(c1.y) < 0.001, "left: top-left goes to top-right")
+        let right = BroadcastGeometry.plan(
+            natural: CGSize(width: 100, height: 200), orientation: 6, region: nil)
+        #expect(right.width == 200 && right.height == 100)
+        let c2 = apply(right.transform, .zero)
+        #expect(abs(c2.x) < 0.001 && abs(c2.y - 100) < 0.001, "right: top-left goes to bottom-left")
+    }
+
+    @Test func theTurnForEachKeyValue() {
+        func angle(_ raw: UInt32?) -> Double {
+            let t = BroadcastGeometry.orientationTransform(raw)
+            return atan2(Double(t.b), Double(t.a))
+        }
+        #expect(abs(angle(nil)) < 1e-9 && abs(angle(1)) < 1e-9)
+        #expect(abs(abs(angle(3)) - .pi) < 1e-9, "down: half turn")
+        #expect(abs(angle(8) - .pi / 2) < 1e-9, "left: clockwise on screen (y down)")
+        #expect(abs(angle(6) + .pi / 2) < 1e-9, "right: counter-clockwise on screen")
+    }
+
+    /// The owner's iPad (iPad8,1, held in portrait): ReplayKit hands over landscape buffers with
+    /// a quarter-turn key, and the project's picture must come out portrait. Which quarter turn
+    /// is upright is the device check in docs/MANUAL_TEST.md (screen recording step 4); here the
+    /// two keys must give opposite turns of the same portrait frame.
+    @Test func landscapeBuffersOfAPortraitIPadComeOutPortrait() {
+        let natural = CGSize(width: 2388, height: 1668)
+        let a = BroadcastGeometry.plan(natural: natural, orientation: 6, region: nil, maxLongSide: 1920)
+        let b = BroadcastGeometry.plan(natural: natural, orientation: 8, region: nil, maxLongSide: 1920)
+        #expect(!a.uprightLandscape && !b.uprightLandscape)
+        #expect(a.height == 1920 && b.height == 1920 && a.width == b.width)
+        // The stored top-left corner lands in opposite corners: 6 bottom-left, 8 top-right.
+        let pa = apply(a.transform, .zero)
+        let pb = apply(b.transform, .zero)
+        #expect(abs(pa.x) < 0.5 && abs(pa.y - 1920) < 0.5, "6: \(pa)")
+        #expect(abs(pb.x - Double(b.width)) < 1.5 && abs(pb.y) < 0.5, "8: \(pb)")
     }
 
     @Test func aSelectionCropsTheUprightPicture() {
@@ -191,6 +226,38 @@ struct ScreenRecordingChoicesTests {
         #expect(BroadcastInbox.tracks(of: try #require(box.ready().first)) == m.tracks)
     }
 
+    /// ADR-076: the first frame's key turns the picture; later changes are kept for diagnosis.
+    @Test func orientationChangesAreRecordedAndTheFirstIsKept() throws {
+        let box = try Self.inbox()
+        let take = try BroadcastTake.start(inbox: box.root, request: nil)
+        let pool = try SampleBuffers.pool420v(width: Self.w, height: Self.h)
+        let base = HostTime.nowNs()
+        let frameNs: Int64 = 33_333_333
+        for i in 0..<12 {
+            let o: UInt32 = i < 4 ? 1 : (i < 8 ? 6 : 1)
+            take.append(
+                try Self.videoBuffer(pool: pool, hostNs: base + Int64(i) * frameNs), kind: .video,
+                orientation: o)
+            usleep(UInt32(frameNs / 1_000))
+        }
+        let m = take.finish()
+        #expect(m.orientation == 1)
+        #expect(m.orientationChanges?.map(\.orientation) == [6, 1])
+        let first = try #require(m.orientationChanges?.first)
+        #expect(abs(first.recNs - 4 * frameNs) < 2_000_000, "at frame 4: \(first.recNs)")
+        let reread = try BroadcastShared.read(
+            BroadcastManifest.self, from: take.dir.appendingPathComponent(BroadcastShared.manifestName))
+        #expect(reread.orientationChanges == m.orientationChanges)
+    }
+
+    @Test func aManifestWithoutChangesDecodes() throws {
+        let json =
+            #"{"id":"a","state":"finished","startedAt":"2026-12-04T10:00:00Z","#
+            + #""touchedAt":"2026-12-04T10:00:01Z","orientation":6,"tracks":{},"version":1}"#
+        let m = try BroadcastShared.decoder().decode(BroadcastManifest.self, from: Data(json.utf8))
+        #expect(m.orientation == 6 && m.orientationChanges == nil)
+    }
+
     @Test func anOldRequestIsIgnored() throws {
         let box = try Self.inbox()
         let old = BroadcastRequest(
@@ -241,6 +308,13 @@ struct ScreenRecordingChoicesTests {
         let project = try TestEngine.project(dir: summary.dir)
         #expect(project.state == .finalized)
         #expect(project.recording.ios == IosProvenance(origin: "broadcast"))
+        // ADR-076: the first frame's key and ReplayKit's buffer size are kept for diagnosis.
+        let raw = try JSONSerialization.jsonObject(
+            with: Data(contentsOf: URL(fileURLWithPath: summary.dir).appendingPathComponent("project.json")))
+        let ios = ((raw as? [String: Any])?["recording"] as? [String: Any])?["ios"] as? [String: Any]
+        #expect(ios?["orientation"] as? Int == 1)
+        #expect((ios?["natural_px"] as? [String: Int]) == ["w": Self.w, "h": Self.h])
+        #expect(ios?["orientation_changes"] == nil)
         #expect(project.recording.tracks.map(\.id).sorted() == ["device_audio", "mic", "screen-000"])
         #expect(
             project.recording.screen.segments.first?.source
@@ -297,5 +371,10 @@ struct ScreenRecordingChoicesTests {
         #expect(spec.tracks.map(\.id) == ["screen-000", "camera"])
         #expect(spec.tracks[1].mirror == false)
         #expect(spec.screen?.regionPt == nil)
+        // ADR-076: the raw facts go to `recording.ios` for diagnosis.
+        #expect(
+            spec.screen?.capture
+                == RecordingScreenCapture(
+                    orientation: 1, naturalPx: SizePx(w: 100, h: 200), orientationChanges: []))
     }
 }

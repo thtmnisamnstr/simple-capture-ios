@@ -265,6 +265,20 @@ fn begin_fills_the_screen_row() {
     assert!(p.camera_layout.overlays.is_empty());
     sc_mobile::assemble::discard(&b.dir).expect("discard");
 
+    let mut v: Value = serde_json::from_str(&screen_spec(None, false)).expect("spec");
+    v["screen"]["capture"] = serde_json::json!({"orientation": 6,
+        "natural_px": {"w": 2388, "h": 1668},
+        "orientation_changes": [{"rec_ns": 1_500_000_000, "orientation": 1}]});
+    let b = begin(tmp.path(), &v.to_string());
+    let p = load(&b.dir);
+    assert_eq!(
+        p.recording.extra["ios"],
+        serde_json::json!({"origin": "broadcast", "orientation": 6,
+            "natural_px": {"w": 2388, "h": 1668},
+            "orientation_changes": [{"rec_ns": 1_500_000_000, "orientation": 1}]})
+    );
+    sc_mobile::assemble::discard(&b.dir).expect("discard");
+
     let region = serde_json::json!({"x": 20.0, "y": 100.0, "w": 300.0, "h": 400.0});
     let b = begin(tmp.path(), &screen_spec(Some(region), true));
     let p = load(&b.dir);

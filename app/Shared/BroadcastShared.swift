@@ -88,7 +88,15 @@ nonisolated struct BroadcastManifest: Codable, Equatable, Sendable {
         var dropped: Int64
     }
 
+    /// The orientation key changed at `recNs` (recording time).
+    struct OrientationChange: Codable, Equatable, Sendable {
+        var recNs: Int64
+        var orientation: UInt32
+    }
+
     static let currentVersion = 1
+    /// At most this many orientation changes are kept.
+    static let maxOrientationChanges = 64
     /// Track keys.
     static let screen = "screen"
     static let mic = "mic"
@@ -104,8 +112,11 @@ nonisolated struct BroadcastManifest: Codable, Equatable, Sendable {
     /// Host time of the first screen frame (G.3 `t0`).
     var t0HostNs: Int64?
     /// `CGImagePropertyOrientation` raw value of the first frame (ReplayKit's
-    /// `RPVideoSampleOrientationKey`); 1 (up) when absent.
+    /// `RPVideoSampleOrientationKey`); 1 (up) when absent. The whole picture is turned by it.
     var orientation: UInt32?
+    /// Later values of the key while recording, in recording time (ADR-076). The picture
+    /// keeps the first frame's turn; these are kept for diagnosis. Absent when it never changed.
+    var orientationChanges: [OrientationChange]?
     var tracks: [String: Track] = [:]
     var error: String?
 }

@@ -94,6 +94,10 @@ A screen take (ADR-058) names the screen instead of a camera:
   `Display { "ios:screen", display_name, scale, frame_pt }`, or `Region { "ios:screen", scale,
   region_pt, method: "crop" }` for a selection (the picture is already cropped, as on the
   desktop), with `system_picker`; `recording.extra["ios"] = {"origin":"broadcast"}`.
+  Optional `screen.capture` (iOS ADR-076), for diagnosis only: `{"orientation": <first frame's
+  RPVideoSampleOrientationKey>, "natural_px": {"w","h"} (ReplayKit's buffer before turning),
+  "orientation_changes": [{"rec_ns","orientation"}]}`; its fields are copied into
+  `recording.extra["ios"]` (the list only when not empty). Without it the extra is as before.
 - Any spec outside these rules is an error and leaves no folder behind.
 
 Reply:
