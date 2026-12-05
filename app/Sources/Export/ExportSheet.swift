@@ -53,6 +53,13 @@ struct ExportSheet: View {
                 }
             #endif
             await m.load()
+            #if DEBUG
+                if let id = ExportLaunchOptions.current.madeFor,
+                    let d = ExportChoices.madeFor.first(where: { $0.id == id })
+                {
+                    m.use(d)
+                }
+            #endif
         }
     }
 }

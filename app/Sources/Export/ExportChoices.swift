@@ -148,7 +148,11 @@ nonisolated enum ExportChoices {
         }
     }
 
-    static func sizeOptions(format: ExportFormat, reference: SizePx?) -> [SizeOption] {
+    /// `current` adds its own entry when the menu would not list it (the vertical "Made for"
+    /// sets a long side of 1920 that only the GIF menu offers), so the menu never shows blank.
+    static func sizeOptions(format: ExportFormat, reference: SizePx?, current: SizeChoice? = nil)
+        -> [SizeOption]
+    {
         var list = [
             SizeOption(
                 key: "original",
@@ -158,6 +162,9 @@ nonisolated enum ExportChoices {
         if gif { list.append(SizeOption(key: "long:960", label: "Long side 960 (default)")) }
         for c in gif ? [1080, 720, 480, 360, 240] : [2160, 1440, 1080, 720, 480] {
             list.append(SizeOption(key: "class:\(c)", label: "\(c)p"))
+        }
+        if case .long(let l)? = current, !list.contains(where: { $0.key == "long:\(l)" }) {
+            list.append(SizeOption(key: "long:\(l)", label: "Long side \(l)"))
         }
         list.append(SizeOption(key: "custom", label: "Custom"))
         return list

@@ -2941,3 +2941,50 @@ replaces or fills in.
   and an older Mac or phone pairs and copies exactly as before (nothing on the wire changes
   unless both advertise `pair_keys`). Forgetting the last old-way device retires the link key,
   so a device forgotten in an earlier build is locked out then too.
+
+## ADR-086: A synthetic Library for the App Store screenshots
+
+- **Status:** Accepted (2026-12-05). Adds to docs/PLAN.md M11.3 ("`just store-shots` writes 6.9-inch
+  and 13-inch PNGs" from the debug build's demo project); debug builds only.
+- **Context:** The screenshots showed the M1.2 demo project (a navy rectangle, a white band and an
+  orange circle for the camera) alone in the Library. That proves the pipeline but is not store
+  material, and the store text promises an editor with titles, captions, blur and a camera bubble.
+- **Evidence:** the PNGs from `just store-shots`, looked at one by one; the host test
+  `rust/sc-mobile/tests/store_demo.rs`.
+- **Decision:**
+  - `debug_make_store_demo` (`rust/sc-mobile/src/store_demo/`, `#[cfg(debug_assertions)]`) writes
+    six finalized projects: "Quarterly plan" (newest; 34 s at 30 fps; portrait 1080 × 1920 with
+    `portrait: true`, else 1920 × 1200) and five older ones at 2 fps on 1440 × 900 (16:10, the
+    Library card's shape) with varied titles, dates, lengths and colours. Screens are made-up app
+    pages drawn with a small signed-distance painter and `sc_text` (bundled Inter), in the Mac's
+    green and neutral palette (iOS ADR-072) for the main one; each has four states four seconds
+    apart (a highlighted row, bar or card) and a moving pointer dot, so thumbnails differ. The
+    camera is an illustrated person on a soft gradient who blinks, sways and opens their mouth
+    with a voice-like synthetic microphone track (which also gives the timeline a speech
+    waveform). No real people, apps or brands; the email address is on example.com.
+  - "Quarterly plan" is edited only through `sc_core` edit ops on a `History`, as the editor
+    does: `DeleteRange` twice and `Split` (four clips), `UpsertText` (a boxed title, id
+    `store-title`), `UpsertRedaction` (pixelate over the email line, id `store-email`) and
+    `captions::apply_transcript` with a scripted transcript; the recording gets two markers and
+    a bordered, shadowed bubble. The writers are the M1.2 demo's (HEVC, H.264, then `.sctrk`),
+    the three tracks written in parallel.
+  - Swift: `-scDemo store` makes it (portrait on iPhone) unless "Quarterly plan" exists;
+    `-scSeek <s>` and `-scSelect text:<id>|blur:<id>` set the editor's playhead and selection;
+    `-scExportMadeFor <id>` starts the Export sheet on a "Made for" choice. With
+    `-scStoreShots 1` the app writes `tmp/store-shot-ready` once the editor has drawn a frame
+    (other screens: three seconds after routing), and `scripts/store-shots.sh` waits for that
+    file before each screenshot instead of a fixed sleep (a fixed 30 s once caught a black
+    preview).
+  - Shots: editor with title, caption and bubble (iPad: Text inspector on the title), Library,
+    Record, Export ("TikTok, Reels & Shorts" on iPhone, "YouTube" on iPad), dark editor (iPad:
+    Captions inspector). `-scDemo 1` and `-scDemo camera` are unchanged for the UI tests.
+  - Found on the way, a user-facing fix: "TikTok, Reels & Shorts" sets a long side of 1920 that
+    the MP4 Size menu did not list, so the menu showed blank; `ExportChoices.sizeOptions` now adds
+    "Long side N" for the current long side when it is missing (the desktop's menu has the same
+    gap).
+- **Alternatives:** Bundling pre-rendered video (binary assets in a public repo, and the
+  synthetic-only rule); drawing with `skia-safe` directly (a new direct dependency of sc-mobile);
+  building the edits as hand-written JSON (could drift from what the editor makes).
+- **Consequences:** The first store shot on each simulator spends about 20–60 s writing the
+  Library. None of this is in release builds: the module, the action and the launch arguments
+  are all behind `debug_assertions` / `#if DEBUG`.

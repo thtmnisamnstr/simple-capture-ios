@@ -47,6 +47,7 @@ final class AppModel {
         self.paths = paths
         self.launch = launch
         #if DEBUG
+            if launch.storeShots { StoreShotReady.clear() }
             if launch.fresh { Self.deleteAllProjects(in: paths.projects) }
             if launch.noAnimations { UIView.setAnimationsEnabled(false) }
         #endif
@@ -81,6 +82,8 @@ final class AppModel {
         await route(to: launch.screen)
         #if DEBUG
             if let script = launch.captureFake, link != nil { router.present(.captureFake(script: script)) }
+            // The editor says when its preview is drawn; other screens get a few seconds.
+            if launch.storeShots, launch.screen != .editor { StoreShotReady.mark(after: .seconds(3)) }
         #endif
     }
 
@@ -101,18 +104,26 @@ final class AppModel {
 
     /// Makes the demo project (`debug_make_demo`) unless a project titled "Demo" exists. Writing
     /// it takes about real time (6 s), so it runs on the `EngineClient` actor, off the main actor.
+    /// With `-scDemo store` it makes the store screenshots' Library (`debug_make_store_demo`, its
+    /// main project portrait on iPhone) unless its "Quarterly plan" exists.
     func ensureDemo() async {
         #if DEBUG
             guard let client, demo == .none else { return }
             demo = .making
+            let title = launch.demoStore ? Self.storeDemoTitle : Self.demoTitle
             do {
-                if let existing = try await library().items.first(where: { $0.title == Self.demoTitle }) {
+                if let existing = try await library().items.first(where: { $0.title == title }) {
                     demo = .ready(projectDir: existing.dir)
                     return
                 }
-                let item = try await client.appDecoded(
-                    "debug_make_demo", ["title": Self.demoTitle, "camera": launch.demoCamera],
-                    as: ProjectSummary.self)
+                let item =
+                    launch.demoStore
+                    ? try await client.appDecoded(
+                        "debug_make_store_demo", ["portrait": UIDevice.current.userInterfaceIdiom == .phone],
+                        as: ProjectSummary.self)
+                    : try await client.appDecoded(
+                        "debug_make_demo", ["title": Self.demoTitle, "camera": launch.demoCamera],
+                        as: ProjectSummary.self)
                 demo = .ready(projectDir: item.dir)
             } catch {
                 demo = .failed(EngineErrorText.of(error))
@@ -121,6 +132,7 @@ final class AppModel {
     }
 
     static let demoTitle = "Demo"
+    static let storeDemoTitle = "Quarterly plan"
 
     /// Shows the arrival notice when the link reports a new arrival.
     func noteLinkStatus(_ status: LinkService.Status?) {

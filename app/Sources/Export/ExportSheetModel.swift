@@ -105,7 +105,8 @@ final class ExportSheetModel {
     var isGif: Bool { settings.format == .gif }
     var fpsChoices: [Int] { ExportChoices.fpsChoices(format: settings.format, recordingFPS: recordingFPS) }
     var sizeOptions: [ExportChoices.SizeOption] {
-        ExportChoices.sizeOptions(format: settings.format, reference: options?.reference)
+        ExportChoices.sizeOptions(
+            format: settings.format, reference: options?.reference, current: settings.size)
     }
     var sizeKey: String { ExportChoices.sizeKey(settings.size) }
     var madeFor: ExportChoices.MadeFor? { ExportChoices.madeFor(of: settings) }

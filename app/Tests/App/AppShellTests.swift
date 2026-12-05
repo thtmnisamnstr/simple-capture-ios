@@ -221,6 +221,18 @@ final class CallCounter: @unchecked Sendable {
         #expect(!LaunchArguments.parse(["app"]).storeShots)
     }
 
+    @Test func parsesTheStoreScreenshotArguments() {
+        let a = LaunchArguments.parse([
+            "app", "-scDemo", "store", "-scSeek", "2.25", "-scSelect", "text:store-title",
+        ])
+        #expect(a.demo && a.demoStore && !a.demoCamera)
+        #expect(a.seekNs == 2_250_000_000)
+        #expect(a.select == "text:store-title")
+        let plain = LaunchArguments.parse(["app", "-scDemo", "camera"])
+        #expect(plain.demo && plain.demoCamera && !plain.demoStore)
+        #expect(plain.seekNs == nil && plain.select == nil)
+    }
+
     @Test func everyScreenNameIsKnown() {
         for name in ["library", "record", "editor", "export", "import", "settings", "link", "lab"] {
             #expect(LaunchArguments.parse(["-scScreen", name]).screen?.rawValue == name)

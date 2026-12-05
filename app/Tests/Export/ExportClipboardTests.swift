@@ -51,4 +51,10 @@ struct ExportClipboardTests {
         #expect(kept == .mac(ExportsFolder(projects: paths.projects).url))
         #expect(ExportLaunchOptions.parse(["app"]).destination(paths: paths) == nil)
     }
+
+    @Test func madeForArgument() {
+        #expect(ExportLaunchOptions.parse(["app", "-scExportMadeFor", "vertical"]).madeFor == "vertical")
+        #expect(ExportLaunchOptions.parse(["app"]).madeFor == nil)
+        #expect(ExportChoices.madeFor.contains { $0.id == "vertical" })
+    }
 }

@@ -22,6 +22,8 @@ struct EditorScreen: View {
     @State private var smallSheetCover: CGFloat?
     @State private var topBarHeight: CGFloat = 0
     @State private var compactFixedHeight: CGFloat = 0
+    /// `-scStoreShots 1`: the screenshot may be taken (set once the preview has drawn).
+    @State private var storeShotMarked = false
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -104,7 +106,14 @@ struct EditorScreen: View {
             if phase == .ready, let tool = app.launch.tool.flatMap(EditorTool.init(rawValue:)) {
                 openTool(tool)
             }
+            #if DEBUG
+                if phase == .ready { applyLaunchState() }
+            #endif
         }
+        #if DEBUG
+            .onChange(of: model.frame) { _, _ in noteStoreShot() }
+            .onChange(of: model.media) { _, _ in noteStoreShot() }
+        #endif
         .sheet(item: $sheetTool, onDismiss: sheetClosed) { tool in
             EditorPanelSheet(tool: tool, model: model) { sheetTool = nil }
                 .onGeometryChange(for: CGFloat.self) {
@@ -275,6 +284,31 @@ struct EditorScreen: View {
         let current = regular ? inspectorTool : sheetTool
         if current != tool { openTool(tool) }
     }
+
+    #if DEBUG
+        /// `-scStoreShots 1`: ready once the preview shows the seek time and every timeline
+        /// thumbnail is drawn.
+        private func noteStoreShot() {
+            guard app.launch.storeShots, !storeShotMarked, let frame = model.frame else { return }
+            guard (app.launch.seekNs ?? 0) == 0 || frame.rec_ns > 0 else { return }
+            func full(_ t: TimelineThumbs?) -> Bool { t.map { $0.ready.count >= $0.count } ?? false }
+            guard full(model.media.thumbs), frame.camera == nil || full(model.media.cameraThumbs) else {
+                return
+            }
+            storeShotMarked = true
+            StoreShotReady.mark(after: .seconds(2))
+        }
+
+        /// `-scSeek` and `-scSelect` (store screenshots): the playhead and selection to open with.
+        private func applyLaunchState() {
+            if let at = app.launch.seekNs { model.seek(at, done: true) }
+            if let pick = app.launch.select?.split(separator: ":", maxSplits: 1), pick.count == 2,
+                let kind = TimelineItemKind(rawValue: String(pick[0]))
+            {
+                model.selection = [TimelineItemRef(kind: kind, id: String(pick[1]))]
+            }
+        }
+    #endif
 
     private func startRename() {
         titleDraft = model.title

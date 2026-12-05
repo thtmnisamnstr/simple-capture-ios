@@ -3,7 +3,9 @@
 # into build/store-shots/{iphone-6.9,ipad-13}/ (git-ignored; never commit them). Needs the debug
 # build from `just build`, because the launch-argument router exists only in debug builds.
 # Creates the simulators SC_STORE_IPHONE (iPhone 18 Pro Max) and SC_STORE_IPAD (iPad Pro 13-inch
-# (M5)) if they are missing and shuts them down at the end.
+# (M5)) if they are missing and shuts them down at the end. The first shot makes the synthetic
+# Library (`-scDemo store`, iOS ADR-086); every shot waits for the app's ready file
+# (`StoreShotReady`, written once the screen has drawn), then SC_STORE_SETTLE more seconds.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -11,7 +13,10 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 IPHONE="${SC_STORE_IPHONE:-sc-store-iphone}"
 IPAD="${SC_STORE_IPAD:-sc-store-ipad}"
 OUT=build/store-shots
-WAIT="${SC_STORE_WAIT:-30}"
+WAIT="${SC_STORE_WAIT:-240}"
+SETTLE="${SC_STORE_SETTLE:-3}"
+BID=com.simplecapture.desktop
+APP=build/dd/Build/Products/Debug-iphonesimulator/SimpleCapture.app
 
 udid() {
   xcrun simctl list devices -j | python3 -I -c '
@@ -45,9 +50,21 @@ store_size_ok() {
 }
 
 shoot() {
-  local kind="$1" name="$2" dir="$3" file="$4"; shift 4
-  SC_SIM_DEVICE="$name" SC_SHOT_WAIT="$WAIT" scripts/sim.sh shot "store-$kind-$file" "$@" >/dev/null
-  local png="build/shots/store-$kind-$file.png" out="$dir/$file.png" w h
+  local kind="$1" id="$2" dir="$3" file="$4"; shift 4
+  local png="build/shots/store-$kind-$file.png" out="$dir/$file.png" data ready w h
+  mkdir -p build/shots
+  xcrun simctl terminate "$id" "$BID" >/dev/null 2>&1 || true
+  data=$(xcrun simctl get_app_container "$id" "$BID" data)
+  ready="$data/tmp/store-shot-ready"
+  rm -f "$ready"
+  xcrun simctl launch "$id" "$BID" "$@" -scStoreShots 1 >/dev/null
+  for _ in $(seq 1 $((WAIT * 2))); do
+    [ -f "$ready" ] && break
+    sleep 0.5
+  done
+  [ -f "$ready" ] || { echo "store-shots: $kind $file was not ready after ${WAIT}s" >&2; exit 1; }
+  sleep "$SETTLE"
+  xcrun simctl io "$id" screenshot --type=png "$png" >/dev/null 2>&1
   if sips -g hasAlpha "$png" | grep -q 'hasAlpha: yes'; then
     sips -s format jpeg -s formatOptions best "$png" --out "$png.jpg" >/dev/null
     sips -s format png "$png.jpg" --out "$out" >/dev/null
@@ -62,7 +79,10 @@ shoot() {
   echo "store-shots: $out ${w}x${h}"
 }
 
-[ -d build/dd/Build/Products/Debug-iphonesimulator/SimpleCapture.app ] ||
+# 9:41 on a fixed day in the simulator's (the Mac's) time zone; simctl wants UTC with milliseconds.
+CLOCK=$(date -u -r "$(date -j -f "%Y-%m-%d %H:%M:%S" "2026-01-13 09:41:00" +%s)" +%Y-%m-%dT%H:%M:%S.000Z)
+
+[ -d "$APP" ] ||
   { echo "store-shots: no debug build; run just build" >&2; exit 1; }
 
 for kind in iphone ipad; do
@@ -75,13 +95,23 @@ for kind in iphone ipad; do
   rm -rf "$dir" && mkdir -p "$dir"
   xcrun simctl boot "$id" 2>/dev/null || true
   xcrun simctl bootstatus "$id" -b >/dev/null
-  xcrun simctl status_bar "$id" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
-    --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
-  shoot "$kind" "$name" "$dir" 01-editor -scFresh 1 -scDemo camera -scScreen editor -scAppearance light -scStoreShots 1
-  shoot "$kind" "$name" "$dir" 02-library -scScreen library -scAppearance light -scStoreShots 1
-  shoot "$kind" "$name" "$dir" 03-record -scFresh 1 -scScreen record -scAppearance light -scStoreShots 1
-  shoot "$kind" "$name" "$dir" 04-export -scFresh 1 -scDemo camera -scScreen export -scAppearance light -scStoreShots 1
-  shoot "$kind" "$name" "$dir" 05-editor-dark -scFresh 1 -scDemo camera -scScreen editor -scAppearance dark -scStoreShots 1
+  xcrun simctl status_bar "$id" override --time "$CLOCK" --dataNetwork wifi --wifiMode active \
+    --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+  xcrun simctl terminate "$id" "$BID" >/dev/null 2>&1 || true
+  xcrun simctl install "$id" "$APP"
+  if [ "$kind" = iphone ]; then
+    pick_title=(); pick_blur=(); made_for=vertical
+  else
+    pick_title=(-scSelect text:store-title); pick_blur=(-scTool captions); made_for=youtube
+  fi
+  shoot "$kind" "$id" "$dir" 01-editor -scFresh 1 -scDemo store -scScreen editor -scAppearance light \
+    -scSeek 3.1 ${pick_title[@]+"${pick_title[@]}"}
+  shoot "$kind" "$id" "$dir" 02-library -scDemo store -scScreen library -scAppearance light
+  shoot "$kind" "$id" "$dir" 03-record -scDemo store -scScreen record -scAppearance light
+  shoot "$kind" "$id" "$dir" 04-export -scDemo store -scScreen export -scAppearance light \
+    -scExportMadeFor "$made_for"
+  shoot "$kind" "$id" "$dir" 05-editor-dark -scDemo store -scScreen editor -scAppearance dark \
+    -scSeek 10.8 ${pick_blur[@]+"${pick_blur[@]}"}
   xcrun simctl status_bar "$id" clear
   xcrun simctl shutdown "$id"
 done

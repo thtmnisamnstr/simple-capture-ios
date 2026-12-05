@@ -71,6 +71,7 @@ enum   ScError { Message { text } }
 | `export_preset_save` | `{name, settings: ExportSettings}` | the export store `{last_format, per_format, presets}` | `app-export-preset-save.json` |
 | `export_preset_delete` | `{name}` | the export store | `app-export-preset-delete.json` |
 | `debug_make_demo` | `{seconds?: 2..600 = 6, camera?: false, title?: "Demo", sctrk?: false}` | `LibraryItem` of the new project. Debug builds only. Emits `library-changed`. | `app-debug-make-demo.json` |
+| `debug_make_store_demo` | `{portrait?: false, library?: true, fps?: 1..30 = 30, sctrk?: false}` | `LibraryItem` of "Quarterly plan", the edited project of the App Store screenshots' synthetic Library (ADR-086). Debug builds only. Emits `library-changed`. | none |
 
 `LibraryItem` is `{dir, title, created_at, state, duration_ns, edited_ns, bytes, has_camera,
 modified_s, recovery?}` (`state`: `recording`, `finalized`, `recovered`, `damaged`; `recovery`

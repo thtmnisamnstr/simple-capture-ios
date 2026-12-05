@@ -21,6 +21,8 @@ pub mod lab;
 pub mod library;
 pub mod recently_deleted;
 pub mod sink;
+#[cfg(debug_assertions)]
+pub mod store_demo;
 
 use std::sync::{Arc, Mutex};
 

@@ -17,6 +17,8 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
     var demo = false
     /// `-scDemo camera`: the demo project also has a camera track (camera bubble UI tests).
     var demoCamera = false
+    /// `-scDemo store`: the App Store screenshots' Library instead (`debug_make_store_demo`).
+    var demoStore = false
     var appearance: ColorScheme?
     var largestText = false
     /// `-scLab <item>` runs one Lab item on launch (UI tests).
@@ -34,6 +36,11 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
     var noAnimations = false
     /// `-scStoreShots 1`: no debug-only buttons, for App Store screenshots (`just store-shots`).
     var storeShots = false
+    /// `-scSeek <seconds>`: the editor opens with the playhead there.
+    var seekNs: Int64?
+    /// `-scSelect text:<id>` or `blur:<id>`: the editor opens with that item selected (and its
+    /// tool open).
+    var select: String?
 
     static func parse(_ args: [String]) -> LaunchArguments {
         var out = LaunchArguments()
@@ -43,8 +50,9 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
                 return args[i + 1]
             }
             out.screen = value("-scScreen").flatMap(Screen.init(rawValue:))
-            out.demo = value("-scDemo") == "1" || value("-scDemo") == "camera"
+            out.demo = ["1", "camera", "store"].contains(value("-scDemo"))
             out.demoCamera = value("-scDemo") == "camera"
+            out.demoStore = value("-scDemo") == "store"
             switch value("-scAppearance") {
             case "light": out.appearance = .light
             case "dark": out.appearance = .dark
@@ -57,6 +65,10 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
             out.captureFake = value("-scCaptureFake")
             out.noAnimations = value("-scNoAnimations") == "1"
             out.storeShots = value("-scStoreShots") == "1"
+            out.seekNs = value("-scSeek").flatMap(Double.init).map {
+                Int64(($0 * 1000).rounded()) * 1_000_000
+            }
+            out.select = value("-scSelect")
         #endif
         return out
     }

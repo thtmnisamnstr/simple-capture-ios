@@ -128,6 +128,11 @@ struct ExportSheetModelTests {
                 "original", "long:960", "class:1080", "class:720", "class:480", "class:360", "class:240",
                 "custom",
             ])
+        let vertical = ExportChoices.sizeOptions(format: .mp4, reference: nil, current: .long(1920))
+        #expect(vertical.map(\.key).suffix(2) == ["long:1920", "custom"])
+        #expect(vertical.first { $0.key == "long:1920" }?.label == "Long side 1920")
+        #expect(
+            ExportChoices.sizeOptions(format: .gif, reference: nil, current: .long(960)).count == gif.count)
         #expect(ExportChoices.size(forKey: "class:1080", customWidth: 0) == .sizeClass(1080))
         #expect(ExportChoices.size(forKey: "custom", customWidth: 640) == .width(640))
     }

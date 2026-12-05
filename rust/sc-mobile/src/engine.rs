@@ -398,6 +398,12 @@ impl Engine {
                 self.emit("library-changed", json!({}));
                 serde_json::to_value(crate::library::summarize(&dir)).map_err(|e| e.to_string())
             }
+            #[cfg(debug_assertions)]
+            "debug_make_store_demo" => {
+                let dir = crate::store_demo::make(self, args)?;
+                self.emit("library-changed", json!({}));
+                serde_json::to_value(crate::library::summarize(&dir)).map_err(|e| e.to_string())
+            }
             other => Err(format!("unknown app action {other:?}")),
         }
     }
@@ -744,7 +750,7 @@ pub mod demo {
         Ok(dir)
     }
 
-    fn health(frames: u64) -> TrackHealth {
+    pub(crate) fn health(frames: u64) -> TrackHealth {
         TrackHealth {
             frames,
             dropped: 0,
@@ -756,14 +762,14 @@ pub mod demo {
 
     /// Tried in order; the simulator may have no HEVC encoder.
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-    enum Kind {
+    pub(crate) enum Kind {
         Hevc,
         H264,
         Sctrk,
     }
 
     impl Kind {
-        fn order(sctrk: bool) -> &'static [Kind] {
+        pub(crate) fn order(sctrk: bool) -> &'static [Kind] {
             if sctrk || !cfg!(any(target_os = "macos", target_os = "ios")) {
                 &[Kind::Sctrk]
             } else if cfg!(target_env = "sim") {
@@ -773,11 +779,11 @@ pub mod demo {
             }
         }
 
-        fn ext(self) -> &'static str {
+        pub(crate) fn ext(self) -> &'static str {
             if self == Kind::Sctrk { "sctrk" } else { "mov" }
         }
 
-        fn container(self) -> &'static str {
+        pub(crate) fn container(self) -> &'static str {
             if self == Kind::Sctrk {
                 "sctrk"
             } else {
@@ -785,7 +791,7 @@ pub mod demo {
             }
         }
 
-        fn codec(self, audio: bool) -> &'static str {
+        pub(crate) fn codec(self, audio: bool) -> &'static str {
             match (self, audio) {
                 (Kind::Sctrk, _) => "sctrk",
                 (_, true) => "aac",
@@ -794,7 +800,7 @@ pub mod demo {
             }
         }
 
-        fn writers(self) -> Arc<dyn WriterFactory> {
+        pub(crate) fn writers(self) -> Arc<dyn WriterFactory> {
             match self {
                 Kind::Sctrk => Arc::new(sc_platform::synthetic::SctrkWriterFactory),
                 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -880,10 +886,23 @@ pub mod demo {
         seconds: i64,
         paint: fn(SizePx, u32) -> CpuNv12Frame,
     ) -> Result<(String, u64), String> {
+        write_frames(dir, id, kind, size, seconds, FPS, &mut |i| paint(size, i))
+    }
+
+    /// `seconds` of `fps` frames from `paint(frame_index)` as `tracks/{id}`.
+    pub(crate) fn write_frames(
+        dir: &Path,
+        id: &str,
+        kind: Kind,
+        size: SizePx,
+        seconds: i64,
+        fps: u32,
+        paint: &mut dyn FnMut(u32) -> CpuNv12Frame,
+    ) -> Result<(String, u64), String> {
         let file = format!("tracks/{id}.{}", kind.ext());
         let spec = VideoWriterSpec {
             size,
-            fps: FPS,
+            fps,
             codec: if kind == Kind::H264 {
                 VideoCodec::H264
             } else {
@@ -897,7 +916,7 @@ pub mod demo {
             .writers()
             .video(&dir.join(&file), &spec)
             .map_err(|e| e.to_string())?;
-        let frames = (seconds * i64::from(FPS)) as u32;
+        let frames = (seconds * i64::from(fps)) as u32;
         for i in 0..frames {
             let vf = VideoFrame {
                 stream: StreamTag(1),
@@ -905,9 +924,9 @@ pub mod demo {
                 size,
                 content_rect_pt: None,
                 content_scale: None,
-                buffer: FrameBuffer(Arc::new(paint(size, i))),
+                buffer: FrameBuffer(Arc::new(paint(i))),
             };
-            let at = i64::from(i) * 1_000_000_000 / i64::from(FPS);
+            let at = i64::from(i) * 1_000_000_000 / i64::from(fps);
             append(w.as_mut(), |w| w.append_video(&vf, at))?;
         }
         w.finish(Some(seconds * 1_000 * MS))
@@ -916,6 +935,16 @@ pub mod demo {
     }
 
     fn write_audio(dir: &Path, kind: Kind, seconds: i64) -> Result<(String, u64), String> {
+        write_samples(dir, kind, seconds, &click_samples(seconds))
+    }
+
+    /// 48 kHz mono `samples` as `tracks/mic`, `seconds` long.
+    pub(crate) fn write_samples(
+        dir: &Path,
+        kind: Kind,
+        seconds: i64,
+        samples: &[f32],
+    ) -> Result<(String, u64), String> {
         let file = format!("tracks/mic.{}", kind.ext());
         let mut w = kind
             .writers()
@@ -929,7 +958,6 @@ pub mod demo {
                 },
             )
             .map_err(|e| e.to_string())?;
-        let samples = click_samples(seconds);
         let block = 4_800usize;
         for (k, chunk) in samples.chunks(block).enumerate() {
             let buf = AudioBuffer {
@@ -1004,9 +1032,13 @@ pub mod demo {
     }
 
     fn video_info(size: SizePx) -> VideoInfo {
+        video_info_at(size, FPS)
+    }
+
+    pub(crate) fn video_info_at(size: SizePx, fps: u32) -> VideoInfo {
         VideoInfo {
             size_px: size,
-            nominal_fps: FPS,
+            nominal_fps: fps,
             vfr: true,
             keyframe_interval_s: 1.0,
             color: ColorInfo {

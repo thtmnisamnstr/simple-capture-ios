@@ -6,10 +6,12 @@ import Foundation
 ///   UI test can export without a system picker or a Photos prompt.
 /// - `-scExportTo exports`: the sheet starts on Save to Exports (kept on the device, ADR-079).
 /// - `-scExportPhase progress|done|failed`: shows that state with fixed numbers (screenshots).
+/// - `-scExportMadeFor <id>`: the sheet starts on that "Made for" choice (`ExportChoices.madeFor`).
 nonisolated struct ExportLaunchOptions: Sendable, Equatable {
     var exportToTmp = false
     var exportToExports = false
     var previewPhase: String?
+    var madeFor: String?
 
     static func parse(_ args: [String]) -> ExportLaunchOptions {
         var out = ExportLaunchOptions()
@@ -21,6 +23,7 @@ nonisolated struct ExportLaunchOptions: Sendable, Equatable {
             out.exportToTmp = value("-scExportTo") == "tmp"
             out.exportToExports = value("-scExportTo") == "exports"
             out.previewPhase = value("-scExportPhase")
+            out.madeFor = value("-scExportMadeFor")
         #endif
         return out
     }
