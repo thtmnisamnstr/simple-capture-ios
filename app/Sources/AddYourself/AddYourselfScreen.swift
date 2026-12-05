@@ -125,6 +125,7 @@ final class AddYourselfModel {
         do {
             clip = try AddYourselfClip.load(projectDir: projectDir)
             stage = .confirm
+            stillAtNs = Self.defaultStillNs(durationNs: clip?.durationNs ?? 0)
             Task { await loadStill() }
             prepareCamera()
         } catch {
@@ -141,13 +142,27 @@ final class AddYourselfModel {
         headphones = AudioRoute.headphonesConnected
     }
 
-    /// The composed first frame and the default bubble (ADR-084).
+    /// The time of the frame to compose on. A screen recording usually starts on simple-capture's
+    /// own Record screen, so it starts a third of the way in; the scrubber moves it.
+    var stillAtNs: Int64 = 0
+    private var stillRequest = 0
+
+    /// A third of the way into a clip of a few seconds or more, else the middle.
+    nonisolated static func defaultStillNs(durationNs: Int64) -> Int64 {
+        guard durationNs > 0 else { return 0 }
+        return durationNs >= 6_000_000_000 ? durationNs / 3 : durationNs / 2
+    }
+
+    /// The composed frame at `stillAtNs` and, the first time, the default bubble (ADR-084).
     func loadStill() async {
         guard let client = app.client else { return }
+        stillRequest += 1
+        let request = stillRequest
         do {
             let key = try await client.appDecoded("default_camera_key", as: CameraKey.self)
             let name = URL(fileURLWithPath: projectDir).lastPathComponent
-            let data = try await client.app("compose_still", ["name": name])
+            let data = try await client.app("compose_still", ["name": name, "at_ns": stillAtNs])
+            guard request == stillRequest else { return }
             let reply = try JSONDecoder().decode(ComposeStill.Reply.self, from: data)
             stillImage = UIImage(contentsOfFile: reply.path)
             try? FileManager.default.removeItem(atPath: reply.path)
@@ -367,6 +382,7 @@ private struct AddYourselfConfirm: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
+        .safeAreaInset(edge: .bottom) { startBar }
         .onChange(of: cameras.options) { _, options in
             model.camera = CameraChoices.resolve(model.camera, in: options)
         }
@@ -385,6 +401,7 @@ private struct AddYourselfConfirm: View {
                     .frame(height: height)
                     .background(Color.black, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                if model.durationNs > 1_000_000_000 { frameScrubber }
                 Text("Drag the bubble to where you want to appear. Pinch or drag a corner to resize it.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -396,6 +413,27 @@ private struct AddYourselfConfirm: View {
                 .foregroundStyle(.tint)
                 .frame(maxWidth: .infinity)
                 .accessibilityHidden(true)
+        }
+    }
+
+    /// Which frame of the recording to place the bubble on.
+    private var frameScrubber: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "film").foregroundStyle(.secondary).accessibilityHidden(true)
+            Slider(
+                value: Binding(
+                    get: { Double(model.stillAtNs) },
+                    set: { model.stillAtNs = Int64($0) }),
+                in: 0...Double(max(model.durationNs - 1, 1))
+            ) { editing in
+                if !editing { Task { await model.loadStill() } }
+            }
+            .accessibilityLabel("Frame to compose on")
+            .accessibilityValue(AddYourselfModel.time(model.stillAtNs))
+            .accessibilityIdentifier("add-yourself-frame")
+            Text(AddYourselfModel.time(model.stillAtNs))
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -428,15 +466,24 @@ private struct AddYourselfConfirm: View {
         }
         Label("This can't be undone.", systemImage: "exclamationmark.triangle")
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Always in view below the composer, so it never needs a scroll on a phone.
+    private var startBar: some View {
         Button(action: onStart) {
             Label("Start Recording", systemImage: "record.circle")
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: 720, minHeight: 44)
         }
         .buttonStyle(.borderedProminent).tint(.accentFill)
         .accessibilityHint(
             "Plays the clip and records you with the \(model.cameraName) and microphone."
         )
         .accessibilityIdentifier("add-yourself-start")
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
+        .background(Color(.systemBackground))
+        .overlay(alignment: .top) { Divider() }
     }
 }
 
