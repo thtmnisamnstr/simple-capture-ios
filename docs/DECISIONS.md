@@ -2977,7 +2977,7 @@ replaces or fills in.
     preview).
   - Shots: editor with title, caption and bubble (iPad: Text inspector on the title), Library,
     Record, Export ("TikTok, Reels & Shorts" on iPhone, "YouTube" on iPad), dark editor (iPad:
-    Captions inspector). `-scDemo 1` and `-scDemo camera` are unchanged for the UI tests.
+    Camera inspector; the Captions one says recognition is unavailable in the simulator). `-scDemo 1` and `-scDemo camera` are unchanged for the UI tests.
   - Found on the way, a user-facing fix: "TikTok, Reels & Shorts" sets a long side of 1920 that
     the MP4 Size menu did not list, so the menu showed blank; `ExportChoices.sizeOptions` now adds
     "Long side N" for the current long side when it is missing (the desktop's menu has the same

@@ -102,7 +102,7 @@ for kind in iphone ipad; do
   if [ "$kind" = iphone ]; then
     pick_title=(); pick_blur=(); made_for=vertical
   else
-    pick_title=(-scSelect text:store-title); pick_blur=(-scTool captions); made_for=youtube
+    pick_title=(-scSelect text:store-title); pick_blur=(-scTool camera); made_for=youtube
   fi
   shoot "$kind" "$id" "$dir" 01-editor -scFresh 1 -scDemo store -scScreen editor -scAppearance light \
     -scSeek 3.1 ${pick_title[@]+"${pick_title[@]}"}
