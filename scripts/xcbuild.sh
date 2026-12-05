@@ -20,7 +20,12 @@ run() {
   if xcodebuild "$@" >"$LOG" 2>&1; then
     { grep -E 'Executed [0-9]+ tests?|Test run with|\*\* (BUILD|TEST) SUCCEEDED' "$LOG" | tail -4; } || true
   else
-    { grep -E 'error:|failed|FAILED|XCTAssert|Fatal|crash' "$LOG" | grep -v '^\s*$' | head -60; } || true
+    # Test failures first: the network framework logs many harmless "setsockopt failed" lines
+    # that would otherwise fill the 60 lines and hide them.
+    { grep -E '✘ Test .*(issue|failed)|Test Case .*failed|Restarting after|Fatal error|\*\* TEST FAILED' "$LOG" \
+      | head -40; } || true
+    { grep -E 'error:|failed|FAILED|XCTAssert|Fatal|crash' "$LOG" \
+      | grep -vE '^\s*$|nw_|boringssl|setsockopt|undecodable' | head -60; } || true
     # A compiler crash prints a stack dump naming the file and declaration it was working on.
     grep -E -A3 'Stack dump:|While (emitting|evaluating|type-checking|generating|silgen)|Compiling .*\.swift' "$LOG" \
       | grep -E 'Stack dump|While |\.swift|Program arguments' | grep -v '^\s*$' | tail -40 || true
