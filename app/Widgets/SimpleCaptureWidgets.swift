@@ -95,7 +95,10 @@ struct SimpleCaptureLiveActivity: Widget {
 
     @ViewBuilder
     private func detail(_ context: ActivityViewContext<SimpleCaptureActivityAttributes>) -> some View {
-        if let p = context.state.progress {
+        if context.attributes.kind == .copying, context.isStale {
+            // ADR-078: no update for a minute, so the app was suspended mid-copy.
+            Text("Paused. Open simple-capture to carry on.").font(.subheadline)
+        } else if let p = context.state.progress {
             ProgressView(value: p)
         } else if context.state.finished {
             Text("Saved").font(.subheadline)
@@ -107,7 +110,9 @@ struct SimpleCaptureLiveActivity: Widget {
 
     @ViewBuilder
     private func compact(_ context: ActivityViewContext<SimpleCaptureActivityAttributes>) -> some View {
-        if let p = context.state.progress {
+        if context.attributes.kind == .copying, context.isStale {
+            Image(systemName: "pause.fill").accessibilityLabel("Paused")
+        } else if let p = context.state.progress {
             Text("\(Int((p * 100).rounded()))%").font(.caption2.monospacedDigit())
         } else {
             Text(timerInterval: context.state.startedAt...Date.distantFuture, countsDown: false)

@@ -462,6 +462,7 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - CH4. Copy Here a large project from a paired device: the Dynamic Island shows the copy and its percent until it finishes.
 - CH5. Open a project in the iPhone editor with the Mac nearby (same Apple ID, Handoff on): the Mac's Dock shows simple-capture's Handoff icon; clicking it opens the project on the Mac (copied over Your Devices if the Mac did not have it). Then the other way: open a project on the Mac, continue on the iPhone from the app switcher.
 - CH6. Handoff from a device that is not paired: "Pair <device> in Your Devices to continue its projects here."
+- CH7. Copy Here a large project from a paired device, then lock the phone mid-copy and wait two minutes. Expected: the Lock Screen activity reads "Paused. Open simple-capture to carry on." (a pause symbol in the compact Dynamic Island) instead of a frozen percent. Unlock and open the app: the activity updates again or ends with the copy.
 
 ## Camera takes (ADR-065, desktop ADR-080)
 

@@ -38,6 +38,7 @@ final class LiveActivities {
     private var recording: Activity<SimpleCaptureActivityAttributes>?
     private var copying: Activity<SimpleCaptureActivityAttributes>?
     private var lastCopyUpdate = Date.distantPast
+    private var copyClock = CopyActivityClock()
 
     var enabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
@@ -56,19 +57,20 @@ final class LiveActivities {
 
     func copying(_ title: String, fraction: Double?) {
         guard enabled else { return }
-        let state = SimpleCaptureActivityAttributes.ContentState(
-            title: title, startedAt: Date(), progress: fraction ?? 0)
         if let id = copying?.id {
             guard Date().timeIntervalSince(lastCopyUpdate) >= 1 else { return }
             lastCopyUpdate = Date()
+            let content = copyClock.content(title: title, fraction: fraction)
             Task {
                 for a in Activity<SimpleCaptureActivityAttributes>.activities where a.id == id {
-                    await a.update(.init(state: state, staleDate: nil))
+                    await a.update(content)
                 }
             }
         } else {
+            copyClock.reset()
             copying = try? Activity.request(
-                attributes: .init(kind: .copying), content: .init(state: state, staleDate: nil))
+                attributes: .init(kind: .copying),
+                content: copyClock.content(title: title, fraction: fraction))
             lastCopyUpdate = Date()
         }
     }
@@ -76,6 +78,7 @@ final class LiveActivities {
     func copyEnded() {
         endAll(kind: .copying)
         copying = nil
+        copyClock.reset()
     }
 
     /// Ends every activity of `kind`, including ones left by an earlier launch.
@@ -86,4 +89,28 @@ final class LiveActivities {
             }
         }
     }
+}
+
+/// The copy activity's content (ADR-078): the start time stays the activity's first, and every
+/// update goes stale a minute later, so a copy iOS suspended reads as paused on the Lock Screen
+/// instead of showing old progress as if it were still running.
+nonisolated struct CopyActivityClock {
+    /// Updates come about once a second while bytes move; a minute without one means the app
+    /// stopped.
+    static let staleAfter: TimeInterval = 60
+
+    private(set) var startedAt: Date?
+
+    mutating func content(title: String, fraction: Double?, now: Date = Date())
+        -> ActivityContent<SimpleCaptureActivityAttributes.ContentState>
+    {
+        let start = startedAt ?? now
+        startedAt = start
+        return ActivityContent(
+            state: .init(title: title, startedAt: start, progress: fraction ?? 0),
+            staleDate: now.addingTimeInterval(Self.staleAfter))
+    }
+
+    /// The next copy starts a new activity with its own time.
+    mutating func reset() { startedAt = nil }
 }

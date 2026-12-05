@@ -2669,3 +2669,23 @@ replaces or fills in.
   (SwiftUI's own delegate is the one in the responder chain, not the adaptor's); a focusable
   editor root with `onKeyPress` (loses the key whenever a text field takes and gives up focus).
 - **Consequences:** Adding another alternate key is one line in `alternateKeys`.
+
+## ADR-078: The copy Live Activity goes stale when the app stops
+
+- **Status:** Accepted (2026-12-04). Amends ADR-064.
+- **Context:** Each copy update set `startedAt` to now and no `staleDate`. When iOS suspended
+  the app mid-copy the Lock Screen and Dynamic Island kept the last percent as if the copy were
+  still running.
+- **Evidence:** `ControlRequestsTests` (`startedAt` is kept for the activity's life and reset
+  for the next copy; every update's stale date is 60 s after it). The Lock Screen itself is a
+  device check (MANUAL_TEST CH7).
+- **Decision:** `CopyActivityClock` keeps the time of the activity's first update and stamps
+  every update with `staleDate = now + 60 s`. Updates come about once a second while bytes
+  move, so 60 s without one means the app stopped. The widget shows "Paused. Open
+  simple-capture to carry on." (and a pause symbol in the compact Island) while
+  `context.isStale`. The recording activity is unchanged: the broadcast extension keeps
+  recording while the app is suspended.
+- **Alternatives:** ending the activity on entering the background (a copy that finishes in the
+  background grace time would lose its progress); push updates (need a server).
+- **Consequences:** A copy stalled for a minute in the foreground (no bytes moving) also reads
+  Paused until the next update.
