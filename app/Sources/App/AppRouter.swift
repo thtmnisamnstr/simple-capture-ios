@@ -69,6 +69,10 @@ final class AppRouter {
 
     private(set) var pendingArrival: Arrival?
 
+    /// The recording Add Yourself was opened on after a Screen + Camera arrival: cancelling it
+    /// still opens the editor on the recording (ADR-077). Nil for every other presentation.
+    private(set) var addYourselfArrival: String?
+
     /// True when jumping to another screen would interrupt the user: a sheet is up, Add
     /// Yourself is running, or a project is open in the editor. The Record screen is not busy:
     /// the editor opening after a recording is what it promises.
@@ -96,10 +100,13 @@ final class AppRouter {
 
     func dismissPendingArrival() { pendingArrival = nil }
 
+    /// With a camera, Add Yourself opens over the Library, not over the editor: the editor
+    /// opens once `add_tracks` has added the camera, or on the recording alone when the user
+    /// cancels (ADR-077).
     private func open(_ a: Arrival) {
         if let camera = a.camera {
-            path = [.editor(projectDir: a.dir)]
             present(.addYourself(projectDir: a.dir, camera: camera))
+            addYourselfArrival = a.dir
         } else {
             openEditor(a.dir)
         }
@@ -108,30 +115,38 @@ final class AppRouter {
     func openEditor(_ projectDir: String) {
         sheet = nil
         cover = nil
+        addYourselfArrival = nil
         path = [.editor(projectDir: projectDir)]
     }
 
     func showLibrary() {
         sheet = nil
         cover = nil
+        addYourselfArrival = nil
         path = []
     }
 
     func present(_ sheet: Sheet) {
         cover = nil
+        addYourselfArrival = nil
         self.sheet = sheet
     }
 
+    /// Add Yourself never runs over an open editor: `add_tracks` changes the project under it,
+    /// and SwiftUI would keep the old editor when the same route came back (ADR-077).
     func present(_ cover: Cover) {
         sheet = nil
+        addYourselfArrival = nil
+        if case .addYourself = cover { path = [] }
         self.cover = cover
     }
 
     /// Record, Import and Add Yourself end here: with a project the editor opens on it (the
-    /// desktop's `after_recording`); with nil (cancelled, discarded) the presentation just closes.
+    /// desktop's `after_recording`); with nil (cancelled, discarded) the presentation just closes,
+    /// except that Add Yourself opened after a recording still opens the editor on it.
     func finished(with projectDir: String?) {
-        if let projectDir {
-            openEditor(projectDir)
+        if let dir = projectDir ?? addYourselfArrival {
+            openEditor(dir)
         } else {
             sheet = nil
             cover = nil
@@ -140,7 +155,10 @@ final class AppRouter {
 
     func dismissSheet() { sheet = nil }
 
-    func dismissCover() { cover = nil }
+    func dismissCover() {
+        cover = nil
+        addYourselfArrival = nil
+    }
 
     /// A project folder followed a rename (`project-renamed`). The editor's route is left alone:
     /// while a project is open its folder moves only when the editor closes.
@@ -150,5 +168,6 @@ final class AppRouter {
         if case .addYourself(let dir, let camera) = cover, dir == from {
             cover = .addYourself(projectDir: to, camera: camera)
         }
+        if addYourselfArrival == from { addYourselfArrival = to }
     }
 }

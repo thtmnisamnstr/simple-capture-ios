@@ -129,6 +129,65 @@ final class CallCounter: @unchecked Sendable {
         #expect(r.sheet == nil && r.cover == nil && r.path.isEmpty)
     }
 
+    /// ADR-077: Screen + Camera "right after" opens Add Yourself over the Library, so the editor
+    /// opens fresh once the camera is added, and still opens on the recording when cancelled.
+    @Test func aCameraArrivalOpensAddYourselfWithoutTheEditorUnderIt() {
+        let r = AppRouter()
+        r.arrive(dir: "/p/screen.sc", camera: .back, message: "Saved")
+        #expect(r.path.isEmpty, "no editor under Add Yourself")
+        #expect(r.cover == .addYourself(projectDir: "/p/screen.sc", camera: .back))
+        r.finished(with: "/p/screen.sc")
+        #expect(r.cover == nil && r.path == [.editor(projectDir: "/p/screen.sc")])
+    }
+
+    @Test func cancellingAnArrivalsAddYourselfOpensTheRecording() {
+        let r = AppRouter()
+        r.arrive(dir: "/p/screen.sc", camera: .front, message: "Saved")
+        r.finished(with: nil)
+        #expect(r.cover == nil && r.path == [.editor(projectDir: "/p/screen.sc")])
+        // Only once: a later cancelled presentation just closes.
+        r.showLibrary()
+        r.present(.addYourself(projectDir: "/p/screen.sc"))
+        r.finished(with: nil)
+        #expect(r.cover == nil && r.path.isEmpty)
+    }
+
+    @Test func aPendingCameraArrivalClosesTheOpenEditorFirst() {
+        let r = AppRouter()
+        r.openEditor("/p/other.sc")
+        r.arrive(dir: "/p/screen.sc", camera: .front, message: "Saved")
+        #expect(r.pendingArrival != nil && r.path == [.editor(projectDir: "/p/other.sc")])
+        r.openPendingArrival()
+        #expect(r.path.isEmpty)
+        #expect(r.cover == .addYourself(projectDir: "/p/screen.sc", camera: .front))
+        r.finished(with: nil)
+        #expect(r.path == [.editor(projectDir: "/p/screen.sc")])
+    }
+
+    @Test func addYourselfNeverRunsOverAnOpenEditor() {
+        let r = AppRouter()
+        r.openEditor("/p/a.sc")
+        r.present(.addYourself(projectDir: "/p/a.sc"))
+        #expect(r.path.isEmpty, "the editor on the project add_tracks changes is closed")
+        r.finished(with: "/p/a.sc")
+        #expect(r.path == [.editor(projectDir: "/p/a.sc")], "a new editor route, opened fresh")
+        // Other covers and sheets leave the editor alone.
+        r.present(.export(projectDir: "/p/a.sc"))
+        #expect(r.path == [.editor(projectDir: "/p/a.sc")])
+    }
+
+    @Test func anotherPresentationForgetsTheArrival() {
+        let r = AppRouter()
+        r.arrive(dir: "/p/screen.sc", camera: .front, message: "Saved")
+        r.present(.importer)
+        r.finished(with: nil)
+        #expect(r.path.isEmpty && r.sheet == nil && r.cover == nil)
+        r.arrive(dir: "/p/screen.sc", camera: .front, message: "Saved")
+        r.projectMoved(from: "/p/screen.sc", to: "/p/renamed.sc")
+        r.finished(with: nil)
+        #expect(r.path == [.editor(projectDir: "/p/renamed.sc")])
+    }
+
     @Test func renamesFollowPresentationsButNotTheOpenEditor() {
         let r = AppRouter()
         r.openEditor("/p/a.sc")

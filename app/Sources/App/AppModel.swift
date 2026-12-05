@@ -267,6 +267,10 @@ final class AppModel {
             router.present(.importer)
         case .addYourself:
             if let dir = await newestProjectDir() { router.present(.addYourself(projectDir: dir)) }
+        case .addYourselfArrival:
+            if let dir = await newestProjectDir() {
+                router.arrive(dir: dir, camera: .front, message: "Screen recording saved")
+            }
         case .settings:
             router.present(.settings)
         case .link:

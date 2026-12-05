@@ -2617,3 +2617,33 @@ replaces or fills in.
 - **Consequences:** iPhone landscape recordings change direction too; MANUAL_TEST step 4 now
   covers all four orientations on both an iPhone and an iPad. A recording turned mid-way shows
   the later part sideways, and `recording.ios.orientation_changes` says so.
+
+## ADR-077: Add Yourself never runs over an open editor
+
+- **Status:** Accepted (2026-12-04). Changes ADR-063's arrival rule for Screen + Camera "right
+  after" (Add Yourself opened over the editor) after the owner's iPad showed the editor without
+  the camera for 15-30 s.
+- **Context:** `AppRouter.open(_:)` pushed the editor on the new recording and presented Add
+  Yourself over it, so the editor opened the project before `add_tracks` added the camera.
+  `AddYourselfSession.start` closes the engine's editor session, but the SwiftUI `EditorScreen`
+  stayed in the stack; on finish `openEditor` set the same route again and SwiftUI kept the stale
+  screen until something reloaded it. That editor could also write its old document over the
+  added tracks.
+- **Evidence:** the owner's report; `finished(with:)` → `openEditor(dir)` with `path` already
+  `[.editor(dir)]` is no change to SwiftUI's `NavigationStack`.
+- **Decision:**
+  - Presenting Add Yourself always empties the navigation path (the Library, from the Library
+    menu, or the newest project) so no editor is open on any project while `add_tracks` runs.
+  - A camera arrival presents Add Yourself over the Library and remembers the recording
+    (`addYourselfArrival`). Finishing opens the editor fresh on it (a new route); cancelling, or
+    closing after an error, also opens the editor on the recording, as before. Any other
+    presentation, `openEditor` or `showLibrary` forgets it; a rename moves it.
+  - Debug `-scScreen add-yourself-arrival` routes the newest project through `arrive` with the
+    front camera, for the UI tests.
+- **Alternatives:** reloading the open editor after `add_tracks` (the stale view could still
+  save first, and the editor would show a camera-less project under the cover); giving the route
+  a generation number to force a new view (keeps an editor open during `add_tracks`).
+- **Consequences:** While Add Yourself runs after a recording, the Library is underneath. Tests:
+  `AppRouterTests` (arrival, cancel, pending arrival, open editor closed, forgetting) and
+  `AddYourselfUITests` (the editor opens with `cam=1` after the take; cancel opens it with
+  `cam=0`).

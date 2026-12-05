@@ -8,6 +8,9 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
     enum Screen: String, Sendable {
         case library, record, editor, export, `import`, settings, link, lab, exports
         case addYourself = "add-yourself"
+        /// The newest project arrives as a Screen + Camera "right after" recording would
+        /// (`AppRouter.arrive` with the front camera), for the ADR-077 UI tests.
+        case addYourselfArrival = "add-yourself-arrival"
     }
 
     var screen: Screen?
