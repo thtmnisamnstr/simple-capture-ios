@@ -72,6 +72,13 @@ Device checks: docs/MANUAL_TEST.md "Screen recording". **Owner step:** the App I
 Groups, so regenerate the Mac App Store provisioning profile (`scripts/appstore-setup.sh`) and
 the CI secret before the next Mac store build.
 
+**App Store readiness (2026-12-04, ADR-075):** store text for everything the app does now
+(appstore/ios, `check.py --release` passes), privacy policy (docs/PRIVACY.md, effective December 4,
+2026) and the in-app summary, usage strings including speech recognition, the required-reason scan
+of the app and both extensions (`SC_ARCHIVE_UNSIGNED=1 just archive` succeeds), CHANGELOG 0.1.0,
+and docs/RELEASING.md "What only the owner can do". Screenshots: `just build && just store-shots`
+once the UI settles.
+
 **Questions for you** are collected under "Questions for the owner" below.
 
 ## Device measurements taken by the agent (owner's iPad, 2026-12-02)
@@ -194,6 +201,9 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 2. **Shared App Store subtitle** (trap 33): "Screen Recorder & Editor" is shared with the iPhone
    listing. Since ADR-058 the iPhone app records the screen, so it is now true there too; the
    store text in appstore/ios can claim screen recording once you have checked it on a device.
+   **Addressed 2026-12-04 (ADR-075):** the subtitle stays; the iOS store text describes screen
+   recording and `check.py --release` passes with it. Checking the broadcast on a device is still
+   yours (MANUAL_TEST "Screen recording").
 3. **D5.3 Windows decode** (desktop PR #20): CI's Windows runner has no FFmpeg, so the phone fixture
    decode test skips there. Add FFmpeg to that runner (a CI dependency) or accept Linux + macOS?
 4. **Desktop CI flakiness:** `crates/record/tests/session_synthetic.rs` timing tests
@@ -203,10 +213,14 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 5. **Settings button on iOS 26:** on iOS 27 the Library's Settings toolbar button takes touches
    over its 44 pt glass; GitHub's iOS 26.5 simulator did not take a tap 3 pt above its 36 pt
    frame. On your iPad (iPadOS 26.7), check the Settings button is easy to hit; if not, it needs a
-   larger custom button.
+   larger custom button. **Addressed 2026-12-04 (ADR-075):** Settings is now its own 44 × 44 pt
+   glass button; the UI test asserts the frame and taps near each edge, and CI's iOS 26.5 runs
+   it again. The hands-on check on your iPad stays open.
 6. **Captions permission (M10.2):** SpeechAnalyzer on a file appears to need no permission, so no
    usage string was added; if Generate prompts or fails on your device, add
-   NSSpeechRecognitionUsageDescription (manual test CAP-2).
+   NSSpeechRecognitionUsageDescription (manual test CAP-2). **Addressed 2026-12-04 (ADR-075):**
+   the string is now in the Info.plist ahead of time, so a prompt can never crash Captions;
+   CAP-2 on your device stays open.
 
 7. **Deeper system integration — answered 2026-12-03:** control, Dynamic Island and Handoff built
    (ADR-064); no Shortcuts/Siri, no Photos share entry. Original question: App Intents

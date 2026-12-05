@@ -375,14 +375,18 @@ struct LibraryScreen: View {
             Button {
                 router.present(.settings)
             } label: {
-                // The toolbar drops a frame set on a Label; a framed image keeps 44 x 44 pt.
+                // Its own 44 x 44 pt glass button: iOS 26's shared toolbar glass took taps only
+                // over a 36 pt frame (STATUS question 5).
                 Image(systemName: "gearshape")
                     .frame(width: 44, height: 44)
-                    .contentShape(.rect)
+                    .contentShape(.circle)
             }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel("Settings")
             .accessibilityIdentifier("library.settings")
         }
+        .sharedBackgroundVisibility(.hidden)
         #if DEBUG
             ToolbarItem(placement: .topBarLeading) {
                 Button {

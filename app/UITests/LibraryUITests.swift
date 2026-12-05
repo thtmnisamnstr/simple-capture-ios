@@ -50,10 +50,9 @@ final class LibraryUITests: XCTestCase {
         }
     }
 
-    /// A toolbar button's accessibility frame is its content (at most 36 pt high); its glass
-    /// platter, which takes the touches, is 44 pt on iOS 27. Prove the 44 pt target by tapping
-    /// 3 pt above and 3 pt below the accessibility frame. GitHub CI's iOS 26.5 runtime does not
-    /// take these touches, so CI skips this test (ADR-057) and the device check is manual.
+    /// Settings is its own 44 pt glass circle outside the shared toolbar glass (ADR-075), so its
+    /// accessibility frame is the whole target on iOS 26 and 27 alike: at least 44 x 44 pt, and a
+    /// tap 4 pt inside each edge opens Settings.
     @MainActor
     func testSettingsToolbarTargetIs44Points() throws {
         let app = launch([])
@@ -61,12 +60,17 @@ final class LibraryUITests: XCTestCase {
         XCTAssertTrue(record.waitForExistence(timeout: 30))
         let settings = app.buttons["library.settings"]
         XCTAssertGreaterThanOrEqual(settings.frame.width, 44, "\(settings.frame)")
-        for dy in [-3.0, settings.frame.height + 3] {
-            let point = settings.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: settings.frame.width / 2, dy: dy))
+        XCTAssertGreaterThanOrEqual(settings.frame.height, 44, "\(settings.frame)")
+        // A tap 4 pt inside each edge of the 44 pt target opens Settings.
+        let w = settings.frame.width
+        let h = settings.frame.height
+        for (dx, dy) in [(w / 2, 4.0), (w / 2, h - 4), (4, h / 2), (w - 4, h / 2)] {
+            let point = settings.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: dx, dy: dy))
             point.tap()
             let done = app.buttons["settings-done"]
-            XCTAssertTrue(done.waitForExistence(timeout: 10), "a tap \(dy) pt from the top missed Settings")
+            XCTAssertTrue(
+                done.waitForExistence(timeout: 10),
+                "a tap at (\(dx), \(dy)) in \(settings.frame) missed Settings")
             done.tap()
             XCTAssertTrue(waitUntil { record.isHittable }, "Settings did not close")
         }
