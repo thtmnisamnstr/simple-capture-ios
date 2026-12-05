@@ -36,7 +36,7 @@ Not Collected".
 - **Exports.** Saved where you choose: your photo library, a place you pick in Files, or the
   app's Exports folder (for your other devices). While an export runs, its file is in the app's
   own folders.
-- **Your Devices.** The list of devices you paired (their names, models and the random
+- **Your Devices.** The name you give this device, the list of devices you paired (their names, models and the random
   identifiers simple-capture made for them, and when you paired them), a random identifier for
   this device, and the keys that encrypt the link between your devices. The keys are kept in
   the iOS Keychain on this device only; they are not synced to iCloud Keychain and are not in
@@ -108,13 +108,14 @@ the connection to that Mac stays open until the recording ends, even if the phon
   sending that code to your other device with AirDrop). The two devices then agree on a key that
   only they know. The code is used once and never stored.
 - **Finding each other.** While sharing is on, the app announces itself on your local network
-  with Bonjour (`_simplecapture._tcp`), under this device's name as iOS reports it, with a
-  random identifier made by simple-capture. Other devices on the same network can see that
+  with Bonjour (`_simplecapture._tcp`), under the name you give this device in Your Devices (or
+  its model name, such as "iPhone", until you do), with a random identifier made by
+  simple-capture. Other devices on the same network can see that
   announcement, as they can for AirPlay or printers.
 - **What is sent, and to whom.** Only to a device you paired, and only what you choose or what
   that device asks for while you use it: the list of your projects and exported videos (titles,
   lengths, sizes, dates and small poster images), the projects and videos you copy, this
-  device's name, model and simple-capture identifier, Remote commands and the Mac recorder's
+  device's name in Your Devices, its model and simple-capture identifier, Remote commands and the Mac recorder's
   status, and, while you record for a Mac, the recording's files and its timing.
 - **Camera preview for your Mac.** While you record for a Mac as its camera, the phone sends that
   Mac small, low-rate pictures from the camera (a few a second, at most 320 pixels on the long side) so you

@@ -18,6 +18,7 @@ local network. No account, and the app never connects to the internet.
   one thing with AirDrop and the share sheet. Copies carry on where they stopped, show progress
   in the Dynamic Island, and land once (a project that is already here opens instead).
 - Handoff: an open project continues on another device, copied over first if needed.
+- A name for this device in Your Devices, shown on your other devices.
 - Remote for the Mac's recorder: record, pause, resume, stop, markers (with a label), show or
   hide the camera and switch source, with notes kept on the phone.
 - Record for This Mac: the iPhone or iPad records as the Mac's microphone or camera, in the Mac's
@@ -29,9 +30,10 @@ local network. No account, and the app never connects to the internet.
   wider screens, with search and the Mac's sorts. Rename, delete (to Recently Deleted for 30 days,
   as the Mac's Trash), export, share and Add Yourself from a project's menu; "Recovered" badges on
   takes saved after a crash.
+- Select several projects to share, send or delete at once.
 - Projects in Spotlight, Home Screen Quick Actions, and iPad drag and drop of videos and projects.
 - Exports: videos kept for your devices or received from them, with Play, Share, Save to Photos,
-  Edit as New Project and Delete.
+  Copy, Edit as New Project and Delete.
 - Projects live in the app's Documents folder, visible in the Files app, so a project can be
   copied to a Mac and opened in simple-capture for Mac.
 
@@ -66,6 +68,7 @@ local network. No account, and the app never connects to the internet.
 - Captions from on-device speech recognition, edited like text.
 - More camera takes recorded in the editor, each cut and placed on the camera lane with its own
   thumbnails and waveform; Restart or Discard during a take.
+- On iPad, a USB camera for camera takes and Add Yourself.
 - Markers recorded on the Mac shown as flags on the ruler, with Previous and Next Marker.
 
 ### Export
