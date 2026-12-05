@@ -22,6 +22,25 @@ private let NS: Int64 = 1_000_000_000
         #expect(bound.count == desktop.count)
     }
 
+    /// The desktop deletes on both `Delete` and `Backspace`: Forward Delete is an alternate key
+    /// for the one Delete command, not a second menu item.
+    @Test func forwardDeleteIsAnAlternateForDelete() {
+        let alternates = EditorAlternateKeys.bindings
+        #expect(alternates.map(\.key) == [.delete])
+        #expect(alternates.map(\.shortcut.character) == [KeyEquivalent.deleteForward.character])
+        #expect(EditorKey.delete.key.character == KeyEquivalent.delete.character)
+        // No alternate takes a key another command is bound to.
+        for a in alternates {
+            for k in EditorKey.allCases {
+                #expect(
+                    !(k.key.character == a.shortcut.character && k.modifiers == a.key.modifiers),
+                    "\(a.id) clashes with \(k.rawValue)")
+            }
+        }
+        // The menu still has one Delete.
+        #expect(EditorKey.allCases.filter { $0.title == "Delete" } == [.delete])
+    }
+
     /// Desktop `markerJump`: the next marker more than `eps` after the playhead, or the previous
     /// one more than `eps` before it.
     @Test func markerJumpSkipsTheMarkerUnderThePlayhead() {

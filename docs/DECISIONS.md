@@ -2647,3 +2647,25 @@ replaces or fills in.
   `AppRouterTests` (arrival, cancel, pending arrival, open editor closed, forgetting) and
   `AddYourselfUITests` (the editor opens with `cam=1` after the take; cancel opens it with
   `cam=0`).
+
+## ADR-074: Forward Delete in the editor
+
+- **Status:** Accepted (2026-12-04).
+- **Context:** The Mac's editor deletes on both Delete and Backspace. The phone's editor keys are
+  SwiftUI menu commands (`EditorCommands`), one `keyboardShortcut` per button, so only Backspace
+  (`KeyEquivalent.delete`) deleted. SwiftUI has no alternate shortcut for a menu item, and a
+  second "Delete" item would show twice in the menu bar.
+- **Evidence:** `EditorKeyboardTests.forwardDeleteIsAnAlternateForDelete` (Forward Delete is the
+  only alternate, it is the Delete command, clashes with no other binding, one Delete in the
+  menu). XCUITest does not deliver unmodified Delete keys to the app, so the key itself is a
+  device check (MANUAL_TEST keyboard table).
+- **Decision:** `EditorKey.alternateKeys` lists extra keys per command (`.delete` →
+  `.deleteForward`). The open editor carries `EditorAlternateKeys`: a zero-size, transparent
+  button per alternate with that `keyboardShortcut`, hidden from VoiceOver and touches. Both the
+  menu command and the alternate run `EditorKeyRouting.run`; the alternate acts on the editor
+  the menu commands last saw as focused (`EditorKeyRouting.focused`, set in `EditorCommands`'
+  body), so with a sheet or alert over the editor it does nothing, exactly like the menu item.
+- **Alternatives:** a second menu item (shows twice); a UIKit `UIKeyCommand` on the app delegate
+  (SwiftUI's own delegate is the one in the responder chain, not the adaptor's); a focusable
+  editor root with `onKeyPress` (loses the key whenever a text field takes and gives up focus).
+- **Consequences:** Adding another alternate key is one line in `alternateKeys`.

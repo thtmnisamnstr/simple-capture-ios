@@ -73,6 +73,7 @@ struct EditorScreen: View {
         }
         .background(Color(.systemBackground))
         .focusedSceneValue(\.editorKeys, keyTarget)
+        .background { EditorAlternateKeys() }
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .task { await model.open() }

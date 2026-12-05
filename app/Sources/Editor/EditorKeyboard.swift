@@ -96,6 +96,15 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
         }
     }
 
+    /// More keys for the same command, with no menu item of their own (`EditorAlternateKeys`):
+    /// Forward Delete deletes too, as the desktop's `Delete` and `Backspace` both do.
+    var alternateKeys: [KeyEquivalent] {
+        switch self {
+        case .delete: [.deleteForward]
+        default: []
+        }
+    }
+
     var modifiers: EventModifiers {
         switch self {
         case .undo, .cut, .copy, .paste, .duplicate, .selectAll, .zoomIn, .zoomOut, .export: .command
@@ -397,6 +406,7 @@ struct EditorCommands: Commands {
     @FocusedValue(\.editorKeys) private var target
 
     var body: some Commands {
+        let _ = EditorKeyRouting.focused = target
         CommandGroup(replacing: .undoRedo) {
             item(.undo)
             item(.redo)
@@ -446,12 +456,19 @@ struct EditorCommands: Commands {
     }
 
     private func item(_ key: EditorKey) -> some View {
-        Button(key.title) { run(key) }
+        Button(key.title) { EditorKeyRouting.run(key, target: target) }
             .keyboardShortcut(key.key, modifiers: key.modifiers)
             .disabled(target == nil && !key.passesToTextField)
     }
+}
 
-    private func run(_ key: EditorKey) {
+/// Where every editor key goes, from a menu command or an alternate key.
+enum EditorKeyRouting {
+    /// The editor the menu commands act on, as they last saw it: nil with no editor, or with a
+    /// sheet or alert over it. The alternate keys act on the same one.
+    static var focused: EditorKeyTarget?
+
+    static func run(_ key: EditorKey, target: EditorKeyTarget?) {
         let typing = FirstResponder.isTextInput
         if key.passesToTextField, typing || target == nil {
             FirstResponder.forward(key)
@@ -459,6 +476,34 @@ struct EditorCommands: Commands {
         }
         guard !typing else { return }
         target?.perform(key)
+    }
+}
+
+/// The alternate keys (`EditorKey.alternateKeys`), in the open editor: a keyboard shortcut on a
+/// button that cannot be seen, touched or read by VoiceOver, so the key works without a second
+/// menu item. The menu bar shows only `EditorCommands`.
+struct EditorAlternateKeys: View {
+    var body: some View {
+        ZStack {
+            ForEach(EditorAlternateKeys.bindings, id: \.id) { b in
+                Button(b.key.title) { EditorKeyRouting.run(b.key, target: EditorKeyRouting.focused) }
+                    .keyboardShortcut(b.shortcut, modifiers: b.key.modifiers)
+            }
+        }
+        .frame(width: 0, height: 0)
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    nonisolated struct Alternate {
+        let key: EditorKey
+        let shortcut: KeyEquivalent
+        var id: String { "\(key.rawValue)-\(shortcut.character)" }
+    }
+
+    nonisolated static var bindings: [Alternate] {
+        EditorKey.allCases.flatMap { key in key.alternateKeys.map { Alternate(key: key, shortcut: $0) } }
     }
 }
 

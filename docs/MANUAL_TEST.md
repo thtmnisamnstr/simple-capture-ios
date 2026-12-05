@@ -253,7 +253,7 @@ Timeline). While a text field has focus, letters, Space and arrows type into it;
 | ↑ / ↓ | Playback → Previous/Next Cut | Moves the playhead to the previous or next clip boundary (or the end). |
 | Home / End | Playback → Go to Start/End | Start or end of the timeline. |
 | S | Timeline → Split at Playhead | Splits (every track while linked). |
-| Delete | Timeline → Delete | Deletes the selected blur box or text (when no clip or range is selected), else ripple-deletes the clips or range. |
+| Delete or Forward Delete (fn-Delete) | Timeline → Delete | Deletes the selected blur box or text (when no clip or range is selected), else ripple-deletes the clips or range. Forward Delete has no menu item of its own (ADR-074). |
 | I / O | Timeline → Mark In / Mark Out | Sets the range start / end at the playhead. |
 | Esc | Timeline → Clear Selection | Clears the selection and the range. |
 | T | Timeline → Add Text | Adds text at the playhead and opens the Text tool. |
