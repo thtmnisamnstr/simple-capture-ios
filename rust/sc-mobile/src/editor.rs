@@ -235,8 +235,8 @@ impl Engine {
             "close" => self.editor_close(),
             "silences" => self.editor_silences(
                 opt(args, "threshold_db")?,
-                opt(args, "min_ms")?.unwrap_or(750),
-                opt(args, "pad_ms")?.unwrap_or(150),
+                opt(args, "min_ms")?.unwrap_or(sc_core::silence::DEFAULT_MIN_MS),
+                opt(args, "pad_ms")?.unwrap_or(sc_core::silence::DEFAULT_PAD_MS),
             ),
             "rename" => {
                 let dir = self

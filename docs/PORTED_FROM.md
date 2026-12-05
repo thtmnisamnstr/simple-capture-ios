@@ -52,3 +52,9 @@ phone's `wav_header`, `INCOMING`, `dto.rs` and `stage.rs` are gone; a cached tra
 version-checked before it is applied, as on the Mac. fc00b4e (desktop ADR-091, #47): the phone
 builds against the new SCLink and ignores `LinkServerEvent.transferProgress`/`transferEnded` for
 now (no served-progress UI and no `PushHashes` from `LinkHashCache` yet).
+
+fc12414 (desktop ADR-091 #47, #52, #54; iOS ADR-085): the phone uses SCLink's pair keys,
+`ServedTransfer`/`TransferRate` and `PushHashes` directly; nothing ported. `f71c8b9`'s
+`app/src/editor.rs` change is ported into `rust/sc-mobile/src/editor.rs` (`silences` defaults
+from `sc_core::silence::DEFAULT_MIN_MS`/`DEFAULT_PAD_MS`); `ui/src/lib/appinfo.ts`'s
+`OLD_PAIRING` wording is the row note in Your Devices (`CopyToMacScreen.oldPairing`).
