@@ -2515,6 +2515,28 @@ replaces or fills in.
   the camera's orientation is fixed from the start of the mode, as during a take. Device checks:
   MANUAL_TEST "Record for This Mac" and desktop CP12–CP15.
 
+## ADR-074: Forward Delete in the editor
+
+- **Status:** Accepted (2026-12-04).
+- **Context:** The Mac's editor deletes on both Delete and Backspace. The phone's editor keys are
+  SwiftUI menu commands (`EditorCommands`), one `keyboardShortcut` per button, so only Backspace
+  (`KeyEquivalent.delete`) deleted. SwiftUI has no alternate shortcut for a menu item, and a
+  second "Delete" item would show twice in the menu bar.
+- **Evidence:** `EditorKeyboardTests.forwardDeleteIsAnAlternateForDelete` (Forward Delete is the
+  only alternate, it is the Delete command, clashes with no other binding, one Delete in the
+  menu). XCUITest does not deliver unmodified Delete keys to the app, so the key itself is a
+  device check (MANUAL_TEST keyboard table).
+- **Decision:** `EditorKey.alternateKeys` lists extra keys per command (`.delete` →
+  `.deleteForward`). The open editor carries `EditorAlternateKeys`: a zero-size, transparent
+  button per alternate with that `keyboardShortcut`, hidden from VoiceOver and touches. Both the
+  menu command and the alternate run `EditorKeyRouting.run`; the alternate acts on the editor
+  the menu commands last saw as focused (`EditorKeyRouting.focused`, set in `EditorCommands`'
+  body), so with a sheet or alert over the editor it does nothing, exactly like the menu item.
+- **Alternatives:** a second menu item (shows twice); a UIKit `UIKeyCommand` on the app delegate
+  (SwiftUI's own delegate is the one in the responder chain, not the adaptor's); a focusable
+  editor root with `onKeyPress` (loses the key whenever a text field takes and gives up focus).
+- **Consequences:** Adding another alternate key is one line in `alternateKeys`.
+
 ## ADR-075: Release readiness: store claims, the speech usage string, extension manifests, the Settings target
 
 - **Status:** Accepted (2026-12-04). Replaces ADR-048's screen-recording rule and required
@@ -2648,28 +2670,6 @@ replaces or fills in.
   `AddYourselfUITests` (the editor opens with `cam=1` after the take; cancel opens it with
   `cam=0`).
 
-## ADR-074: Forward Delete in the editor
-
-- **Status:** Accepted (2026-12-04).
-- **Context:** The Mac's editor deletes on both Delete and Backspace. The phone's editor keys are
-  SwiftUI menu commands (`EditorCommands`), one `keyboardShortcut` per button, so only Backspace
-  (`KeyEquivalent.delete`) deleted. SwiftUI has no alternate shortcut for a menu item, and a
-  second "Delete" item would show twice in the menu bar.
-- **Evidence:** `EditorKeyboardTests.forwardDeleteIsAnAlternateForDelete` (Forward Delete is the
-  only alternate, it is the Delete command, clashes with no other binding, one Delete in the
-  menu). XCUITest does not deliver unmodified Delete keys to the app, so the key itself is a
-  device check (MANUAL_TEST keyboard table).
-- **Decision:** `EditorKey.alternateKeys` lists extra keys per command (`.delete` →
-  `.deleteForward`). The open editor carries `EditorAlternateKeys`: a zero-size, transparent
-  button per alternate with that `keyboardShortcut`, hidden from VoiceOver and touches. Both the
-  menu command and the alternate run `EditorKeyRouting.run`; the alternate acts on the editor
-  the menu commands last saw as focused (`EditorKeyRouting.focused`, set in `EditorCommands`'
-  body), so with a sheet or alert over the editor it does nothing, exactly like the menu item.
-- **Alternatives:** a second menu item (shows twice); a UIKit `UIKeyCommand` on the app delegate
-  (SwiftUI's own delegate is the one in the responder chain, not the adaptor's); a focusable
-  editor root with `onKeyPress` (loses the key whenever a text field takes and gives up focus).
-- **Consequences:** Adding another alternate key is one line in `alternateKeys`.
-
 ## ADR-078: The copy Live Activity goes stale when the app stops
 
 - **Status:** Accepted (2026-12-04). Amends ADR-064.
@@ -2787,3 +2787,30 @@ replaces or fills in.
   and contrast audits); `List` edit mode (the Library is a grid).
 - **Consequences:** Export, Rename and Add Yourself stay one project at a time, as on the Mac.
   Nothing new crosses the device link, so older Macs and phones receive each project as before.
+
+## ADR-083: GeoMath and TimelineMath stay Swift ports
+
+- **Status:** Accepted (2026-12-04).
+- **Context:** `app/Sources/Editor/Camera/GeoMath.swift` re-implements parts of `sc_geometry`
+  (camera rects, corner/clamp/snap centre, shape size, fit, stage fit), and
+  `Editor/Timeline/TimelineMath.swift` ports the desktop UI's timeline maths. The question was
+  whether sc-mobile already exposes these through UniFFI, so the ports could be replaced.
+- **Evidence:** sc-mobile's `#[uniffi::export]` items are `engine_version`, `Counter`,
+  `ping_from_thread`, `text_smoke`, `lab_decode`, `LabRender`, `Engine`, `EditorSession`
+  (JSON `call`) and `ExportRun`; none exposes a geometry function or type. `TimelineMath` ports
+  `engine/ui/src/lib/editor.ts` and `Timeline.svelte`, which have no Rust counterpart at all.
+  `GeometryTests` already checks the Swift camera maths against the Rust crate's own table
+  (`engine/crates/geometry/tests/camera_cases.json`) on every test run, so an engine bump that
+  changes `sc_geometry` fails the phone's tests. Of GeoMath's functions only `cameraRects`,
+  `cornerCenter`, `clampCenter`, `snapCenter`, `shapeSize`, `containFit`, `naturalCanvas`,
+  `stageFit`, `stageOrigin` and the ratio helpers are called from app code.
+- **Decision:** Keep both files. Replacing them means new UniFFI records (`SizePx`, `Ratio`,
+  `CameraPose`, `RectPt`, `Corner`) and functions in sc-mobile, a generated-binding change, and
+  FFI calls from SwiftUI gesture and layout code that runs every frame, for maths that is
+  already pinned to the Rust table by tests. That is not a small, safe change.
+- **Alternatives:** export the camera functions from sc-mobile (worth it only if the shared
+  table stops being enough, for example when `sc_geometry` gains behaviour the table does not
+  cover); delete the ported-but-unused region and fit helpers (they mirror the desktop tables and
+  are covered by `GeometryTests`; left for a dead-code pass that the owner asks for).
+- **Consequences:** When `sc_geometry` changes, the engine bump must update GeoMath in the same
+  commit; `GeometryTests` makes that impossible to miss.
