@@ -1,1 +1,1 @@
-video editor,trim,split,blur,text,camera,front and back,selfie,tutorial,demo,gif,mp4,hevc,vertical
+video editor,screen recording,camera,selfie,captions,blur,trim,tutorial,demo,gif,mp4,webcam,mic

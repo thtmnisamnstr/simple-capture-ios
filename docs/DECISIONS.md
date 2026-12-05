@@ -2514,3 +2514,59 @@ replaces or fills in.
 - **Consequences:** Encoding a small JPEG five times a second costs little next to recording;
   the camera's orientation is fixed from the start of the mode, as during a take. Device checks:
   MANUAL_TEST "Record for This Mac" and desktop CP12–CP15.
+
+## ADR-075: Release readiness: store claims, the speech usage string, extension manifests, the Settings target
+
+- **Status:** Accepted (2026-12-04). Replaces ADR-048's screen-recording rule and required
+  sentences (docs/PLAN.md M11.3, trap 33) and ADR-055's "no speech-recognition usage string"
+  (docs/PLAN.md M10.2). Answers STATUS owner questions 2, 5 and 6 on the agent's side; the
+  device checks stay with the owner.
+- **Context:** Since ADR-058 the phone records the screen, so the store text, `check.py` and the
+  shared subtitle rule (which failed `--release` on "Screen Recorder & Editor") were out of date,
+  and the listing did not mention the device link, Remote, Record for This Mac, Handoff, the
+  Record control or Live Activities. ADR-055 left out `NSSpeechRecognitionUsageDescription`
+  until a device showed a prompt; a prompt without the key terminates the app. On iOS 26 the
+  Library's Settings toolbar button took taps only over a 36 pt frame inside the shared toolbar
+  glass. The broadcast and widget extensions are separate binaries that App Store Connect scans.
+- **Evidence:** `SC_ARCHIVE_UNSIGNED=1 just archive` (ARCHIVE SUCCEEDED, 0.1.0 (1)); `nm -u` and
+  `strings` on the three binaries: the app links `stat`/`fstat`/`lstat`/`fstatat`,
+  `NSFileModificationDate`, `NSURLContentModificationDateKey`, `NSURLCreationDateKey`
+  (all on files in the app or App Group container: project sizes, the link's hash cache and
+  export list, the poster cache, the Exports list, staging cleanup), `mach_absolute_time`, the
+  two volume-capacity keys and `NSUserDefaults`/`@AppStorage`; the broadcast and widget
+  extensions link none. Pairing uses CryptoKit (X25519, HKDF, AES-GCM, HMAC) and the link
+  Network.framework's TLS-PSK; no crypto crate in `rust/Cargo.lock` (only `sha2`, for hashes).
+  `appstore/ios/test_check.py`, `PrivacyManifestTests`, `InfoPlistTests`,
+  `LibraryUITests.testSettingsToolbarTargetIs44Points`.
+- **Decision:**
+  - `check.py` drops the screen-claim rule and the "built into your iPhone or iPad" and
+    "Settings > Copy to Mac" sentences. It now fails on claims the phone cannot keep (recording
+    one app or window; cloud, sync, upload, live streaming, sign-in, unless negated in the same
+    sentence) and on hype words, keeps the lengths, banned words, other platforms, formats,
+    network wording, contact details and keyword format, adds Apple trademarks in keywords, and
+    requires the review notes to name the Local Network prompt, Your Devices, the broadcast
+    upload extension and the audio background mode. `--release` checks the shared name and
+    subtitle from the engine pin against the same rules; "Screen Recorder & Editor" passes.
+  - `NSSpeechRecognitionUsageDescription` is ADR-055's sentence: "simple-capture turns the
+    speech in your recording into captions on this device." The app still never asks for
+    speech authorization itself.
+  - The extensions carry no privacy manifest: they link no required-reason API. The app's
+    manifest is unchanged (C617.1 covers file metadata in the app and App Group containers,
+    including the dates the Exports list shows and the link sends to the user's own devices).
+    `docs/RELEASING.md` scans all three binaries before each release.
+  - `ITSAppUsesNonExemptEncryption` stays false: all encryption is the operating system's
+    (Network.framework TLS, CryptoKit, Keychain), used to authenticate the user's own devices
+    and protect their connection, which Apple lists as exempt from export documentation.
+  - The Settings toolbar button is its own 44 × 44 pt glass circle (`.glassEffect(.regular
+    .interactive(), in: .circle)`, `.sharedBackgroundVisibility(.hidden)`), so its target no
+    longer depends on how a release sizes the shared toolbar glass. The UI test asserts a frame
+    of at least 44 × 44 pt and taps 4 pt inside each edge; `just check-ci` no longer skips it, so
+    GitHub's iOS 26.5 simulator runs it (ADR-057's exception ends).
+  - The camera and local-network usage strings name Record for This Mac and the Remote.
+- **Alternatives:** keeping the screen-claim rule with exceptions (it would fail the true
+  listing); empty privacy manifests in the extensions (harmless, but they would declare nothing
+  and could drift unnoticed; the binary scan is the check); a larger hit area by
+  `contentShape` alone (the toolbar glass decided the touch area on iOS 26).
+- **Consequences:** The Settings button looks like a separate circle next to the grouped
+  toolbar buttons. Whether iPadOS 26.7 takes taps over all of it, and whether Captions prompts,
+  are device checks (MANUAL_TEST CAP-2 and the Library section); the gates stay open.

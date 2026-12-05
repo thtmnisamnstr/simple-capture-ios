@@ -2,7 +2,8 @@
 
 Run: python3 -I appstore/ios/check.py [--release]
 Standard library only. Modelled on engine/appstore/check.py (the Mac listing's checker).
---release also fails while the shared subtitle still claims screen recording (trap 33).
+--release also fails when the shared name or subtitle (desktop repo, through the engine pin) breaks
+a rule.
 """
 
 import argparse
@@ -35,22 +36,36 @@ BULLETS = re.compile(r"^\s*[-*] ", re.MULTILINE)
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 PHONE = re.compile(r"\+?\d[\d ().-]{8,}\d")
 
-# The app edits screen recordings made with the system's recorder; it never records the screen
-# itself (trap 33). A match is allowed only when the sentence negates it ("does not record the
-# screen") or names the built-in recorder.
-SCREEN_CLAIMS = [
-    re.compile(
-        r"\b(?:record|records|recording|capture|captures|capturing|grab|grabs)\s+"
-        r"(?:of\s+)?(?:(?:your|the|a|an|its|any|whole|entire)\s+)*(?:(?:iphone|ipad|device|phone)(?:'s)?\s+)?"
-        r"(?:screen|display)\b",
-        re.IGNORECASE,
+# iOS has no API to record one app or window (ADR-058), and the app has no cloud or account.
+UNTRUE_CLAIMS = [
+    (
+        re.compile(
+            r"\b(?:record|records|recording|capture|captures|capturing)\s+(?:(?:just|only)\s+)?"
+            r"(?:(?:a|one|a\s+single|any\s+single|an\s+individual|a\s+specific|single|individual)\s+(?:app|application|window)\b"
+            r"|(?:apps|applications|windows)\b)",
+            re.IGNORECASE,
+        ),
+        "the phone records the entire screen or a selection, never one app or window",
     ),
-    re.compile(r"\bscreen[ -]?(?:recorder|capture|grabber)s?\b", re.IGNORECASE),
-    re.compile(r"\bscreen[ -]?cast(?:s|ing|er)?\b", re.IGNORECASE),
-    re.compile(r"\bscreen recording (?:app|tool|software)\b", re.IGNORECASE),
+    (
+        re.compile(r"\b(?:i?cloud|(?<!in )sync(?:s|ed|ing)?|(?<!broadcast )upload(?:s|ed|ing)?|live[- ]?stream(?:s|ed|ing)?|sign[- ]?in|log[- ]?in)\b", re.IGNORECASE),
+        "an internet, cloud or account feature the app does not have",
+    ),
+    (
+        re.compile(
+            r"\b(?:best|ultimate|revolutionary|world['\u2019]s|number one|seamless(?:ly)?|effortless(?:ly)?|magic(?:al)?"
+            r"|amazing|stunning|incredible|blazing|lightning[- ]fast|AI)\b|#1",
+            re.IGNORECASE,
+        ),
+        "a hype word",
+    ),
 ]
-NEGATION = re.compile(r"\b(?:not|never|doesn't|does not|cannot|can't|won't)\b", re.IGNORECASE)
-BUILT_IN = re.compile(r"built[- ]in\s+$|^\s+built into\b", re.IGNORECASE)
+NEGATION = re.compile(r"\b(?:no|not|never|without|doesn't|does not|don't|do not|cannot|can't|won't)\b", re.IGNORECASE)
+# Apple trademarks belong in the description, not in keywords (App Review guideline 2.3.7).
+KEYWORD_TRADEMARKS = re.compile(
+    r"\b(?:apple|iphone|ipad|ipados|ios|mac|macos|airdrop|facetime|imovie|final cut|dynamic island|handoff|icloud)\b",
+    re.IGNORECASE,
+)
 
 
 def text(path: Path) -> str:
@@ -64,16 +79,16 @@ def sentence_around(t: str, start: int, end: int) -> tuple[str, str]:
     return t[left:start], t[end:right]
 
 
-def screen_claims(t: str) -> list[str]:
+def untrue_claims(t: str) -> list[tuple[str, str]]:
+    """Each claim the phone app cannot keep, with why. A match negated earlier in its sentence
+    ("no account, no sign-in") is allowed."""
     found = []
-    for rule in SCREEN_CLAIMS:
+    for rule, why in UNTRUE_CLAIMS:
         for m in rule.finditer(t):
-            before, after = sentence_around(t, m.start(), m.end())
+            before, _ = sentence_around(t, m.start(), m.end())
             if NEGATION.search(before):
                 continue
-            if "recorder" in m.group(0).lower() and (BUILT_IN.search(before) or BUILT_IN.search(after)):
-                continue
-            found.append(m.group(0))
+            found.append((m.group(0), why))
     return found
 
 
@@ -88,12 +103,8 @@ def check_text(name: str, t: str) -> list[str]:
         bad = sorted({m.group(0) for m in rule.finditer(t)})
         if bad:
             problems.append(f"{name}: contains {', '.join(map(repr, bad))} ({why})")
-    claims = screen_claims(t)
-    if claims:
-        problems.append(
-            f"{name}: claims the app records the screen: {', '.join(map(repr, sorted(set(claims))))}; "
-            "say it edits recordings made with the iPhone's or iPad's built-in screen recorder"
-        )
+    for claim, why in sorted(set(untrue_claims(t))):
+        problems.append(f"{name}: contains {claim!r} ({why})")
     if MARKDOWN.search(t):
         problems.append(f"{name}: looks like Markdown")
     if name != "review_notes.txt" and BULLETS.search(t):
@@ -128,10 +139,15 @@ def check_locale(loc: Path) -> tuple[list[str], dict[str, int]]:
         if file in texts and "never connects to the internet" not in texts[file]:
             problems.append(f"{loc / file}: must say the app never connects to the internet")
     notes = texts.get("review_notes.txt", "")
-    if notes and not ("Local Network" in notes and "Settings > Copy to Mac" in notes):
-        problems.append(f"{loc}/review_notes.txt: must say the Local Network prompt comes only from Settings > Copy to Mac")
-    if "description.txt" in texts and "built into your iPhone or iPad" not in texts["description.txt"]:
-        problems.append(f"{loc}/description.txt: must say it edits recordings from the built-in screen recorder")
+    if notes:
+        for needed, why in (
+            ("Local Network", "say when the Local Network prompt appears"),
+            ("Your Devices", "say that Your Devices needs a second device"),
+            ("broadcast upload extension", "explain the broadcast upload extension"),
+            ("UIBackgroundModes audio", "justify the audio background mode"),
+        ):
+            if needed not in notes:
+                problems.append(f"{loc}/review_notes.txt: must contain {needed!r} ({why})")
     for file in URLS:
         p = loc / file
         if not p.is_file():
@@ -152,22 +168,30 @@ def keyword_problems(t: str) -> list[str]:
         problems.append("keywords.txt: repeated keyword")
     if any(APP_NAME in w.lower() for w in words):
         problems.append("keywords.txt: repeats the app name")
+    marks = sorted({m.group(0) for m in KEYWORD_TRADEMARKS.finditer(t)})
+    if marks:
+        problems.append(f"keywords.txt: Apple trademarks {', '.join(map(repr, marks))} belong in the description")
     return problems
 
 
-def shared_subtitle_problem() -> str | None:
-    """The name and subtitle belong to the app record that the Mac listing shares (trap 33)."""
-    p = REPO / "engine" / "appstore" / "metadata" / "en-US" / "subtitle.txt"
-    if not p.is_file():
-        return None
-    t = text(p)
-    claims = screen_claims(t)
-    if claims:
-        return (
-            f"the shared subtitle {t!r} ({p.relative_to(REPO)}) claims screen recording; the owner "
-            "changes it in the desktop repo and App Store Connect before the first iOS submission"
-        )
-    return None
+def shared_subtitle_problems() -> list[str]:
+    """The name and subtitle are shared with the Mac listing, so they must be true of the phone too."""
+    problems = []
+    meta = REPO / "engine" / "appstore" / "metadata" / "en-US"
+    for file in ("name.txt", "subtitle.txt"):
+        p = meta / file
+        if not p.is_file():
+            problems.append(f"{p.relative_to(REPO)}: missing (is the engine submodule checked out?)")
+            continue
+        t = text(p)
+        if not t or len(t) > 30:
+            problems.append(f"the shared {file} {t!r} must be 1 to 30 characters")
+        for q in check_text(file, t):
+            problems.append(f"the shared {q} ({p.relative_to(REPO)}; change it in the desktop repo and App Store Connect)")
+    name = meta / "name.txt"
+    if name.is_file() and text(name) != APP_NAME:
+        problems.append(f"the shared name.txt is {text(name)!r}, not {APP_NAME!r}")
+    return problems
 
 
 def version_problem() -> str | None:
@@ -185,7 +209,7 @@ def version_problem() -> str | None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Checks the iPhone and iPad App Store text in appstore/ios/.")
-    ap.add_argument("--release", action="store_true", help="also fail on the shared subtitle (trap 33)")
+    ap.add_argument("--release", action="store_true", help="also fail on the shared name and subtitle")
     args = ap.parse_args()
     problems: list[str] = []
     counts: dict[str, int] = {}
@@ -201,8 +225,7 @@ def main() -> int:
         problems.append(v)
     for key, n in counts.items():
         print(f"{n:5d}  {key}")
-    sub = shared_subtitle_problem()
-    if sub:
+    for sub in shared_subtitle_problems():
         if args.release:
             problems.append(sub)
         else:
