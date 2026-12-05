@@ -302,7 +302,7 @@ fn render_thread(shared: std::sync::Arc<RenderShared>, layer: usize) {
             std::thread::sleep(Duration::from_millis(50));
             continue;
         }
-        let canvas = crate::stage::fit(sc_geometry::Ratio::new(16, 9), drawable);
+        let canvas = sc_geometry::even_fit(sc_geometry::Ratio::new(16, 9), drawable);
         if background.as_ref().is_none_or(|b| b.size != canvas) {
             background = Some(sc_core::image::RgbaImage {
                 size: canvas,

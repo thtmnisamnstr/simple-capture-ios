@@ -642,12 +642,12 @@ fn decode_fixtures_for_every_event_and_action() {
     ] {
         write_raw(
             &format!("event-export-state-{name}"),
-            &sc_mobile::dto::export_state(&id, &st),
+            &sc_export::dto::export_state(&id, &st),
         );
     }
     write_raw(
         "event-export-progress",
-        &sc_mobile::dto::export_progress(
+        &sc_export::dto::export_progress(
             &id,
             &ExportProgress {
                 frames_done: 45,
@@ -659,7 +659,7 @@ fn decode_fixtures_for_every_event_and_action() {
     );
     write_raw(
         "event-export-progress-no-eta",
-        &sc_mobile::dto::export_progress(
+        &sc_export::dto::export_progress(
             &id,
             &ExportProgress {
                 frames_done: 0,

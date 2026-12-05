@@ -216,7 +216,7 @@ pub fn render_loop(core: Weak<Engine>) {
             .want
             .filter(|w| w.ptr == want.ptr)
             .map_or(want.size, |w| w.size);
-        let canvas = crate::stage::fit(v.canvas_ratio(), drawable);
+        let canvas = sc_geometry::even_fit(v.canvas_ratio(), drawable);
         let at = (
             drawable.w.saturating_sub(canvas.w) / 2,
             drawable.h.saturating_sub(canvas.h) / 2,

@@ -257,7 +257,7 @@ impl Engine {
         Ok(Value::Array(
             lock(&self.recovery)
                 .iter()
-                .map(crate::dto::recovery)
+                .map(sc_record::recovery::report_json)
                 .collect(),
         ))
     }
@@ -370,7 +370,7 @@ impl Engine {
                 if !self.is_active() {
                     return Err("The app is in the background.".into());
                 }
-                let file = crate::library::poster(&dir, self.decoder.clone())?;
+                let file = sc_export::poster::poster(&dir, self.decoder.clone())?;
                 Ok(json!({ "path": file }))
             }
             "compose_still" => {

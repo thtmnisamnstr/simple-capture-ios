@@ -497,7 +497,7 @@ final class LinkService {
     private func handle(_ event: LinkServerEvent, from source: LinkServer) {
         guard source === server else { return }
         switch event {
-        case .listening:
+        case .listening, .transferProgress, .transferEnded:
             break
         case .connected:
             record("connected")

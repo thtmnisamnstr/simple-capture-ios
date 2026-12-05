@@ -1,8 +1,8 @@
 //! In-process export (docs/PLAN.md G.2 "Export runner"): Rust plans the export and renders
 //! frames; Swift pulls them into AVAssetWriter or ImageIO.
 //!
-//! From `sc_export` only `plan`, `settings`, `recipe` and `audio::mix_samples` are used: the
-//! rest spawns processes, which iOS cannot do (trap 19). Video and audio sit behind separate
+//! From `sc_export` only `plan`, `settings`, `recipe`, `audio::mix_samples`, `dto` and
+//! `target_kbps` are used: the rest spawns processes, which iOS cannot do (trap 19). Video and audio sit behind separate
 //! mutexes because Swift pulls them from different queues.
 
 use std::path::PathBuf;
@@ -13,13 +13,14 @@ use std::time::{Duration, Instant};
 use sc_core::folder::LocalDateTime;
 use sc_core::project::ProjectV1;
 use sc_export::audio::mix_samples;
+use sc_export::dto::{export_progress, export_state};
 use sc_export::plan::{ExportRequest, Plan, plan};
 use sc_export::recipe::{FrameRenderer, MIX_CHANNELS, MIX_RATE};
-use sc_export::settings::{AudioCodec, ExportSettings, Format, Quality, VideoCodec};
+use sc_export::settings::{AudioCodec, ExportSettings, Format, VideoCodec};
+use sc_export::{ExportProgress, ExportState, target_kbps};
 use sc_platform::Decoder;
 use sc_player::audio::TimelineAudio;
 use sc_render::{Backend, OutputFormat};
-use serde_json::{Value, json};
 
 use crate::error::{ScError, ScResult};
 use crate::events::EngineEvents;
@@ -110,46 +111,16 @@ pub fn check_format(st: &ExportSettings) -> ScResult<()> {
     }
 }
 
-/// The desktop's `dto::export_state` shape.
-fn state_json(id: &str, state: &str, extra: Option<(&str, String)>) -> String {
-    let mut v = json!({"id": id, "state": state});
-    if let (Some((k, val)), Some(o)) = (extra, v.as_object_mut()) {
-        o.insert(k.to_string(), Value::String(val));
-    }
-    v.to_string()
-}
-
-/// The desktop's `dto::export_progress` shape.
-fn progress_json(id: &str, done: u64, total: u64, fps: f64, eta_s: Option<f64>) -> String {
-    json!({"id": id, "frames_done": done, "frames_total": total, "fps": fps, "eta_s": eta_s})
-        .to_string()
-}
-
-const SOFTWARE_BPP: [f64; 3] = [0.034, 0.056, 0.1];
-const HEVC_GAIN: f64 = 0.7;
-
-/// The average bitrate for AVAssetWriter, which takes no constant-quality setting: a size limit
-/// or custom bitrate as given, otherwise the desktop's VideoToolbox bits per pixel for the
-/// quality tier (HEVC needs 0.7 of H.264's).
+/// AVAssetWriter takes no constant-quality setting, only an average bitrate.
 pub fn video_bitrate(st: &ExportSettings, width: u32, height: u32, fps: u32) -> u64 {
     if st.format == Format::Gif {
         return 0;
     }
-    if let Quality::Custom { kbps: Some(k), .. } = st.quality {
-        return u64::from(k) * 1000;
-    }
-    let tier = match st.quality {
-        Quality::Small => 0,
-        Quality::High => 2,
-        _ => 1,
+    let canvas = sc_geometry::SizePx {
+        w: width,
+        h: height,
     };
-    let gain = if st.video == VideoCodec::Hevc {
-        HEVC_GAIN
-    } else {
-        1.0
-    };
-    let px_per_s = f64::from(width) * f64::from(height) * f64::from(fps.max(1));
-    (px_per_s * SOFTWARE_BPP[tier] * gain).round().max(1000.0) as u64
+    u64::from(target_kbps(st.quality, st.video, canvas, fps)) * 1000
 }
 
 /// Centiseconds are the GIF's own unit; each delay is the difference of rounded cumulative
@@ -319,19 +290,28 @@ impl ExportRun {
             .map_err(|e| ScError::msg(format!("export: {e}")))?;
         let id = start.export_id.clone();
         let events = start.events.clone();
-        events.on_event("export-state".into(), state_json(&id, "preparing", None));
+        events.on_event(
+            "export-state".into(),
+            export_state(&id, &ExportState::Preparing).to_string(),
+        );
         match Self::prepare(start, project, &p) {
             Ok(run) => {
                 run.events.on_event(
                     "export-state".into(),
-                    state_json(&run.id, "rendering", None),
+                    export_state(&run.id, &ExportState::Rendering).to_string(),
                 );
                 Ok(run)
             }
             Err(e) => {
                 events.on_event(
                     "export-state".into(),
-                    state_json(&id, "failed", Some(("error", e.to_string()))),
+                    export_state(
+                        &id,
+                        &ExportState::Failed {
+                            error: e.to_string(),
+                        },
+                    )
+                    .to_string(),
                 );
                 Err(e)
             }
@@ -410,15 +390,17 @@ impl ExportRun {
         }))
     }
 
-    fn emit_state(&self, state: &str, extra: Option<(&str, String)>) {
-        self.events
-            .on_event("export-state".into(), state_json(&self.id, state, extra));
+    fn emit_state(&self, state: &ExportState) {
+        self.events.on_event(
+            "export-state".into(),
+            export_state(&self.id, state).to_string(),
+        );
     }
 
     /// The first terminal state wins; later ones are ignored.
-    fn end(&self, state: &str, extra: Option<(&str, String)>) {
+    fn end(&self, state: ExportState) {
         if !self.ended.swap(true, Ordering::AcqRel) {
-            self.emit_state(state, extra);
+            self.emit_state(&state);
         }
     }
 
@@ -432,7 +414,16 @@ impl ExportRun {
             let eta = (fps > 0.0).then(|| (total - done) as f64 / fps);
             self.events.on_event(
                 "export-progress".into(),
-                progress_json(&self.id, done, total, fps, eta),
+                export_progress(
+                    &self.id,
+                    &ExportProgress {
+                        frames_done: done,
+                        frames_total: total,
+                        fps,
+                        eta_s: eta,
+                    },
+                )
+                .to_string(),
             );
         }
     }
@@ -453,7 +444,7 @@ impl ExportRun {
             if !v.finalizing_sent {
                 v.finalizing_sent = true;
                 if !self.ended.load(Ordering::Acquire) {
-                    self.emit_state("finalizing", None);
+                    self.emit_state(&ExportState::Finalizing);
                 }
             }
             return Ok(None);
@@ -547,17 +538,16 @@ impl ExportRun {
 
     pub fn cancel(&self) {
         self.canceled.store(true, Ordering::Release);
-        self.end("canceled", None);
+        self.end(ExportState::Canceled);
     }
 
     /// Swift's writer has finished: `None` is success, `Some(error)` a failure.
     pub fn finish(&self, error: Option<String>) {
         match error {
-            None => self.end(
-                "done",
-                Some(("path", self.out_path.to_string_lossy().into_owned())),
-            ),
-            Some(e) => self.end("failed", Some(("error", e))),
+            None => self.end(ExportState::Done {
+                path: self.out_path.clone(),
+            }),
+            Some(error) => self.end(ExportState::Failed { error }),
         }
     }
 }

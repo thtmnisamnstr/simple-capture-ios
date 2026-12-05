@@ -264,6 +264,7 @@ pub fn export_settings() -> Vec<(&'static str, ExportSettings)> {
                 out_dir: Some(PathBuf::from("/private/var/mobile/tmp/exports")),
                 name: "{title} {date} {size}".into(),
                 audio_kbps: Some(192),
+                extra: Default::default(),
             },
         ),
         (
@@ -289,6 +290,7 @@ pub fn export_settings() -> Vec<(&'static str, ExportSettings)> {
                 out_dir: None,
                 name: "{title}".into(),
                 audio_kbps: None,
+                extra: Default::default(),
             },
         ),
         (
@@ -314,6 +316,7 @@ pub fn export_settings() -> Vec<(&'static str, ExportSettings)> {
                 out_dir: None,
                 name: "{title} {fps}".into(),
                 audio_kbps: None,
+                extra: Default::default(),
             },
         ),
     ]

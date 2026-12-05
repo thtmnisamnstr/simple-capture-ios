@@ -7,11 +7,10 @@ pub mod error;
 pub mod events;
 
 // Ownership while the port is in progress (docs/STATUS.md): the session layer
-// (engine, editor*, library, exports, dto, stage, sink) and the recording/export layer
+// (engine, editor*, library, exports, sink) and the recording/export layer
 // (assemble, export_run) are written in parallel against docs/PLAN.md G.1 and G.2.
 pub mod assemble;
 pub mod captions;
-pub mod dto;
 pub mod editor;
 pub mod editor_media;
 pub mod editor_render;
@@ -22,7 +21,6 @@ pub mod lab;
 pub mod library;
 pub mod recently_deleted;
 pub mod sink;
-pub mod stage;
 
 use std::sync::{Arc, Mutex};
 

@@ -8,23 +8,23 @@ One row per file ported into `rust/sc-mobile` or the Swift mirrors (docs/PLAN.md
 | `app/src/editor_render.rs` | 8343675 | `rust/sc-mobile/src/editor_render.rs` (native surface only; layer handshake and active gate on the session Condvar) |
 | `app/src/editor_media.rs` | 8343675 | `rust/sc-mobile/src/editor_media.rs` (emit and decoder calls changed; thumbnail renders wait for the active gate; camera-take thumbnails and waveforms ported 2026-12-04, ADR-066) |
 | `app/src/editor_take.rs` | 8343675 | `rust/sc-mobile/src/editor.rs` `editor_add_take` and `rust/sc-mobile/src/assemble.rs` `new_take` (ADR-065: the take arrives as recorded files, not a running recorder) |
-| `app/src/captions.rs` | 8343675 | `rust/sc-mobile/src/captions.rs` (`choose_track`, the WAV, caption items and the cache; recognition is the phone's Speech framework, not the helper; camera-take microphones skipped as on the Mac, ADR-066) |
-| `crates/export/src/encode.rs` | 8343675 | `rust/sc-mobile/src/export_run.rs` (the bitrate target and HEVC gain; the phone's writers) |
-| `app/src/library.rs` | 8343675 | `rust/sc-mobile/src/library.rs` (verbatim, plus the phone's `on_mac` marker and `poster`; unreadable folders listed, `.sc-incoming` skipped) |
-| `app/src/exports.rs` | 8343675 | `rust/sc-mobile/src/exports.rs` (store, options, estimate, presets; folder bookmarks and file actions dropped; phone format whitelist) |
-| `app/src/dto.rs` | 8343675 | `rust/sc-mobile/src/dto.rs` (`export_state`, `export_progress`, `recovery` only) |
-| `app/src/stage.rs` | 8343675 | `rust/sc-mobile/src/stage.rs` (`fit` and its test only) |
-| `app/src/sink.rs` | 8343675 | `rust/sc-mobile/src/sink.rs` (native arm only) |
+| `app/src/captions.rs` | a685c14 | Shared, nothing ported (desktop ADR-090): the track choice, cache, caption items, one-step apply and remove and `status` are `sc_core::captions`, the WAV is `sc_decode::speech::write_wav`. `rust/sc-mobile/src/captions.rs` keeps only the `captions_*` editor actions the phone's Speech-framework glue calls (and deleting the WAV once a transcript arrives) |
+| `crates/export/src/encode.rs` | a685c14 | Shared, nothing ported (desktop ADR-090): `rust/sc-mobile/src/export_run.rs` `video_bitrate` is `sc_export::target_kbps` × 1000 (whole kbps since then, under 0.5 kbps different); the phone's writers stay |
+| `app/src/library.rs` | a685c14 | Shared, nothing ported (desktop ADR-090): `sc_core::library` (unreadable folders listed, `.sc-incoming` skipped) and `sc_export::poster`. `rust/sc-mobile/src/library.rs` keeps the phone's `on_mac` (`ON_MAC_MARKER`, put in `ProjectSummary::extra`), `compose_still` (ADR-084) and `free_folder_name` for Recently Deleted |
+| `app/src/exports.rs` | a685c14 | Shared, nothing ported (desktop ADR-090): `sc_export::store` (store, presets, `availability`, `options`, `estimate`; unknown `export.json` keys kept). `rust/sc-mobile/src/exports.rs` keeps `PHONE_FORMATS`, `phone_format_ok` and the action dispatch |
+| `app/src/dto.rs` | a685c14 | Shared, nothing ported (desktop ADR-090): `sc_export::dto::{export_state, export_progress}` and `sc_record::recovery::report_json`; `rust/sc-mobile/src/dto.rs` deleted |
+| `app/src/stage.rs` | a685c14 | Shared, nothing ported (desktop ADR-090): `sc_geometry::even_fit`; `rust/sc-mobile/src/stage.rs` deleted |
+| `app/src/sink.rs` | 8343675 | `rust/sc-mobile/src/sink.rs` (native arm only; `show` stays the phone's, desktop ADR-090) |
 | `app/src/core.rs` | 8343675 | `rust/sc-mobile/src/engine.rs` (`rename_recording`, `move_folder_to_title`, `renamed` as `title_changed`, `on_export_state` as `on_export_end`, `emit`, the launch recovery scan) |
 | `app/src/commands.rs` | 8343675 | `rust/sc-mobile/src/engine.rs` (`arg`, `opt_arg`) |
 | `app/src/settings.rs` | 8343675 | `rust/sc-mobile/src/engine.rs` (`default_camera_key`) |
 | `app/src/about.rs` | 8343675 | `rust/sc-mobile/src/engine.rs` (`library`, `library_item`, `library_rename`, `library_trash` in `Engine::app`; `library_dir` lets an unreadable folder be deleted) |
-| `app/src/protocol.rs` | 8343675 | `rust/sc-mobile/src/engine.rs` (`poster` as an `app` action returning the PNG path) |
+| `app/src/protocol.rs` | 8343675 | `rust/sc-mobile/src/engine.rs` (`poster` as an `app` action returning the PNG path; the picture is the shared `sc_export::poster::poster` since a685c14) |
 
 Not ported (Mac-only): desktop D5.1's "Add from folder…" (`library_import` in `app/src/about.rs`,
 `app/src/import.rs`, the `.sc-incoming` sweep in `app/src/core.rs`, `importFolder` and
 `addFromFolder` in `ui/src/lib/appinfo.ts`). The phone brings projects in through Import and the
-device link; it only keeps `.sc-incoming` out of the Library list.
+device link; the shared `sc_core::library::list` keeps `.sc-incoming` out of the Library list.
 
 The phone side of desktop ADR-074 (exports and push, both ways) and ADR-076 (every device copies
 with every other) uses SimpleCaptureKit at 8343675 directly (`ExportProvider`, `LinkReceiver`, `StagingInbox` through `LinkServer`); nothing was
@@ -44,3 +44,11 @@ protocol in SCLink, recorder hooks): nothing ported. The phone uses SCLink's `Ca
 `cap_*` messages and timed pings directly (ADR-071); `app/src/dto.rs`'s new `RecordRequest`
 fields and `ui/src/lib/types.ts`'s `phone_camera`/`phone_mic` are the Mac recorder's. The
 `capture_v1.json` fixture copied in ADR-070 matches the engine's byte for byte.
+
+a685c14 (desktop ADR-090, #48): the phone's copies of `app/src/captions.rs` (all but recognition),
+`app/src/library.rs`, `app/src/exports.rs`, `app/src/dto.rs`, `app/src/stage.rs` and the bitrate
+target of `crates/export/src/encode.rs` are replaced by the shared crate code (rows above). The
+phone's `wav_header`, `INCOMING`, `dto.rs` and `stage.rs` are gone; a cached transcript is now
+version-checked before it is applied, as on the Mac. fc00b4e (desktop ADR-091, #47): the phone
+builds against the new SCLink and ignores `LinkServerEvent.transferProgress`/`transferEnded` for
+now (no served-progress UI and no `PushHashes` from `LinkHashCache` yet).
