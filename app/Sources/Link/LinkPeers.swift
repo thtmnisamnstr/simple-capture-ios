@@ -114,9 +114,37 @@ enum LinkDeviceDescription {
         }
     }
 
-    /// The name the Mac shows. Without the user-assigned-name entitlement iOS reports the model
-    /// name ("iPhone", "iPad"), which is what the Mac lists.
-    static func name() -> String {
-        UIDevice.current.name
+    /// The name other devices show (ADR-081): the one typed in Your Devices › Name, else what
+    /// iOS reports, which without the user-assigned-name entitlement is the model name
+    /// ("iPhone", "iPad").
+    static func name(defaults: UserDefaults = .standard) -> String {
+        defaults.string(forKey: nameKey).flatMap(normalized) ?? defaultName()
+    }
+
+    static func defaultName() -> String { UIDevice.current.name }
+
+    nonisolated static let nameKey = "link.deviceName"
+
+    /// Bonjour's limit for a service name, in UTF-8 bytes.
+    nonisolated static let maxNameBytes = 63
+
+    /// Stores `text` as this device's name; empty (or only spaces) goes back to the default.
+    static func setName(_ text: String, defaults: UserDefaults = .standard) {
+        if let name = normalized(text), name != defaultName() {
+            defaults.set(name, forKey: nameKey)
+        } else {
+            defaults.removeObject(forKey: nameKey)
+        }
+    }
+
+    /// Trimmed and cut to whole characters within `maxNameBytes`; nil when nothing is left.
+    nonisolated static func normalized(_ text: String) -> String? {
+        var out = ""
+        for c in text.trimmingCharacters(in: .whitespacesAndNewlines) {
+            guard out.utf8.count + String(c).utf8.count <= maxNameBytes else { break }
+            out.append(c)
+        }
+        out = out.trimmingCharacters(in: .whitespacesAndNewlines)
+        return out.isEmpty ? nil : out
     }
 }

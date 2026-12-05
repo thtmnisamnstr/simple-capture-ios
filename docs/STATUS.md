@@ -247,6 +247,13 @@ Export (1.65×) and Decode (677 fps) all still PASS.
    that continue after the phone locks (iOS 26 `BGContinuedProcessingTask`); (f) optionally send
    new recordings to the Mac automatically; (g) Mac Continuity Camera polish (switch when the
    iPhone is mounted, warn when Reactions are on, record Desk View alongside the face camera).
+10. **A renamed phone keeps its old name on the Mac (ADR-081):** the phone now sends the name typed
+   in Your Devices › Name in the existing `device_name` fields, but the Mac stores a peer's name
+   only when pairing (`LinkCompanion` → `PeerStore.save`) and lists that, so a device paired
+   before a rename shows the old name until it pairs again. A desktop change could update the
+   stored `device_name` from `hello_ok` on each connection (no protocol change; older phones
+   send the same field). The phone's own peer list behaves the same and would follow with the
+   per-pair-key change. Worth doing?
 
 ## Blocked
 

@@ -218,6 +218,34 @@ struct LinkServiceLoopbackTests {
         .hostPort("127.0.0.1", try #require(service.port))
     }
 
+    /// ADR-081: a new name reaches a paired device on its next connection (`hello_ok`).
+    @Test func aPairedDeviceSeesTheNewNameWhenItConnects() async throws {
+        let env = try EngineTestEnvironment()
+        defer { env.remove() }
+        let center = NotificationCenter()
+        let service = makeService(env, idle: IdleTimer(), center: center)
+        defer {
+            service.stop(center: center)
+            try? LinkKeyStore(account: service.options.keyAccount).delete()
+        }
+        let key = try await pairedKey(service)
+        #expect(service.ownIdentity.deviceName == UIDevice.current.name)
+
+        service.rename(to: "Studio iPad")
+        await service.settle()
+        try await LinkFixtures.waitUntil("listening again") {
+            service.status == .listening && service.port != nil
+        }
+        #expect(service.ownIdentity.deviceName == "Studio iPad")
+        let client = try await LinkClient.connect(
+            to: try endpoint(service), key: key, options: Self.clientOptions)
+        #expect(await client.peer.deviceName == "Studio iPad")
+        await client.close()
+
+        service.rename(to: "")
+        #expect(service.deviceName == UIDevice.current.name, "empty goes back to the model name")
+    }
+
     @Test func aMacPairsListsPullsTheDemoAndIsToldWhenTheAppLeaves() async throws {
         let env = try EngineTestEnvironment()
         defer { env.remove() }

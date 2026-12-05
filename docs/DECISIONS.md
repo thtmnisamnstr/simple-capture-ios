@@ -2729,3 +2729,35 @@ replaces or fills in.
 - **Alternatives:** offering USB cameras in Record too (a two-camera session cannot include an
   external camera; left for later).
 - **Consequences:** No entitlement or Info.plist change: the camera permission covers USB cameras.
+
+## ADR-081: A name for this device in Your Devices
+
+- **Status:** Accepted (2026-12-04).
+- **Context:** Without the user-assigned-device-name entitlement iOS reports only "iPhone" or
+  "iPad" as `UIDevice.name`, so every phone looked the same on the Mac and on other devices.
+  The entitlement is Apple-granted and an entitlement change is the owner's, so the app keeps
+  its own name.
+- **Evidence:** `LinkDeviceNameTests` (default, trimmed, empty goes back, typing the default
+  stores nothing, cut to 63 UTF-8 bytes at a whole character);
+  `LinkServiceLoopbackTests.aPairedDeviceSeesTheNewNameWhenItConnects` (a paired `LinkClient`
+  gets the new name in `hello_ok` on its next connection).
+- **Decision:** Your Devices has a Name field (when copying is on), saved on Return or when it
+  loses focus, in `UserDefaults` `link.deviceName`; empty means the model name.
+  `LinkDeviceDescription.name` reads it; `LinkService.ownIdentity` (`hello`, `pair`), the
+  listener's `DeviceInfo` (`hello_ok`, `pair_ok`) and its Bonjour service name use it.
+  Renaming restarts the listener when no device is connected (otherwise the name applies the
+  next time it starts). Key storage and pairing are untouched.
+- **Compatibility (owner rule: every phone version works with every Mac version):** nothing new
+  goes on the wire. The name travels only in the existing `device_name` fields of `hello`,
+  `hello_ok`, `pair` and `pair_ok` and as the Bonjour service name, all of which older phones
+  and Macs already read. Both apps find a paired device by its TXT `id` (`PeerStore.serviceID`,
+  `DeviceLinks.online`), never by the service name, so a renamed device is still found by an
+  older Mac or phone, whether or not that side ever updates the name it stored.
+- **Alternatives:** the user-assigned-device-name entitlement (Apple grants it on request; an
+  entitlement change).
+- **Consequences:** The Mac stores a peer's name only when pairing (`PeerStore.save` in
+  `LinkCompanion` pair paths; `emitDevices` lists `peers.json`'s `device_name`), and so does
+  the phone (`LinkService.savePeer`). Devices paired before a rename keep showing the old name
+  until they pair again. Updating the stored name from `hello_ok` is a desktop follow-up (STATUS
+  "Questions for the owner" 10); the phone's own peer list would follow with the per-pair-key
+  change.

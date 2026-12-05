@@ -165,7 +165,8 @@ final class LinkService {
             environment: captureEnvironment
                 ?? .live(
                     device: CaptureDevice(
-                        name: LinkDeviceDescription.name(), model: LinkDeviceDescription.model(),
+                        name: LinkDeviceDescription.name(defaults: defaults),
+                        model: LinkDeviceDescription.model(),
                         id: contents.device_id)))
         self.capture = capture
         projects = CaptureProjectProvider(
@@ -311,9 +312,24 @@ final class LinkService {
     /// Who this device is, for `hello` and `pair` when it connects to another device.
     var ownIdentity: SCLink.DeviceInfo {
         SCLink.DeviceInfo(
-            deviceID: deviceID, deviceName: LinkDeviceDescription.name(),
+            deviceID: deviceID, deviceName: deviceName,
             model: LinkDeviceDescription.model(),
             app: "simple-capture \(AppModel.appVersion)", role: "phone")
+    }
+
+    // MARK: Name (ADR-081)
+
+    /// What other devices call this one: Your Devices › Name, else the model name iOS reports.
+    var deviceName: String { LinkDeviceDescription.name(defaults: defaults) }
+
+    /// Stores a new name (empty goes back to the model name). With no device connected the
+    /// listener restarts, so `hello_ok`, `pair_ok` and the Bonjour name carry it at once;
+    /// otherwise from the next time the listener starts.
+    func rename(to text: String) {
+        let before = deviceName
+        LinkDeviceDescription.setName(text, defaults: defaults)
+        guard deviceName != before, !connected else { return }
+        restart(reason: .user)
     }
 
     /// This device's long-term link key (handed to a device it pairs with).
@@ -433,7 +449,7 @@ final class LinkService {
             return
         }
         let device = SCLink.DeviceInfo(
-            deviceID: deviceID, deviceName: LinkDeviceDescription.name(),
+            deviceID: deviceID, deviceName: deviceName,
             model: LinkDeviceDescription.model(),
             app: "simple-capture \(AppModel.appVersion)")
         exportsFolder.ensure()

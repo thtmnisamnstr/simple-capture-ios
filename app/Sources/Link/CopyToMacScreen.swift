@@ -13,6 +13,8 @@ struct CopyToMacScreen: View {
     @State private var entering = false
     @State private var codeError: String?
     @State private var confirmForget = false
+    @State private var name = ""
+    @FocusState private var editingName: Bool
     #if DEBUG
         @State private var pasted = ""
     #endif
@@ -35,6 +37,7 @@ struct CopyToMacScreen: View {
             }
 
             if link.enabled {
+                nameSection
                 statusSection
                 #if DEBUG
                     debugSection
@@ -45,6 +48,7 @@ struct CopyToMacScreen: View {
         .navigationTitle("Your Devices")
         .accessibilityIdentifier("link-screen")
         .onAppear {
+            if !editingName { name = link.deviceName }
             if links == nil { links = app?.deviceLinks ?? DeviceLinks(service: link) }
             links?.startBrowsing()
         }
@@ -78,6 +82,35 @@ struct CopyToMacScreen: View {
         } message: {
             Text(codeError ?? "")
         }
+    }
+
+    // MARK: Name (ADR-081)
+
+    private var nameSection: some View {
+        Section {
+            TextField("Name", text: $name, prompt: Text(LinkDeviceDescription.defaultName()))
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .focused($editingName)
+                .onSubmit { saveName() }
+                .onChange(of: editingName) { _, editing in
+                    if !editing { saveName() }
+                }
+                .accessibilityLabel("Name")
+                .accessibilityIdentifier("link-name")
+        } header: {
+            Text("Name")
+        } footer: {
+            Text(
+                "How this \(UIDevice.current.model) appears on your other devices. Devices you pair from "
+                    + "now on show it; a device paired before shows it after you pair again.")
+        }
+    }
+
+    private func saveName() {
+        link.rename(to: name)
+        name = link.deviceName
     }
 
     // MARK: Status

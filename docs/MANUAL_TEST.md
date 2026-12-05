@@ -433,6 +433,7 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - YD6. Type a wrong code three times. Expected: "The code didn't match…"; a fresh code then pairs.
 - YD7. Mac: in the Mac app's Copy with Your Devices, Pair a Device shows a code (no QR); on the phone Enter a Code. Then copy both ways from the phone (the Mac must have "Let other devices copy with this Mac" on) and from the Mac.
 - YD8. Forget All Devices on the iPhone. Expected: the list empties; the iPad can no longer open the iPhone until they pair again.
+- YD9. Your Devices › Name: type "Studio iPad", Return. Expected: on another iPhone or iPad (and in the Mac's device search) it is found as "Studio iPad"; a device paired after the rename lists "Studio iPad". Clear the field: the name goes back to "iPad". A device paired before the rename keeps its old name until it pairs again (ADR-081).
 
 ## AirDrop and the share sheet (ADR-062)
 
