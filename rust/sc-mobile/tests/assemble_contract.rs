@@ -286,6 +286,7 @@ fn recording_fixtures() {
             t0_host_ns: 987_654_321_000,
             device: Some(device("front-uid", "Front Camera")),
             mirror: Some(false),
+            placement: None,
             tracks: vec![
                 AddTrack {
                     kind: PhoneTrackKind::Camera,

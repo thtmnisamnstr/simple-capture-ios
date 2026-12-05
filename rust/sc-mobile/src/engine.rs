@@ -65,6 +65,9 @@ pub(crate) fn parse_args(args_json: &str) -> ScResult<Value> {
     Ok(serde_json::from_str(args_json)?)
 }
 
+/// Numbers the compose stills' files.
+static STILLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 pub fn default_camera_key() -> CameraKey {
     CameraKey::default_placement()
 }
@@ -369,6 +372,19 @@ impl Engine {
                 }
                 let file = crate::library::poster(&dir, self.decoder.clone())?;
                 Ok(json!({ "path": file }))
+            }
+            "compose_still" => {
+                let dir = self.library_dir(args)?;
+                let at = args.get("at_ns").and_then(Value::as_i64).unwrap_or(0);
+                let _gpu = lock(&self.editor.gpu);
+                if !self.is_active() {
+                    return Err("The app is in the background.".into());
+                }
+                let n = STILLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let out = self.tmp_dir().join(format!("compose-still-{n}.png"));
+                let (size, screen) =
+                    crate::library::compose_still(&dir, self.decoder.clone(), &out, 1280, at)?;
+                Ok(json!({ "path": out, "canvas_px": size, "screen": screen }))
             }
             "fonts" => Ok(crate::editor::editor_fonts()),
             "recovery_report" => self.recovery_report(),

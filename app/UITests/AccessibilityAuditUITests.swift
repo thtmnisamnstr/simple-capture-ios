@@ -227,8 +227,11 @@ final class AccessibilityAuditUITests: XCTestCase {
 
     @MainActor
     func testAddYourselfConfirmAudit() throws {
-        let app = launch(["-scScreen", "add-yourself", "-scDemo", "1"])
+        let app = launch(["-scScreen", "add-yourself", "-scDemo", "1", "-scFresh", "1"])
         XCTAssertTrue(app.buttons["add-yourself-start"].waitForExistence(timeout: 120))
+        XCTAssertTrue(
+            app.descendants(matching: .any)["add-yourself-bubble"].waitForExistence(timeout: 60),
+            "audited with the bubble on the first frame (ADR-084)")
         try Audit.run(app, "Add Yourself")
     }
 }

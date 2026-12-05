@@ -383,3 +383,49 @@ fn a_project_from_the_mac_lands_once() {
         2
     );
 }
+
+/// iOS ADR-084: Add Yourself's composing step gets the composed first frame and where the
+/// screen sits on it.
+#[test]
+fn compose_still_renders_the_first_frame_and_the_screen_rect() {
+    let rig = Rig::new("compose-still");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let name = dir
+        .file_name()
+        .expect("name")
+        .to_string_lossy()
+        .into_owned();
+    let r = rig
+        .app("compose_still", json!({ "name": name }))
+        .expect("still");
+    let path = std::path::PathBuf::from(r["path"].as_str().expect("path"));
+    assert!(path.is_file() && path.starts_with(rig.engine.tmp_dir()));
+    let w = r["canvas_px"]["w"].as_u64().expect("w");
+    let h = r["canvas_px"]["h"].as_u64().expect("h");
+    assert_eq!(w.max(h), 1280, "the long side");
+    assert!(w.is_multiple_of(2) && h.is_multiple_of(2));
+    let png = std::fs::read(&path).expect("png");
+    assert_eq!(&png[1..4], b"PNG");
+    assert_eq!(
+        u32::from_be_bytes([png[16], png[17], png[18], png[19]]),
+        w as u32
+    );
+    let s = &r["screen"];
+    assert!(s["w"].as_u64().expect("screen w") > 0 && s["h"].as_u64().expect("screen h") > 0);
+    assert!(s["x"].as_i64().expect("x") >= 0 && s["y"].as_i64().expect("y") >= 0);
+    assert!(s["x"].as_i64().expect("x") + s["w"].as_i64().expect("w") <= w as i64);
+
+    let again = rig
+        .app(
+            "compose_still",
+            json!({ "name": name, "at_ns": 1_000_000_000 }),
+        )
+        .expect("at one second");
+    assert_ne!(again["path"], r["path"], "a new file each time");
+    assert!(rig.app("compose_still", json!({ "name": "../x" })).is_err());
+    rig.engine.set_active(false);
+    assert!(
+        rig.app("compose_still", json!({ "name": name })).is_err(),
+        "no GPU work while inactive"
+    );
+}

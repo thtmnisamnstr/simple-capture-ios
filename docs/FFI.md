@@ -63,6 +63,7 @@ enum   ScError { Message { text } }
 | `library_restore` | `{name}` | `{dir}`: the folder moved back into the Library under a free name. Emits `library-changed`. | — |
 | `library_purge` | `{name?}` | `{deleted: n}`: deletes one deleted project, or with no name all of them, for good. | — |
 | `poster` | `{name}` | `{path}`: a 480 px wide PNG of the composed picture, cached as `<dir>/thumbs/poster-v1.png` (the desktop's file). Fails while inactive. | `app-poster.json` |
+| `compose_still` | `{name, at_ns?: 0}` | `{path, canvas_px: {w,h}, screen: RectPx \| null}`: a PNG in the app's tmp folder of the composed picture at timeline time `at_ns` (screen and background as the editor and exports frame them), long side 1280 px, and where the screen landed on it. Add Yourself places the camera bubble on it (iOS ADR-084); the caller deletes the file. Fails while inactive. | `app-compose-still.json` |
 | `fonts` | `{}` | `{bundled: [FontInfo], system: []}`. The phone offers bundled families only (D.5). | `app-fonts.json` |
 | `recovery_report` | `{}` | `[RecoveryReportDto]` from the launch scan | `app-recovery-report.json` |
 | `default_camera_key` | `{}` | `CameraKey` (the desktop's default bubble) | `app-default-camera-key.json` |

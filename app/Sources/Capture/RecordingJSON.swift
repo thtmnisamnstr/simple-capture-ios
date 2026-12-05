@@ -236,13 +236,27 @@ nonisolated struct AddTracksSpec: Codable, Equatable, Sendable {
     var device: RecordingDevice
     /// Whether the new bubble is mirrored (nil means yes, the front camera).
     var mirror: Bool? = nil
+    /// Where the bubble starts (ADR-084); nil: the engine's default placement.
+    var placement: AddTracksPlacement? = nil
     var tracks: [AddTracksTrack]
 
     enum CodingKeys: String, CodingKey {
         case t0HostNs = "t0_host_ns"
         case device
         case mirror
+        case placement
         case tracks
+    }
+}
+
+/// `add_tracks`' optional `placement` (ADR-084): the camera overlay's first keyframe.
+nonisolated struct AddTracksPlacement: Codable, Equatable, Sendable {
+    var centerNorm: PointF
+    var sizeNorm: Double
+
+    enum CodingKeys: String, CodingKey {
+        case centerNorm = "center_norm"
+        case sizeNorm = "size_norm"
     }
 }
 

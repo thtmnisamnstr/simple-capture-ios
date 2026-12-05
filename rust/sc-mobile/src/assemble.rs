@@ -18,7 +18,7 @@ use sc_core::project::{
     ProjectState, ProjectV1, RegionMethod, ScreenSegment, SourceDescriptor, StartReason, Track,
     TrackHealth, TrackKind, Via, VideoInfo,
 };
-use sc_geometry::{Ratio, RectPt, RectPx, SizePx};
+use sc_geometry::{PointF, Ratio, RectPt, RectPx, SizePx};
 use sc_platform::{Decoder, TrackProbe};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -247,8 +247,17 @@ pub struct AddTrack {
     pub audio: Option<AudioSpec>,
 }
 
+/// Where the user put the bubble before recording Add Yourself (iOS ADR-084): the camera
+/// overlay's first keyframe, normalized to the canvas like `CameraKey`. Kept inside the
+/// canvas and the size limits as the editor's bubble is.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CameraPlacement {
+    pub center_norm: PointF,
+    pub size_norm: f64,
+}
+
 /// `add_tracks(dir, spec_json)` ("add yourself afterward").
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AddTracksSpec {
     /// The host time the clip started playing (`AVPlayer.setRate(_:time:atHostTime:)`).
     pub t0_host_ns: i64,
@@ -258,6 +267,9 @@ pub struct AddTracksSpec {
     /// Whether the new bubble is mirrored (default true, the front camera).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mirror: Option<bool>,
+    /// Where the bubble starts (iOS ADR-084); absent: the default placement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<CameraPlacement>,
     pub tracks: Vec<AddTrack>,
 }
 
@@ -383,6 +395,20 @@ fn mix_entry() -> AudioMixEntry {
 /// The front camera's bubble: the default placement, mirrored (a selfie view).
 /// The bubble for `track_id`: the default placement, mirrored unless the caller says otherwise
 /// (a selfie camera is shown mirrored; the back camera is not).
+/// Puts `key` where `placement` says, inside `canvas` and the size limits; a placement with a
+/// value that is not a number leaves the key alone.
+fn place(key: &mut CameraKey, placement: CameraPlacement, canvas: SizePx) {
+    let c = placement.center_norm;
+    if !(c.x.is_finite() && c.y.is_finite() && placement.size_norm.is_finite()) {
+        return;
+    }
+    let size = placement
+        .size_norm
+        .clamp(sc_geometry::CAMERA_SIZE_MIN, sc_geometry::CAMERA_SIZE_MAX);
+    key.size_norm = size;
+    key.center_norm = sc_geometry::clamp_center(canvas, key.shape.aspect(), size, c);
+}
+
 fn camera_overlay(track_id: &str, mirror: Option<bool>) -> CameraOverlay {
     let mut key = CameraKey::default_placement();
     key.mirror = mirror.unwrap_or(true);
@@ -1081,9 +1107,12 @@ fn append_tracks(dir: &Path, spec: &AddTracksSpec, decoder: &dyn Decoder) -> ScR
     }
     for (track, _, _) in new_tracks {
         if track.kind == TrackKind::Camera {
-            p.camera_layout
-                .overlays
-                .push(camera_overlay(&track.id, spec.mirror));
+            let mut overlay = camera_overlay(&track.id, spec.mirror);
+            if let Some(pl) = spec.placement {
+                let canvas = sc_export::plan::reference(&p).0;
+                place(&mut overlay.keyframes[0], pl, canvas);
+            }
+            p.camera_layout.overlays.push(overlay);
         } else {
             p.audio_mix.insert(track.id.clone(), mix_entry());
         }

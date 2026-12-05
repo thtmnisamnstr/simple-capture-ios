@@ -30,6 +30,44 @@ final class AddYourselfUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["add-yourself-error"].exists)
     }
 
+    /// ADR-084: the bubble is placed on the recording's first frame before recording, and the
+    /// editor opens with it there.
+    @MainActor
+    func testPlaceTheBubbleThenRecord() throws {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-scScreen", "add-yourself", "-scDemo", "1", "-scFresh", "1", "-scNoAnimations", "1",
+        ]
+        app.launch()
+        let bubble = app.descendants(matching: .any)["add-yourself-bubble"]
+        XCTAssertTrue(bubble.waitForExistence(timeout: 60), "the composing step shows the bubble")
+        let canvas = app.descendants(matching: .any)["add-yourself-canvas"]
+        XCTAssertTrue(canvas.exists)
+        XCTAssertTrue((bubble.value as? String ?? "").hasPrefix("Bottom right"), "\(bubble.value ?? "")")
+        bubble.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(
+                forDuration: 0.2,
+                thenDragTo: canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.15)))
+        let topLeft = NSPredicate(format: "value BEGINSWITH 'Top left'")
+        expectation(for: topLeft, evaluatedWith: bubble)
+        waitForExpectations(timeout: 10)
+        app.buttons["add-yourself-start"].tap()
+        let stop = app.buttons["add-yourself-stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 20))
+        XCTAssertTrue(canvas.exists, "the clip plays in the composed frame")
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: stop)
+        waitForExpectations(timeout: 30)
+        let value = editorState(app)
+        func number(_ key: String) -> Double {
+            value.split(separator: " ").first { $0.hasPrefix("\(key)=") }
+                .flatMap { Double($0.dropFirst(key.count + 1)) } ?? -1
+        }
+        XCTAssertTrue(value.contains("cam=1 "), value)
+        XCTAssertTrue(number("cam_cx") >= 0 && number("cam_cx") < 0.34, "placed left: \(value)")
+        XCTAssertTrue(number("cam_cy") >= 0 && number("cam_cy") < 0.34, "placed at the top: \(value)")
+    }
+
     /// The editor's debug state (`m4-state`, CameraFrameSoundDebug) once the project is loaded.
     @MainActor
     private func editorState(_ app: XCUIApplication) -> String {

@@ -196,6 +196,57 @@ fn the_back_camera_bubble_is_not_mirrored() {
     assert!(!p.camera_layout.overlays[0].keyframes[0].mirror);
 }
 
+/// iOS ADR-084: the bubble starts where the user placed it before recording; without a
+/// placement (an older app) it starts at the default.
+#[test]
+fn the_bubble_starts_where_it_was_placed() {
+    let (w, d) = synthetic();
+    let tmp = TempDir::new("add-placed");
+    let added = |placement: Option<Value>| {
+        let dir = take(tmp.path(), w.as_ref(), d.as_ref(), &[]);
+        let scratch = tmp.path().join("scratch");
+        let (cam, _) = recorded(&scratch, w.as_ref(), 0, &[]);
+        let mut spec: Value = serde_json::from_str(&add_spec(Some(&cam), None, 0)).expect("spec");
+        if let Some(p) = placement {
+            spec["placement"] = p;
+        }
+        sc_mobile::assemble::add_tracks(&dir, &spec.to_string(), d.as_ref()).expect("add");
+        let p = load(&dir);
+        std::fs::remove_dir_all(&dir).expect("clean");
+        std::fs::remove_dir_all(&scratch).ok();
+        p.camera_layout.overlays[0].keyframes[0].clone()
+    };
+    let default = sc_core::project::CameraKey::default_placement();
+
+    let k = added(None);
+    assert_eq!(k.center_norm, default.center_norm);
+    assert_eq!(k.size_norm, default.size_norm);
+
+    let k = added(Some(
+        json!({"center_norm": {"x": 0.2, "y": 0.3}, "size_norm": 0.2}),
+    ));
+    assert!((k.center_norm.x - 0.2).abs() < 1e-9 && (k.center_norm.y - 0.3).abs() < 1e-9);
+    assert!((k.size_norm - 0.2).abs() < 1e-9);
+    assert_eq!(k.shape, default.shape, "only the place and size change");
+    assert!(k.mirror, "the front camera is still mirrored");
+
+    let k = added(Some(
+        json!({"center_norm": {"x": -1.0, "y": 2.0}, "size_norm": 5.0}),
+    ));
+    assert!((k.size_norm - sc_geometry::CAMERA_SIZE_MAX).abs() < 1e-9);
+    let half_w = sc_geometry::CAMERA_SIZE_MAX * 180.0 / 320.0 / 2.0;
+    assert!(
+        (k.center_norm.x - half_w).abs() < 1e-6,
+        "x {}",
+        k.center_norm.x
+    );
+    assert!((k.center_norm.y - (1.0 - sc_geometry::CAMERA_SIZE_MAX / 2.0)).abs() < 1e-6);
+    let k = added(Some(
+        json!({"center_norm": {"x": 0.5, "y": 0.5}, "size_norm": 0.0}),
+    ));
+    assert!((k.size_norm - sc_geometry::CAMERA_SIZE_MIN).abs() < 1e-9);
+}
+
 fn unchanged(dir: &Path, before: &str, files: &[&Path]) {
     let after = std::fs::read_to_string(dir.join("project.json")).expect("read");
     assert_eq!(before, after, "project.json changed");

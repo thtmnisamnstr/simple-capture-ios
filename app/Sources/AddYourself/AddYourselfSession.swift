@@ -16,6 +16,8 @@ final class AddYourselfSession {
     /// The camera recorded: the front one, the back one chosen for Screen + Camera, or a USB
     /// camera.
     var camera: CameraChoice = .front
+    /// Where the user placed the bubble before recording (ADR-084); nil: the default.
+    var placement: AddTracksPlacement?
     let clip: AddYourselfClip
     let recorder: AddYourselfRecorder
     let player = ClipPlayer()
@@ -26,6 +28,7 @@ final class AddYourselfSession {
     private var recordingAudio = false
     private var routeObserver: (any NSObjectProtocol)?
     private var finished = false
+    private var prepared = false
 
     init(
         client: EngineClient, projectDir: String, clip: AddYourselfClip, source: any CaptureSource,
@@ -44,9 +47,11 @@ final class AddYourselfSession {
 
     var elapsedNs: Int64 { min(recorder.elapsedNs, clip.durationNs) }
 
-    /// Starts playback and recording. Returns once both run (the clip starts at `T`, a moment
-    /// later).
-    func start() async throws {
+    /// Closes the editor and starts the camera and microphone, so the bubble shows the camera
+    /// while the user places it (ADR-084). Samples are dropped until `start` sets `T`. `start`
+    /// calls it when it was not called first.
+    func prepare() async throws {
+        guard !prepared, !finished else { return }
         await client.closeEditor()
         do {
             try AudioSessionCoordinator.shared.beginRecording()
@@ -56,6 +61,18 @@ final class AddYourselfSession {
         }
         do {
             try await recorder.start()
+        } catch {
+            await abandon()
+            throw error
+        }
+        prepared = true
+    }
+
+    /// Starts playback and recording. Returns once both run (the clip starts at `T`, a moment
+    /// later).
+    func start() async throws {
+        try await prepare()
+        do {
             try await player.load(clip)
         } catch {
             await abandon()
@@ -101,6 +118,7 @@ final class AddYourselfSession {
         do {
             var spec = try await recorder.finish(stopHostNs: stop)
             spec.mirror = camera.mirrors
+            spec.placement = placement
             let json = try await client.addTracks(dir: projectDir, specJSON: try RecordingJSON.encode(spec))
             recorder.removeFiles()
             return try RecordingJSON.decode(RecordingSummary.self, from: json)

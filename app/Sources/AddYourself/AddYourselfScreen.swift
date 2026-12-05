@@ -3,9 +3,10 @@ import Observation
 import SwiftUI
 import UIKit
 
-/// "Add yourself afterward" (docs/PLAN.md D.7, M7.4): confirm (there is no undo), then the
-/// project's clip plays while the front camera and microphone record; the new tracks are
-/// appended with `add_tracks` and `onDone(projectDir)` reopens the editor.
+/// "Add yourself afterward" (docs/PLAN.md D.7, M7.4): place the camera bubble on the project's
+/// first frame and confirm (there is no undo, ADR-084), then the project's clip plays while the
+/// camera and microphone record; the new tracks are appended with `add_tracks`, the bubble
+/// where it was placed, and `onDone(projectDir)` reopens the editor.
 struct AddYourselfScreen: View {
     let app: AppModel
     let projectDir: String
@@ -43,8 +44,15 @@ struct AddYourselfScreen: View {
         }
         .interactiveDismissDisabled(model?.stage.isBusy == true)
         .onChange(of: scenePhase) { _, phase in
-            // D.6: leaving the app stops the take and keeps what was recorded.
-            if phase == .background { model?.stop(onDone: onDone) }
+            // D.6: leaving the app stops the take and keeps what was recorded; while placing the
+            // bubble the camera is let go and taken again on return.
+            switch phase {
+            case .background:
+                model?.stop(onDone: onDone)
+                Task { await model?.releaseCamera() }
+            case .active: model?.prepareCamera()
+            default: break
+            }
         }
         .onAppear {
             if model == nil {
@@ -81,6 +89,13 @@ final class AddYourselfModel {
     private(set) var headphones = AudioRoute.headphonesConnected
     private(set) var elapsedNs: Int64 = 0
     private(set) var session: AddYourselfSession?
+    /// The composed first frame to place the bubble on (ADR-084); nil until rendered, or when
+    /// it could not be (the bubble then starts at the default place).
+    private(set) var still: ComposeStill?
+    private(set) var stillImage: UIImage?
+    /// The bubble as the user placed it: the engine's default camera key, moved and resized.
+    var placementKey: CameraKey?
+    private var prepareTask: Task<Void, Never>?
     let app: AppModel
     let projectDir: String
     /// Front unless Screen + Camera chose Back; a USB camera can be chosen before starting.
@@ -110,6 +125,8 @@ final class AddYourselfModel {
         do {
             clip = try AddYourselfClip.load(projectDir: projectDir)
             stage = .confirm
+            Task { await loadStill() }
+            prepareCamera()
         } catch {
             stage = .failed(error.localizedDescription)
         }
@@ -124,6 +141,92 @@ final class AddYourselfModel {
         headphones = AudioRoute.headphonesConnected
     }
 
+    /// The composed first frame and the default bubble (ADR-084).
+    func loadStill() async {
+        guard let client = app.client else { return }
+        do {
+            let key = try await client.appDecoded("default_camera_key", as: CameraKey.self)
+            let name = URL(fileURLWithPath: projectDir).lastPathComponent
+            let data = try await client.app("compose_still", ["name": name])
+            let reply = try JSONDecoder().decode(ComposeStill.Reply.self, from: data)
+            stillImage = UIImage(contentsOfFile: reply.path)
+            try? FileManager.default.removeItem(atPath: reply.path)
+            still = ComposeStill(canvasPx: reply.canvas_px, screenPx: reply.screen)
+            if placementKey == nil { placementKey = key }
+        } catch {
+            still = nil
+        }
+    }
+
+    private func makeSession(client: EngineClient, clip: AddYourselfClip, source: any CaptureSource)
+        -> AddYourselfSession
+    {
+        let work = app.paths.tmp.appendingPathComponent("add-yourself", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let s = AddYourselfSession(
+            client: client, projectDir: projectDir, clip: clip, source: source, workDir: work)
+        s.camera = camera
+        // Cleared in stop(), cancel() and releaseCamera(), which breaks the model → session →
+        // handler cycle.
+        s.recorder.setInterruptionHandler { _ in
+            Task { @MainActor in self.interrupted() }
+        }
+        return s
+    }
+
+    /// Starts the camera while the user places the bubble, so it shows them live (ADR-084).
+    /// Without access, or when it fails, the bubble shows a placeholder and Start tries again.
+    func prepareCamera() {
+        guard stage == .confirm, session == nil, prepareTask == nil, !cancelled, let clip,
+            let client = app.client
+        else { return }
+        prepareTask = Task {
+            defer { prepareTask = nil }
+            let source = AddYourselfSession.makeSource(camera: camera)
+            if await AddYourselfSession.requestAccess(for: source) != nil { return }
+            let s = makeSession(client: client, clip: clip, source: source)
+            do {
+                try await s.prepare()
+            } catch {
+                s.recorder.setInterruptionHandler(nil)
+                await s.cancel()
+                return
+            }
+            if cancelled || stage != .confirm {
+                s.recorder.setInterruptionHandler(nil)
+                await s.cancel()
+                return
+            }
+            session = s
+        }
+    }
+
+    /// Lets the camera go while still placing the bubble (the app went to the background, or
+    /// the camera was interrupted).
+    func releaseCamera() async {
+        await prepareTask?.value
+        guard stage == .confirm, let s = session else { return }
+        session = nil
+        s.recorder.setInterruptionHandler(nil)
+        await s.cancel()
+    }
+
+    /// Another camera was chosen while placing the bubble: the preview follows it.
+    func cameraChanged() {
+        Task {
+            await releaseCamera()
+            prepareCamera()
+        }
+    }
+
+    private func interrupted() {
+        switch stage {
+        case .recording: stopAfterInterruption()
+        case .confirm: Task { await releaseCamera() }
+        default: break
+        }
+    }
+
     func start(onDone: @escaping (String?) -> Void) {
         guard stage == .confirm, let clip else { return }
         guard let client = app.client else {
@@ -133,22 +236,26 @@ final class AddYourselfModel {
         stage = .starting
         doneHandler = onDone
         Task {
-            let source = AddYourselfSession.makeSource(camera: camera)
-            if let denied = await AddYourselfSession.requestAccess(for: source) {
-                stage = .failed(denied)
-                return
+            await prepareTask?.value
+            if let stale = session, stale.camera != camera {
+                session = nil
+                stale.recorder.setInterruptionHandler(nil)
+                await stale.cancel()
             }
-            if cancelled { return }
-            let work = app.paths.tmp.appendingPathComponent("add-yourself", isDirectory: true)
-                .appendingPathComponent(UUID().uuidString, isDirectory: true)
-            let s = AddYourselfSession(
-                client: client, projectDir: projectDir, clip: clip, source: source, workDir: work)
-            s.camera = camera
-            // Cleared in stop() and cancel(), which breaks the model → session → handler cycle.
-            s.recorder.setInterruptionHandler { _ in
-                Task { @MainActor in self.stopAfterInterruption() }
+            let s: AddYourselfSession
+            if let ready = session {
+                s = ready
+            } else {
+                let source = AddYourselfSession.makeSource(camera: camera)
+                if let denied = await AddYourselfSession.requestAccess(for: source) {
+                    stage = .failed(denied)
+                    return
+                }
+                if cancelled { return }
+                s = makeSession(client: client, clip: clip, source: source)
+                session = s
             }
-            session = s
+            s.placement = placementKey.map(AddYourselfPlacement.placement)
             do {
                 try await s.start()
             } catch {
@@ -199,6 +306,7 @@ final class AddYourselfModel {
 
     func cancel() async {
         cancelled = true
+        await prepareTask?.value
         ticker?.cancel()
         ScreenAwake.shared.set("add-yourself", false)
         session?.recorder.setInterruptionHandler(nil)
@@ -238,64 +346,97 @@ private struct AddYourselfContent: View {
     }
 }
 
+/// Place the bubble, then confirm (ADR-084): the composed first frame with the camera bubble on
+/// it, the instructions and Start Recording.
 private struct AddYourselfConfirm: View {
     @Bindable var model: AddYourselfModel
     let onStart: () -> Void
     @State private var cameras = ExternalCameras()
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Image(systemName: "person.crop.square.badge.video")
-                    .font(.system(size: 48))
-                    .foregroundStyle(.tint)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityHidden(true)
-                Text(
-                    "Record yourself while \u{201C}\(model.clip?.title ?? "this project")\u{201D} plays. "
-                        + "The \(model.cameraName) and microphone are added to the project as a camera bubble "
-                        + "and a sound track."
-                )
-                .fixedSize(horizontal: false, vertical: true)
-                // ADR-080: with a USB camera plugged into the iPad, choose which camera records.
-                if cameras.options.count > 2 {
-                    LabeledContent("Camera") {
-                        CameraChoicePicker(choice: $model.camera, options: cameras.options)
-                    }
-                    .accessibilityIdentifier("add-yourself-camera")
+        GeometryReader { geo in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    composer(height: composerHeight(geo.size.height))
+                    details
                 }
-                if model.headphones {
-                    Label("Headphones are connected, so the clip plays aloud.", systemImage: "headphones")
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("add-yourself-headphones")
-                } else {
-                    Label(
-                        "No headphones: the clip plays silently so the microphone records only you. "
-                            + "Connect headphones to hear it.",
-                        systemImage: "speaker.slash"
-                    )
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("add-yourself-headphones")
-                }
-                Label("This can't be undone.", systemImage: "exclamationmark.triangle")
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(action: onStart) {
-                    Label("Start Recording", systemImage: "record.circle")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.borderedProminent).tint(.accentFill)
-                .accessibilityHint(
-                    "Plays the clip and records you with the \(model.cameraName) and microphone."
-                )
-                .accessibilityIdentifier("add-yourself-start")
+                .padding()
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
             }
-            .padding()
-            .frame(maxWidth: 560)
-            .frame(maxWidth: .infinity)
+            .scrollBounceBehavior(.basedOnSize)
         }
         .onChange(of: cameras.options) { _, options in
             model.camera = CameraChoices.resolve(model.camera, in: options)
         }
+        .onChange(of: model.camera) { model.cameraChanged() }
+    }
+
+    /// Most of the screen, so the bubble is easy to place; less at accessibility text sizes.
+    private func composerHeight(_ available: CGFloat) -> CGFloat {
+        max(available * (typeSize.isAccessibilitySize ? 0.45 : 0.6), 220)
+    }
+
+    @ViewBuilder private func composer(height: CGFloat) -> some View {
+        if let still = model.still {
+            VStack(alignment: .leading, spacing: 8) {
+                AddYourselfComposer(model: model, still: still, image: model.stillImage)
+                    .frame(height: height)
+                    .background(Color.black, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                Text("Drag the bubble to where you want to appear. Pinch or drag a corner to resize it.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            Image(systemName: "person.crop.square.badge.video")
+                .font(.system(size: 48))
+                .foregroundStyle(.tint)
+                .frame(maxWidth: .infinity)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private var details: some View {
+        Text(
+            "Record yourself while \u{201C}\(model.clip?.title ?? "this project")\u{201D} plays. "
+                + "The \(model.cameraName) and microphone are added to the project as a camera bubble "
+                + "and a sound track."
+        )
+        .fixedSize(horizontal: false, vertical: true)
+        // ADR-080: with a USB camera plugged into the iPad, choose which camera records.
+        if cameras.options.count > 2 {
+            LabeledContent("Camera") {
+                CameraChoicePicker(choice: $model.camera, options: cameras.options)
+            }
+            .accessibilityIdentifier("add-yourself-camera")
+        }
+        if model.headphones {
+            Label("Headphones are connected, so the clip plays aloud.", systemImage: "headphones")
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("add-yourself-headphones")
+        } else {
+            Label(
+                "No headphones: the clip plays silently so the microphone records only you. "
+                    + "Connect headphones to hear it.",
+                systemImage: "speaker.slash"
+            )
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("add-yourself-headphones")
+        }
+        Label("This can't be undone.", systemImage: "exclamationmark.triangle")
+            .fixedSize(horizontal: false, vertical: true)
+        Button(action: onStart) {
+            Label("Start Recording", systemImage: "record.circle")
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.borderedProminent).tint(.accentFill)
+        .accessibilityHint(
+            "Plays the clip and records you with the \(model.cameraName) and microphone."
+        )
+        .accessibilityIdentifier("add-yourself-start")
     }
 }
 
@@ -306,6 +447,47 @@ private struct AddYourselfRecording: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        if let still = model.still, let player = model.session?.player.player {
+            composed(still, player)
+        } else {
+            plain
+        }
+    }
+
+    /// The clip framed as the editor frames it, the bubble where it was placed (ADR-084).
+    private func composed(_ still: ComposeStill, _ player: AVPlayer) -> some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VStack(spacing: 12) {
+                status
+                AddYourselfComposer(
+                    model: model, still: still, image: model.stillImage, interactive: false, player: player
+                )
+                .frame(maxHeight: .infinity)
+                stopButton
+            }
+            .padding()
+        }
+        .environment(\.colorScheme, .dark)
+        .toolbarBackground(.black, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+    }
+
+    private var stopButton: some View {
+        Button(action: onStop) {
+            Label("Stop", systemImage: "stop.fill")
+                .font(.headline)
+                .frame(minWidth: 140, minHeight: 44)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(.red)
+        .accessibilityLabel("Stop and add the recording")
+        .accessibilityIdentifier("add-yourself-stop")
+    }
+
+    /// Without the composed frame: the clip fills the screen, the bubble in the corner.
+    private var plain: some View {
         ZStack(alignment: .bottom) {
             Color.black.ignoresSafeArea()
             if let player = model.session?.player.player {
@@ -324,15 +506,7 @@ private struct AddYourselfRecording: View {
                     bubble
                 }
                 Spacer(minLength: 0)
-                Button(action: onStop) {
-                    Label("Stop", systemImage: "stop.fill")
-                        .font(.headline)
-                        .frame(minWidth: 140, minHeight: 44)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
-                .accessibilityLabel("Stop and add the recording")
-                .accessibilityIdentifier("add-yourself-stop")
+                stopButton
             }
             .padding()
         }

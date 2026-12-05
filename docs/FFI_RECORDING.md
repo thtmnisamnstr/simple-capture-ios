@@ -173,6 +173,11 @@ then calls:
 
 - `mirror`: optional (default `true`): whether the new bubble is mirrored (`false` for the back
   camera).
+- `placement`: optional (iOS ADR-084): `{"center_norm": {"x": 0.2, "y": 0.3}, "size_norm": 0.2}`,
+  where the user placed the bubble before recording. It becomes the `cam0` overlay's first
+  keyframe, the size kept within the camera size limits and the centre inside the canvas (the
+  editor's bubble rules); a value that is not a number is ignored. Absent (older apps): the
+  default placement.
 - `tracks[].kind`: `camera` or `mic`, each at most once. Optional `video` (camera only) /
   `audio` (mic only), same shapes as in `recording_begin`; the other medium is refused. When
   absent the size and frame rate are read from the file and audio is recorded as 48 kHz mono.

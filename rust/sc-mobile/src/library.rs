@@ -198,6 +198,57 @@ pub fn poster(
     Ok(file)
 }
 
+/// The composed picture at timeline time `at_ns` (screen and background, framed as the editor
+/// and exports frame them; no camera yet), its long side `long_side` pixels, written as a PNG to
+/// `out`. Add Yourself shows it to place the bubble before recording (iOS ADR-084). Returns the
+/// picture's size and where the screen landed on it.
+pub fn compose_still(
+    dir: &Path,
+    decoder: std::sync::Arc<dyn sc_platform::Decoder>,
+    out: &Path,
+    long_side: u32,
+    at_ns: i64,
+) -> Result<(sc_geometry::SizePx, Option<sc_geometry::RectPx>), String> {
+    let project = ProjectV1::load(dir).map_err(|e| e.to_string())?;
+    let (_, ratio) = sc_export::plan::reference(&project);
+    let r = ratio.as_f64();
+    let long = f64::from(long_side.max(2));
+    let (w, h) = if r >= 1.0 {
+        (long, long / r)
+    } else {
+        (long * r, long)
+    };
+    let even = |v: f64| ((v.round() as u32).max(2)) & !1;
+    let size = sc_geometry::SizePx {
+        w: even(w),
+        h: even(h),
+    };
+    let mut renderer = sc_export::recipe::FrameRenderer::new(
+        &project,
+        dir,
+        decoder,
+        size,
+        sc_render::Backend::Auto,
+        sc_render::OutputFormat::Rgba8,
+    )
+    .map_err(|e| e.to_string())?;
+    let len = sc_player::timeline_doc(&project).duration();
+    let (frame, screen) = renderer
+        .render(at_ns.clamp(0, len.max(0)))
+        .map_err(|e| e.to_string())?;
+    let png = sc_text::encode_png(&sc_core::image::RgbaImage {
+        size: frame.size,
+        stride: frame.size.w as usize * 4,
+        data: frame.data,
+    })
+    .map_err(|e| e.to_string())?;
+    if let Some(parent) = out.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    sc_core::fsio::atomic_write(out, &png).map_err(|e| e.to_string())?;
+    Ok((frame.size, screen))
+}
+
 /// A free folder name in `root`: `name`, else `<stem> 2.sc`, `<stem> 3.sc`, ….
 pub(crate) fn free_folder_name(root: &Path, name: &str) -> String {
     if !root.join(name).exists() {

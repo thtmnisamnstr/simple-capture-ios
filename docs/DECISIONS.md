@@ -2814,3 +2814,48 @@ replaces or fills in.
   are covered by `GeometryTests`; left for a dead-code pass that the owner asks for).
 - **Consequences:** When `sc_geometry` changes, the engine bump must update GeoMath in the same
   commit; `GeometryTests` makes that impossible to miss.
+## ADR-084: Add Yourself places the camera bubble on the first frame before recording
+
+- **Status:** Accepted (2026-12-04). Owner (Screen + Camera on the iPad, the camera recorded
+  right after the screen): "before camera recording in that scenario, you should show the
+  screen preview with a keyframe from the screen recording first so you can compose. That way
+  you can move the selfie recording to where you want and put it in the frame you want."
+  Changes docs/PLAN.md D.7 / M7.4's confirm step; applies to Add Yourself from the Library too.
+- **Context:** Add Yourself showed a text confirm step, then a fixed bubble in a corner while
+  recording; `add_tracks` put the camera at the default key (centre about (0.91, 0.84), size
+  0.26). Where the user's face lands was only fixable afterwards in the editor.
+- **Evidence:** the owner's request. The editor's bubble geometry (`CameraBubbleGeometry`,
+  `PreviewMapping`, `Geo`) is a port of the desktop's and already works on any canvas drawn
+  aspect-fit.
+- **Decision:**
+  - The confirm step becomes a composing step: the engine renders the project's first frame
+    as the editor and exports frame it (new app action `compose_still`: screen and background
+    at timeline time 0, long side 1280 px, plus where the screen landed), drawn aspect-fit like
+    the editor's preview. The bubble starts at the engine's `default_camera_key`, in its shape.
+  - The bubble moves, snaps and resizes with the editor's rules (drag the body, drag a corner,
+    pinch; the size and centre limits and the 12 pt snapping) through the same
+    `CameraBubbleGeometry` functions; VoiceOver adjusts its size in 2 % steps and moves it to a
+    corner, as on the editor's bubble.
+  - The camera starts when the composing step opens (`AddYourselfSession.prepare`), so the
+    bubble shows the live camera; samples are dropped until Start sets `T`. Without camera
+    access, in the simulator, or after an interruption it shows a placeholder and Start starts
+    the camera as before. Leaving the app lets the camera go; it starts again on return.
+    Choosing another camera in the composing step (a USB camera, ADR-080) restarts the
+    preview on it; Start never records with a camera that is no longer chosen.
+  - `add_tracks` takes an optional `placement` (`center_norm`, `size_norm`) that becomes the
+    `cam0` overlay's first keyframe, kept inside the canvas and the size limits. Absent (an
+    older app), the default placement is used: additive, the golden spec fixture is unchanged.
+  - While recording, the clip plays where the screen sits on the canvas, over the composed
+    frame, and the bubble shows where it was placed. Without the composed frame (it could not be
+    rendered) Add Yourself looks as before.
+- **Alternatives:** a frame from `AVAssetImageGenerator` aspect-fit by itself (would not match
+  a canvas whose shape or background differs from the screen); opening the editor first and
+  placing the bubble there (the take must exist before the bubble does); a shape picker (kept
+  out to keep the step simple: the editor's Camera panel changes the shape).
+- **Consequences:** The camera runs a little longer (while the user places the bubble). The
+  first frame of a screen recording is often simple-capture's own Record screen; it still shows
+  the canvas and where the screen sits. Tests: `the_bubble_starts_where_it_was_placed`,
+  `compose_still_renders_the_first_frame_and_the_screen_rect`, `AddYourselfPlacementTests`,
+  `AddYourselfTests.aPreparedTakeStartsWhereTheBubbleWasPlaced` and
+  `AddYourselfUITests.testPlaceTheBubbleThenRecord`; on a device, MANUAL_TEST Add Yourself 11a
+  to 11c.

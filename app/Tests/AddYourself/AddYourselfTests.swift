@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Testing
+import UIKit
 
 @testable import SimpleCapture
 
@@ -92,6 +93,43 @@ import Testing
         #expect(throws: AddYourselfClip.LoadError.alreadyHasCamera) {
             try AddYourselfClip.load(projectDir: dir)
         }
+    }
+
+    /// ADR-084: the camera runs while the bubble is placed, nothing is recorded before Start,
+    /// and the placement becomes the overlay's first keyframe.
+    @Test @MainActor func aPreparedTakeStartsWhereTheBubbleWasPlaced() async throws {
+        let dir = try await Self.makeDemo(title: "Add yourself placed")
+        let clip = try AddYourselfClip.load(projectDir: dir)
+        let session = AddYourselfSession(
+            client: TestEngine.client, projectDir: dir, clip: clip,
+            source: AddYourselfSession.syntheticSource(), workDir: Self.workDir())
+        try await session.prepare()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(session.t0HostNs == nil && session.recorder.elapsedNs == 0, "nothing recorded yet")
+        session.placement = AddTracksPlacement(centerNorm: PointF(x: 0.2, y: 0.3), sizeNorm: 0.2)
+        try await session.start()
+        await session.waitForClipEnd()
+        _ = try await session.finish()
+        let project = try TestEngine.rawProject(dir: dir)
+        let overlay = try #require(project.overlays.first as? [String: Any])
+        let key = try #require((overlay["keyframes"] as? [[String: Any]])?.first)
+        let c = try #require(key["center_norm"] as? [String: Double])
+        #expect(abs((c["x"] ?? 0) - 0.2) < 1e-9 && abs((c["y"] ?? 0) - 0.3) < 1e-9, "\(c)")
+        #expect(abs((key["size_norm"] as? Double ?? 0) - 0.2) < 1e-9)
+    }
+
+    /// ADR-084: the composing step's picture is the project's first frame, framed by the engine.
+    @Test func theComposeStillIsTheProjectsFramedFirstFrame() async throws {
+        let dir = try await Self.makeDemo(title: "Add yourself still")
+        let data = try await TestEngine.client.app(
+            "compose_still", ["name": URL(fileURLWithPath: dir).lastPathComponent])
+        let reply = try JSONDecoder().decode(ComposeStill.Reply.self, from: data)
+        defer { try? FileManager.default.removeItem(atPath: reply.path) }
+        let image = try #require(UIImage(contentsOfFile: reply.path))
+        #expect(Int(image.size.width * image.scale) == reply.canvas_px.w)
+        #expect(max(reply.canvas_px.w, reply.canvas_px.h) == 1280)
+        let screen = try #require(reply.screen)
+        #expect(screen.w > 0 && screen.h > 0 && screen.x + screen.w <= reply.canvas_px.w)
     }
 
     @Test @MainActor func cancelLeavesTheProjectUnchanged() async throws {

@@ -61,6 +61,7 @@ import Testing
         t["app-library-land"] = decodes(LibraryLandResult.self)
         t["app-library-trash"] = null
         t["app-poster"] = decodes(PosterReply.self)
+        t["app-compose-still"] = decodes(ComposeStill.Reply.self)
         t["app-fonts"] = decodes(FontsResult.self)
         t["app-recovery-report"] = decodes([RecoveryReport].self)
         t["app-default-camera-key"] = roundTrips(CameraKey.self)

@@ -278,6 +278,12 @@ fn decode_fixtures_for_every_event_and_action() {
         &root,
         &rig.app("poster", json!({ "name": name })).expect("poster"),
     );
+    write(
+        "app-compose-still",
+        &root,
+        &rig.app("compose_still", json!({ "name": name }))
+            .expect("compose still"),
+    );
 
     rig.events.clear();
     let s = rig
