@@ -25,6 +25,10 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
     var tool: String?
     /// `-scCaptureFake flow|recording`: Record for This Mac opens with a scripted Mac (ADR-071).
     var captureFake: String?
+    /// `-scNoAnimations 1`: UIKit animations off (UI tests). On the iOS 26 simulator the context
+    /// menu's animation never reports itself finished, so every step after a long press waited
+    /// XCUITest's full 60 s idle timeout.
+    var noAnimations = false
 
     static func parse(_ args: [String]) -> LaunchArguments {
         var out = LaunchArguments()
@@ -46,6 +50,7 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
             out.fresh = value("-scFresh") == "1"
             out.tool = value("-scTool")
             out.captureFake = value("-scCaptureFake")
+            out.noAnimations = value("-scNoAnimations") == "1"
         #endif
         return out
     }

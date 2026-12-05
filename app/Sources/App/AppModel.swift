@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// App-wide state: where things live, the one `EngineClient`, the event hub, navigation and the
 /// launch sequence. Created once by `SimpleCaptureApp` and passed to every screen.
@@ -47,6 +48,7 @@ final class AppModel {
         self.launch = launch
         #if DEBUG
             if launch.fresh { Self.deleteAllProjects(in: paths.projects) }
+            if launch.noAnimations { UIView.setAnimationsEnabled(false) }
         #endif
         do {
             let client = try EngineClient(paths: paths, appVersion: Self.appVersion)

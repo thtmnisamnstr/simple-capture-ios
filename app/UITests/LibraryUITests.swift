@@ -10,7 +10,7 @@ final class LibraryUITests: XCTestCase {
     @MainActor
     private func launch(_ args: [String]) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-scFresh", "1"] + args
+        app.launchArguments = ["-scFresh", "1", "-scNoAnimations", "1"] + args
         app.launch()
         return app
     }
