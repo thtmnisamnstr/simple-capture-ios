@@ -525,6 +525,14 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
   Storage shows the space freed.
 - **RD4:** the Files app (On My iPhone › simple-capture) doesn't show deleted projects.
 
+## Library Select (ADR-082)
+
+- **LS1:** Library with three projects › ⋯ › Select. Expected: the title reads "Select Projects", Record and Import give way to Share, Send to Device and Delete (disabled); tapping cards picks them with a green check and ring; the title counts them. VoiceOver reads "Selected" on picked cards.
+- **LS2:** pick two, Share. Expected: the share sheet offers both projects (AirDrop to a Mac opens both).
+- **LS3:** pick two, Send to Device, choose a nearby device. Expected: both arrive, one after the other.
+- **LS4:** pick two, Delete. Expected: "Delete 2 Projects?"; Delete moves both to Recently Deleted and Select mode ends. Select All then Deselect All work; Done leaves Select mode.
+- **LS5:** pick a take still being recorded with a finished project. Expected: Delete deletes only the finished one; Share skips the recording.
+
 ## Markers (ADR-068, desktop ADR-085)
 
 - **MK1:** on the Mac, record with two Mark presses (⌥⇧M); copy the project to the iPad. Expected:

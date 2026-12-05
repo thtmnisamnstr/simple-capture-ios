@@ -17,6 +17,8 @@ enum Audit {
         // System bar buttons in sheet navigation bars (Liquid Glass style, system font).
         "add-yourself-cancel", "import-close", "settings-done", "export-close", "exports.done", "send-done",
         "show-code-done", "link-done",
+        // The same system text bar buttons in the Library's bar while selecting (ADR-082).
+        "library.select.done", "library.select-all",
         // A standard menu Picker's value, drawn in the system's secondary style.
         "settings-resolution", "settings-frame-rate", "settings-cameras", "settings-countdown",
         "settings-source",

@@ -234,6 +234,62 @@ nonisolated enum LibraryActions {
     }
 }
 
+/// Select mode's picked projects (ADR-082), by folder, as in Photos and Files.
+nonisolated struct LibrarySelection: Equatable, Sendable {
+    private(set) var dirs: Set<String> = []
+
+    var count: Int { dirs.count }
+    func contains(_ item: ProjectSummary) -> Bool { dirs.contains(item.dir) }
+
+    mutating func toggle(_ item: ProjectSummary) {
+        if dirs.remove(item.dir) == nil { dirs.insert(item.dir) }
+    }
+
+    /// Selects every project shown, or clears when all of them already are.
+    mutating func toggleAll(_ shown: [ProjectSummary]) {
+        let all = Set(shown.map(\.dir))
+        dirs = all.isSubset(of: dirs) && !all.isEmpty ? [] : all
+    }
+
+    mutating func clear() { dirs = [] }
+
+    /// Forgets projects that left the list (deleted here or elsewhere, or renamed).
+    mutating func keep(only items: [ProjectSummary]) {
+        dirs.formIntersection(items.map(\.dir))
+    }
+
+    func allSelected(_ shown: [ProjectSummary]) -> Bool {
+        !shown.isEmpty && Set(shown.map(\.dir)).isSubset(of: dirs)
+    }
+
+    /// The selected projects, in the order the Library shows them.
+    func items(in list: [ProjectSummary]) -> [ProjectSummary] { list.filter { dirs.contains($0.dir) } }
+
+    /// What Share and Send to Device take: projects that can be opened.
+    static func shareable(_ items: [ProjectSummary]) -> [ProjectSummary] {
+        items.filter(LibraryActions.canEdit)
+    }
+
+    /// What Delete takes: everything but a take still being written.
+    static func deletable(_ items: [ProjectSummary]) -> [ProjectSummary] {
+        items.filter(LibraryActions.canDelete)
+    }
+
+    /// The navigation title while selecting.
+    static func title(count: Int) -> String {
+        switch count {
+        case 0: "Select Projects"
+        case 1: "1 Project Selected"
+        default: "\(count) Projects Selected"
+        }
+    }
+
+    /// The question before deleting.
+    static func deleteTitle(_ items: [ProjectSummary]) -> String {
+        items.count == 1 ? "Delete \u{201C}\(items[0].title)\u{201D}?" : "Delete \(items.count) Projects?"
+    }
+}
+
 /// Text for lengths and dates, ported from the desktop's `formatElapsed` and `whenLabel`.
 nonisolated enum LibraryFormat {
     /// `0:06`, `12:34`, `1:02:03`.
@@ -364,6 +420,16 @@ final class LibraryModel {
             deletedCount += 1
         }
         return ok
+    }
+
+    /// Moves several projects to Recently Deleted (Select mode; the screen asks first), then
+    /// reloads once. Returns false when one failed; the ones before it are deleted.
+    @discardableResult
+    func delete(_ many: [ProjectSummary]) async -> Bool {
+        let names = many.map(\.folderName)
+        return await run {
+            for name in names { try await self.backend.trash(name: name) }
+        }
     }
 
     private func run(_ action: @escaping () async throws -> some Sendable) async -> Bool {

@@ -136,6 +136,61 @@ final class LibraryUITests: XCTestCase {
         XCTAssertFalse(app.buttons["library.recently-deleted"].exists, "nothing left in Recently Deleted")
     }
 
+    /// ADR-082: Select mode picks projects by tapping, Select All toggles, and Delete in the
+    /// bottom bar asks first and moves them to Recently Deleted.
+    @MainActor
+    func testSelectModeDeletesAfterAsking() throws {
+        let app = launch(["-scDemo", "1"])
+        let demo = item(app, "Demo")
+        XCTAssertTrue(demo.waitForExistence(timeout: 120), "the demo project did not appear")
+        let making = app.descendants(matching: .any)["library.demo.making"]
+        XCTAssertTrue(waitUntil(timeout: 60) { !making.exists }, "the demo notice stayed")
+
+        // Select is in the ⋯ menu with Sort, as in Files.
+        app.buttons["library.more"].tap()
+        let select = app.buttons["library.select"]
+        XCTAssertTrue(select.waitForExistence(timeout: 10), app.debugDescription)
+        select.tap()
+        XCTAssertTrue(app.buttons["library.select.done"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["library.record"].exists, "the selection bar replaces Record and Import")
+        let delete = app.buttons["library.selection.delete"]
+        XCTAssertTrue(delete.exists)
+        XCTAssertFalse(delete.isEnabled, "nothing is picked yet")
+
+        demo.tap()
+        XCTAssertTrue(waitUntil { demo.isSelected }, "a tap picks the project: \(app.debugDescription)")
+        XCTAssertTrue(delete.isEnabled)
+        XCTAssertTrue(app.buttons["library.selection.share"].isEnabled)
+        try Audit.run(app, "Library (Select)")
+        let all = app.buttons["library.select-all"]
+        XCTAssertEqual(all.label, "Deselect All")
+        all.tap()
+        XCTAssertTrue(waitUntil { !demo.isSelected }, "Deselect All")
+        all.tap()
+        XCTAssertTrue(waitUntil { demo.isSelected }, "Select All")
+
+        delete.tap()
+        XCTAssertTrue(app.staticTexts["Delete “Demo”?"].waitForExistence(timeout: 5), app.debugDescription)
+        cancelDialog(app, title: "Delete “Demo”?")
+        XCTAssertTrue(demo.exists && demo.isSelected, "Cancel keeps the project and the selection")
+        delete.tap()
+        XCTAssertTrue(app.staticTexts["Delete “Demo”?"].waitForExistence(timeout: 5))
+        try confirmButton(app, "Delete").tap()
+        XCTAssertTrue(app.descendants(matching: .any)["library.empty"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["library.record"].waitForExistence(timeout: 5), "Select mode ended")
+        let bin = app.buttons["library.recently-deleted"]
+        XCTAssertTrue(bin.waitForExistence(timeout: 10))
+
+        // It is in Recently Deleted; empty it for the other tests (`-scFresh` keeps the bin).
+        bin.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["deleted.item.Demo"].waitForExistence(timeout: 10))
+        app.buttons["deleted.all"].tap()
+        try confirmButton(app, "Delete All").tap()
+        XCTAssertTrue(waitUntil { !app.descendants(matching: .any)["deleted.item.Demo"].exists })
+        app.buttons["deleted.done"].tap()
+        XCTAssertTrue(waitUntil { !bin.exists }, "Recently Deleted is empty")
+    }
+
     @MainActor
     private func waitUntil(timeout: TimeInterval = 10, _ condition: () -> Bool) -> Bool {
         let end = Date().addingTimeInterval(timeout)

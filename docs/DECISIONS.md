@@ -2761,3 +2761,29 @@ replaces or fills in.
   until they pair again. Updating the stored name from `hello_ok` is a desktop follow-up (STATUS
   "Questions for the owner" 10); the phone's own peer list would follow with the per-pair-key
   change.
+
+## ADR-082: Select several projects in the Library
+
+- **Status:** Accepted (2026-12-04). The phone's side of the Mac Library's multi-select.
+- **Context:** The Mac's Library selects several projects at once; the phone acted on one
+  project at a time through its context menu.
+- **Evidence:** `LibrarySelectionTests` (pick and unpick, Select All and Deselect All,
+  forgetting projects that leave the list, which projects each action takes, wording, several
+  deletes with one reload, a failure stops and is shown);
+  `LibraryUITests.testSelectModeDeletesAfterAsking` (with an accessibility audit in Select
+  mode; Done and Select All are excused like the other system text bar buttons).
+- **Decision:** As in Files, Select is the first item of the Library's ⋯ menu, which also holds
+  Sort By (the former Sort button; VoiceOver reads "More, Sorted Newest First"). Select is
+  offered when there are projects. In Select mode the other bar buttons give way to Select All /
+  Deselect All and Done, the title counts the picked projects, a tap picks or unpicks a card (a
+  check in a circle, a green ring, VoiceOver's Selected trait), and context menus are off. The
+  bottom bar becomes Share, Send to Device (when the device link exists) and Delete. Share and
+  Send take the picked projects that can be opened; Delete takes all but a take still being
+  written, asks first ("Delete 3 Projects?"), moves them to Recently Deleted one by one with one
+  reload, and ends Select mode. `SendItem.projects` sends the projects one after another on one
+  connection with the existing push, and stops at the first failure.
+- **Alternatives:** a Select bar button as in Photos (a fifth bar button pushed Exports and
+  Settings into the bar's overflow menu on iPhone, and a text bar button fails the Dynamic Type
+  and contrast audits); `List` edit mode (the Library is a grid).
+- **Consequences:** Export, Rename and Add Yourself stay one project at a time, as on the Mac.
+  Nothing new crosses the device link, so older Macs and phones receive each project as before.

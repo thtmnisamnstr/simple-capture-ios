@@ -4,11 +4,14 @@ import SwiftUI
 enum SendItem: Hashable, Identifiable {
     case project(dir: String, title: String)
     case video(path: String)
+    /// Several Library projects at once (Select mode, ADR-082), sent one after another.
+    case projects([SendProject])
 
     var id: String {
         switch self {
         case .project(let dir, _): "p:\(dir)"
         case .video(let path): "v:\(path)"
+        case .projects(let list): "ps:" + list.map(\.dir).joined(separator: "|")
         }
     }
 
@@ -16,7 +19,29 @@ enum SendItem: Hashable, Identifiable {
         switch self {
         case .project(_, let title): title
         case .video(let path): (path as NSString).lastPathComponent
+        case .projects(let list): list.count == 1 ? list[0].title : "\(list.count) projects"
         }
+    }
+
+    /// The list's header: "Send “Walk” to", or "Send 3 projects to".
+    var heading: String {
+        if case .projects(let list) = self, list.count != 1 { return "Send \(title) to" }
+        return "Send \u{201C}\(title)\u{201D} to"
+    }
+
+    /// What Share and AirDrop hand over.
+    var shareURLs: [URL] {
+        switch self {
+        case .project(let dir, _): [URL(fileURLWithPath: dir)]
+        case .video(let path): [URL(fileURLWithPath: path)]
+        case .projects(let list): list.map { URL(fileURLWithPath: $0.dir) }
+        }
+    }
+
+    /// One project, or the projects in order.
+    nonisolated struct SendProject: Hashable, Sendable {
+        var dir: String
+        var title: String
     }
 }
 
@@ -80,7 +105,7 @@ struct SendToDeviceSheet: View {
                             .accessibilityIdentifier("send-device")
                         }
                     } header: {
-                        Text("Send \u{201C}\(item.title)\u{201D} to")
+                        Text(item.heading)
                     } footer: {
                         Text(
                             "A device appears here when simple-capture is open on it. On an iPhone or iPad, Let Other "
@@ -88,7 +113,9 @@ struct SendToDeviceSheet: View {
                         )
                     }
                     Section {
-                        ShareLink(item: shareURL, preview: SharePreview(item.title)) {
+                        ShareLink(items: item.shareURLs) { url in
+                            SharePreview(item.shareURLs.count == 1 ? item.title : url.lastPathComponent)
+                        } label: {
                             Label("AirDrop, Messages and More…", systemImage: "square.and.arrow.up")
                         }
                         .accessibilityIdentifier("send-share")
@@ -117,13 +144,6 @@ struct SendToDeviceSheet: View {
         }
         .onChange(of: link?.enabled) { _, _ in links?.refreshBrowsing() }
         .accessibilityIdentifier("send-sheet")
-    }
-
-    private var shareURL: URL {
-        switch item {
-        case .project(let dir, _): URL(fileURLWithPath: dir)
-        case .video(let path): URL(fileURLWithPath: path)
-        }
     }
 
     private var isBusy: Bool {
@@ -155,6 +175,11 @@ struct SendToDeviceSheet: View {
             switch item {
             case .project(let dir, let title): await s.send(project: URL(fileURLWithPath: dir), title: title)
             case .video(let path): await s.send(video: URL(fileURLWithPath: path))
+            case .projects(let list):
+                for p in list {
+                    await s.send(project: URL(fileURLWithPath: p.dir), title: p.title)
+                    if case .failed = s.activity { break }
+                }
             }
         } catch {
             self.error = PeerSession.describe(error)

@@ -12,6 +12,10 @@ struct LibraryScreen: View {
     @State private var draft = ""
     @State private var deleting: ProjectSummary?
     @State private var explaining: ProjectSummary?
+    /// Select mode (ADR-082): tap to pick, act on several at once from the bottom bar.
+    @State private var selecting = false
+    @State private var selection = LibrarySelection()
+    @State private var deletingMany: [ProjectSummary]?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -49,15 +53,21 @@ struct LibraryScreen: View {
             .padding(.vertical, 8)
         }
         .refreshable { await model.load() }
-        .onChange(of: model.items) { _, items in ProjectIndex.update(items) }
+        .onChange(of: model.items) { _, items in
+            ProjectIndex.update(items)
+            selection.keep(only: items)
+            if items.isEmpty { endSelecting() }
+        }
         .dropDestination(for: DroppedItem.self) { items, _ in
             for item in items { drop(item) }
             return !items.isEmpty
         }
-        .navigationTitle("Library")
+        .navigationTitle(selecting ? LibrarySelection.title(count: selection.count) : "Library")
         .searchable(text: $query, prompt: "Search projects")
         .toolbar { toolbar }
-        .safeAreaInset(edge: .bottom) { bottomBar }
+        .safeAreaInset(edge: .bottom) {
+            if selecting { selectionBar } else { bottomBar }
+        }
         .task {
             // Runs on every appearance, so returning from the editor refreshes the list.
             await model.load()
@@ -77,7 +87,7 @@ struct LibraryScreen: View {
     }
 
     private func withDialogs(_ content: some View) -> some View {
-        content
+        withDeleteMany(content)
             .alert(
                 "Rename Project",
                 isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
@@ -170,20 +180,28 @@ struct LibraryScreen: View {
             ForEach(shown) { item in
                 // A Button, not a tap gesture: with `contextMenu` a tap gesture can also fire at
                 // the end of the long press and open the editor under the menu.
+                let picked = selecting ? selection.contains(item) : nil
                 Button {
-                    open(item)
+                    if selecting { selection.toggle(item) } else { open(item) }
                 } label: {
-                    LibraryCard(item: item, backend: model.backend)
+                    LibraryCard(item: item, backend: model.backend, selected: picked)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .hoverEffect(.lift)
-                .contextMenu { menu(for: item) }
+                .contextMenu {
+                    if !selecting { menu(for: item) }
+                }
                 .draggable(ProjectPackage(url: URL(fileURLWithPath: item.dir)))
                 .accessibilityLabel(LibraryFormat.accessibilityLabel(item))
-                .accessibilityHint(hint(for: item))
+                .accessibilityHint(
+                    selecting ? (picked == true ? "Deselects it." : "Selects it.") : hint(for: item)
+                )
+                .accessibilityAddTraits(picked == true ? .isSelected : [])
                 .accessibilityIdentifier("library.item.\(item.title)")
-                .accessibilityActions { accessibilityActions(for: item) }
+                .accessibilityActions {
+                    if !selecting { accessibilityActions(for: item) }
+                }
             }
         }
         .accessibilityIdentifier("library.grid")
@@ -333,19 +351,55 @@ struct LibraryScreen: View {
     // MARK: bars
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        if selecting {
+            selectingToolbar
+        } else {
+            browsingToolbar
+        }
+    }
+
+    @ToolbarContentBuilder private var selectingToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button(selection.allSelected(shown) ? "Deselect All" : "Select All") {
+                selection.toggleAll(shown)
+            }
+            .accessibilityIdentifier("library.select-all")
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Done") { endSelecting() }
+                .fontWeight(.semibold)
+                .accessibilityIdentifier("library.select.done")
+        }
+    }
+
+    @ToolbarContentBuilder private var browsingToolbar: some ToolbarContent {
+        // Select shares the ⋯ menu with Sort, as in Files: another bar button would push Exports
+        // and Settings into the bar's overflow menu on iPhone.
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
-                Picker("Sort", selection: $sort) {
-                    ForEach(LibrarySort.allCases, id: \.self) { Text($0.title).tag($0) }
+                if !model.items.isEmpty {
+                    Button {
+                        selection.clear()
+                        selecting = true
+                    } label: {
+                        Label("Select", systemImage: "checkmark.circle")
+                    }
+                    .accessibilityIdentifier("library.select")
+                }
+                Section("Sort By") {
+                    Picker("Sort", selection: $sort) {
+                        ForEach(LibrarySort.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
                 }
             } label: {
-                Image(systemName: "arrow.up.arrow.down")
+                Image(systemName: "ellipsis.circle")
                     .frame(width: 44, height: 44)
                     .contentShape(.rect)
             }
-            .accessibilityLabel("Sort")
-            .accessibilityValue(sort.title)
-            .accessibilityIdentifier("library.sort")
+            .accessibilityLabel("More")
+            .accessibilityValue("Sorted \(sort.title)")
+            .accessibilityHint("Select projects, or change the order.")
+            .accessibilityIdentifier("library.more")
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button {
@@ -446,10 +500,95 @@ struct LibraryScreen: View {
     }
 }
 
+// MARK: - Select mode (ADR-082)
+
+extension LibraryScreen {
+    private var picked: [ProjectSummary] { selection.items(in: model.items) }
+
+    fileprivate func endSelecting() {
+        selecting = false
+        selection.clear()
+    }
+
+    /// Share, Send to Device and Delete for the picked projects, as the bottom bar of Photos and
+    /// Files in Select mode.
+    fileprivate var selectionBar: some View {
+        let shareable = LibrarySelection.shareable(picked)
+        let deletable = LibrarySelection.deletable(picked)
+        return HStack(spacing: 12) {
+            ShareLink(items: shareable.map { URL(fileURLWithPath: $0.dir) }) { url in
+                SharePreview(shareable.first { $0.dir == url.path }?.title ?? url.lastPathComponent)
+            } label: {
+                barIcon("square.and.arrow.up.on.square")
+            }
+            .disabled(shareable.isEmpty)
+            .accessibilityLabel("Share")
+            .accessibilityIdentifier("library.selection.share")
+            if app.deviceLinks != nil {
+                Button {
+                    router.present(.send(.projects(shareable.map { .init(dir: $0.dir, title: $0.title) })))
+                } label: {
+                    barIcon("paperplane")
+                }
+                .disabled(shareable.isEmpty)
+                .accessibilityLabel("Send to Device")
+                .accessibilityIdentifier("library.selection.send")
+            }
+            Spacer(minLength: 0)
+            Button(role: .destructive) {
+                deletingMany = deletable
+            } label: {
+                barIcon("trash")
+            }
+            .tint(.red)
+            .disabled(deletable.isEmpty)
+            .accessibilityLabel("Delete")
+            .accessibilityIdentifier("library.selection.delete")
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+        .frame(maxWidth: 640)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("library.selection.bar")
+    }
+
+    private func barIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.title3)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(.rect)
+    }
+
+    fileprivate func withDeleteMany(_ content: some View) -> some View {
+        content.confirmationDialog(
+            deletingMany.map(LibrarySelection.deleteTitle) ?? "Delete?",
+            isPresented: Binding(get: { deletingMany != nil }, set: { if !$0 { deletingMany = nil } }),
+            titleVisibility: .visible,
+            presenting: deletingMany
+        ) { items in
+            Button(items.count == 1 ? "Delete" : "Delete \(items.count) Projects", role: .destructive) {
+                deletingMany = nil
+                endSelecting()
+                Task { await model.delete(items) }
+            }
+            .accessibilityIdentifier("library.delete-selected.confirm")
+            Button("Cancel", role: .cancel) { deletingMany = nil }
+        } message: { items in
+            Text(
+                "\(items.count == 1 ? "It moves" : "They move") to Recently Deleted at the end of the Library for 30 days. "
+                    + "Videos you exported are kept.")
+        }
+    }
+}
+
 /// One project in the grid: poster with its length, title, date and badges.
 private struct LibraryCard: View {
     let item: ProjectSummary
     let backend: any LibraryBackend
+    /// In Select mode, whether it is picked; nil otherwise.
+    var selected: Bool? = nil
     @State private var poster: UIImage?
 
     var body: some View {
@@ -513,6 +652,22 @@ private struct LibraryCard: View {
             }
             .clipShape(.rect(cornerRadius: 10))
             .opacity(item.unreadable == nil ? 1 : 0.45)
+            .overlay {
+                if selected == true {
+                    RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentFill, lineWidth: 3)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if let selected {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.title2)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, selected ? Color.accentFill : Color.black.opacity(0.3))
+                        .shadow(radius: 2)
+                        .padding(6)
+                        .accessibilityHidden(true)
+                }
+            }
     }
 
     private var placeholderSymbol: String {
