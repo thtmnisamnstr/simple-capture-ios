@@ -86,6 +86,7 @@ struct ExportSheetContent: View {
     }
 
     @State private var showFilesPicker = false
+    @State private var copied = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -159,6 +160,16 @@ struct ExportSheetContent: View {
                     .buttonStyle(.bordered)
                     .accessibilityHint("AirDrop, Messages, or another app.")
                     .accessibilityIdentifier("export-share")
+                    Button {
+                        ExportClipboard.copy(kept)
+                        copied = true
+                        Announce.say("Copied.")
+                    } label: {
+                        Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("Puts the file on the clipboard to paste in another app.")
+                    .accessibilityIdentifier("export-copy")
                 }
                 Button("Done") { finish() }
                     .buttonStyle(.borderedProminent).tint(.accentFill)

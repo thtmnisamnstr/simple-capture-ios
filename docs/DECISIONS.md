@@ -2689,3 +2689,20 @@ replaces or fills in.
   background grace time would lose its progress); push updates (need a server).
 - **Consequences:** A copy stalled for a minute in the foreground (no bytes moving) also reads
   Paused until the next update.
+
+## ADR-079: Copy an export to the pasteboard
+
+- **Status:** Accepted (2026-12-04).
+- **Context:** The Mac offers Copy after an export (the file on the clipboard, desktop
+  `copy_file`). The phone had Share… only.
+- **Evidence:** `ExportClipboardTests` (an MP4 and a GIF on a private pasteboard carry their
+  file type and name); `ExportsUITests.testCopyPutsTheVideoOnThePasteboard`.
+- **Decision:** "Copy" (`doc.on.doc`) in each Exports row's menu, context menu and VoiceOver
+  actions, and next to Share… after an export kept in Exports. `ExportClipboard.copy` puts an
+  `NSItemProvider(contentsOf:)` on `UIPasteboard.general`: the file's own type, loaded only when
+  another app pastes, so a large video is never read into memory. A short message (and a
+  VoiceOver announcement) says it was copied.
+- **Alternatives:** `setData` with the whole file (memory for a long video); a URL string (not
+  a file other apps can paste).
+- **Consequences:** iOS shows its paste permission prompt in the app that pastes, as for any
+  copied file.

@@ -47,6 +47,67 @@ final class ExportSheetUITests: XCTestCase {
         XCTAssertFalse(app.buttons["export-start"].exists)
     }
 
+    /// ADR-079: an export kept in Exports is copied to the pasteboard from the result, and again
+    /// from the Exports screen. `-scExportTo exports` starts the sheet on Save to Exports, so no
+    /// Photos prompt can appear.
+    @MainActor
+    func testCopyAKeptExportFromTheResultAndFromExports() throws {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-scScreen", "export", "-scDemo", "1", "-scFresh", "1", "-scNoAnimations", "1", "-scExportTo",
+            "exports",
+        ]
+        app.launch()
+
+        let start = app.buttons["export-start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 90), "the sheet opens once the demo project exists")
+        let enabled = NSPredicate(format: "isEnabled == true")
+        expectation(for: enabled, evaluatedWith: start)
+        waitForExpectations(timeout: 60)
+        app.buttons["export-size"].tap()
+        let small = app.buttons["480p"]
+        XCTAssertTrue(small.waitForExistence(timeout: 10), "the size menu lists 480p")
+        small.tap()
+        expectation(for: enabled, evaluatedWith: start)
+        waitForExpectations(timeout: 60)
+        start.tap()
+
+        let success = app.staticTexts["export-success"]
+        XCTAssertTrue(success.waitForExistence(timeout: 400), "the export finishes")
+        XCTAssertTrue(success.label.contains("in Exports"), success.label)
+        let copy = app.buttons["export-copy"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 10), "Copy is offered next to Share")
+        copy.tap()
+        expectation(for: NSPredicate(format: "label == 'Copied'"), evaluatedWith: copy)
+        waitForExpectations(timeout: 10)
+        app.buttons["export-done"].tap()
+        XCTAssertTrue(success.waitForNonExistence(timeout: 10), "Done closes the sheet")
+
+        let open = app.buttons["library.exports"]
+        XCTAssertTrue(open.waitForExistence(timeout: 30), app.debugDescription)
+        open.tap()
+        let actions = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'exports.actions.'"))
+            .firstMatch
+        XCTAssertTrue(actions.waitForExistence(timeout: 10), app.debugDescription)
+        actions.tap()
+        let menuCopy = app.buttons["Copy"]
+        XCTAssertTrue(menuCopy.waitForExistence(timeout: 10), app.debugDescription)
+        menuCopy.tap()
+        let message = app.staticTexts["exports.message"]
+        XCTAssertTrue(message.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(message.label.contains("is copied"), message.label)
+
+        // Leave Exports empty for the other tests (`-scFresh` keeps Exports).
+        actions.tap()
+        let delete = app.buttons["Delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 10), app.debugDescription)
+        delete.tap()
+        let confirm = app.buttons.matching(NSPredicate(format: "label == 'Delete'"))
+        _ = confirm.firstMatch.waitForExistence(timeout: 5)
+        try XCTUnwrap(confirm.allElementsBoundByIndex.last { $0.isHittable }, app.debugDescription).tap()
+        XCTAssertTrue(app.descendants(matching: .any)["exports.empty"].waitForExistence(timeout: 10))
+    }
+
     @MainActor
     func testProgressStateHasCancelAndTheKeepOpenNote() throws {
         let app = XCUIApplication()

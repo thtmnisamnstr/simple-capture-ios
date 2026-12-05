@@ -4,9 +4,11 @@ import Foundation
 /// `LaunchArguments` does not need to know them:
 /// - `-scExportTo tmp`: finished exports go to `<tmp>/exported/` instead of Photos or Files, so a
 ///   UI test can export without a system picker or a Photos prompt.
+/// - `-scExportTo exports`: the sheet starts on Save to Exports (kept on the device, ADR-079).
 /// - `-scExportPhase progress|done|failed`: shows that state with fixed numbers (screenshots).
 nonisolated struct ExportLaunchOptions: Sendable, Equatable {
     var exportToTmp = false
+    var exportToExports = false
     var previewPhase: String?
 
     static func parse(_ args: [String]) -> ExportLaunchOptions {
@@ -17,6 +19,7 @@ nonisolated struct ExportLaunchOptions: Sendable, Equatable {
                 return args[i + 1]
             }
             out.exportToTmp = value("-scExportTo") == "tmp"
+            out.exportToExports = value("-scExportTo") == "exports"
             out.previewPhase = value("-scExportPhase")
         #endif
         return out
@@ -25,6 +28,8 @@ nonisolated struct ExportLaunchOptions: Sendable, Equatable {
     static let current = ExportLaunchOptions.parse(ProcessInfo.processInfo.arguments)
 
     func destination(paths: AppPaths) -> ExportDestination? {
-        exportToTmp ? .folder(paths.tmp.appendingPathComponent("exported", isDirectory: true)) : nil
+        if exportToTmp { return .folder(paths.tmp.appendingPathComponent("exported", isDirectory: true)) }
+        if exportToExports { return .mac(ExportsFolder(projects: paths.projects).url) }
+        return nil
     }
 }

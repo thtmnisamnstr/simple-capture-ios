@@ -105,6 +105,11 @@ Open the demo project or a 30 s recording from the Library.
 14. Turn on the largest accessibility text size and VoiceOver; open the sheet. Expected: no text is clipped, the format picker becomes a menu, the estimate appears in its own section, and every control is announced with a label.
 15. On iPad (also in Split View and Slide Over), open Export. Expected: a form-sized sheet with the same content; usable at every window size.
 
+## Copy an export (ADR-079)
+
+- **CE1:** Export a project with Save to "Exports (for your devices)". On the result, tap Copy. Expected: it reads "Copied"; in Messages or Mail, Paste attaches the video (iOS may ask to allow pasting).
+- **CE2:** Exports › a video's ⋯ menu › Copy. Expected: "“name” is copied. Paste it in another app."; paste in Files (a folder › long-press › Paste) makes the same file. Repeat with a GIF.
+
 ## Import and Add Yourself (M7)
 
 ### Import

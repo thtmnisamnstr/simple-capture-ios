@@ -130,6 +130,13 @@ struct ExportsScreen: View {
         ShareLink(item: item.url) {
             Label("Share…", systemImage: "square.and.arrow.up.on.square")
         }
+        Button {
+            ExportClipboard.copy(item.url)
+            message = "\u{201C}\(item.name)\u{201D} is copied. Paste it in another app."
+            Announce.say("Copied.")
+        } label: {
+            Label("Copy", systemImage: "doc.on.doc")
+        }
         if app.deviceLinks != nil {
             Button {
                 sending = item
