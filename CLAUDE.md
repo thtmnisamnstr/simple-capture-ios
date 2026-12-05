@@ -83,6 +83,22 @@ protocol and the caption markers are defined once, in desktop-repo code, and spe
 To change one: desktop PR first (code, tests, ADR), then `just engine-bump` in the iOS repo. Never
 define a second copy of a shared type by hand where a generated or tested mirror is prescribed.
 
+### Cross-version compatibility (owner rule, 2026-12-04)
+
+Every iOS version must keep working with every Mac version from now on, older or newer, and the
+other way round. Never break communication or integration with an older peer:
+- The device-link protocol stays version 1. Only add optional keys and new messages behind a
+  feature flag that both sides advertise (`hello_ok.features`); never remove or rename a field,
+  change its meaning or type, or make an old request fail. Unknown values must still decode.
+- A new cross-app feature is shown or enabled only when the peer advertises it; otherwise hide
+  it or say "Update simple-capture on <device> to use this".
+- Pairing and keys: existing pairings keep working; new key schemes fall back for older peers.
+- The project format and every shared JSON shape (project.json, export.json, Handoff userInfo,
+  capture.json) change additively only; unknown fields are preserved on save, and an older app
+  must still open a newer project.
+- Every protocol or format change adds old-peer tests (a peer without the feature, old golden
+  fixtures unchanged).
+
 ### C.7 What "done" means
 
 - A task: every acceptance check passed in this session, STATUS ticked, committed.
