@@ -59,8 +59,9 @@ final class LibraryUITests: XCTestCase {
         let record = app.buttons["library.record"]
         XCTAssertTrue(record.waitForExistence(timeout: 30))
         let settings = app.buttons["library.settings"]
-        XCTAssertGreaterThanOrEqual(settings.frame.width, 44, "\(settings.frame)")
-        XCTAssertGreaterThanOrEqual(settings.frame.height, 44, "\(settings.frame)")
+        // Compared to 1/100 pt: layout can report 43.99999999999999 for a 44 pt frame.
+        XCTAssertGreaterThanOrEqual((settings.frame.width * 100).rounded() / 100, 44, "\(settings.frame)")
+        XCTAssertGreaterThanOrEqual((settings.frame.height * 100).rounded() / 100, 44, "\(settings.frame)")
         // A tap 4 pt inside each edge of the 44 pt target opens Settings.
         let w = settings.frame.width
         let h = settings.frame.height

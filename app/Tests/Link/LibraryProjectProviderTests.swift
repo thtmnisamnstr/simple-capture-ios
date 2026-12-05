@@ -141,9 +141,12 @@ struct LibraryProjectProviderTests {
         #expect(info.height == 270)
         let listed = try #require(try await p.projects().first { $0.id == "id-a" }?.poster)
         #expect(listed == PosterInfo(bytes: Int64(jpeg.count), sha256: FileHash.sha256(of: jpeg)))
-        let calls = backend.posterCalls
+        // Counted for id-a only: the list also draws the other folders' missing posters in the
+        // background, at any moment.
+        let folder = try #require(try await p.projects().first { $0.id == "id-a" }?.name)
+        let calls = backend.posterCalls(for: folder)
         _ = try await p.poster(of: "id-a")
-        #expect(backend.posterCalls == calls, "the PNG and the JPEG are cached")
+        #expect(backend.posterCalls(for: folder) == calls, "the PNG and the JPEG are cached")
     }
 
     /// A list never waits for a poster to be drawn (it ran past the request limit on a slow

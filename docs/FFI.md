@@ -114,7 +114,7 @@ about real time (6 s by default), so call it from the `EngineClient` actor, neve
 | `seek` | `{tl_ns}` | `null` | `editor-seek.json` |
 | `add_take` | `{take: {camera: AddTrack, mic?: AddTrack, device?, t0_rec_ns, end_rec_ns, at_tl_ns}}` (`assemble::TakeSpec`; files in the take's own time) | The editor state, plus `warnings`. Desktop ADR-080 / iOS ADR-065: the files move into `tracks/` as `camera-N` / `mic-N` (marked `take`), the take's clip goes on the camera lane at `at_tl_ns` (overwriting) as one undo step, playback restarts with the new tracks, the project is saved. | — |
 | `set_muted` | `{muted}` | `{muted}`. Mutes playback while a camera take records (the microphone would hear it); set back to false after. | — |
-| `silences` | `{threshold_db?, min_ms? = 750, pad_ms? = 150}` | `{ranges: [[a_tl_ns, b_tl_ns]], removed_ns, duration_ns, threshold_db, suggested_db}`; apply with `edit` `delete_ranges` | `editor-silences.json` |
+| `silences` | `{threshold_db?, min_ms? = 1000, pad_ms? = 150}` | `{ranges: [[a_tl_ns, b_tl_ns]], removed_ns, duration_ns, threshold_db, suggested_db}`; apply with `edit` `delete_ranges` | `editor-silences.json` |
 | `rename` | `{title}` | the project folder (string). Emits `project-renamed`, `library-changed`; the folder moves at `close` | `editor-rename.json` |
 | `background_image` | `{path}` (PNG or JPEG, at most 64 MB) | `Background` `{kind:"image", asset, sha256, fit, focus_norm}`; the file is copied into `<dir>/assets/`. Apply with `edit` `set_canvas`. | `editor-background-image.json` |
 | `fonts` | `{}` | as `app("fonts")` | `editor-fonts.json` |
