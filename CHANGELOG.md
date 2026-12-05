@@ -2,9 +2,9 @@
 
 ## 0.1.0 (unreleased)
 
-The first release of simple-capture for iPhone and iPad: a camera recorder and light video editor
-that shares its project format with simple-capture for Mac. No account, and the app never
-connects to the internet.
+The first release of simple-capture for iPhone and iPad: a screen and camera recorder and video
+editor that shares its project format with simple-capture for Mac and works with it over the
+local network. No account, and the app never connects to the internet.
 
 ### Screen recording
 - Record the whole screen or a selection, with app and microphone sound, through the system's
@@ -18,11 +18,20 @@ connects to the internet.
   one thing with AirDrop and the share sheet. Copies carry on where they stopped, show progress
   in the Dynamic Island, and land once (a project that is already here opens instead).
 - Handoff: an open project continues on another device, copied over first if needed.
+- Remote for the Mac's recorder: record, pause, resume, stop, markers (with a label), show or
+  hide the camera and switch source, with notes kept on the phone.
+- Record for This Mac: the iPhone or iPad records as the Mac's microphone or camera, in the Mac's
+  recording time, with a low-rate picture in the Mac's camera bubble; the files are added to the
+  Mac's recording after Stop, and a microphone recording carries on while the phone is locked.
 
 ### Library
 - Every project as a poster with its title, length and date, in a grid that gains columns on
-  wider screens. Rename, delete (to Recently Deleted for 30 days, as the Mac's Trash), export and Add Yourself from a project's
-  menu; "Recovered" badges on takes saved after a crash.
+  wider screens, with search and the Mac's sorts. Rename, delete (to Recently Deleted for 30 days,
+  as the Mac's Trash), export, share and Add Yourself from a project's menu; "Recovered" badges on
+  takes saved after a crash.
+- Projects in Spotlight, Home Screen Quick Actions, and iPad drag and drop of videos and projects.
+- Exports: videos kept for your devices or received from them, with Play, Share, Save to Photos,
+  Edit as New Project and Delete.
 - Projects live in the app's Documents folder, visible in the Files app, so a project can be
   copied to a Mac and opened in simple-capture for Mac.
 
@@ -35,7 +44,7 @@ connects to the internet.
 
 ### Import and Add Yourself
 - Import a screen recording made with the iPhone's or iPad's built-in screen recorder, or any
-  video, through the system photo picker (no Photos permission). Clips are converted to upright,
+  video, through the system photo picker (no Photos permission) or from Files. Clips are converted to upright,
   standard-range video, including HDR, rotated and 60 fps clips.
 - Add Yourself: play a project while the front camera and microphone record you, and add the
   result as a camera bubble and a second microphone track, in sync. With headphones the clip
@@ -57,14 +66,16 @@ connects to the internet.
 - Captions from on-device speech recognition, edited like text.
 - More camera takes recorded in the editor, each cut and placed on the camera lane with its own
   thumbnails and waveform; Restart or Discard during a take.
+- Markers recorded on the Mac shown as flags on the ruler, with Previous and Next Marker.
 
 ### Export
 - MP4 (H.264 or HEVC), MOV (H.264 or HEVC) and GIF, with quality, frame rate and size choices,
   Made-for settings (email, Slack and Teams, YouTube, GIF), named presets, the last settings per
   format, and a size and time estimate.
-- Save to Photos (add-only permission) or Files. The screen stays awake during an export, and
+- Save to Photos (add-only permission), Files or Exports (for your devices), with or without sound. The screen stays awake during an export, and
   an export interrupted by leaving the app starts again from the beginning.
 
 ### Settings
-- Recording defaults (cameras, microphone, frame rate, a 3-second countdown as on the Mac), storage used per project and free
-  space, the licenses of the bundled software, and the privacy policy.
+- Recording defaults (what to record, cameras, microphone, frame rate, a 3-second countdown as on
+  the Mac), Your Devices, storage used per project and free space, the licenses of the bundled
+  software, and the privacy policy.

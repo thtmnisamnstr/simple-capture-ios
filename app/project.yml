@@ -224,13 +224,17 @@ targets:
               - com.apple.quicktime-movie
               - com.compuserve.gif
         ITSAppUsesNonExemptEncryption: false
-        NSCameraUsageDescription: simple-capture uses the camera to record video.
+        NSCameraUsageDescription: simple-capture uses the camera to record video for your projects, and to record for your Mac when you choose Record for This Mac.
         NSMicrophoneUsageDescription: simple-capture uses the microphone to record sound with your video, and to record for your Mac when you choose Record for This Mac.
         NSPhotoLibraryAddUsageDescription: simple-capture saves the videos you export to your photo library.
-        NSLocalNetworkUsageDescription: simple-capture uses the local network only to copy recordings between your own devices.
+        NSLocalNetworkUsageDescription: simple-capture uses the local network only to connect to your own iPhones, iPads and Macs, to copy projects and videos, control your Mac's recorder and record for your Mac.
+        # SpeechAnalyzer on a file has shown no prompt so far; the string is here so a prompt can never
+        # crash Captions (ADR-075, replacing ADR-055).
+        NSSpeechRecognitionUsageDescription: simple-capture turns the speech in your recording into captions on this device.
         NSBonjourServices:
           - _simplecapture._tcp
-        # Picture in Picture keeps the live camera of Screen + Camera running (ADR-058).
+        # Picture in Picture keeps the live camera of Screen + Camera running (ADR-058), and a
+        # microphone recording for a Mac keeps going while the phone is locked (ADR-071).
         UIBackgroundModes:
           - audio
     settings:
