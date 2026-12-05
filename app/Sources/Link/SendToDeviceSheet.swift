@@ -286,6 +286,18 @@ struct TransferBanner: View {
             .padding()
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("transfer-banner")
+        } else if let links, let r = links.service.served.receiving {
+            // Desktop ADR-091: another device is sending to this one; it can cancel there.
+            VStack(alignment: .leading, spacing: 4) {
+                Text(r.text).font(.callout)
+                ProgressView(value: r.fraction)
+            }
+            .padding(14)
+            .frame(maxWidth: 520, alignment: .leading)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+            .padding()
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("served-banner")
         }
     }
 }

@@ -94,6 +94,8 @@ final class LinkUITests: XCTestCase {
         let mac = element(app, "link-mac")
         XCTAssertTrue(mac.waitForExistence(timeout: 10))
         XCTAssertTrue(mac.label.contains("UI Test Mac"), mac.label)
+        // Desktop ADR-091: a G.5 Mac pairs the earlier way; the row says Forget may not lock it out.
+        XCTAssertTrue(mac.label.contains("Paired by an earlier version"), mac.label)
 
         // List until the demo project is ready, then pull it.
         let client = try await eventually("connect") {
@@ -150,5 +152,63 @@ final class LinkUITests: XCTestCase {
         let projects = try await again.list()
         XCTAssertEqual(projects.first { $0.id == demo.id }?.rev, manifest.rev)
         await again.close()
+    }
+
+    /// Desktop ADR-091 through the screen: a Mac of that build pairs with a key for the pair
+    /// alone (no "earlier version" note), and Forget in the list locks it out at once.
+    @MainActor
+    func testAMacWithAPairKeyIsLockedOutWhenForgotten() async throws {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-scFresh", "1", "-scScreen", "link", "-scLinkLoopback", "\(Self.port)", "-scLinkOn", "1",
+        ]
+        app.launch()
+        let field = element(app, "link-paste-code")
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        field.tap()
+        field.typeText(Self.code.text)
+        element(app, "link-paste-pair").tap()
+        let options = LinkClient.Options(
+            app: "simple-capture-uitests", connectTimeout: .seconds(5),
+            identity: SCLink.DeviceInfo(
+                deviceID: String(repeating: "0badcafe", count: 4), deviceName: "UI Test Mac",
+                model: "Mac15,3",
+                app: "simple-capture-uitests", role: "mac"), usesPairKeys: true)
+        let paired = try await eventually("pairing") {
+            try await LinkClient.pair(at: Self.endpoint, code: Self.code, options: options) { _ in }
+        }
+        let keyID = try XCTUnwrap(paired.keyID, "the phone offers pair keys")
+        let credential = LinkCredential.pairKey(
+            LinkPairKey(id: keyID, secret: paired.key, deviceID: paired.deviceID))
+        let mac = element(app, "link-mac")
+        XCTAssertTrue(mac.waitForExistence(timeout: 10))
+        XCTAssertTrue(mac.label.contains("UI Test Mac"), mac.label)
+        XCTAssertFalse(mac.label.contains("earlier version"), mac.label)
+        let client = try await eventually("connect") {
+            try await LinkClient.connect(to: Self.endpoint, credential: credential, options: options)
+        }
+        _ = try await client.list()
+
+        mac.swipeLeft()
+        let forget = app.buttons["Forget"]
+        XCTAssertTrue(forget.waitForExistence(timeout: 5))
+        forget.tap()
+        XCTAssertTrue(element(app, "link-no-macs").waitForExistence(timeout: 10))
+        var ended = false
+        for _ in 0..<20 where !ended {
+            do {
+                _ = try await client.list()
+                try await Task.sleep(for: .milliseconds(250))
+            } catch {
+                ended = true
+            }
+        }
+        XCTAssertTrue(ended, "the forgotten Mac's connection ends")
+        do {
+            let again = try await LinkClient.connect(
+                to: Self.endpoint, credential: credential, options: options)
+            await again.close()
+            XCTFail("a forgotten Mac must not connect again")
+        } catch {}
     }
 }

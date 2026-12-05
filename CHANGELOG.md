@@ -19,6 +19,9 @@ local network. No account, and the app never connects to the internet.
   in the Dynamic Island, and land once (a project that is already here opens instead).
 - Handoff: an open project continues on another device, copied over first if needed.
 - A name for this device in Your Devices, shown on your other devices.
+- Each pairing with a device of this version has its own key, so Forget locks that device out
+  at once; devices paired before keep working until you pair them again. Your Devices, a banner
+  and the Dynamic Island show what another device is copying with this one, with time left.
 - Remote for the Mac's recorder: record, pause, resume, stop, markers (with a label), show or
   hide the camera and switch source, with notes kept on the phone.
 - Record for This Mac: the iPhone or iPad records as the Mac's microphone or camera, in the Mac's

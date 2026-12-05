@@ -438,6 +438,17 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - YD8. Forget All Devices on the iPhone. Expected: the list empties; the iPad can no longer open the iPhone until they pair again.
 - YD9. Your Devices › Name: type "Studio iPad", Return. Expected: on another iPhone or iPad (and in the Mac's device search) it is found as "Studio iPad"; a device paired after the rename lists "Studio iPad". Clear the field: the name goes back to "iPad". A device paired before the rename keeps its old name until it pairs again (ADR-081).
 
+## Pair keys and served progress (ADR-085, desktop ADR-091)
+
+- PK1. Pair this iPhone with a Mac of the same build (Mac shows the code, phone types it), then copy a project each way. Expected: both copies work; the Mac's `link/peers.json` has a `key_id` for the phone (look, do not edit); the phone's row has no "Paired by an earlier version" line.
+- PK2. PK1, then on the phone swipe the Mac's row › Forget while the Mac lists the phone's projects. Expected: the Mac's listing fails at once and Copy Here from the Mac fails until they pair again with a new code; pairing again works.
+- PK3. iPhone and iPad both on this build: pair by a code, copy both ways, then Forget the iPad on the iPhone. Expected: the iPad can no longer open the iPhone; the iPhone's other devices keep working.
+- PK4. A phone paired with a Mac by an earlier build (no `key_id`), then update only the phone. Expected: both directions keep working without pairing again; the Mac's row says "Paired by an earlier version of simple-capture: forgetting it here may not stop it reaching this iPhone…".
+- PK5. PK4, then Forget that Mac on the phone (no other device paired the earlier way). Expected: the Mac can no longer reach the phone; devices paired with this build keep working; pairing the Mac again works.
+- PK6. An iPhone of the earlier build and an iPad of this build: pair (either side shows the code) and copy both ways. Expected: it works as before (the earlier way, no `key_id` on either side).
+- PK7. On the Mac, send a project of a few hundred MB to the phone with Your Devices open on the phone. Expected: the status shows "Receiving “<title>” from <Mac> · X of Y · About N minutes left" with a bar that fills; outside Your Devices the banner and the Dynamic Island show it; it goes when the project lands. Copy Here a phone project on the Mac: the phone shows "<Mac> is copying “<title>” · …" with its Library title. Record for This Mac shows no such row.
+- PK8. Send a project from the phone to the Mac twice (the second after editing it): no long "Preparing" pause before bytes move (hashes come from the cache); both land.
+
 ## AirDrop and the share sheet (ADR-062)
 
 - AD1. iPhone Library › a project › Share… › AirDrop › your Mac. Expected: the Mac receives one `.sc` item (not a folder of files); opening it adds it to the Mac Library.

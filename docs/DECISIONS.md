@@ -2859,3 +2859,85 @@ replaces or fills in.
   `AddYourselfTests.aPreparedTakeStartsWhereTheBubbleWasPlaced` and
   `AddYourselfUITests.testPlaceTheBubbleThenRecord`; on a device, MANUAL_TEST Add Yourself 11a
   to 11c.
+
+## ADR-085: The phone adopts pair keys, served progress and cached push hashes (desktop ADR-091)
+
+- **Status:** Accepted (2026-12-04). Adopts desktop ADR-091 (#47 fc00b4e, #52 d1f4fe8, #54
+  fc12414) after `just engine-bump fc12414`. Replaces, for devices that pair with this build on
+  both sides, docs/PLAN.md G.5 "Keys" (one link key; only Forget All stops a forgotten device)
+  and Forget's "it can still connect until Forget All Devices"; G.5's normal mode stays for
+  every device paired before. Provisional until ★ Gate D6.
+- **Context:** Forget on the phone deleted its row and key, but the forgotten device still held
+  the phone's one link key and could connect until Forget All Devices. The phone showed nothing
+  while another device copied with it ("Connected to …" only), and each push hashed every file
+  again although `LinkHashCache` had the hashes. SCLink at fc12414 offers per-pair keys
+  (opt-in), `transferProgress`/`transferEnded` events and `PushHashes`. The owner's rule
+  (cross-version compatibility, 2026-12-04) requires every older Mac and phone to keep working.
+- **Evidence:** `DeviceLinksTests` (two phones pair by a typed code with one pair key both keep,
+  no link key handed over and none accepted; a phone of the build before (`usesPairKeys` off)
+  pairs the ADR-076 way and copies both ways, and after it updates the same `peers.json`
+  without `key_id` keeps working both ways; a project is pushed with cached hashes (no file read
+  to hash), and a stale cached hash is refused by the receiver and sent again without hashes),
+  `LinkServiceLoopbackTests` (a G.5 Mac still pairs and connects with the link key; a Mac with
+  pair keys pairs, is renamed by its `hello`, and Forget closes its connection and refuses the
+  next while the G.5 Mac keeps working; forgetting the last G.5 Mac replaces the link key; the
+  served bytes of a push and an export pull are reported and cleared), `ServedProgressTests`,
+  `LinkKeyAndPeersTests.anOlderPeersFileWithoutKeyIDLoadsAndKeepsItsFields`, `LinkUITests` (the
+  G.5 Mac's row says it was paired by an earlier version; a pair-key Mac forgotten from the list
+  loses its connection) and `SendToDeviceUITests`. Device checks: docs/MANUAL_TEST.md PK1-PK8.
+- **Decision:**
+  - **Pair keys on.** `DeviceLinks.clientOptions.usesPairKeys` and the listener's
+    `offersPairKeys` follow `LinkService.Options.usesPairKeys` (true; tests turn it off to play
+    the previous build). Either side without `pair_keys` pairs the ADR-076 or G.5 way, as
+    before.
+  - **Storage.** `PairedMac` gains optional `key_id` (absent in older files, which load as
+    before; written only when set). The pair secret goes in the existing `peerKey(deviceID)`
+    Keychain item; with `key_id` that item is the pair's secret, else the device's link key.
+    `keyID` comes from `pairedBothWays(Peer)` and from `LinkClient.pair`'s result. The phone
+    that shows the code now saves the peer inside `pair`'s `persist`, so the other device
+    records it only after it is kept (ADR-091's confirmation order).
+  - **Listener.** `LinkService.serverKeys()` (as `PeerStore.serverKeys`): every pair key, and
+    `acceptsLinkKey` while any paired device has no `key_id`, a G.5 Mac paired one way
+    included. The listener is made with them, and `setKeys` runs after every pairing and
+    Forget. A listener's link key is fixed when it starts, so one that must accept a link key
+    replaced since starts again.
+  - **Client.** `DeviceLinks.connect` and `remoteClient` (copy, Send to Device, Handoff and the
+    remote all go through them) connect with `LinkClient.connect(to:credential:options:)`:
+    `.pairKey` for a device with `key_id`, `.linkKey` otherwise. "Record for This Mac" is the
+    phone serving, so it uses the listener's keys.
+  - **Forget.** Deletes the device's key and row and calls `setKeys`: a pair-key device's open
+    connection ends and its next handshake fails. When the forgotten device used the link key
+    and none that does remains, the phone replaces its link key (`LinkKeyStore.replace()`),
+    which is then not accepted. Forget All Devices is unchanged. A device without `key_id`
+    shows, in the Mac's words: "Paired by an earlier version of simple-capture: forgetting it
+    here may not stop it reaching this iPhone. To fix that, update simple-capture on it and pair
+    again."
+  - **Names.** SCLink's `PeerStore.update` is the Mac's store; the phone keeps its own
+    `peers.json`, so `LinkPeerFile.update(deviceID:name:model:)` does the same: a paired device's
+    `hello` (`identified`) or `hello_ok` (connecting to it) renames it; empty values keep what
+    is stored; a pair-key device only by a connection that proved its key.
+  - **Served progress.** `transferProgress`/`transferEnded` feed `ServedProgressList`, one entry
+    per id with `TransferRate`'s pace; `project:cap-…` is left out (Record for This Mac has its
+    own screen). Your Devices' status shows a row with a bar per item in the Mac's words
+    ("Receiving “Walk” from Ada’s Mac · 120 MB of 1.2 GB · About 2 minutes left", "Ada’s Mac is
+    copying “Walk” · …"; a project copied from here is named by its Library title). A push into
+    the phone also shows in the app-wide transfer banner (no Cancel: the sender cancels) and the
+    copying Live Activity, after this device's own copies. Entries clear when the listener stops.
+  - **Pushes with cached hashes.** A project push passes `PushHashes` from `LinkHashCache`, keyed
+    as `LibraryProjectProvider` keys it (folder name and path, size, modification time read at
+    the time). If the push fails with `io` (the receiver refused a stale hash), the project's
+    cached entries are dropped and the push runs once more without hashes. Videos are hashed by
+    SCLink as before.
+  - **Silences.** The bump also moves the editor's `silences` defaults to the shared
+    `sc_core::silence::DEFAULT_MIN_MS`/`DEFAULT_PAD_MS` (desktop f71c8b9; the phone's panel
+    always sends `min_ms`).
+- **Alternatives:** Using SCLink's `PeerStore` for the phone's peers (a second file format to
+  migrate; the phone keeps names and keys apart, keys only in the Keychain); replacing the link
+  key on every Forget (would cut off every other device paired the earlier way); hiding Forget
+  for old pairings (it still removes them from this side and, for the last one, retires the
+  link key).
+- **Consequences:** A phone and Mac of this build that pair again get pair keys and Forget
+  revokes; every pairing made before keeps the link keys until it is paired again, both ways,
+  and an older Mac or phone pairs and copies exactly as before (nothing on the wire changes
+  unless both advertise `pair_keys`). Forgetting the last old-way device retires the link key,
+  so a device forgotten in an earlier build is locked out then too.

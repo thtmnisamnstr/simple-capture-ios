@@ -1,8 +1,10 @@
 import Foundation
+import SCLink
 import UIKit
 
 /// A device this phone paired with: a Mac, or (ADR-076) another iPhone or iPad. Only names and
-/// dates: a device paired both ways has its link key in the Keychain (`LinkService.peerKey`).
+/// dates: a device paired both ways has its key in the Keychain (`LinkService.peerKey`): its link
+/// key, or with `key_id` (desktop ADR-091) the secret of the key the two made for each other.
 nonisolated struct PairedMac: Codable, Equatable, Hashable, Sendable, Identifiable {
     /// Eight lowercase hex digits: the device's Bonjour TXT `id`.
     var mac_id: String
@@ -12,8 +14,14 @@ nonisolated struct PairedMac: Codable, Equatable, Hashable, Sendable, Identifiab
     var device_id: String? = nil
     var model: String? = nil
     var role: String? = nil
+    /// Desktop ADR-091: the pair key's id (16 hex digits). Nil for a device paired before pair
+    /// keys or by a version without them: it uses the link keys, and may hold this device's.
+    var key_id: String? = nil
 
     var id: String { mac_id }
+    /// Paired the earlier way: it may connect here with this device's link key, so Forget alone
+    /// does not lock it out while any such device is paired.
+    var usesLinkKey: Bool { key_id.map { !LinkPairKey.isValidID($0) } ?? true }
     /// This phone can also connect to it (it handed its key over when pairing).
     var bothWays: Bool { device_id != nil }
     var isMac: Bool { role == nil || role == "mac" }
@@ -63,6 +71,25 @@ nonisolated struct LinkPeerFile: Sendable {
         var c = load()
         c.macs.removeAll { $0.mac_id == mac.mac_id }
         c.macs.append(mac)
+        try save(c)
+        return c
+    }
+
+    /// A paired device said who it is now (`hello`, `hello_ok`; desktop ADR-091): keeps its new
+    /// name and model, as the Mac's `PeerStore.update` does. Empty values (an older device sends
+    /// none) keep what is stored. Returns the new contents when something changed.
+    func update(deviceID: String, name: String?, model: String?) throws -> Contents? {
+        var c = load()
+        guard let i = c.macs.firstIndex(where: { $0.device_id == deviceID }) else { return nil }
+        var m = c.macs[i]
+        if let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            m.mac_name = String(name.prefix(256))
+        }
+        if let model = model?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty {
+            m.model = String(model.prefix(64))
+        }
+        guard m != c.macs[i] else { return nil }
+        c.macs[i] = m
         try save(c)
         return c
     }

@@ -203,6 +203,11 @@ actor LibraryProjectProvider: ProjectProvider {
         }
     }
 
+    /// The Library title of the project `id`, for "… is copying “<title>”" (desktop ADR-091).
+    func title(of id: String) async -> String? {
+        try? await folders().first { $0.id == id }?.item.title
+    }
+
     private func folder(_ id: String) async throws -> Folder {
         guard let f = try await folders().first(where: { $0.id == id }) else { throw ProviderError.notFound }
         return f

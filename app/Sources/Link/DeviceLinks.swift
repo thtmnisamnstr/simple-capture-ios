@@ -40,10 +40,22 @@ final class DeviceLinks {
     /// Tests pair against a listener on 127.0.0.1 instead of browsing (trap 22).
     var pairingEndpoints: (@MainActor () -> [LinkEndpoint])?
 
-    static let clientOptions = LinkClient.Options(app: "simple-capture \(AppModel.appVersion)")
+    /// Pair keys (desktop ADR-091) when the other device offers them; otherwise pairing goes the
+    /// ADR-076 way, as before.
+    static let clientOptions = LinkClient.Options(
+        app: "simple-capture \(AppModel.appVersion)", usesPairKeys: true)
 
     init(service: LinkService) {
         self.service = service
+        service.onServedChange = { [weak self] in self?.updateCopyActivity() }
+    }
+
+    /// The options for connecting to and pairing with another device as this one.
+    private var options: LinkClient.Options {
+        var o = Self.clientOptions
+        o.identity = service.ownIdentity
+        o.usesPairKeys = service.options.usesPairKeys
+        return o
     }
 
     // MARK: Finding devices
@@ -123,10 +135,6 @@ final class DeviceLinks {
                 for endpoint in candidates where !tried.contains("\(endpoint)") {
                     tried.insert("\(endpoint)")
                     if let peer = await self.tryPair(at: endpoint, code: code, me: me, key: key) {
-                        self.service.savePeer(
-                            deviceID: peer.deviceID, name: peer.deviceName, model: peer.model,
-                            role: peer.role,
-                            key: peer.key)
                         self.showing = .paired(name: peer.deviceName)
                         self.endShowBrowsing()
                         return
@@ -140,14 +148,23 @@ final class DeviceLinks {
         }
     }
 
+    /// Pairs with the device at `endpoint`. The peer is saved before `pair_done` goes back, so
+    /// the other device records this one only once this one has kept the key (with a pair key,
+    /// desktop ADR-091, `key` is never handed over).
     private func tryPair(at endpoint: LinkEndpoint, code: PairingCode, me: SCLink.DeviceInfo, key: Data) async
         -> PairedPeer?
     {
-        var options = Self.clientOptions
+        var options = self.options
         options.identity = me
+        let service = service
         return try? await LinkClient.pair(
             at: endpoint, code: code, ownIdentity: me, ownKey: key, options: options
-        ) { _ in }
+        ) { peer in
+            try await service.storePeer(
+                deviceID: peer.deviceID, name: peer.deviceName, model: peer.model, role: peer.role,
+                key: peer.key,
+                keyID: peer.keyID)
+        }
     }
 
     func cancelShowing() {
@@ -168,13 +185,7 @@ final class DeviceLinks {
 
     /// Connects to a paired device. Throws when it is not nearby or refuses the key.
     func connect(to mac: PairedMac, endpoint: LinkEndpoint? = nil) async throws -> PeerSession {
-        guard let id = mac.device_id, let key = try service.peerKey(id).read() else {
-            throw PeerSession.Failure.notBothWays
-        }
-        guard let where_ = endpoint ?? online(mac)?.endpoint else { throw PeerSession.Failure.notNearby }
-        var options = Self.clientOptions
-        options.identity = service.ownIdentity
-        let client = try await LinkClient.connect(to: where_, key: key, options: options)
+        let client = try await open(mac, endpoint: endpoint)
         let session = PeerSession(mac: mac, client: client, links: self)
         session.features = await client.peer.features
         sessions.append(session)
@@ -184,13 +195,22 @@ final class DeviceLinks {
     /// A bare connection for the remote (desktop ADR-085): not a copy session, so it neither
     /// holds the screen awake nor shows in the copy notice.
     func remoteClient(for mac: PairedMac) async throws -> LinkClient {
-        guard let id = mac.device_id, let key = try service.peerKey(id).read() else {
-            throw PeerSession.Failure.notBothWays
+        try await open(mac, endpoint: nil)
+    }
+
+    /// Connects with the pair key, or the device's link key for one paired the earlier way
+    /// (desktop ADR-091), and keeps the name and model it now gives.
+    private func open(_ mac: PairedMac, endpoint: LinkEndpoint?) async throws -> LinkClient {
+        guard let credential = try service.credential(for: mac) else { throw PeerSession.Failure.notBothWays }
+        guard let where_ = endpoint ?? online(mac)?.endpoint else { throw PeerSession.Failure.notNearby }
+        let client = try await LinkClient.connect(to: where_, credential: credential, options: options)
+        let hello = await client.peer
+        if let id = mac.device_id, hello.deviceID == id {
+            service.peerSaid(
+                deviceID: id, name: hello.deviceName, model: hello.model,
+                provenKeyID: mac.usesLinkKey ? nil : mac.key_id)
         }
-        guard let where_ = online(mac)?.endpoint else { throw PeerSession.Failure.notNearby }
-        var options = Self.clientOptions
-        options.identity = service.ownIdentity
-        return try await LinkClient.connect(to: where_, key: key, options: options)
+        return client
     }
 
     /// The screen that opened `session` went away: close it now, or when its copy finishes.
@@ -211,11 +231,7 @@ final class DeviceLinks {
             Task { await session.close() }
         }
         let busy = sessions.contains(where: \.isBusy)
-        if let s = busySessions.first, let text = s.workingText {
-            LiveActivities.shared.copying(text, fraction: s.workingFraction)
-        } else {
-            LiveActivities.shared.copyEnded()
-        }
+        updateCopyActivity()
         guard busy != awake else { return }
         awake = busy
         if busy {
@@ -226,6 +242,24 @@ final class DeviceLinks {
             ScreenAwake.shared.set("copy", false)
             endBackground?()
             endBackground = nil
+        }
+    }
+}
+
+extension DeviceLinks {
+    /// What the copying Live Activity and the transfer banner show: this device's own copy, else
+    /// one another device is sending to it (desktop ADR-091).
+    var copyNow: (text: String, fraction: Double?)? {
+        if let s = busySessions.first, let text = s.workingText { return (text, s.workingFraction) }
+        if let r = service.served.receiving { return (r.text, r.fraction) }
+        return nil
+    }
+
+    func updateCopyActivity() {
+        if let now = copyNow {
+            LiveActivities.shared.copying(now.text, fraction: now.fraction)
+        } else {
+            LiveActivities.shared.copyEnded()
         }
     }
 }
@@ -372,10 +406,26 @@ final class PeerSession {
 
     private func send(_ kind: PushKind, _ url: URL, _ title: String) async {
         activity = .working("Sending \u{201C}\(title)\u{201D}…", 0)
+        let report: @Sendable (PullProgress) -> Void = { progress in
+            Task { @MainActor [weak self] in self?.progress("Sending \u{201C}\(title)\u{201D}…", progress) }
+        }
         do {
-            let r = try await client.push(kind: kind, source: url) { progress in
-                Task { @MainActor [weak self] in self?.progress("Sending \u{201C}\(title)\u{201D}…", progress)
+            let r: LandResult
+            if kind == .project, let cache = service?.hashCache {
+                // Desktop ADR-091: hashes from the cache, so the project is not read twice. A
+                // stale one makes the other device refuse the file (`io`); then the cached hashes
+                // of this project are dropped and the push runs once more reading every file.
+                do {
+                    r = try await client.push(
+                        kind: kind, source: url, hashes: cache.pushHashes(folder: url), progress: report)
+                } catch LinkClientError.remote(let code, _) where code == .io {
+                    await cache.forget(
+                        folder: url.standardizedFileURL.resolvingSymlinksInPath().lastPathComponent)
+                    r = try await client.push(kind: kind, source: url, progress: report)
                 }
+                await cache.save()
+            } else {
+                r = try await client.push(kind: kind, source: url, progress: report)
             }
             activity = .done(
                 r.already

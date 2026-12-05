@@ -1,4 +1,5 @@
 import Foundation
+import SCLink
 import SCLinkProtocol
 
 /// SHA-256 of project files, cached by (path, size, modification time) as G.5 asks, and kept in
@@ -63,6 +64,28 @@ actor LinkHashCache {
         let before = hashes.count
         hashes = hashes.filter { k, _ in keep.contains(k) }
         if hashes.count != before { dirty = true }
+    }
+
+    /// Drops every entry of the project folder `name`, so its files are hashed again (a push
+    /// the other device refused with a cached hash, desktop ADR-091).
+    func forget(folder name: String) {
+        let before = hashes.count
+        hashes = hashes.filter { k, _ in !k.path.hasPrefix(name + "/") }
+        if hashes.count != before { dirty = true }
+    }
+
+    /// Hashes for pushing the project folder `folder` (desktop ADR-091 `PushHashes`): each file
+    /// is looked up under the same key `LibraryProjectProvider` uses (the folder's name and the
+    /// path in it, the size and the modification time read now), so a project hashed ahead of
+    /// time is sent without reading it twice. A file not cached yet is hashed and remembered.
+    nonisolated func pushHashes(folder: URL) -> PushHashes {
+        let name = folder.standardizedFileURL.resolvingSymlinksInPath().lastPathComponent
+        return PushHashes { [self] file, path, size in
+            let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey])
+                .contentModificationDate
+            let key = Key(path: "\(name)/\(path)", size: size, mtime_ns: Self.mtimeNs(modified))
+            return try await self.hash(key, file: file)
+        }
     }
 
     /// Writes the cache if anything changed.

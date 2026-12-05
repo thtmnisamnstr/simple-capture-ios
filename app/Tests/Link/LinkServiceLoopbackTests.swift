@@ -276,6 +276,9 @@ struct LinkServiceLoopbackTests {
             service.macs.map(\.mac_name) == ["Test Mac"] && service.status == .listening
                 && service.port != nil
         }
+        // A G.5 Mac has no pair keys: it pairs the old way and connects with the link key.
+        #expect(paired.keyID == nil && service.macs.first?.usesLinkKey == true)
+        #expect(paired.key == (try service.ownKey()))
         #expect(!service.isPairing)
         await #expect(throws: (any Error).self) {
             _ = try await LinkClient.pair(
@@ -415,6 +418,14 @@ struct LinkServiceLoopbackTests {
         try await LinkFixtures.waitUntil("received status") {
             if case .received(_, false, true) = service.status { true } else { false }
         }
+        // Desktop ADR-091: the phone reported the bytes it served and received, then cleared them.
+        try await LinkFixtures.waitUntil("served progress") {
+            service.log.contains("progress sending export")
+                && service.log.contains("ended sending export completed")
+                && service.log.contains("progress receiving export")
+                && service.log.contains("ended receiving export completed")
+        }
+        #expect(service.served.items.isEmpty)
 
         // Mac → phone: the phone's own project comes back unchanged, then an edited copy.
         let same = try await client.push(kind: .project, source: demoDir)
@@ -444,6 +455,90 @@ struct LinkServiceLoopbackTests {
         #expect(LinkService.displayName("2026-12-01 09.30.00 Walk.sc") == "Walk")
         #expect(LinkService.displayName("Walk 2.sc") == "Walk 2")
         #expect(LinkService.displayName("clip.mp4") == "clip.mp4")
+    }
+
+    /// Desktop ADR-091: a Mac of that build pairs with a key for the pair alone (no link key
+    /// crosses), connects with it and is renamed by what it says; forgetting it ends its open
+    /// connection and refuses the next, while an older Mac paired the G.5 way keeps working.
+    /// Forgetting that last older Mac replaces the link key, which then opens nothing.
+    @Test func forgetLocksOutAPairKeyMacWhileAnOlderMacKeepsWorking() async throws {
+        let env = try EngineTestEnvironment()
+        defer { env.remove() }
+        let center = NotificationCenter()
+        let service = makeService(env, idle: IdleTimer(), center: center)
+        defer {
+            service.stop(center: center)
+            for m in service.macs { if let id = m.device_id { try? service.peerKey(id).delete() } }
+            try? LinkKeyStore(account: service.options.keyAccount).delete()
+        }
+        let oldKey = try await pairedKey(service)
+        #expect(service.serverKeys().acceptsLinkKey)
+
+        let newMacID = String(repeating: "c0ffee00", count: 4)
+        let newOptions = LinkClient.Options(
+            app: "simple-capture-tests", connectTimeout: .seconds(5),
+            identity: SCLink.DeviceInfo(
+                deviceID: newMacID, deviceName: "Studio Mac", model: "Mac15,3", app: "simple-capture-tests",
+                role: "mac"), usesPairKeys: true)
+        let code = try PairingCode(
+            secret: Data((0..<32).map { UInt8($0 &* 3 &+ 7) }), macID: "c0ffee00", macName: "New Mac")
+        try service.pair(codeText: code.text)
+        await service.settle()
+        let paired = try await LinkClient.pair(at: try endpoint(service), code: code, options: newOptions) {
+            _ in
+        }
+        let keyID = try #require(paired.keyID)
+        #expect(paired.key != oldKey, "the pair's secret, not the phone's link key")
+        try await LinkFixtures.waitUntil("listening with the new Mac") {
+            service.status == .listening && service.port != nil
+                && service.macs.contains { $0.key_id == keyID }
+        }
+        let newMac = try #require(service.macs.first { $0.key_id == keyID })
+        #expect(newMac.device_id == newMacID && !newMac.usesLinkKey && newMac.mac_name == "New Mac")
+        #expect(service.serverKeys().pairKeys.map(\.id) == [keyID] && service.serverKeys().acceptsLinkKey)
+
+        let credential = LinkCredential.pairKey(
+            LinkPairKey(id: keyID, secret: paired.key, deviceID: paired.deviceID))
+        let newClient = try await LinkClient.connect(
+            to: try endpoint(service), credential: credential, options: newOptions)
+        _ = try await newClient.list()
+        try await LinkFixtures.waitUntil("renamed from its hello") {
+            service.macs.first { $0.key_id == keyID }?.mac_name == "Studio Mac"
+        }
+        await #expect(throws: (any Error).self, "the pair key is no link key") {
+            _ = try await LinkClient.connect(
+                to: try endpoint(service), key: paired.key, options: Self.clientOptions)
+        }
+        let oldClient = try await LinkClient.connect(
+            to: try endpoint(service), key: oldKey, options: Self.clientOptions)
+        _ = try await oldClient.list()
+
+        try service.forget(try #require(service.macs.first { $0.key_id == keyID }))
+        await service.settle()
+        await #expect(throws: (any Error).self, "its open connection ended") {
+            _ = try await newClient.list()
+        }
+        await #expect(throws: (any Error).self, "and it cannot connect again") {
+            _ = try await LinkClient.connect(
+                to: try endpoint(service), credential: credential, options: newOptions)
+        }
+        _ = try await oldClient.list()
+        await oldClient.close()
+        let again = try await LinkClient.connect(
+            to: try endpoint(service), key: oldKey, options: Self.clientOptions)
+        _ = try await again.list()
+        await again.close()
+
+        // The last older device goes: the link key is replaced and no longer accepted.
+        try service.forget(try #require(service.macs.first))
+        await service.settle()
+        #expect(service.macs.isEmpty && !service.serverKeys().acceptsLinkKey)
+        #expect(try service.ownKey() != oldKey)
+        #expect(service.log.contains("link key replaced"))
+        await #expect(throws: (any Error).self) {
+            _ = try await LinkClient.connect(
+                to: try endpoint(service), key: oldKey, options: Self.clientOptions)
+        }
     }
 
     @Test func aProjectOpenInTheEditorIsBusy() async throws {

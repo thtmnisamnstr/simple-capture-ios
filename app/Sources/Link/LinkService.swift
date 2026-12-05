@@ -19,6 +19,9 @@ import UIKit
 ///   way (`holdForCapture`) entering the background leaves the listener running, so a Mic
 ///   capture goes on with the phone locked; once it ends there, the usual grace lets the Mac pull.
 /// - Keys stay in the Keychain and in `LinkServer`; nothing here logs or shows them (trap 31).
+/// - Desktop ADR-091: pairing with a device of that build makes a key for the pair alone, so
+///   Forget locks that device out; devices paired before keep the link keys until they pair
+///   again. Items other devices copy with this one report their bytes (`served`).
 @Observable
 final class LinkService {
     enum Status: Equatable, Sendable {
@@ -53,6 +56,9 @@ final class LinkService {
         var pairingLifetime: Duration = LinkConstants.pairSecretLifetime
         /// How long a device that is copying may finish after the app enters the background.
         var backgroundGrace: Duration = .seconds(25)
+        /// Pair keys (desktop ADR-091), when the other device has them too. Tests turn it off to
+        /// play a phone of the build before, which pairs the ADR-076 way.
+        var usesPairKeys = true
 
         static let standard = Options()
 
@@ -81,6 +87,10 @@ final class LinkService {
     }
     /// The last device that connected, for "… is on <device>" after it has gone.
     private(set) var lastPeerName: String?
+    /// Items other devices are copying with this one now (desktop ADR-091), one per transfer.
+    private(set) var served = ServedProgressList()
+    /// Called on the main actor whenever `served` changes (the copying Live Activity).
+    var onServedChange: (@MainActor () -> Void)?
 
     /// `status.text` with the other device's name where the status is about it.
     var statusText: String {
@@ -110,6 +120,8 @@ final class LinkService {
     private let stagingRoot: URL
     private let keys: LinkKeyStore
     private let peers: LinkPeerFile
+    /// File hashes by path, size and modification time; pushes take theirs from it.
+    let hashCache: LinkHashCache
     private let defaults: UserDefaults
     private let deviceID: String
     private let keepsScreenAwakeElsewhere: @MainActor () -> Bool
@@ -120,6 +132,8 @@ final class LinkService {
     private var pairingTimeout: Task<Void, Never>?
     private var server: LinkServer?
     private var serverMode: LinkServer.Mode?
+    /// The link key the running listener was made with (a listener's keys are fixed).
+    private var serverLinkKey: Data?
     private var queue: Task<Void, Never>?
     private var observers: [any NSObjectProtocol] = []
     private var hubSubscription: EngineEventSubscription?
@@ -151,6 +165,7 @@ final class LinkService {
         active = isActive
         inBackground = !isActive
         let cache = LinkHashCache(url: dir.appendingPathComponent("hashes.json"))
+        hashCache = cache
         let sink = ActivitySink()
         let library = LibraryProjectProvider(
             backend: backend, activity: activity, cache: cache, onActivity: { a in sink.send(a) })
@@ -335,9 +350,34 @@ final class LinkService {
     /// This device's long-term link key (handed to a device it pairs with).
     func ownKey() throws -> Data { try keys.key() }
 
-    /// Where the link key of a device paired both ways is kept.
+    /// Where the key of a device paired both ways is kept: its link key, or for a device with a
+    /// `key_id` the pair's secret (desktop ADR-091).
     func peerKey(_ deviceID: String) -> LinkKeyStore {
         LinkKeyStore(account: "\(options.keyAccount)-peer-\(deviceID)")
+    }
+
+    /// What to connect to `mac` with: the pair key, or the device's link key for one paired the
+    /// earlier way. Nil when this device cannot connect to it (paired one way, or no key kept).
+    func credential(for mac: PairedMac) throws -> LinkCredential? {
+        guard let id = mac.device_id, let key = try peerKey(id).read() else { return nil }
+        if let keyID = mac.key_id, !mac.usesLinkKey {
+            return .pairKey(LinkPairKey(id: keyID, secret: key, deviceID: id))
+        }
+        return .linkKey(key)
+    }
+
+    /// The keys the listener accepts (desktop ADR-091, as `PeerStore.serverKeys`): every pair
+    /// key, and this device's link key while any device paired the earlier way is remembered
+    /// (including a Mac paired one way, G.5).
+    func serverKeys() -> (pairKeys: [LinkPairKey], acceptsLinkKey: Bool) {
+        var pairKeys: [LinkPairKey] = []
+        for m in macs where !m.usesLinkKey {
+            guard let keyID = m.key_id, let id = m.device_id, let secret = try? peerKey(id).read() else {
+                continue
+            }
+            pairKeys.append(LinkPairKey(id: keyID, secret: secret, deviceID: id))
+        }
+        return (pairKeys, macs.contains { $0.usesLinkKey })
     }
 
     /// `Documents/.sc-incoming`: where copies are staged before they land (the Library skips it).
@@ -349,20 +389,36 @@ final class LinkService {
     }
 
     /// Remembers a device paired both ways (either side showed the code).
-    func savePeer(deviceID: String, name: String, model: String, role: String?, key: Data) {
+    func savePeer(
+        deviceID: String, name: String, model: String, role: String?, key: Data, keyID: String? = nil
+    ) {
         do {
-            try peerKey(deviceID).set(key)
-            let mac = PairedMac(
-                mac_id: String(deviceID.prefix(8)).lowercased(), mac_name: name, paired_at: Date(),
-                device_id: deviceID, model: model, role: role)
-            macs = try peers.add(mac).macs
+            try storePeer(deviceID: deviceID, name: name, model: model, role: role, key: key, keyID: keyID)
         } catch {
             status = .failed("The paired device could not be saved. Try pairing again.")
         }
     }
 
-    /// Forgets one device: its key and its row. It can still connect to this device until this
-    /// device's key is replaced (Forget All Devices), as in G.5.
+    /// Saves a paired device's key and row (`keyID`: the pair key's id, desktop ADR-091; `key`
+    /// is then the pair's secret), replacing an earlier pairing with it, and gives the listener
+    /// the keys it now accepts.
+    func storePeer(deviceID: String, name: String, model: String, role: String?, key: Data, keyID: String?)
+        throws
+    {
+        try peerKey(deviceID).set(key)
+        let mac = PairedMac(
+            mac_id: String(deviceID.prefix(8)).lowercased(), mac_name: name, paired_at: Date(),
+            device_id: deviceID, model: model, role: role, key_id: keyID)
+        macs = try peers.add(mac).macs
+        record(keyID == nil ? "saved peer" : "saved peer with pair key")
+        refreshKeys()
+    }
+
+    /// Forgets one device: its key and its row. A device paired with a pair key (desktop
+    /// ADR-091) is locked out at once: its key leaves the listener and its open connection ends.
+    /// One paired the earlier way holds this device's link key, which keeps working while any
+    /// such device is paired; when the last one goes the link key is replaced and no longer
+    /// accepted, so none of them can connect.
     func forget(_ mac: PairedMac) throws {
         if let id = mac.device_id { try? peerKey(id).delete() }
         var c = peers.load()
@@ -370,6 +426,23 @@ final class LinkService {
         try peers.save(c)
         macs = c.macs
         record("forgot one")
+        if mac.usesLinkKey, !macs.contains(where: \.usesLinkKey) {
+            _ = try keys.replace()
+            record("link key replaced")
+        }
+        refreshKeys()
+    }
+
+    /// A paired device said who it is (desktop ADR-091 update): keeps its new name and model. A
+    /// device with a pair key is renamed only by a connection made with that key
+    /// (`provenKeyID`), so another paired device cannot relabel it.
+    func peerSaid(deviceID: String?, name: String?, model: String?, provenKeyID: String?) {
+        guard let deviceID, let mac = macs.first(where: { $0.device_id == deviceID }) else { return }
+        if !mac.usesLinkKey, mac.key_id != provenKeyID { return }
+        if let c = try? peers.update(deviceID: deviceID, name: name, model: model) {
+            macs = c.macs
+            record("renamed peer")
+        }
     }
 
     /// Replaces the link key and forgets every device; they all need to pair again.
@@ -418,6 +491,29 @@ final class LinkService {
         return await server?.advertisedTXT()
     }
 
+    /// Gives the running listener the keys it now accepts (after a pairing or a Forget). Its
+    /// link key is fixed when it starts, so a listener that must accept a link key it was not
+    /// made with (replaced since, then handed to a device paired the earlier way) starts again.
+    private func refreshKeys() {
+        enqueue { await self.applyKeys() }
+    }
+
+    private func applyKeys() async {
+        guard let server, serverMode == .normal else { return }
+        let accepted = serverKeys()
+        if accepted.acceptsLinkKey, let key = try? keys.key(), key != serverLinkKey {
+            record("restart for link key")
+            restart(reason: .user)
+            return
+        }
+        do {
+            try await server.setKeys(pairKeys: accepted.pairKeys, acceptsLinkKey: accepted.acceptsLinkKey)
+            record("keys \(accepted.pairKeys.count) \(accepted.acceptsLinkKey ? "+link" : "-link")")
+        } catch {
+            record("keys failed")
+        }
+    }
+
     /// Waits until every queued listener change has finished (tests).
     func settle() async {
         while let q = queue {
@@ -435,6 +531,10 @@ final class LinkService {
             await old.stop(reason: reason)
             record("stopped \(reason.rawValue)")
             setConnected(false)
+            if !served.items.isEmpty {
+                served.removeAll()
+                onServedChange?()
+            }
         }
         guard let wanted else {
             status = enabled ? .paused : .off
@@ -453,15 +553,18 @@ final class LinkService {
             model: LinkDeviceDescription.model(),
             app: "simple-capture \(AppModel.appVersion)")
         exportsFolder.ensure()
+        let accepted = serverKeys()
         let new = LinkServer(
             provider: projects, exports: DirectoryExportProvider(folder: exportsFolder.url),
             receiver: receiver, capture: MacCaptureLink(session: capture),
             stagingRoot: stagingRoot, device: device,
             configuration: .init(
                 mode: wanted, linkKey: key, port: options.port, advertise: options.advertise,
-                loopbackOnly: options.loopbackOnly, txt: capture.txt))
+                loopbackOnly: options.loopbackOnly, txt: capture.txt, pairKeys: accepted.pairKeys,
+                acceptsLinkKey: accepted.acceptsLinkKey, offersPairKeys: options.usesPairKeys))
         server = new
         serverMode = wanted
+        serverLinkKey = key
         let events = new.events
         Task { [weak self] in
             for await e in events {
@@ -497,8 +600,12 @@ final class LinkService {
     private func handle(_ event: LinkServerEvent, from source: LinkServer) {
         guard source === server else { return }
         switch event {
-        case .listening, .transferProgress, .transferEnded:
+        case .listening:
             break
+        case .transferProgress(let t):
+            servedProgress(t)
+        case .transferEnded(let t, let completed):
+            servedEnded(t, completed: completed)
         case .connected:
             record("connected")
             setConnected(true)
@@ -506,6 +613,9 @@ final class LinkService {
         case .identified(let peer):
             connectedPeerName = peer.deviceName
             capture.heard(from: peer)
+            peerSaid(
+                deviceID: peer.deviceID, name: peer.deviceName, model: peer.model, provenKeyID: peer.pairKeyID
+            )
         case .disconnected:
             record("disconnected")
             connectedPeerName = nil
@@ -529,7 +639,7 @@ final class LinkService {
             savePeer(
                 deviceID: peer.deviceID,
                 name: pairingCode.map { $0.macName.isEmpty ? peer.deviceName : $0.macName }
-                    ?? peer.deviceName, model: peer.model, role: peer.role, key: peer.key)
+                    ?? peer.deviceName, model: peer.model, role: peer.role, key: peer.key, keyID: peer.keyID)
             endPairing()
             apply()
             status = .paired(name: peer.deviceName)
@@ -550,6 +660,43 @@ final class LinkService {
         case .failed(let message):
             status = .failed(Self.failureText(message))
         }
+    }
+
+    // MARK: Served items (desktop ADR-091)
+
+    /// Bytes of an item another device is copying with this one: one entry per transfer id.
+    func servedProgress(_ t: ServedTransfer) {
+        let known = served.title(of: t.id)
+        guard served.progress(t, title: known ?? Self.servedTitle(t)) else { return }
+        if known == nil {
+            record("progress \(t.direction.rawValue) \(t.kind.rawValue)")
+            if t.direction == .sending, t.kind == .project {
+                let provider = provider
+                let id = t.id
+                let project = t.name
+                Task { [weak self] in
+                    guard let title = await provider.title(of: project), let self else { return }
+                    self.served.retitle(id, title)
+                    self.onServedChange?()
+                }
+            }
+        }
+        onServedChange?()
+    }
+
+    func servedEnded(_ t: ServedTransfer, completed: Bool) {
+        guard ServedProgress.isShown(t) else { return }
+        served.ended(t.id)
+        record("ended \(t.direction.rawValue) \(t.kind.rawValue) \(completed ? "completed" : "stopped")")
+        onServedChange?()
+    }
+
+    /// The name an item is shown under until a better one is known: a received project's folder
+    /// as people read it, a video's file name; a project copied from here is reported by id, so
+    /// its Library title is looked up.
+    nonisolated static func servedTitle(_ t: ServedTransfer) -> String {
+        guard t.kind == .project else { return t.name }
+        return t.direction == .receiving ? displayName(t.name) : "Project"
     }
 
     /// A received item's name as people read it: a project folder `2026-12-01 09.30.00 Walk.sc`

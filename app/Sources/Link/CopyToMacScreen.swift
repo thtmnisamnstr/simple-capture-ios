@@ -103,8 +103,9 @@ struct CopyToMacScreen: View {
             Text("Name")
         } footer: {
             Text(
-                "How this \(UIDevice.current.model) appears on your other devices. Devices you pair from "
-                    + "now on show it; a device paired before shows it after you pair again.")
+                "How this \(UIDevice.current.model) appears on your other devices. They show it the next "
+                    + "time they connect; one with an earlier version of simple-capture shows it after you "
+                    + "pair again.")
         }
     }
 
@@ -133,6 +134,17 @@ struct CopyToMacScreen: View {
             }
             if links?.localNetworkDenied == true {
                 LocalNetworkDeniedRow()
+            }
+            ForEach(link.served.items) { item in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.text)
+                        .font(.footnote)
+                    ProgressView(value: item.fraction)
+                        .accessibilityHidden(true)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityValue("\(Int((item.fraction * 100).rounded())) percent")
+                .accessibilityIdentifier("link-served")
             }
             if link.connected {
                 Label(
@@ -214,6 +226,11 @@ struct CopyToMacScreen: View {
                 )
                 .font(.footnote)
                 .foregroundStyle(Color(uiColor: .label).opacity(0.72))
+                if mac.usesLinkKey {
+                    Text(Self.oldPairing)
+                        .font(.footnote)
+                        .foregroundStyle(Color(uiColor: .label).opacity(0.72))
+                }
             }
         } icon: {
             Image(systemName: mac.symbol)
@@ -230,6 +247,13 @@ struct CopyToMacScreen: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("link-mac")
         }
+    }
+
+    /// Desktop ADR-091, in the Mac's words (`OLD_PAIRING`): a device paired the earlier way holds
+    /// this device's link key, so forgetting it alone may not lock it out.
+    static var oldPairing: String {
+        "Paired by an earlier version of simple-capture: forgetting it here may not stop it reaching this "
+            + "\(UIDevice.current.model). To fix that, update simple-capture on it and pair again."
     }
 
     #if DEBUG

@@ -37,6 +37,42 @@ struct LinkKeyAndPeersTests {
         #expect(file.load().device_id == first.device_id)
     }
 
+    /// Desktop ADR-091: `key_id` is additive. A file written before it loads, its devices use the
+    /// link keys, and saving keeps every field; a device with a pair key keeps its `key_id`.
+    @Test func anOlderPeersFileWithoutKeyIDLoadsAndKeepsItsFields() throws {
+        let dir = try LinkFixtures.tempDir("link-peers-old")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = LinkPeerFile(directory: dir)
+        let old = """
+            {"v":1,"device_id":"0123456789abcdef0123456789abcdef","macs":[
+            {"mac_id":"0a1b2c3d","mac_name":"Studio","paired_at":"2026-11-30T10:00:00Z"},
+            {"mac_id":"5eed5eed","mac_name":"Ada’s iPad","paired_at":"2026-12-01T10:00:00Z",
+             "device_id":"5eed5eed000000000000000000000000","model":"iPad8,1","role":"phone"}]}
+            """
+        try Data(old.utf8).write(to: file.url)
+        let c = file.load()
+        #expect(c.device_id == "0123456789abcdef0123456789abcdef", "the file was read, not replaced")
+        #expect(c.macs.map(\.mac_name) == ["Studio", "Ada’s iPad"])
+        #expect(c.macs.allSatisfy { $0.key_id == nil && $0.usesLinkKey })
+        #expect(c.macs[1].bothWays && !c.macs[0].bothWays)
+        var withKey = c.macs[1]
+        withKey.key_id = "00112233445566ff"
+        let saved = try file.add(withKey)
+        #expect(file.load() == saved)
+        #expect(saved.macs.first { $0.mac_id == "5eed5eed" }?.usesLinkKey == false)
+        #expect(saved.macs.first { $0.mac_id == "0a1b2c3d" }?.key_id == nil)
+        let renamed = try #require(
+            try file.update(deviceID: "5eed5eed000000000000000000000000", name: "Studio iPad", model: ""))
+        #expect(renamed.macs.first { $0.mac_id == "5eed5eed" }?.mac_name == "Studio iPad")
+        #expect(
+            renamed.macs.first { $0.mac_id == "5eed5eed" }?.model == "iPad8,1",
+            "an empty model keeps the old one")
+        #expect(
+            try file.update(deviceID: "5eed5eed000000000000000000000000", name: "Studio iPad", model: nil)
+                == nil)
+        #expect(try file.update(deviceID: "ffffffff000000000000000000000000", name: "X", model: nil) == nil)
+    }
+
     @Test func settingsSummarisesTheSwitchAndTheMacs() {
         #expect(CopyToMacSettingsSection.summary(enabled: false, macs: 2) == "Off")
         #expect(CopyToMacSettingsSection.summary(enabled: true, macs: 0) == "On")
