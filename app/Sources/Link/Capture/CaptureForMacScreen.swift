@@ -170,11 +170,11 @@ struct CaptureForMacScreen: View {
         defer { starting = false }
         permissionText = nil
         guard await Self.allowed(.audio) else {
-            permissionText = "simple-capture can't use the microphone. Allow it in Settings."
+            permissionText = "simple-capture can't use the microphone. You can change this in Settings."
             return
         }
         if camera, !(await Self.allowed(.video)) {
-            permissionText = "simple-capture can't use the camera. Allow it in Settings."
+            permissionText = "simple-capture can't use the camera. You can change this in Settings."
             return
         }
         await capture.enter(

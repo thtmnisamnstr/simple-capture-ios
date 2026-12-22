@@ -464,7 +464,7 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - RF2. Library while a screen recording runs: a "Recording 0:42 · Stop…" row; after stopping, "Saving your screen recording…".
 - RF3. Copy Here a large project from a paired device, tap Back, let the screen sit. Expected: a progress notice stays at the top with Cancel; the screen does not lock; the copy finishes.
 - RF4. Show a Code › Send Code with AirDrop… to your other device. Expected: it opens Your Devices there and pairs with no typing. Copy a code on the Mac, Enter a Code › Paste on the iPhone: pairs.
-- RF5. Turn off Local Network for simple-capture in iOS Settings, open Your Devices: "can't see your other devices" with Open Settings.
+- RF5. Turn off Local Network for simple-capture in iOS Settings, open Your Devices: "can't see your other devices without Local Network access" with Open Settings.
 - RF6. Library: search for part of a title (accents ignored); sort by Longest, Largest, Name.
 - RF7. Touch and hold the app icon: Record Screen, Record Camera, Import, Your Devices each open the right screen.
 - RF8. Export with Include Sound off: the video has no audio track. Settings › Countdown 3 s: Record shows 3, 2, 1 before the take; tapping Record during it cancels.

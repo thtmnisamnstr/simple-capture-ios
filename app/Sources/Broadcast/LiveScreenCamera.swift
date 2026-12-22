@@ -35,7 +35,8 @@ final class LiveScreenCamera {
     func start() async throws {
         guard source == nil else { return }
         guard await AVCaptureDevice.requestAccess(for: .video) else {
-            throw CaptureError.message("Allow Camera access in Settings to record yourself with the screen.")
+            throw CaptureError.message(
+                "Recording yourself with the screen needs the camera. You can change this in Settings.")
         }
         let src = CameraCaptureSource(
             options: .init(

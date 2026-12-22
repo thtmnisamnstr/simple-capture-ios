@@ -319,7 +319,7 @@ struct LocalNetworkDeniedRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(
-                "simple-capture can't see your other devices. Allow Local Network access in Settings.",
+                "simple-capture can't see your other devices without Local Network access. You can change this in Settings.",
                 systemImage: "wifi.exclamationmark")
             Button("Open Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) {

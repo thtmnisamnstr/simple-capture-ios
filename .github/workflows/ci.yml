@@ -31,8 +31,8 @@ jobs:
           persist-credentials: false
           submodules: true
           fetch-depth: 0
-      - name: Fetch the engine's history (the pin must be on desktop main)
-        run: git -C engine fetch --quiet origin main
+      - name: Fetch the engine's history (the pin must be on desktop main or release/0.2)
+        run: git -C engine fetch --quiet origin main release/0.2
       - name: Select the newest installed Xcode
         run: |
           XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
@@ -42,7 +42,7 @@ jobs:
       - name: Tools (xcodegen, just, cargo-deny)
         run: |
           brew install xcodegen just
-          cargo install --locked cargo-deny@0.22.1
+          cargo install --locked cargo-deny@0.22.3
       - name: Rust targets
         working-directory: rust
         run: rustup show active-toolchain

@@ -2988,3 +2988,36 @@ replaces or fills in.
 - **Consequences:** The first store shot on each simulator spends about 20–60 s writing the
   Library. None of this is in release builds: the module, the action and the launch arguments
   are all behind `debug_assertions` / `#if DEBUG`.
+
+## ADR-087: Messages after a denied permission say what is off, never "Allow"
+
+- **Status:** Accepted (2026-12-22).
+- **Context:** App Review rejected the Mac app 0.1.0 (4) under guideline 5.1.1(iv) because the
+  button before each permission request said "Allow…" and other screens told people to allow a
+  permission (desktop ADR-095). This app shares the wording style and will meet the same review.
+- **Evidence:** The rejection of 2026-12-22 and Apple's Human Interface Guidelines, Privacy,
+  "Pre-alert screens, windows, or views".
+- **Decision:** The explainer cards already say "Continue". The messages after a refusal now say
+  which access is missing and "You can change this in Settings", next to the Open Settings button.
+  The Lab (debug builds) is left alone.
+- **Alternatives:** Keep "Allow … in Settings" (the reviewers objected to directing people to
+  allow access).
+- **Consequences:** The cards' second buttons, "Not Now" and "Record Without Sound", are still
+  there; see docs/STATUS.md, Questions for the owner 11.
+
+## ADR-088: The engine pin may be on desktop release/0.2 until 0.2.0 is on main
+
+- **Status:** Accepted (2026-12-22). Extends docs/PLAN.md D.3.
+- **Context:** Desktop v0.1.1 is v0.1.0 plus the App Review fix and dependency updates, and desktop
+  `main` returns to it. The owner put the 0.2.0 work, which this app builds on, on `release/0.2`
+  with its own pull request (simple-capture#66), rebased on v0.1.1.
+- **Evidence:** The last pin, fc12414, fails `just deny` (RUSTSEC-2026-0649, RUSTSEC-2026-0650,
+  RUSTSEC-2026-0659 and a yanked serde). `scripts/check-lock.sh` ties the versions here to the
+  engine's, so the fix is an engine with the updated lock file.
+- **Decision:** `check-engine.sh`, `engine-bump.sh`, `doctor.sh` and CI accept a commit on desktop
+  `main` or on `release/0.2`, and nothing else.
+- **Alternatives:** `SC_ALLOW_PROVISIONAL_PIN=1` (accepts any commit); stay on fc12414 (fails the
+  advisory check); wait for 0.2.0 to merge (the app stays on vulnerable versions).
+- **Consequences:** When simple-capture#66 is merged into `main` with a merge commit the pin is on
+  `main` again; then remove `release/0.2` from the four places. A squash merge or a rewritten
+  `release/0.2` needs a new `just engine-bump`.

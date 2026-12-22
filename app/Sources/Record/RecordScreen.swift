@@ -653,7 +653,7 @@ struct PermissionDenied: View {
         Card(
             symbol: "video.slash.fill",
             title: "Camera access is off",
-            text: "To record, allow simple-capture to use the camera in Settings."
+            text: "Recording needs the camera. You can change this in Settings."
         ) {
             Button {
                 model.openSettings()

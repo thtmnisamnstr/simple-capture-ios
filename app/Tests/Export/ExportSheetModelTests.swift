@@ -409,7 +409,7 @@ struct ExportSheetModelTests {
         w.completion(.success(url))
         #expect(await until { model.phase == .awaitingFiles(url) })
         #expect(FileManager.default.fileExists(atPath: url.path), "the export is kept")
-        #expect(model.notice?.contains("Allow it in Settings") == true)
+        #expect(model.notice?.contains("You can change this in Settings") == true)
         #expect(model.notice?.hasSuffix("You can save the export to Files instead.") == true)
         model.filesFinished(.saved(url))
         #expect(model.phase == .finished("Saved to Files"))

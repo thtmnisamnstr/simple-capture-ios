@@ -11,7 +11,7 @@ nonisolated enum PhotosExportDestination {
         var errorDescription: String? {
             switch self {
             case .denied:
-                "simple-capture can't add to your photo library. Allow it in Settings, Privacy & Security, Photos."
+                "simple-capture can't add to your photo library. You can change this in Settings, Privacy & Security, Photos."
             case .failed(let why): "The export could not be saved to Photos: \(why)"
             }
         }

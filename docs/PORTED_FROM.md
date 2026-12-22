@@ -58,3 +58,8 @@ fc12414 (desktop ADR-091 #47, #52, #54; iOS ADR-085): the phone uses SCLink's pa
 `app/src/editor.rs` change is ported into `rust/sc-mobile/src/editor.rs` (`silences` defaults
 from `sc_core::silence::DEFAULT_MIN_MS`/`DEFAULT_PAD_MS`); `ui/src/lib/appinfo.ts`'s
 `OLD_PAIRING` wording is the row note in Your Devices (`CopyToMacScreen.oldPairing`).
+
+release/0.2 (desktop 0.2.0 on v0.1.1, iOS ADR-088): `video_import.rs`, `crates/av-apple/src/import.rs`,
+the Blur tab helpers in `ui/src/lib/editor.ts` and `sizeOptions` in `ui/src/lib/exporting.ts` came
+from the phone (desktop ADR-092), and the Local Network texts are the Mac's; nothing ported.
+`LocalDevice.prepare` (desktop ADR-094) is the Mac companion's and is not used here.

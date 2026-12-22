@@ -31,7 +31,7 @@ final class RecordModel {
     static let lowSpaceRefusalPrefix = "Not enough storage to record."
     static let tooHotRefusal = "Your device is too hot to record. Let it cool down, then try again."
     static let microphoneDeniedNotice =
-        "Microphone access is off, so takes have no sound. To record sound, allow the microphone in Settings."
+        "Microphone access is off, so takes have no sound. You can change this in Settings."
 
     private(set) var phase: Phase = .checking
     private(set) var mode: CameraCaptureSource.Mode

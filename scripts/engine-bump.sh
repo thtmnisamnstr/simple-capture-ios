@@ -1,12 +1,15 @@
 #!/bin/bash
-# just engine-bump SHA (docs/PLAN.md D.3): move engine/ to SHA on desktop main, reseed the lock
+# just engine-bump SHA (docs/PLAN.md D.3): move engine/ to SHA on desktop main or, until 0.2.0 is on
+# main, release/0.2 (ADR-088), reseed the lock
 # file, check it, and print the session-layer diff that must be ported.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 SHA="$1"
 git -C engine fetch -q origin
-git -C engine merge-base --is-ancestor "$SHA" origin/main || { echo "engine-bump: $SHA is not on desktop origin/main" >&2; exit 1; }
+git -C engine merge-base --is-ancestor "$SHA" origin/main ||
+    git -C engine merge-base --is-ancestor "$SHA" origin/release/0.2 ||
+    { echo "engine-bump: $SHA is not on desktop origin/main or origin/release/0.2" >&2; exit 1; }
 OLD=$(git -C engine rev-parse HEAD)
 git -C engine checkout -q "$SHA"
 cp engine/Cargo.lock rust/Cargo.lock

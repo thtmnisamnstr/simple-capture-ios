@@ -170,11 +170,12 @@ final class AddYourselfSession {
     static func requestAccess(for source: any CaptureSource) async -> String? {
         guard source is CameraCaptureSource else { return nil }
         if !(await AVCaptureDevice.requestAccess(for: .video)) {
-            return "simple-capture can't use the camera. Allow Camera access in Settings to add yourself."
+            return
+                "simple-capture can't use the camera, which Add Yourself needs. You can change this in Settings."
         }
         if !(await AVCaptureDevice.requestAccess(for: .audio)) {
             return
-                "simple-capture can't use the microphone. Allow Microphone access in Settings to add yourself."
+                "simple-capture can't use the microphone, which Add Yourself needs. You can change this in Settings."
         }
         return nil
     }

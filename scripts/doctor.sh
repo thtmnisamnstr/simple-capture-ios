@@ -56,7 +56,7 @@ fi
 
 command -v xcodegen >/dev/null && ok "xcodegen $(xcodegen --version | awk '{print $2}')" || bad "xcodegen missing" "brew install xcodegen (docs/PLAN.md A.1 step 5)"
 command -v just >/dev/null && ok "just" || bad "just missing" "brew install just"
-command -v cargo-deny >/dev/null && ok "cargo-deny" || bad "cargo-deny missing" "cargo install --locked cargo-deny@0.22.1"
+command -v cargo-deny >/dev/null && ok "cargo-deny" || bad "cargo-deny missing" "cargo install --locked cargo-deny@0.22.3"
 xcrun --find swift-format >/dev/null 2>&1 && ok "swift-format (Xcode)" || bad "swift-format missing" "install Xcode 27"
 
 INSTALLED=$(cd rust && rustup target list --installed 2>/dev/null)
@@ -68,6 +68,7 @@ if [ -f engine/Cargo.toml ]; then
   SHA=$(git -C engine rev-parse --short HEAD)
   ok "engine submodule at $SHA"
   if git -C engine merge-base --is-ancestor HEAD origin/main 2>/dev/null; then ok "engine pin is on desktop main"
+  elif git -C engine merge-base --is-ancestor HEAD origin/release/0.2 2>/dev/null; then ok "engine pin is on desktop release/0.2 (ADR-088)"
   else warn "engine pin $SHA is not on desktop origin/main (provisional pin; see docs/STATUS.md)"; fi
   [ -f engine/crates/av-apple/Cargo.toml ] && ok "engine has crates/av-apple (D1)" || bad "engine has no crates/av-apple" "task group D1 is not merged: write Blocked: waiting for D1"
 else
