@@ -3,6 +3,29 @@
   "can_undo": true,
   "count": 1,
   "doc": {
+    "annotations": [
+      {
+        "color": [
+          1.0,
+          0.25,
+          0.2,
+          1.0
+        ],
+        "end_rec_ns": 1300000000,
+        "from_norm": {
+          "x": 0.2,
+          "y": 0.3
+        },
+        "id": "draw-1",
+        "kind": "arrow",
+        "start_rec_ns": 300000000,
+        "to_norm": {
+          "x": 0.6,
+          "y": 0.5
+        },
+        "width_1080": 8.0
+      }
+    ],
     "audio_mix": {
       "mic": {
         "gain_db": -3.0,
@@ -218,11 +241,23 @@
           "scale": 1.0
         }
       }
+    ],
+    "zooms": [
+      {
+        "end_rec_ns": 1400000000,
+        "focus_norm": {
+          "x": 0.25,
+          "y": 0.75
+        },
+        "id": "zoom-1",
+        "scale": 1.8,
+        "start_rec_ns": 200000000
+      }
     ]
   },
   "locale": "en-US",
   "markers": [],
   "playhead_tl_ns": 0,
-  "revision": 12,
+  "revision": 14,
   "track": "mic"
 }

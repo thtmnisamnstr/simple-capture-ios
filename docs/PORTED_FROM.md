@@ -67,3 +67,10 @@ from the phone (desktop ADR-092), and the Local Network texts are the Mac's; not
 b5a7604 (desktop ADR-096 update): `landing::land_back` takes `alone`, and `landing::separate_ids` runs when
 the Library is listed; the phone calls both from `rust/sc-mobile/src/engine.rs`. `app/src/editor.rs`'s and
 `core.rs`'s `opening` lock is not ported: the engine actor does one thing at a time.
+
+82de386 (desktop ADR-097 to ADR-100; iOS ADR-094 to ADR-097): `app/src/editor.rs`'s `zoom_to_clicks`,
+`has_clicks` and the autosave fix (`Session.unsaved`) are in `rust/sc-mobile/src/editor.rs`; the steps of
+`app/src/captions/auto.rs` are `new_captions_audio` and `new_captions_apply` in
+`rust/sc-mobile/src/captions.rs`, its queue is `app/Sources/Captions/AutoCaptions.swift`. The zoom and
+drawing helpers of `ui/src/lib/editor.ts` (`newZoom`, `zoomView`, `panZoom`, `drawnShape`, `reshape`,
+`frameWith`) are `ZoomEdits.swift`, `DrawEdits.swift` and `FrameEdits.setFrame`.

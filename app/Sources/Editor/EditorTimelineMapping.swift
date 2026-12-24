@@ -51,6 +51,16 @@ nonisolated enum EditorTimelineMapping {
                 id: $0.id, startRecNs: $0.start_rec_ns, endRecNs: $0.end_rec_ns, black: $0.style == .black,
                 clips: main)
         }
+        m.zooms = doc.zooms.flatMap {
+            TimelineSpanItem.recordingItems(
+                id: $0.id, startRecNs: $0.start_rec_ns, endRecNs: $0.end_rec_ns, label: ZoomEdits.label($0),
+                style: .zoom, clips: main)
+        }
+        m.drawings = doc.annotations.flatMap {
+            TimelineSpanItem.recordingItems(
+                id: $0.id, startRecNs: $0.start_rec_ns, endRecNs: $0.end_rec_ns,
+                label: DrawEdits.label($0.kind), style: .draw, clips: main)
+        }
         if let overlay {
             let cam = camera ?? main
             let st = TimelineMath.starts(cam)

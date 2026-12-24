@@ -14,6 +14,19 @@ nonisolated struct TimelineModel: Equatable, Sendable {
     var text: [TimelineSpanItem] = []
     /// One item per place a blur or black box shows on the timeline (see `TimelineMath.onTimeline`).
     var blurs: [TimelineSpanItem] = []
+    var zooms: [TimelineSpanItem] = []
+    var drawings: [TimelineSpanItem] = []
+
+    /// The items of a lane whose items have a span of their own; empty for clips.
+    func spans(_ kind: TimelineItemKind) -> [TimelineSpanItem] {
+        switch kind {
+        case .text: text
+        case .blur: blurs
+        case .zoom: zooms
+        case .draw: drawings
+        case .clip, .cameraClip: []
+        }
+    }
     var audio: [TimelineAudioLane] = []
     var thumbs: TimelineThumbs?
     var cameraThumbs: TimelineThumbs?
@@ -83,6 +96,10 @@ nonisolated enum TimelineItemKind: String, Hashable, Sendable {
     case cameraClip
     case text
     case blur
+    case zoom
+    case draw
+
+    var isSpan: Bool { self != .clip && self != .cameraClip }
 }
 
 /// Names one thing on the timeline. Blur items name the blur box, not its appearance.
@@ -94,6 +111,8 @@ nonisolated struct TimelineItemRef: Hashable, Sendable {
     static func cameraClip(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .cameraClip, id: id) }
     static func text(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .text, id: id) }
     static func blur(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .blur, id: id) }
+    static func zoom(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .zoom, id: id) }
+    static func draw(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .draw, id: id) }
 }
 
 /// A text item or one appearance of a blur box, in timeline time.
@@ -102,6 +121,8 @@ nonisolated struct TimelineSpanItem: Hashable, Sendable, Identifiable {
         case text
         case blur
         case black
+        case zoom
+        case draw
     }
 
     /// Unique among the lane's items (a blur box shown twice has ids `box#0` and `box#1`).
@@ -118,11 +139,20 @@ nonisolated struct TimelineSpanItem: Hashable, Sendable, Identifiable {
     static func blurItems(
         id: String, startRecNs: Int64, endRecNs: Int64, black: Bool, clips: [TimelineClip]
     ) -> [TimelineSpanItem] {
+        recordingItems(
+            id: id, startRecNs: startRecNs, endRecNs: endRecNs, style: black ? .black : .blur, clips: clips)
+    }
+
+    /// Items for each place a stretch of the recording shows on the timeline.
+    static func recordingItems(
+        id: String, startRecNs: Int64, endRecNs: Int64, label: String = "", style: Style,
+        clips: [TimelineClip]
+    ) -> [TimelineSpanItem] {
         TimelineMath.onTimeline(clips, startRecNs: startRecNs, endRecNs: endRecNs).enumerated().map {
             k, span in
             TimelineSpanItem(
-                id: "\(id)#\(k)", ownerID: id, startTlNs: span.0, endTlNs: span.1,
-                style: black ? .black : .blur)
+                id: "\(id)#\(k)", ownerID: id, startTlNs: span.0, endTlNs: span.1, label: label,
+                style: style)
         }
     }
 }
@@ -162,6 +192,8 @@ nonisolated struct TimelineAudioLane: Hashable, Sendable, Identifiable {
 
 nonisolated enum TimelineLaneKind: Hashable, Sendable {
     case text
+    case draw
+    case zoom
     case blur
     case video
     case camera

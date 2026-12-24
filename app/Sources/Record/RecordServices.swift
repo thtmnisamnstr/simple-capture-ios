@@ -133,7 +133,7 @@ struct RecordServices {
             autostart: options.autostart,
             defaults: RecordingDefaults.load(),
             saveDefaults: { $0.save() },
-            recorded: { app.autoSend?.recorded($0) })
+            recorded: { app.recorded($0) })
     }
 
     static func systemStatus(_ kind: CapturePermissionKind) -> CapturePermissionStatus {

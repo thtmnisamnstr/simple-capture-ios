@@ -48,7 +48,7 @@ struct TimelineRenderer {
         for lane in geometry.lanes {
             let r = CGRect(x: track.minX, y: lane.y, width: track.width, height: lane.height)
             switch lane.kind {
-            case .text, .blur:
+            case .text, .blur, .zoom, .draw:
                 UIColor.tertiarySystemFill.setFill()
                 UIBezierPath(roundedRect: r, cornerRadius: 6).fill()
             case .audio:
@@ -308,13 +308,16 @@ struct TimelineRenderer {
             case .text: (UIColor(named: "AccentFill") ?? view.tintColor).withAlphaComponent(0.75)
             case .blur: UIColor.systemGray.withAlphaComponent(0.7)
             case .black: UIColor.label.withAlphaComponent(0.75)
+            // The desktop lanes' purple and orange.
+            case .zoom: UIColor(red: 0.54, green: 0.31, blue: 0.71, alpha: 1)
+            case .draw: UIColor(red: 0.70, green: 0.33, blue: 0.12, alpha: 1)
             }
         fill.setFill()
         path.fill()
-        let items = it.ref.kind == .text ? scene.model.text : scene.model.blurs
+        let items = scene.model.spans(it.ref.kind)
         let label: String =
             switch style {
-            case .text: items.indices.contains(it.index) ? firstLine(items[it.index].label) : ""
+            case .text, .zoom, .draw: items.indices.contains(it.index) ? firstLine(items[it.index].label) : ""
             case .blur: "Blur"
             case .black: "Black"
             }
@@ -322,6 +325,8 @@ struct TimelineRenderer {
             switch style {
             case .text: "textformat"
             case .blur: "mosaic"
+            case .zoom: "plus.magnifyingglass"
+            case .draw: "arrow.up.right"
             case .black: "rectangle.fill"
             }
         let textColor: UIColor = style == .black ? .systemBackground : .white

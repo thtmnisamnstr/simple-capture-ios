@@ -17,6 +17,8 @@ private let NS: Int64 = 1_000_000_000
             "Esc", "Home", "End", "⌘Z", "⇧⌘Z", "⌘C", "⌘X", "⌘V", "⌘D", "⌘A", "⌘E", "⌘=", "⌘-",
             // Recording markers (desktop ADR-085).
             ";", "'",
+            // Zooms and drawings (desktop ADR-099, ADR-100).
+            "Z", "D",
         ]
         for key in desktop { #expect(bound.contains(key), "\(key) is not bound") }
         #expect(bound.count == desktop.count)
@@ -103,8 +105,10 @@ private let NS: Int64 = 1_000_000_000
     }
 
     @Test func deleteRemovesABoxOrTextOnlyWithoutClipsOrRange() {
-        #expect(EditorKeys.deleteTarget(selection: [.blur("x")], range: nil) == .blur("x"))
-        #expect(EditorKeys.deleteTarget(selection: [.text("t")], range: nil) == .text("t"))
+        #expect(EditorKeys.deleteTarget(selection: [.blur("x")], range: nil) == .item(.blur("x")))
+        #expect(EditorKeys.deleteTarget(selection: [.zoom("z")], range: nil) == .item(.zoom("z")))
+        #expect(EditorKeys.deleteTarget(selection: [.draw("d")], range: nil) == .item(.draw("d")))
+        #expect(EditorKeys.deleteTarget(selection: [.text("t")], range: nil) == .item(.text("t")))
         #expect(EditorKeys.deleteTarget(selection: [.clip("a")], range: nil) == .selection)
         #expect(
             EditorKeys.deleteTarget(selection: [.text("t")], range: TimelineRange(startNs: 0, endNs: NS))
@@ -112,7 +116,7 @@ private let NS: Int64 = 1_000_000_000
         // An empty range does not count, as on the desktop.
         #expect(
             EditorKeys.deleteTarget(selection: [.text("t")], range: TimelineRange(startNs: NS, endNs: NS))
-                == .text("t"))
+                == .item(.text("t")))
         #expect(EditorKeys.deleteTarget(selection: [], range: nil) == .selection)
     }
 

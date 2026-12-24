@@ -259,6 +259,53 @@ final class EditorM5Tests: EditorM5TestCase {
         waitFor("blurs") { $0 == "0" }
     }
 
+    // MARK: Zoom and Draw
+
+    @MainActor
+    func testZoomInPanAndUndo() {
+        launchEditor()
+        waitForFirstFrame()
+        openTool("zoom")
+        XCTAssertFalse(app.buttons["zoom-clicks"].exists, "a recording made here has no clicks")
+        tapInPanel("zoom-add")
+        waitFor("zooms") { $0 == "1" }
+        waitFor("zoom_scale") { $0 == "1.8×" }
+        let picture = app.descendants(matching: .any)["preview-zoom"].firstMatch
+        XCTAssertTrue(picture.waitForExistence(timeout: 20))
+        picture.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.3)).press(
+            forDuration: 0.1,
+            thenDragTo: picture.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.3)))
+        waitFor("zoom_x") { Double($0).map { $0 > 0.55 } ?? false }
+        undo()
+        waitFor("zoom_x") { $0 == "0.500" }
+        undo()
+        waitFor("zooms") { $0 == "0" }
+    }
+
+    @MainActor
+    func testDrawAnArrowRecolorMoveAndUndo() {
+        launchEditor()
+        waitForFirstFrame()
+        openTool("draw")
+        tapInPanel("draw-arrow")
+        waitFor("shape") { $0 == "arrow" }
+        let area = app.descendants(matching: .any)["draw-area"].firstMatch
+        XCTAssertTrue(area.waitForExistence(timeout: 20))
+        area.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).press(
+            forDuration: 0.1, thenDragTo: area.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6)))
+        waitFor("drawings") { $0 == "1" }
+        waitFor("shape") { $0 == "none" }
+        waitFor("draw_kind") { $0 == "arrow" }
+        waitFor("draw_x") { Double($0).map { abs($0 - 0.2) < 0.05 } ?? false }
+        waitFor("draw_to_x") { Double($0).map { abs($0 - 0.6) < 0.05 } ?? false }
+        tapInPanel("draw-color-0a84ff")
+        waitFor("draw_color") { $0 == "#0a84ff" }
+        undo()
+        waitFor("draw_color") { $0 == "#ff3b30" }
+        undo()
+        waitFor("drawings") { $0 == "0" }
+    }
+
     // MARK: Silences
 
     @MainActor

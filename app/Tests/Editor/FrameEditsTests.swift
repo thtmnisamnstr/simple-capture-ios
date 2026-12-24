@@ -50,6 +50,14 @@ import UniformTypeIdentifiers
         )
     }
 
+    @Test func spaceCornersAndShadowAroundThePicture() throws {
+        let c = try Self.canvas()
+        guard case .setCanvas(let some) = FrameEdits.setFrame(c, \.padding_1080, 40) else { return }
+        #expect(some.frame == FrameStyle(padding_1080: 40))
+        guard case .setCanvas(let none) = FrameEdits.setFrame(some, \.padding_1080, 0) else { return }
+        #expect(none == c, "all at zero is no frame at all")
+    }
+
     @Test func hexConversionsMatchTheDesktop() {
         #expect(FrameEdits.hexToRgba("#2563eb") == Rgba(37.0 / 255, 99.0 / 255, 235.0 / 255, 1))
         #expect(FrameEdits.hexToRgba("nonsense") == Rgba(0, 0, 0, 1))

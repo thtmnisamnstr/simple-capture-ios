@@ -20,6 +20,14 @@ struct SettingsScreen: View {
         NavigationStack {
             Form {
                 recording
+                if let auto = app.autoCaptions, auto.supported {
+                    Section {
+                        AutoCaptionsRows(auto: auto, showsAbout: false)
+                            .pickerStyle(.navigationLink)
+                    } footer: {
+                        Text(AutoCaptions.about)
+                    }
+                }
                 CopyToMacSettingsSection(link: app.link, app: app)
                 storageSection
                 about

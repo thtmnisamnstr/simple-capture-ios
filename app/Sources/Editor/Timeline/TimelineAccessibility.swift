@@ -25,6 +25,9 @@ nonisolated enum TimelineAccessibility {
             return "Blur box, \(span)"
         case .span(.black):
             return "Black box, \(span)"
+        case .span(.zoom), .span(.draw):
+            let items = model.spans(it.ref.kind)
+            return "\(items.indices.contains(it.index) ? items[it.index].label : "Item"), \(span)"
         }
     }
 

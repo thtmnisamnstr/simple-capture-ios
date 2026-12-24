@@ -50,7 +50,8 @@ struct PrivacyPolicyView: View {
             "Captions",
             "Captions are made on this device by iOS's speech recognition; your audio is never sent "
                 + "anywhere. If a language's speech model is missing, iOS downloads it from Apple only "
-                + "after you tap Download from Apple."
+                + "after you tap Download from Apple or choose a language marked \u{201C}download from "
+                + "Apple\u{201D}. Captions for new recordings are off until you choose a language for them."
         ),
         (
             "Apple",

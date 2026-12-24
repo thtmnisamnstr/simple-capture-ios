@@ -132,6 +132,9 @@ import Testing
         t["roundtrip-text-item"] = roundTrips(TextItem.self)
         t["roundtrip-text-item-solid-fill"] = roundTrips(TextItem.self)
         t["roundtrip-redaction"] = roundTrips(Redaction.self)
+        t["roundtrip-zoom"] = roundTrips(Zoom.self)
+        t["roundtrip-annotation"] = roundTrips(Annotation.self)
+        t["roundtrip-annotation-later-kind"] = roundTrips(Annotation.self)
         for kind in ["solid", "linear", "radial", "image"] {
             t["roundtrip-canvas-\(kind)"] = roundTrips(ProjectCanvas.self)
         }
@@ -150,7 +153,8 @@ import Testing
         "split", "trim", "delete-range", "delete-ranges", "delete-clips", "duplicate", "paste",
         "move-clip", "slide-clip", "set-speed", "set-muted", "set-linked", "set-camera-key",
         "set-camera-static", "delete-camera-key", "set-track-mix", "set-canvas", "upsert-text",
-        "delete-text", "upsert-redaction", "delete-redactions", "set-segment-framing",
+        "delete-text", "upsert-redaction", "delete-redactions", "upsert-zoom", "delete-zooms",
+        "upsert-annotation", "delete-annotations", "set-segment-framing",
         "set-segment-framing-default", "add-camera-take",
     ]
 

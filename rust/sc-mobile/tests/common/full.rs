@@ -4,10 +4,11 @@
 use std::path::PathBuf;
 
 use sc_core::project::{
-    Anim, Background, CameraBorder, CameraKey, CameraShadow, CameraShape, Canvas, Easing, Emphasis,
-    EmphasisKind, Extra, Fit, GradientStop, RectNorm, RedactStyle, Redaction, Rgba, SegmentFraming,
-    Speed, TextAlign, TextAnim, TextBackground, TextBackgroundKind, TextFill, TextGlow, TextItem,
-    TextLinearFill, TextOutline, TextShadow, TextStyle, TextTransform,
+    Anim, Annotation, AnnotationKind, Background, CameraBorder, CameraKey, CameraShadow,
+    CameraShape, Canvas, Easing, Emphasis, EmphasisKind, Extra, Fit, FrameStyle, GradientStop,
+    RectNorm, RedactStyle, Redaction, Rgba, SegmentFraming, Speed, TextAlign, TextAnim,
+    TextBackground, TextBackgroundKind, TextFill, TextGlow, TextItem, TextLinearFill, TextOutline,
+    TextShadow, TextStyle, TextTransform, Zoom,
 };
 use sc_export::settings::{
     AudioCodec, Encoder, ExportSettings, Format, GifMode, GifSettings, Loop, Quality, SizeChoice,
@@ -124,6 +125,32 @@ pub fn solid_fill() -> TextFill {
     TextFill::Solid(rgba(0.95, 0.85, 0.1, 1.0))
 }
 
+pub fn zoom() -> Zoom {
+    Zoom {
+        id: "zoom-1".into(),
+        start_rec_ns: 200_000_000,
+        end_rec_ns: 1_400_000_000,
+        scale: 1.8,
+        focus_norm: PointF { x: 0.25, y: 0.75 },
+        auto: false,
+        extra: none(),
+    }
+}
+
+pub fn annotation() -> Annotation {
+    Annotation {
+        id: "draw-1".into(),
+        start_rec_ns: 300_000_000,
+        end_rec_ns: 1_300_000_000,
+        kind: AnnotationKind::Arrow,
+        from_norm: PointF { x: 0.2, y: 0.3 },
+        to_norm: PointF { x: 0.6, y: 0.5 },
+        color: rgba(1.0, 0.25, 0.2, 1.0),
+        width_1080: 8.0,
+        extra: none(),
+    }
+}
+
 pub fn redaction() -> Redaction {
     Redaction {
         id: "blur-1".into(),
@@ -195,6 +222,12 @@ pub fn canvas(background: Background) -> Canvas {
         ratio: Ratio { num: 9, den: 16 },
         fit: Fit::Cover,
         background,
+        frame: Some(FrameStyle {
+            padding_1080: 80.0,
+            radius_1080: 24.0,
+            shadow: 0.5,
+            extra: none(),
+        }),
         extra: none(),
     }
 }

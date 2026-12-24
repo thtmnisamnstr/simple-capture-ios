@@ -320,6 +320,7 @@ fn render_thread(shared: std::sync::Arc<RenderShared>, layer: usize) {
             key: 1,
             to_canvas: lab_square_transform(n, canvas),
             opacity: 1.0,
+            clip: None,
         }];
         let job = FrameJob {
             canvas,
@@ -340,6 +341,7 @@ fn render_thread(shared: std::sync::Arc<RenderShared>, layer: usize) {
                     h: canvas.h,
                 },
                 redact: &[],
+                style: Default::default(),
             }),
             camera: None,
             text: &text,

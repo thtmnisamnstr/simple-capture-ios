@@ -41,6 +41,17 @@ nonisolated struct PreviewGeometry: Equatable, Sendable {
             height: r.h * sc.height)
     }
 
+    func point(_ p: PointF) -> CGPoint? {
+        screen.map { CGPoint(x: $0.minX + p.x * $0.width, y: $0.minY + p.y * $0.height) }
+    }
+
+    /// The part of `r` on the canvas; a zoomed picture reaches far outside the preview, where it
+    /// must not take touches from the rest of the editor.
+    func onCanvas(_ r: CGRect) -> CGRect? {
+        let shown = r.intersection(canvas)
+        return shown.isNull || shown.width < 1 || shown.height < 1 ? nil : shown
+    }
+
     /// A preview point as a fraction of the screen picture.
     func normalized(_ p: CGPoint) -> PointF? {
         guard let sc = screen, sc.width > 0, sc.height > 0 else { return nil }

@@ -38,6 +38,20 @@ nonisolated enum FrameEdits {
         return .setCanvas(canvas: c)
     }
 
+    static let maxPadding = 270.0
+    static let maxRadius = 120.0
+
+    /// One value of the space, corners and shadow around the picture; nothing left clears it.
+    static func setFrame(_ canvas: ProjectCanvas, _ key: WritableKeyPath<FrameStyle, Double>, _ v: Double)
+        -> EditOp
+    {
+        var c = canvas
+        var f = canvas.frame ?? FrameStyle()
+        f[keyPath: key] = v
+        c.frame = f.padding_1080 > 0 || f.radius_1080 > 0 || f.shadow > 0 ? f : nil
+        return .setCanvas(canvas: c)
+    }
+
     /// The caption under the frame shapes.
     static func fitCaption(_ fit: Fit) -> String {
         fit == .cover

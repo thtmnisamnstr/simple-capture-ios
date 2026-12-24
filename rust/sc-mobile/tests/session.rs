@@ -198,6 +198,13 @@ fn every_edit_op_undo_redo_autosave_and_reopen() {
             ids: vec!["blur-1".into()],
         },
     );
+    edit(&s, &EditOp::UpsertZoom { item: full::zoom() });
+    edit(
+        &s,
+        &EditOp::UpsertAnnotation {
+            item: full::annotation(),
+        },
+    );
     edit(&s, &EditOp::SetLinked { linked: false });
     let d = doc_of(&state(&s));
     let cams = clip_ids(&d, true);
@@ -832,5 +839,88 @@ fn markers_show_where_they_are_on_the_timeline() {
     assert_eq!(m.len(), 1, "the cut-out marker is gone: {r}");
     assert_eq!(m[0]["id"], "m2");
     assert_eq!(m[0]["tl_ns"], 1_500_000_000i64);
+    call(&s, "close", json!({})).expect("close");
+}
+
+/// The Mac's `editor_zoom_to_clicks` for a project copied from it (desktop ADR-099).
+#[test]
+fn zoom_to_clicks_uses_the_macs_pointer_log() {
+    let rig = Rig::new("clicks");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let open = || {
+        rig.engine
+            .clone()
+            .open_editor(dir.to_string_lossy().into())
+            .expect("open")
+    };
+    let s = open();
+    assert_eq!(state(&s)["has_clicks"], false);
+    let e = call(&s, "zoom_to_clicks", json!({})).expect_err("no clicks");
+    assert!(e.contains("No clicks were recorded"), "{e}");
+    call(&s, "close", json!({})).expect("close");
+
+    let mut p = ProjectV1::load(&dir).expect("load");
+    p.recording.screen.segments[0].extra.insert(
+        sc_core::pointer::SECTION_KEY.into(),
+        json!({"x": 0.0, "y": 0.0, "w": 1000.0, "h": 500.0}),
+    );
+    p.save(&dir).expect("save");
+    let press = |t: i64, b: u8| format!("{{\"t\":{t},\"x\":250.0,\"y\":250.0,\"b\":{b}}}\n");
+    std::fs::write(
+        dir.join(sc_core::pointer::FILE_NAME),
+        press(1_000_000_000, 1) + &press(1_050_000_000, 0),
+    )
+    .expect("pointer log");
+    let s = open();
+    assert_eq!(state(&s)["has_clicks"], true);
+    let r = call(&s, "zoom_to_clicks", json!({})).expect("zooms");
+    let d = doc_of(&r);
+    assert_eq!(d.zooms.len(), 1, "{r}");
+    assert!(d.zooms[0].auto);
+    assert!((d.zooms[0].focus_norm.x - 0.25).abs() < 1e-9, "{r}");
+    call(&s, "close", json!({})).expect("close");
+}
+
+#[test]
+fn a_title_given_during_a_save_is_kept() {
+    let rig = Rig::new("save-race");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|t| {
+        t.spawn(|| {
+            let mut i = 0u32;
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                i += 1;
+                edit(
+                    &s,
+                    &EditOp::SetTrackMix {
+                        track_id: "mic".into(),
+                        gain_db: f64::from(i % 7) - 8.0,
+                        muted: i % 2 == 0,
+                    },
+                );
+                rig.engine.set_active(false);
+                rig.engine.set_active(true);
+            }
+        });
+        let lost: Vec<String> = (0..60)
+            .map(|i| format!("Title {i}"))
+            .filter(|title| {
+                call(&s, "rename", json!({ "title": title })).expect("rename");
+                state(&s)["title"] != json!(title)
+                    || ProjectV1::load(&dir).expect("load").title != *title
+            })
+            .collect();
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(
+            lost.is_empty(),
+            "an autosave put back the old title: {lost:?}"
+        );
+    });
     call(&s, "close", json!({})).expect("close");
 }

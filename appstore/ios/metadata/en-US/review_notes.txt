@@ -16,7 +16,7 @@ BACKGROUND
 TRY IT ON ONE DEVICE
 1. Screen: tap Record in the Library, choose Screen, then Entire Screen or Selection, tap Record, then Start Broadcast. Use any app briefly, then stop from the red status indicator or Control Center. The recording appears in the Library.
 2. Camera: tap Record, choose Camera, then Both, Back or Front (Both needs a model with two-camera support). Record a few seconds, then Stop. The editor opens.
-3. Edit: play, tap a clip, then Split, Delete, Speed or Mute. The tool strip has Camera, Frame, Audio, Text, Blur, Silences and Captions. Captions use on-device speech recognition; iOS downloads a missing speech model from Apple only after you tap Download from Apple.
+3. Edit: play, tap a clip, then Split, Delete, Speed or Mute. The tool strip has Camera, Frame, Audio, Text, Draw, Zoom, Blur, Silences and Captions. Captions use on-device speech recognition; iOS downloads a missing speech model from Apple only after you tap Download from Apple.
 4. Export: tap Export…, choose MP4 or GIF, then Photos or Files.
 5. Library: touch and hold a project for Edit, Export, Share…, Send to Device…, Rename, Add Yourself and Delete. Deleted projects stay in Recently Deleted for 30 days.
 6. Control Center: add the "Record Screen" control first (Edit Controls); it opens the app with the Screen Broadcast sheet ready.

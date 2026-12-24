@@ -107,11 +107,41 @@ nonisolated struct ProjectCanvas: Hashable, Sendable {
     var ratio: Ratio
     var fit: Fit
     var background: Background
+    var frame: FrameStyle? = nil
     var extra: JSONObject = [:]
 }
 
+/// How the picture sits in the background (desktop ADR-099): lengths in 1080ths of the output's
+/// short side, the shadow from 0 to 1.
+nonisolated struct FrameStyle: Hashable, Sendable {
+    var padding_1080: Double = 0
+    var radius_1080: Double = 0
+    var shadow: Double = 0
+    var extra: JSONObject = [:]
+}
+
+nonisolated extension FrameStyle: Codable {
+    enum CodingKeys: String, CodingKey, CaseIterable { case padding_1080, radius_1080, shadow }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        padding_1080 = try c.decode(Double.self, forKey: .padding_1080)
+        radius_1080 = try c.decode(Double.self, forKey: .radius_1080)
+        shadow = try c.decode(Double.self, forKey: .shadow)
+        extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "FrameStyle")
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(padding_1080, forKey: .padding_1080)
+        try c.encode(radius_1080, forKey: .radius_1080)
+        try c.encode(shadow, forKey: .shadow)
+        try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
+    }
+}
+
 nonisolated extension ProjectCanvas: Codable {
-    enum CodingKeys: String, CodingKey, CaseIterable { case aspect, ratio, fit, background }
+    enum CodingKeys: String, CodingKey, CaseIterable { case aspect, ratio, fit, background, frame }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -119,6 +149,7 @@ nonisolated extension ProjectCanvas: Codable {
         ratio = try c.decode(Ratio.self, forKey: .ratio)
         fit = try c.decode(Fit.self, forKey: .fit)
         background = try c.decode(Background.self, forKey: .background)
+        frame = try c.decodeIfPresent(FrameStyle.self, forKey: .frame)
         extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "ProjectCanvas")
     }
 
@@ -128,6 +159,7 @@ nonisolated extension ProjectCanvas: Codable {
         try c.encode(ratio, forKey: .ratio)
         try c.encode(fit, forKey: .fit)
         try c.encode(background, forKey: .background)
+        try c.encodeIfPresent(frame, forKey: .frame)
         try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }
 }
@@ -523,6 +555,124 @@ nonisolated extension Redaction: Codable {
         try c.encode(end_rec_ns, forKey: .end_rec_ns)
         try c.encode(rect_norm, forKey: .rect_norm)
         try c.encode(style, forKey: .style)
+        try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
+    }
+}
+
+// MARK: - Zooms and annotations
+
+/// A stretch of recording time that shows part of the screen larger (desktop ADR-099).
+nonisolated struct Zoom: Hashable, Sendable {
+    var id: String
+    var start_rec_ns: Int64
+    var end_rec_ns: Int64
+    var scale: Double
+    var focus_norm: PointF
+    /// Made from the recording's clicks; Rust leaves it out when false.
+    var auto = false
+    var extra: JSONObject = [:]
+}
+
+nonisolated extension Zoom: Codable {
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, start_rec_ns, end_rec_ns, scale, focus_norm, auto
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        start_rec_ns = try c.decode(Int64.self, forKey: .start_rec_ns)
+        end_rec_ns = try c.decode(Int64.self, forKey: .end_rec_ns)
+        scale = try c.decode(Double.self, forKey: .scale)
+        focus_norm = try c.decode(PointF.self, forKey: .focus_norm)
+        auto = try c.decodeIfPresent(Bool.self, forKey: .auto) ?? false
+        extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "Zoom")
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(start_rec_ns, forKey: .start_rec_ns)
+        try c.encode(end_rec_ns, forKey: .end_rec_ns)
+        try c.encode(scale, forKey: .scale)
+        try c.encode(focus_norm, forKey: .focus_norm)
+        if auto { try c.encode(auto, forKey: .auto) }
+        try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
+    }
+}
+
+/// `.other` is a kind from a later version: kept, not drawn.
+nonisolated enum AnnotationKind: Hashable, Sendable {
+    case arrow, box, highlight
+    case other(String)
+
+    static let known: [AnnotationKind] = [.arrow, .box, .highlight]
+
+    var name: String {
+        switch self {
+        case .arrow: "arrow"
+        case .box: "box"
+        case .highlight: "highlight"
+        case .other(let name): name
+        }
+    }
+}
+
+nonisolated extension AnnotationKind: Codable {
+    init(from decoder: any Decoder) throws {
+        let name = try decoder.singleValueContainer().decode(String.self)
+        self = Self.known.first { $0.name == name } ?? .other(name)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(name)
+    }
+}
+
+/// An arrow, box or highlight on the screen picture (desktop ADR-100).
+nonisolated struct Annotation: Hashable, Sendable {
+    var id: String
+    var start_rec_ns: Int64
+    var end_rec_ns: Int64
+    var kind: AnnotationKind
+    /// An arrow's tail, or a corner.
+    var from_norm: PointF
+    /// An arrow's tip, or the opposite corner.
+    var to_norm: PointF
+    var color: Rgba
+    var width_1080: Double
+    var extra: JSONObject = [:]
+}
+
+nonisolated extension Annotation: Codable {
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, start_rec_ns, end_rec_ns, kind, from_norm, to_norm, color, width_1080
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        start_rec_ns = try c.decode(Int64.self, forKey: .start_rec_ns)
+        end_rec_ns = try c.decode(Int64.self, forKey: .end_rec_ns)
+        kind = try c.decode(AnnotationKind.self, forKey: .kind)
+        from_norm = try c.decode(PointF.self, forKey: .from_norm)
+        to_norm = try c.decode(PointF.self, forKey: .to_norm)
+        color = try c.decode(Rgba.self, forKey: .color)
+        width_1080 = try c.decode(Double.self, forKey: .width_1080)
+        extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "Annotation")
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(start_rec_ns, forKey: .start_rec_ns)
+        try c.encode(end_rec_ns, forKey: .end_rec_ns)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(from_norm, forKey: .from_norm)
+        try c.encode(to_norm, forKey: .to_norm)
+        try c.encode(color, forKey: .color)
+        try c.encode(width_1080, forKey: .width_1080)
         try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }
 }

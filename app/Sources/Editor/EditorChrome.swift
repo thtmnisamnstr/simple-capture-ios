@@ -342,12 +342,10 @@ struct EditorTimelineArea: View {
         if line.text != nil || line.chip != nil {
             HStack(spacing: 8) {
                 if let text = line.text {
-                    Label(
-                        text, systemImage: line.isError ? "exclamationmark.triangle.fill" : "checkmark.circle"
-                    )
-                    .font(.footnote)
-                    .foregroundStyle(line.isError ? Color.red : Color.secondary)
-                    .accessibilityIdentifier(line.isError ? "editor-error" : "editor-notice")
+                    Label(text, systemImage: line.symbol)
+                        .font(.footnote)
+                        .foregroundStyle(line.isError ? Color.red : Color.secondary)
+                        .accessibilityIdentifier(line.isError ? "editor-error" : "editor-notice")
                 }
                 Spacer(minLength: 0)
                 if let chip = line.chip {
@@ -364,15 +362,17 @@ struct EditorTimelineArea: View {
         }
     }
 
-    private var statusLine: (text: String?, isError: Bool, chip: String?) {
+    private var statusLine: (text: String?, isError: Bool, symbol: String, chip: String?) {
         var chip: String?
         if let r = model.range, r.endNs != r.startNs {
             chip = "Range \(TimelineMath.formatTime(abs(r.endNs - r.startNs)))"
         } else if !model.selectedClipIDs.isEmpty {
             chip = "\(model.selectedClipIDs.count) selected"
         }
-        if let e = model.errorMessage { return (e, true, chip) }
-        return (model.notice, false, chip)
+        if let e = model.errorMessage { return (e, true, "exclamationmark.triangle.fill", chip) }
+        if let notice = model.notice { return (notice, false, "checkmark.circle", chip) }
+        let making = model.app.autoCaptions?.makingDir == model.projectDir
+        return (making ? "Making captions…" : nil, false, "captions.bubble", chip)
     }
 }
 
@@ -403,6 +403,9 @@ struct EditorTimelineArea: View {
                 "frame=\(model.frame == nil ? 0 : 1)",
                 "text=\(doc?.text.count ?? 0)",
                 "boxes=\(doc?.redactions.count ?? 0)",
+                "zooms=\(doc?.zooms.count ?? 0)",
+                "drawing=\(PreviewEditSession.of(model).drawing == nil ? 0 : 1)",
+                "captions=\(doc?.text.filter { $0.caption != nil }.count ?? 0)",
                 "text_selected=\(model.selection.filter { $0.kind == .text }.count)",
                 "shuttle=\(model.shuttleRate)",
                 "text_clipboard=\(model.textClipboard == nil ? 0 : 1)",

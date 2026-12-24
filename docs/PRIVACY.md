@@ -99,7 +99,9 @@ sent anywhere. Recognition needs a speech model for the language you choose; whe
 your device yet, iOS downloads one from Apple, and only after you tap "Download from Apple" in
 the Captions panel. That download is made by iOS, under Apple's privacy policy, and carries no
 recording. A transcript of the speech is kept in the project's `thumbs` folder so captions can
-be placed again after you edit; it is deleted with the project.
+be placed again after you edit; it is deleted with the project. If you choose a language under
+"Caption new recordings", which is off at first, each new recording is captioned this way on your
+device; choosing a language marked "download from Apple" downloads its model then.
 
 ## Your Devices and the local network
 

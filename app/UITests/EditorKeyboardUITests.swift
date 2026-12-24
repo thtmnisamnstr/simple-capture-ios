@@ -116,7 +116,7 @@ extension EditorTests {
         waitFor("px_per_sec") { (Int64($0) ?? 0) <= px }
     }
 
-    /// T adds text and opens its tool; ⌘C/⌘V, ⌘D and ⌘X work on it; B adds a blur box; and
+    /// T adds text and opens its tool; ⌘C/⌘V, ⌘D and ⌘X work on it; B adds a blur box, Z a zoom and D arms drawing; and
     /// while the text's field has focus, letters and Space type into it instead of acting as
     /// editor keys.
     @MainActor
@@ -136,6 +136,10 @@ extension EditorTests {
         waitFor("text") { $0 == "2" }
         key("b")
         waitFor("boxes") { $0 == "1" }
+        key("z")
+        waitFor("zooms") { $0 == "1" }
+        key("d")
+        waitFor("drawing") { $0 == "1" }
         key("t")
         waitFor("text") { $0 == "3" }
 

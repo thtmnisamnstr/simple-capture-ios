@@ -281,12 +281,9 @@ pub fn render_loop(core: Weak<Engine>) {
                 let cam = composed
                     .camera_dst(canvas)
                     .map(|r| json!({ "x": r.x, "y": r.y, "w": r.w, "h": r.h }));
-                let screen = composed.screen_dst(canvas).map(|r| {
-                    json!({
-                        "x": f64::from(r.x), "y": f64::from(r.y),
-                        "w": f64::from(r.w), "h": f64::from(r.h),
-                    })
-                });
+                let screen = composed
+                    .screen_dst()
+                    .map(|r| json!({ "x": r.x, "y": r.y, "w": r.w, "h": r.h }));
                 let text: Vec<serde_json::Value> = composed
                     .text
                     .iter()

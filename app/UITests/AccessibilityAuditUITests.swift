@@ -35,6 +35,8 @@ enum Audit {
         "Saves these settings under a name. Your last settings for each format are remembered.",
         "New recordings start with these settings. Screen recordings use the screen's own resolution. With both cameras, some devices record the front camera at 720p, and at 60 fps some record one camera at a time.",
         "Frame rate", "Microphone", "Resolution", "Record", "Countdown",
+        // Measured at the largest size by testSettingsRowTitlesGrowWithTheText.
+        "Caption new recordings", "Cameras",
         // The Export sheet's sound switch (a standard Toggle row in its Form).
         "Include Sound",
         // Storage rows: a bold "Total" title and "Available", plain LabeledContent rows checked
@@ -210,6 +212,29 @@ final class AccessibilityAuditUITests: XCTestCase {
         try Audit.run(app, "Settings")
     }
 
+    @MainActor
+    func testSettingsRowTitlesGrowWithTheText() throws {
+        let titles = ["Cameras", "Caption new recordings"]
+        func heights(_ args: [String]) -> [CGFloat] {
+            let app = launch(["-scScreen", "settings", "-scFresh", "1", "-scNoAnimations", "1"] + args)
+            XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 60))
+            return titles.map { text in
+                let title = app.staticTexts[text].firstMatch
+                for _ in 0..<8 where !(title.exists && title.isHittable) { app.swipeUp(velocity: .slow) }
+                let shot = XCTAttachment(screenshot: app.screenshot())
+                shot.lifetime = .keepAlways
+                add(shot)
+                XCTAssertTrue(title.isHittable, text)
+                return title.frame.height
+            }
+        }
+        let plain = heights([])
+        let largest = heights(["-scTextSize", "xxxl"])
+        for (i, title) in titles.enumerated() {
+            XCTAssertGreaterThan(largest[i], plain[i] * 2, "\(title): \(plain[i]) → \(largest[i])")
+        }
+    }
+
     /// Record for This Mac (ADR-071) before it starts and while the scripted Mac records.
     @MainActor
     func testCaptureForMacAudit() throws {
@@ -246,7 +271,9 @@ extension EditorTests {
         waitForFirstFrame()
         try Audit.run(app, "Editor")
         selectClip(0)
-        for tool in ["speed", "text", "blur", "camera", "frame", "audio", "silences", "captions"] {
+        for tool in [
+            "speed", "text", "draw", "zoom", "blur", "camera", "frame", "audio", "silences", "captions",
+        ] {
             tap("tool-\(tool)")
             let panel = tool == "speed" ? "clip" : tool
             XCTAssertTrue(
@@ -257,11 +284,11 @@ extension EditorTests {
                 Audit.raiseSheet(app, top: done.frame.minY - 16)
             }
             try Audit.run(app, "Panel \(panel)")
-            if tool == "text" || tool == "blur" {
+            if ["text", "blur", "zoom"].contains(tool) {
                 let add = app.buttons["\(tool)-add"]
                 if add.waitForExistence(timeout: 10) {
                     add.tap()
-                    waitFor(tool == "text" ? "text" : "boxes") { $0 == "1" }
+                    XCTAssertTrue(app.buttons["\(tool)-all"].firstMatch.waitForExistence(timeout: 20))
                     try Audit.run(app, "Panel \(panel) with an item")
                 }
             }

@@ -3,10 +3,12 @@ import SwiftUI
 /// The editor's tool panels (docs/PLAN.md D.8). Compact width shows a panel in a sheet with a
 /// small detent; regular width shows it in the inspector column. Each panel is its own view in
 /// `Editor/Panels/`, built from an `EditorModel` alone; that one view is the extension point a
-/// later stream replaces (text, blur, camera, frame, audio, silences, captions).
+/// later stream replaces (text, draw, zoom, blur, camera, frame, audio, silences, captions).
 enum EditorTool: String, CaseIterable, Identifiable, Hashable {
     case clip
     case text
+    case draw
+    case zoom
     case blur
     case camera
     case frame
@@ -20,6 +22,8 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .clip: "Clip"
         case .text: "Text"
+        case .draw: "Draw"
+        case .zoom: "Zoom"
         case .blur: "Blur"
         case .camera: "Camera"
         case .frame: "Frame"
@@ -42,6 +46,8 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .clip: "gauge.with.dots.needle.67percent"
         case .text: "textformat"
+        case .draw: "arrow.up.right"
+        case .zoom: "plus.magnifyingglass"
         case .blur: "mosaic"
         case .camera: "person.crop.square"
         case .frame: "aspectratio"
@@ -52,12 +58,16 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
     }
 
     /// The tools on the strip after the clip edits; Clip opens from Speed.
-    static let panels: [EditorTool] = [.text, .blur, .camera, .frame, .audio, .silences, .captions]
+    static let panels: [EditorTool] = [
+        .text, .draw, .zoom, .blur, .camera, .frame, .audio, .silences, .captions,
+    ]
 
     /// The extra lane the compact timeline shows while the tool is open.
     var focusLane: TimelineLaneKind? {
         switch self {
         case .text: .text
+        case .draw: .draw
+        case .zoom: .zoom
         case .blur: .blur
         case .camera: .camera
         default: nil
@@ -76,6 +86,8 @@ struct EditorPanel: View {
         switch tool {
         case .clip: ClipPanel(model: model)
         case .text: TextPanel(model: model)
+        case .draw: DrawPanel(model: model)
+        case .zoom: ZoomPanel(model: model)
         case .blur: BlurPanel(model: model)
         case .camera: CameraPanel(model: model)
         case .frame: FramePanel(model: model)

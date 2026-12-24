@@ -395,6 +395,8 @@ impl Engine {
                     crate::library::compose_still(&dir, self.decoder.clone(), &out, 1280, at)?;
                 Ok(json!({ "path": out, "canvas_px": size, "screen": screen }))
             }
+            "new_captions_audio" => self.new_captions_audio(args),
+            "new_captions_apply" => self.new_captions_apply(args),
             "fonts" => Ok(crate::editor::editor_fonts()),
             "recovery_report" => self.recovery_report(),
             "default_camera_key" => Ok(json!(default_camera_key())),

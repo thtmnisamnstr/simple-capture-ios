@@ -62,6 +62,8 @@ nonisolated struct TimelineGeometry: Equatable, Sendable {
         switch metrics.style {
         case .tall:
             kinds.append(.text)
+            if !model.drawings.isEmpty { kinds.append(.draw) }
+            if !model.zooms.isEmpty { kinds.append(.zoom) }
             if !model.blurs.isEmpty { kinds.append(.blur) }
             kinds.append(.video)
             if model.cameraClips != nil { kinds.append(.camera) }
@@ -69,7 +71,7 @@ nonisolated struct TimelineGeometry: Equatable, Sendable {
         case .compact:
             let focus = model.focusLane ?? Self.selectionLane(model)
             if focus == .text { kinds.append(.text) }
-            if focus == .blur { kinds.append(.blur) }
+            if let focus, [.draw, .zoom, .blur].contains(focus) { kinds.append(focus) }
             kinds.append(.video)
             if focus == .camera, model.cameraClips != nil { kinds.append(.camera) }
             if case .audio(let id)? = focus, model.audio.contains(where: { $0.id == id }) {
@@ -81,7 +83,14 @@ nonisolated struct TimelineGeometry: Equatable, Sendable {
         var y = metrics.rulerHeight + metrics.gap
         var lanes: [TimelineLane] = []
         let textRows = TimelineMath.stackRows(model.text.map { ($0.id, $0.startTlNs, $0.endTlNs) }).rows
-        let blurRows = TimelineMath.stackRows(model.blurs.map { ($0.id, $0.startTlNs, $0.endTlNs) }).rows
+        func recordingLane(_ kind: TimelineLaneKind, _ title: String, _ items: [TimelineSpanItem], y: Double)
+            -> TimelineLane
+        {
+            let rows = TimelineMath.stackRows(items.map { ($0.id, $0.startTlNs, $0.endTlNs) }).rows
+            return TimelineLane(
+                kind: kind, title: title, y: y, height: Double(rows) * metrics.blurRowHeight,
+                rows: rows, rowHeight: metrics.blurRowHeight)
+        }
         for kind in kinds {
             var lane: TimelineLane
             switch kind {
@@ -90,9 +99,11 @@ nonisolated struct TimelineGeometry: Equatable, Sendable {
                     kind: kind, title: "Text", y: y, height: Double(textRows) * metrics.textRowHeight,
                     rows: textRows, rowHeight: metrics.textRowHeight)
             case .blur:
-                lane = TimelineLane(
-                    kind: kind, title: "Blur", y: y, height: Double(blurRows) * metrics.blurRowHeight,
-                    rows: blurRows, rowHeight: metrics.blurRowHeight)
+                lane = recordingLane(kind, "Blur", model.blurs, y: y)
+            case .zoom:
+                lane = recordingLane(kind, "Zoom", model.zooms, y: y)
+            case .draw:
+                lane = recordingLane(kind, "Draw", model.drawings, y: y)
             case .video:
                 lane = TimelineLane(
                     kind: kind, title: model.cameraClips == nil ? "Video" : "Screen", y: y,
@@ -118,6 +129,8 @@ nonisolated struct TimelineGeometry: Equatable, Sendable {
         let kinds = Set(model.selection.map(\.kind))
         if kinds.contains(.text) { return .text }
         if kinds.contains(.blur) { return .blur }
+        if kinds.contains(.zoom) { return .zoom }
+        if kinds.contains(.draw) { return .draw }
         if kinds.contains(.cameraClip) { return .camera }
         return nil
     }
@@ -221,6 +234,10 @@ nonisolated struct TimelineScene: Sendable {
                 placeSpans(model.text, kind: .text, lane: lane, lo: lo, hi: hi, into: &out)
             case .blur:
                 placeSpans(model.blurs, kind: .blur, lane: lane, lo: lo, hi: hi, into: &out)
+            case .zoom:
+                placeSpans(model.zooms, kind: .zoom, lane: lane, lo: lo, hi: hi, into: &out)
+            case .draw:
+                placeSpans(model.drawings, kind: .draw, lane: lane, lo: lo, hi: hi, into: &out)
             case .audio(let id):
                 guard let a = model.audio.first(where: { $0.id == id }) else { continue }
                 let camera = a.follows == .camera && model.cameraClips != nil

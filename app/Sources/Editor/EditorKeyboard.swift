@@ -19,7 +19,7 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
     case frameBack, frameForward, secondBack, secondForward, previousCut, nextCut, previousMarker, nextMarker
     case start, end
     case split, delete, markIn, markOut, clear
-    case addText, addBlur
+    case addText, addBlur, addZoom, draw
     case zoomIn, zoomOut, snapping
     case export
 
@@ -55,6 +55,8 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
         case .clear: "Clear Selection"
         case .addText: "Add Text"
         case .addBlur: "Add Blur Box"
+        case .addZoom: "Add Zoom"
+        case .draw: "Draw on the Screen"
         case .zoomIn: "Zoom In"
         case .zoomOut: "Zoom Out"
         case .snapping: "Snapping"
@@ -89,6 +91,8 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
         case .clear: .escape
         case .addText: "t"
         case .addBlur: "b"
+        case .addZoom: "z"
+        case .draw: "d"
         case .zoomIn: "="
         case .zoomOut: "-"
         case .snapping: "n"
@@ -179,18 +183,18 @@ nonisolated enum EditorKeys {
         return item
     }
 
-    /// What Delete removes (desktop `Delete`/`Backspace`): a selected blur box or text item when
-    /// no clip or range is selected, else the clips or range.
+    /// What Delete removes (desktop `Delete`/`Backspace`): a selected blur box, zoom, drawing or
+    /// text item when no clip or range is selected, else the clips or range.
     enum DeleteTarget: Equatable {
-        case blur(String)
-        case text(String)
+        case item(TimelineItemRef)
         case selection
     }
 
     static func deleteTarget(selection: Set<TimelineItemRef>, range: TimelineRange?) -> DeleteTarget {
         let noClips = EditorEdits.clipIDs(selection).isEmpty && (range.map { $0.startNs == $0.endNs } ?? true)
-        if noClips, let b = selection.first(where: { $0.kind == .blur }) { return .blur(b.id) }
-        if noClips, let t = selection.first(where: { $0.kind == .text }) { return .text(t.id) }
+        for kind in [TimelineItemKind.blur, .zoom, .draw, .text] {
+            if noClips, let i = selection.first(where: { $0.kind == kind }) { return .item(i) }
+        }
         return .selection
     }
 }
@@ -315,12 +319,9 @@ extension EditorModel {
     /// Delete and Backspace.
     func deleteKey() async {
         switch EditorKeys.deleteTarget(selection: selection, range: range) {
-        case .blur(let id):
+        case .item(let ref):
             selection = []
-            await send(BlurEdits.delete(id))
-        case .text(let id):
-            selection = []
-            await send(TextEdits.delete(id))
+            if let op = EditorEdits.delete(ref) { await send(op) }
         case .selection:
             await deleteSelection()
         }
@@ -378,12 +379,19 @@ struct EditorKeyTarget {
             case .clear:
                 m.clearSelection()
                 PreviewEditSession.of(m).editingTextID = nil
+                PreviewEditSession.of(m).drawing = nil
             case .addText:
                 TextPanel.add(model: m, session: .of(m))
                 openTool(.text)
             case .addBlur:
                 BlurPanel.add(model: m, session: .of(m), rect: BlurEdits.defaultRect)
                 openTool(.blur)
+            case .addZoom:
+                ZoomPanel.add(model: m)
+                openTool(.zoom)
+            case .draw:
+                openTool(.draw)
+                PreviewEditSession.of(m).toggleDrawing(model: m)
             case .zoomIn:
                 m.zoom(by: 1.4)
             case .zoomOut:
@@ -446,6 +454,8 @@ struct EditorCommands: Commands {
             Divider()
             item(.addText)
             item(.addBlur)
+            item(.addZoom)
+            item(.draw)
             Divider()
             item(.zoomIn)
             item(.zoomOut)

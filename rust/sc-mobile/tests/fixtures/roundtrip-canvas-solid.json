@@ -10,6 +10,11 @@
     "kind": "solid"
   },
   "fit": "cover",
+  "frame": {
+    "padding_1080": 80.0,
+    "radius_1080": 24.0,
+    "shadow": 0.5
+  },
   "ratio": {
     "den": 16,
     "num": 9

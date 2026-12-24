@@ -38,6 +38,16 @@ import Testing
          "rect_norm":{"x":0.35,"y":0.4,"w":0.3,"h":0.2},"style":"black"}
         """
 
+    static let zoom = """
+        {"id":"z1","start_rec_ns":1000000000,"end_rec_ns":4000000001,"scale":1.8,
+         "focus_norm":{"x":0.25,"y":0.75},"auto":true}
+        """
+
+    static let annotation = """
+        {"id":"a1","start_rec_ns":1000000000,"end_rec_ns":4000000001,"kind":"arrow",
+         "from_norm":{"x":0.1,"y":0.2},"to_norm":{"x":0.6,"y":0.5},"color":[1,0.25,0.2,1],"width_1080":8}
+        """
+
     static let stops = """
         [{"at":0,"color":[0.1,0.2,0.3,1]},{"at":0.6,"color":[0.9,0.8,0.7,0.5]}]
         """
@@ -94,6 +104,14 @@ import Testing
 
     @Test func redaction() throws {
         try Self.check(Redaction.self, Self.redaction)
+    }
+
+    @Test func zoomsAndDrawings() throws {
+        try Self.check(Zoom.self, Self.zoom)
+        try Self.check(Annotation.self, Self.annotation)
+        let later = Self.annotation.replacingOccurrences(of: "arrow", with: "spiral")
+        try Self.check(Annotation.self, later)
+        #expect(try EngineJSON.decode(Annotation.self, from: later).kind == .other("spiral"))
     }
 
     @Test(arguments: backgrounds)
@@ -168,6 +186,9 @@ import Testing
         #expect(throws: DecodingError.self) { try EngineJSON.decode(TextItem.self, from: json, strict: true) }
 
         let others: [(any Codable.Type, String)] = [
+            (Zoom.self, String(Self.zoom.dropLast()) + #","z":1}"#),
+            (Annotation.self, String(Self.annotation.dropLast()) + #","z":1}"#),
+            (FrameStyle.self, #"{"padding_1080":1,"radius_1080":2,"shadow":0.5,"z":1}"#),
             (
                 Redaction.self,
                 #"{"id":"r","start_rec_ns":0,"end_rec_ns":1,"rect_norm":{"x":0,"y":0,"w":1,"h":1},"style":"pixelate","z":1}"#

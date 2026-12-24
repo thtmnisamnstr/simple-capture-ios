@@ -25,6 +25,7 @@ struct FramePanel: View {
                 shape(canvas)
                 section(doc)
                 background(canvas)
+                around(canvas)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -146,6 +147,27 @@ struct FramePanel: View {
                 .foregroundStyle(.red)
                 .accessibilityIdentifier("frame-image-error")
         }
+    }
+
+    @ViewBuilder private func around(_ canvas: ProjectCanvas) -> some View {
+        PanelHeading("Around the Picture")
+        frameSlider(canvas, "Space around", \.padding_1080, max: FrameEdits.maxPadding, id: "frame-space")
+        frameSlider(canvas, "Round corners", \.radius_1080, max: FrameEdits.maxRadius, id: "frame-corners")
+        frameSlider(canvas, "Shadow", \.shadow, max: 1, id: "frame-shadow")
+    }
+
+    private func frameSlider(
+        _ canvas: ProjectCanvas, _ title: String, _ key: WritableKeyPath<FrameStyle, Double> & Sendable,
+        max: Double, id: String
+    ) -> some View {
+        EditSlider(
+            title: title, value: (canvas.frame?[keyPath: key] ?? 0) / max, range: 0...1, step: 0.01,
+            format: CameraPanel.percent, id: id,
+            onChange: { v in
+                stream.push(coalesce: id) { [model] in
+                    model.doc.map { FrameEdits.setFrame($0.output.canvas, key, v * max) }
+                }
+            }, onEnd: stream.end)
     }
 
     private func swatches(_ items: [(String, Background, Bool)], prefix: String) -> some View {

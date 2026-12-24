@@ -258,3 +258,88 @@ fn captions_survive_save_and_reopen() {
     );
     assert_eq!(p.output.extra["captions"]["locale"], "en-US");
 }
+
+fn id_of(dir: &std::path::Path) -> String {
+    sc_core::project::ProjectV1::load(dir).expect("load").id
+}
+
+fn app(rig: &Rig, action: &str, args: Value) -> Value {
+    let reply = rig
+        .engine
+        .app(action.into(), args.to_string())
+        .expect(action);
+    serde_json::from_str(&reply).expect("json")
+}
+
+#[test]
+fn a_new_recording_is_captioned_once_also_after_a_rename() {
+    let rig = Rig::new("cap-new");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let id = json!({ "project_id": id_of(&dir) });
+    let audio = app(&rig, "new_captions_audio", id.clone());
+    assert_eq!(audio["track"], "mic");
+    assert!(std::path::Path::new(audio["path"].as_str().expect("path")).is_file());
+
+    let name = dir.file_name().expect("name").to_string_lossy();
+    let moved = app(
+        &rig,
+        "library_rename",
+        json!({ "name": name, "title": "Renamed meanwhile" }),
+    );
+    let now = PathBuf::from(moved["dir"].as_str().expect("dir"));
+    assert_ne!(now, dir);
+
+    let args =
+        json!({ "project_id": id["project_id"], "track": "mic", "transcript": transcript() });
+    let made = app(&rig, "new_captions_apply", args.clone());
+    assert_eq!(made["waiting"], false);
+    assert_eq!(made["count"], 2);
+    assert_eq!(made["dir"], json!(now));
+    let p = sc_core::project::ProjectV1::load(&now).expect("load");
+    assert_eq!(p.output.extra["captions"]["locale"], "en-US");
+    assert!(!sc_core::captions::wav_path(&now, sc_core::project::TrackKind::Mic).exists());
+
+    assert_eq!(app(&rig, "new_captions_audio", id), Value::Null);
+    assert_eq!(app(&rig, "new_captions_apply", args)["count"], 0);
+}
+
+#[test]
+fn captions_for_the_open_recording_are_one_undo_step() {
+    let rig = Rig::new("cap-new-open");
+    let (s, dir) = open(&rig, &Spec::default());
+    let before = doc_of(&state(&s));
+    let args = json!({ "project_id": id_of(&dir), "track": "mic", "transcript": transcript() });
+    rig.events.clear();
+    assert_eq!(app(&rig, "new_captions_apply", args.clone())["count"], 2);
+    assert_eq!(
+        rig.events.named("editor-doc").len(),
+        1,
+        "the editor shows them"
+    );
+    assert_eq!(captions(&doc_of(&state(&s))).len(), 2);
+    call(&s, "undo", json!({})).expect("undo");
+    assert_eq!(doc_of(&state(&s)), before);
+}
+
+#[test]
+fn a_deleted_or_silent_recording_needs_no_captions() {
+    let rig = Rig::new("cap-new-gone");
+    let gone = json!({ "project_id": "nobody" });
+    assert_eq!(app(&rig, "new_captions_audio", gone), Value::Null);
+    let args = json!({ "project_id": "nobody", "track": "mic", "transcript": transcript() });
+    assert_eq!(app(&rig, "new_captions_apply", args)["count"], 0);
+}
+
+#[test]
+fn a_recording_in_use_makes_its_captions_wait() {
+    let rig = Rig::new("cap-new-wait");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let held = sc_core::folder::ProjectLock::acquire(&dir).expect("lock");
+    let args = json!({ "project_id": id_of(&dir), "track": "mic", "transcript": transcript() });
+    assert_eq!(
+        app(&rig, "new_captions_apply", args.clone())["waiting"],
+        true
+    );
+    drop(held);
+    assert_eq!(app(&rig, "new_captions_apply", args)["count"], 2);
+}

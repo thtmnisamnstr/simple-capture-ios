@@ -69,6 +69,25 @@ private func scene(
         #expect(g.lanes.map(\.title) == ["Text", "Blur", "Screen", "Camera", "Microphone", "Device sound"])
     }
 
+    @Test func zoomsAndDrawingsHaveLanesOfTheirOwn() {
+        var m = model(clipSeconds: [4, 2])
+        m.zooms = TimelineSpanItem.recordingItems(
+            id: "z", startRecNs: 0, endRecNs: NS, label: "Zoom 1.8×", style: .zoom, clips: m.clips)
+        m.drawings = TimelineSpanItem.recordingItems(
+            id: "d", startRecNs: 0, endRecNs: NS, label: "Arrow", style: .draw, clips: m.clips)
+        let tall = TimelineGeometry(model: m, metrics: TimelineMetrics(style: .tall))
+        #expect(tall.lanes.prefix(4).map(\.kind) == [.text, .draw, .zoom, .video])
+        m.selection = [.draw("d")]
+        let compact = TimelineGeometry(model: m, metrics: TimelineMetrics(style: .compact))
+        #expect(compact.lanes.prefix(2).map(\.kind) == [.draw, .video])
+        let scene = TimelineScene(
+            model: m, geometry: compact,
+            viewport: TimelineViewport(pxPerSec: 50, scrollX: 0, trackX: 0, trackWidth: 400))
+        let placed = scene.placedItems().first { $0.ref == .draw("d") }
+        #expect(placed?.selected == true)
+        #expect(placed.map { TimelineAccessibility.label(for: $0, model: m) } == "Arrow, 0:00 to 0:01")
+    }
+
     @Test func dynamicTypeGrowsTextLanes() {
         var m = model(clipSeconds: [4])
         m.text = [

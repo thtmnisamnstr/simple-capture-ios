@@ -21,6 +21,8 @@ private let NS: Int64 = 1_000_000_000
         if !overlay { d.camera_layout.overlays = [] }
         d.text = []
         d.redactions = []
+        d.zooms = []
+        d.annotations = []
         return d
     }
 

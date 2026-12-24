@@ -3151,3 +3151,67 @@ replaces or fills in.
 - **Alternatives:** a folder outside the project (would have to follow renames and deletions).
 - **Consequences:** a kept recording uses space until it is handled, and is part of the project's folder
   when that is shared as a file, but not when it is copied to a device.
+
+## ADR-095: Zooms, and the picture set into its background
+
+- **Status:** Accepted (2026-12-23), asked for by the owner. The phone's side of desktop ADR-099.
+- **Context:** The Mac can zoom in on part of the screen and set the picture into the background. A project
+  is edited on either device, so both need the same tools.
+- **Evidence:** `ZoomEditsTests`, `TimelineLayoutTests`, `FrameEditsTests`, `MirrorFixtureTests` (fixtures
+  written by the Rust types), `rust/sc-mobile/tests/session.rs`, `EditorM5Tests.testZoomInPanAndUndo`.
+- **Decision:**
+  - A Zoom tool and lane between Draw and Blur, with the Mac's sizes (1.1 to 4 times, 1.8 at first) and
+    lengths. A new zoom goes to the next zoom or the end of its clip; where one is already, the editor
+    says so.
+  - With a zoom selected, dragging the picture moves it under the finger and a pinch changes the size.
+    "Across" and "Down" sliders and VoiceOver actions do the same.
+  - "Zoom to Clicks" shows only for recordings that kept their clicks (`has_clicks`), which come from a
+    computer. A zoom somebody changes is no longer `auto`, so doing it again leaves it alone.
+  - Space, corners and shadow are in the Frame panel. All three at zero store nothing, as on the Mac.
+  - The picture of a zoomed frame reaches past the preview; what takes touches on it is cut to the
+    canvas, so the rest of the editor stays usable.
+- **Alternatives:** a rectangle to drag over the whole picture (needs the picture unzoomed while editing;
+  the Mac pans as well).
+- **Consequences:** no automatic zooms for recordings made on the phone: iOS tells apps nothing about
+  touches in other apps.
+
+## ADR-096: Arrows, boxes and highlights
+
+- **Status:** Accepted (2026-12-23), asked for by the owner. The phone's side of desktop ADR-100.
+- **Context:** Pointing something out needed text or a camera.
+- **Evidence:** `DrawEditsTests`, `DrawingSessionTests`, `MirrorRoundTripTests` (a kind from a later version
+  is kept), `EditorM5Tests.testDrawAnArrowRecolorMoveAndUndo`.
+- **Decision:**
+  - A Draw tool and lane under Text. Choosing a shape and dragging on the preview draws it, for three
+    seconds from the playhead or to the end of the clip; a tap draws nothing. The Mac's colors, widths and
+    first styles; the last style of each shape is kept while the editor is open.
+  - Selected, it moves with a drag, an arrow has a handle at each end and a box one at each corner, 44
+    points large. VoiceOver can add one in the middle, move it and move its end.
+  - A shape kind this version does not know is listed as "Drawing", can be moved in time and deleted, and is
+    written back unchanged.
+- **Alternatives:** PencilKit drawings (not something the Mac's renderer or an older version could show).
+- **Consequences:** none for projects without drawings.
+
+## ADR-097: New recordings can be captioned by themselves
+
+- **Status:** Accepted (2026-12-23), asked for by the owner. The phone's side of desktop ADR-098. Extends
+  ADR-091 (New Recordings).
+- **Context:** Captions took a visit to the Captions panel for every recording.
+- **Evidence:** `AutoCaptionsTests`, `rust/sc-mobile/tests/captions.rs`.
+- **Decision:**
+  - "Caption new recordings" names a language, off at first, in Settings and in the Captions panel.
+    Choosing a language that is not on the device downloads it from Apple then, and only then. Without its
+    model a recording stays without captions and the app says why.
+  - Screen, camera and Screen + Camera recordings are captioned, the last once the camera is added or
+    refused, because its microphone may be the only sound. Nothing starts while the device records or
+    exports.
+  - iOS stops an app that is not in front, so recordings wait in a queue that outlives the app. One that
+    fails, or was running when the app ended, is tried once more and no further.
+  - A recording open in the editor gets its captions as one undo step. One that was captioned before,
+    or had them removed, is left alone.
+  - Reading the sound runs beside the engine actor (`new_captions_audio` changes no engine state), so the
+    editor stays usable. Putting the captions in goes through the actor like every edit.
+  - A recording that also goes to another device waits for its captions, so they are in the copy.
+- **Alternatives:** iOS's background tasks (time not promised, and speech recognition there is not
+  documented).
+- **Consequences:** captions of a recording made in another app start when simple-capture is opened.

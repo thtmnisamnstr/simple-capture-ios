@@ -194,6 +194,7 @@ final class EditorModel {
         state = st
         doc = st.doc
         markers = st.markers ?? []
+        hasClicks = st.has_clicks ?? false
         revision = st.revision
         canUndo = st.can_undo
         canRedo = st.can_redo
@@ -299,6 +300,9 @@ final class EditorModel {
 
     /// Recording markers on the timeline, oldest first (desktop ADR-085).
     private(set) var markers: [TimelineMarkerItem] = []
+
+    /// The recording kept its clicks (only those from a Mac or a PC do).
+    private(set) var hasClicks = false
 
     /// `;` and `'` (desktop `jumpMarker`): the previous or next marker from the playhead, more than
     /// half a frame away.
@@ -433,6 +437,9 @@ final class EditorModel {
     func seal() async {
         await update("seal") { EngineArgs.none }
     }
+
+    /// Zooms that follow the recording's clicks, in place of the ones made before.
+    func zoomToClicks() async { await update("zoom_to_clicks") { EngineArgs.none } }
 
     func undo() async { await update("undo") { EngineArgs.none } }
 
@@ -642,11 +649,9 @@ final class EditorModel {
         }
         a.retime = { [weak self] ref, s, e in
             guard let self, let doc else { return }
-            let op =
-                ref.kind == .text
-                ? EditorEdits.retimeText(doc: doc, id: ref.id, startNs: s, endNs: e)
-                : EditorEdits.retimeBlur(doc: doc, id: ref.id, startNs: s, endNs: e)
-            if let op { Task { await self.send(op) } }
+            if let op = EditorEdits.retime(doc: doc, ref: ref, startNs: s, endNs: e) {
+                Task { await self.send(op) }
+            }
         }
         a.zoomChanged = { [weak self] px in self?.pxPerSec = px }
         return a

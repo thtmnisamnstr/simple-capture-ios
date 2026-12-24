@@ -67,8 +67,12 @@ local network. No account, and the app never connects to the internet.
 - Text with the desktop's styles and presets: fonts, outlines, shadows, glow, boxes, gradients
   and in, out and loop animations, moved, resized and rotated on the preview.
 - Blur and black boxes drawn on the preview with their own timing.
+- Zooms: show part of the screen larger for a while, moved and sized on the preview. Zoom to Clicks makes
+  them from the clicks of a recording copied from a computer.
+- Arrows, boxes and highlights drawn on the preview, in seven colors or your own.
+- Space around the picture, round corners and a shadow, over the frame's background.
 - Remove Silences: a suggested level, the list of quiet parts, and one-step removal.
-- Captions from on-device speech recognition, edited like text.
+- Captions from on-device speech recognition, edited like text. New recordings can get them by themselves.
 - More camera takes recorded in the editor, each cut and placed on the camera lane with its own
   thumbnails and waveform; Restart or Discard during a take.
 - On iPad, a USB camera for camera takes and Add Yourself.

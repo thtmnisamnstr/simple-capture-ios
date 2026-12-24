@@ -329,6 +329,10 @@ fn decode_fixtures_for_every_event_and_action() {
         EditOp::UpsertRedaction {
             item: full::redaction(),
         },
+        EditOp::UpsertZoom { item: full::zoom() },
+        EditOp::UpsertAnnotation {
+            item: full::annotation(),
+        },
         EditOp::SetCameraKey {
             overlay_id: "cam0".into(),
             key,
@@ -683,6 +687,15 @@ fn round_trip_fixtures_with_every_field_set() {
     round_trip("text-item", &full::text_item(full::linear_fill()));
     round_trip("text-item-solid-fill", &full::text_item(full::solid_fill()));
     round_trip("redaction", &full::redaction());
+    round_trip("zoom", &full::zoom());
+    round_trip("annotation", &full::annotation());
+    round_trip(
+        "annotation-later-kind",
+        &sc_core::project::Annotation {
+            kind: sc_core::project::AnnotationKind::Other("spiral".into()),
+            ..full::annotation()
+        },
+    );
     for (name, bg) in full::backgrounds() {
         round_trip(&format!("canvas-{name}"), &full::canvas(bg));
     }
@@ -847,6 +860,25 @@ fn edit_op_examples() {
             "delete_redactions",
             EditOp::DeleteRedactions {
                 ids: vec!["blur-1".into()],
+            },
+        ),
+        ("upsert_zoom", EditOp::UpsertZoom { item: full::zoom() }),
+        (
+            "delete_zooms",
+            EditOp::DeleteZooms {
+                ids: vec!["zoom-1".into()],
+            },
+        ),
+        (
+            "upsert_annotation",
+            EditOp::UpsertAnnotation {
+                item: full::annotation(),
+            },
+        ),
+        (
+            "delete_annotations",
+            EditOp::DeleteAnnotations {
+                ids: vec!["draw-1".into()],
             },
         ),
         ("set_linked", EditOp::SetLinked { linked: false }),

@@ -12,20 +12,27 @@ struct KeptTakeBar: View {
                 .font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("kept-take")
-            HStack(spacing: 12) {
-                Button(model.addingKept ? "Adding…" : "Add to Video") { Task { await model.addKept() } }
-                    .buttonStyle(.borderedProminent).tint(.accentFill)
-                    .accessibilityIdentifier("kept-take-add")
-                Button("Delete…", role: .destructive) { asking = true }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("kept-take-delete")
-                    .confirmationDialog(
-                        "Delete this recording?", isPresented: $asking, titleVisibility: .visible
-                    ) {
-                        Button("Delete Recording", role: .destructive) { model.deleteKept() }
-                    }
+            AdaptiveStack(spacing: 12) {
+                Button {
+                    Task { await model.addKept() }
+                } label: {
+                    Text(model.addingKept ? "Adding…" : "Add to Video").frame(minHeight: 30)
+                }
+                .buttonStyle(.borderedProminent).tint(.accentFill)
+                .accessibilityIdentifier("kept-take-add")
+                Button(role: .destructive) {
+                    asking = true
+                } label: {
+                    Text("Delete…").frame(minHeight: 30)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("kept-take-delete")
+                .confirmationDialog(
+                    "Delete this recording?", isPresented: $asking, titleVisibility: .visible
+                ) {
+                    Button("Delete Recording", role: .destructive) { model.deleteKept() }
+                }
             }
-            .controlSize(.small)
             .disabled(model.addingKept)
         }
         .padding(.horizontal, 12)

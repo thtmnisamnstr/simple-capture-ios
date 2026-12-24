@@ -35,6 +35,10 @@ import Testing
         #"{"op":"delete_text","ids":["t1"]}"#,
         #"{"op":"upsert_redaction","item":\#(MirrorRoundTripTests.redaction)}"#,
         #"{"op":"delete_redactions","ids":["r1","r2"]}"#,
+        #"{"op":"upsert_zoom","item":\#(MirrorRoundTripTests.zoom)}"#,
+        #"{"op":"delete_zooms","ids":["z1"]}"#,
+        #"{"op":"upsert_annotation","item":\#(MirrorRoundTripTests.annotation)}"#,
+        #"{"op":"delete_annotations","ids":["a1"]}"#,
         #"{"op":"set_linked","linked":false}"#,
         #"{"op":"slide_clip","id":"c2","by_tl_ns":-250000000}"#,
         #"{"op":"set_segment_framing","segment_id":"s0","framing":\#(MirrorRoundTripTests.segmentFraming)}"#,
@@ -49,7 +53,7 @@ import Testing
 
     @Test func everyVariantIsCovered() throws {
         let tags = Set(try Self.all.map { try EngineJSON.decode(EditOp.self, from: $0).op })
-        #expect(tags.count == 22)
+        #expect(tags.count == 26)
     }
 
     @Test func encodesTheRustShape() throws {

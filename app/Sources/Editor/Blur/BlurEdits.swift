@@ -68,21 +68,17 @@ nonisolated enum BlurEdits {
 
     /// The boxes showing at recording time `rec`.
     static func shown(_ boxes: [Redaction], at rec: Int64) -> [Redaction] {
-        boxes.filter { $0.start_rec_ns <= rec && rec < $0.end_rec_ns }
+        RecordingSpans.shown(boxes, at: rec)
     }
 
     /// The selected box, if the selection is one box.
     static func selected(_ selection: Set<TimelineItemRef>, in doc: Doc?) -> Redaction? {
-        let ids = selection.filter { $0.kind == .blur }.map(\.id)
-        guard ids.count == 1, let id = ids.first else { return nil }
-        return doc?.redactions.first { $0.id == id }
+        RecordingSpans.selected(selection, .blur, in: doc?.redactions ?? [])
     }
 
     /// Where a box first shows on the timeline.
     static func firstSpan(_ box: Redaction, doc: Doc) -> (Int64, Int64)? {
-        TimelineMath.onTimeline(
-            EditorTimelineMapping.clips(doc.edl), startRecNs: box.start_rec_ns, endRecNs: box.end_rec_ns
-        ).first
+        RecordingSpans.first(box, doc: doc)
     }
 
     /// The recording time the preview shows at timeline time `tl` (desktop `recNs`).

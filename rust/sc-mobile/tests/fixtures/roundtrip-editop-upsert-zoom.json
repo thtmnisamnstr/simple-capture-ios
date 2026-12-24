@@ -1,0 +1,13 @@
+{
+  "item": {
+    "end_rec_ns": 1400000000,
+    "focus_norm": {
+      "x": 0.25,
+      "y": 0.75
+    },
+    "id": "zoom-1",
+    "scale": 1.8,
+    "start_rec_ns": 200000000
+  },
+  "op": "upsert_zoom"
+}

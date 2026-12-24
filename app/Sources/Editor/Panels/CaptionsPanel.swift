@@ -8,10 +8,12 @@ struct CaptionsPanel: View {
     let model: EditorModel
     @State private var captions: CaptionsModel?
 
+    private var making: Bool { model.app.autoCaptions?.makingDir == model.projectDir }
+
     var body: some View {
         Group {
             if let captions {
-                CaptionsPanelContent(captions: captions)
+                CaptionsPanelContent(captions: captions, auto: model.app.autoCaptions, making: making)
             } else {
                 ProgressView("Checking captions…")
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -32,6 +34,9 @@ struct CaptionsPanel: View {
 
 struct CaptionsPanelContent: View {
     let captions: CaptionsModel
+    var auto: AutoCaptions?
+    /// This recording is getting its captions by itself.
+    var making = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -75,6 +80,12 @@ struct CaptionsPanelContent: View {
             }
 
             summary
+
+            if let auto, auto.supported {
+                PanelHeading("New Recordings")
+                AutoCaptionsRows(auto: auto)
+                    .pickerStyle(.menu)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: captions.lastResult) { _, result in
@@ -157,7 +168,7 @@ struct CaptionsPanelContent: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent).tint(.accentFill)
-            .disabled(!captions.canGenerate)
+            .disabled(!captions.canGenerate || making)
             .accessibilityHint(captions.count > 0 ? "Replaces the current captions" : "")
             .accessibilityIdentifier("captions-generate")
             if captions.count > 0 {

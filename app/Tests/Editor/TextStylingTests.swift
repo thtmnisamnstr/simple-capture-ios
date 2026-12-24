@@ -338,7 +338,8 @@ private let NS: Int64 = 1_000_000_000
 /// The preview's drag maths (desktop `boxOf`, `inBox`, `onTextMove`).
 @MainActor @Suite struct PreviewGeometryTests {
     @Test func frameRectanglesBecomePoints() throws {
-        let frame = try EditorFixtures.decode(EditorFrame.self, "event-editor-frame.json")
+        var frame = try EditorFixtures.decode(EditorFrame.self, "event-editor-frame.json")
+        frame.screen = frame.rect  // the fixture's picture is zoomed (ZoomAndDrawTests)
         let geo = PreviewGeometry(frame: frame, scale: 2)
         #expect(geo.canvas == CGRect(x: 0, y: 0, width: 320, height: 180))
         #expect(geo.screen == CGRect(x: 0, y: 0, width: 320, height: 180))

@@ -52,6 +52,8 @@ pub struct Session {
     pub opened_at: Instant,
     pub first_frame_ms: Option<u64>,
     pub retitled: bool,
+    /// `project` has something the file on disk does not: a take or a title.
+    pub unsaved: bool,
     pub loudness: Option<Arc<Loudness>>,
 }
 
@@ -70,7 +72,7 @@ impl Session {
 /// The last save of a session that has left the editor.
 fn save_closed(s: &Session) {
     let _one_at_a_time = lock(&SAVING);
-    if s.history.revision() == s.saved_rev {
+    if s.history.revision() == s.saved_rev && !s.unsaved {
         return;
     }
     let mut p = (*s.project).clone();
@@ -220,6 +222,7 @@ impl Engine {
                 &arg::<EditOp>(args, "op")?,
                 opt::<String>(args, "coalesce")?.as_deref(),
             ),
+            "zoom_to_clicks" => self.editor_zoom_to_clicks(),
             "undo" => self.editor_history(|h| h.undo()),
             "redo" => self.editor_history(|h| h.redo()),
             "seal" => self.editor_history(|h| {
@@ -319,6 +322,7 @@ impl Engine {
             opened_at: Instant::now(),
             first_frame_ms: None,
             retitled,
+            unsaved: false,
             loudness: None,
         });
         drop(g);
@@ -348,6 +352,7 @@ impl Engine {
                 })).collect::<Vec<_>>(),
                 "doc": s.history.doc(),
                 "markers": timeline_markers(&s.project, s.history.doc()),
+                "has_clicks": sc_core::pointer::has_log(&s.project, &s.dir),
                 "revision": s.history.revision(),
                 "can_undo": s.history.can_undo(),
                 "can_redo": s.history.can_redo(),
@@ -380,6 +385,20 @@ impl Engine {
         self.emit("editor-doc", v.clone());
         self.editor.poke();
         v
+    }
+
+    /// Same as the Mac's `editor_zoom_to_clicks`; only recordings copied from a computer have clicks.
+    fn editor_zoom_to_clicks(&self) -> Reply {
+        let (items, had) = self.with_session(|s| {
+            Ok((
+                sc_core::zoom::from_clicks(&s.project, &s.dir),
+                s.history.doc().zooms.iter().any(|z| z.auto),
+            ))
+        })?;
+        if items.is_empty() && !had {
+            return Err("No clicks were recorded to zoom to.".into());
+        }
+        self.editor_edit(&EditOp::SetAutoZooms { items }, None)
     }
 
     fn editor_edit(&self, op: &EditOp, coalesce: Option<&str>) -> Reply {
@@ -523,16 +542,16 @@ impl Engine {
     /// time so an older revision never lands after a newer one.
     fn editor_save(&self, force: bool) {
         let _one_at_a_time = lock(&SAVING);
-        let (dir, rev, p) = {
+        let (dir, rev, base, p) = {
             let guard = lock(&self.editor.session);
             let Some(s) = guard.as_ref() else { return };
             let rev = s.history.revision();
-            if !force && rev == s.saved_rev {
+            if !force && rev == s.saved_rev && !s.unsaved {
                 return;
             }
             let mut p = (*s.project).clone();
             s.history.doc().apply_to(&mut p);
-            (s.dir.clone(), rev, p)
+            (s.dir.clone(), rev, s.project.clone(), p)
         };
         if let Err(e) = p.save(&dir) {
             tracing::warn!(dir = %dir.display(), "autosave: {e}");
@@ -541,6 +560,12 @@ impl Engine {
         let mut guard = lock(&self.editor.session);
         if let Some(s) = guard.as_mut().filter(|s| s.dir == dir) {
             s.saved_rev = rev;
+            // A take or title that arrived during the write is in `s.project`, not in `p`.
+            s.unsaved = !Arc::ptr_eq(&s.project, &base);
+            if s.unsaved {
+                s.changed_at = Some(Instant::now());
+                return;
+            }
             s.project = Arc::new(p);
             if s.history.revision() == rev {
                 s.changed_at = None;
@@ -607,6 +632,7 @@ impl Engine {
                 sc_core::takes::import_take(&mut p, &dir, &take).map_err(|e| e.to_string())?;
             let project = Arc::new(p);
             s.project = project.clone();
+            s.unsaved = true;
             s.limits.takes = Limits::of(&project, s.limits.rec_len_ns).takes;
             s.history.seal();
             let applied = s.history.apply(
@@ -741,6 +767,7 @@ impl Engine {
             let mut p = (*s.project).clone();
             p.title = title.to_string();
             s.project = Arc::new(p);
+            s.unsaved = true;
             s.retitled = true;
             Ok(())
         })?;

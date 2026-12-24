@@ -86,12 +86,42 @@ nonisolated enum EditorEdits {
     /// A blur box's appearance moved or trimmed (desktop `onblurmove`): the new span is measured
     /// in recording time in the clip under its start.
     static func retimeBlur(doc: Doc, id: String, startNs: Int64, endNs: Int64) -> EditOp? {
-        guard var box = doc.redactions.first(where: { $0.id == id }),
+        retimed(doc.redactions, doc: doc, id: id, startNs, endNs).map { .upsertRedaction(item: $0) }
+    }
+
+    /// An item of any lane but the clips' moved or trimmed.
+    static func retime(doc: Doc, ref: TimelineItemRef, startNs: Int64, endNs: Int64) -> EditOp? {
+        switch ref.kind {
+        case .text: retimeText(doc: doc, id: ref.id, startNs: startNs, endNs: endNs)
+        case .blur: retimeBlur(doc: doc, id: ref.id, startNs: startNs, endNs: endNs)
+        case .zoom:
+            retimed(doc.zooms, doc: doc, id: ref.id, startNs, endNs).map(ZoomEdits.upsert)
+        case .draw:
+            retimed(doc.annotations, doc: doc, id: ref.id, startNs, endNs).map { .upsertAnnotation(item: $0) }
+        case .clip, .cameraClip: nil
+        }
+    }
+
+    private static func retimed<T: RecordingSpan>(
+        _ items: [T], doc: Doc, id: String, _ startNs: Int64, _ endNs: Int64
+    ) -> T? {
+        guard var item = items.first(where: { $0.id == id }),
             let span = TimelineMath.recSpan(EditorTimelineMapping.clips(doc.edl), startNs, endNs)
         else { return nil }
-        box.start_rec_ns = span.0
-        box.end_rec_ns = span.1
-        return .upsertRedaction(item: box)
+        item.start_rec_ns = span.0
+        item.end_rec_ns = span.1
+        return item
+    }
+
+    /// Deletes one text item, blur box, zoom or drawing.
+    static func delete(_ ref: TimelineItemRef) -> EditOp? {
+        switch ref.kind {
+        case .text: .deleteText(ids: [ref.id])
+        case .blur: .deleteRedactions(ids: [ref.id])
+        case .zoom: .deleteZooms(ids: [ref.id])
+        case .draw: .deleteAnnotations(ids: [ref.id])
+        case .clip, .cameraClip: nil
+        }
     }
 
     /// Mark In (desktop key I): the range starts at the playhead and keeps its end, or runs to
@@ -121,11 +151,15 @@ nonisolated enum EditorEdits {
         let clips = Set(doc.edl.clips.map(\.id) + (doc.camera_edl?.clips.map(\.id) ?? []))
         let text = Set(doc.text.map(\.id))
         let boxes = Set(doc.redactions.map(\.id))
+        let zooms = Set(doc.zooms.map(\.id))
+        let drawings = Set(doc.annotations.map(\.id))
         return selection.filter {
             switch $0.kind {
             case .clip, .cameraClip: clips.contains($0.id)
             case .text: text.contains($0.id)
             case .blur: boxes.contains($0.id)
+            case .zoom: zooms.contains($0.id)
+            case .draw: drawings.contains($0.id)
             }
         }
     }

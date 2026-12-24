@@ -14,6 +14,8 @@ nonisolated struct Doc: Hashable, Sendable {
     var camera_edl: Edl? = nil
     var text: [TextItem]
     var redactions: [Redaction] = []
+    var zooms: [Zoom] = []
+    var annotations: [Annotation] = []
     var camera_layout: CameraLayout
     var audio_mix: [String: AudioMixEntry]
     var output: Output
@@ -27,7 +29,7 @@ nonisolated struct Doc: Hashable, Sendable {
 
 nonisolated extension Doc: Codable {
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case edl, camera_edl, text, redactions, camera_layout, audio_mix, output
+        case edl, camera_edl, text, redactions, zooms, annotations, camera_layout, audio_mix, output
     }
 
     init(from decoder: any Decoder) throws {
@@ -36,6 +38,8 @@ nonisolated extension Doc: Codable {
         camera_edl = try c.decodeIfPresent(Edl.self, forKey: .camera_edl)
         text = try c.decode([TextItem].self, forKey: .text)
         redactions = try c.decodeIfPresent([Redaction].self, forKey: .redactions) ?? []
+        zooms = try c.decodeIfPresent([Zoom].self, forKey: .zooms) ?? []
+        annotations = try c.decodeIfPresent([Annotation].self, forKey: .annotations) ?? []
         camera_layout = try c.decode(CameraLayout.self, forKey: .camera_layout)
         audio_mix = try c.decode([String: AudioMixEntry].self, forKey: .audio_mix)
         output = try c.decode(Output.self, forKey: .output)
@@ -47,6 +51,8 @@ nonisolated extension Doc: Codable {
         try c.encode(camera_edl, forKey: .camera_edl)
         try c.encode(text, forKey: .text)
         try c.encode(redactions, forKey: .redactions)
+        try c.encode(zooms, forKey: .zooms)
+        try c.encode(annotations, forKey: .annotations)
         try c.encode(camera_layout, forKey: .camera_layout)
         try c.encode(audio_mix, forKey: .audio_mix)
         try c.encode(output, forKey: .output)
@@ -119,6 +125,10 @@ nonisolated enum EditOp: Hashable, Sendable {
     case deleteText(ids: [String])
     case upsertRedaction(item: Redaction)
     case deleteRedactions(ids: [String])
+    case upsertZoom(item: Zoom)
+    case deleteZooms(ids: [String])
+    case upsertAnnotation(item: Annotation)
+    case deleteAnnotations(ids: [String])
     /// Linking drops the camera's own clips; unlinking gives the camera a copy to edit alone.
     case setLinked(linked: Bool)
     /// Moves an unlinked clip along its track, as far as its neighbours allow.
@@ -151,6 +161,10 @@ nonisolated enum EditOp: Hashable, Sendable {
         case .deleteText: "delete_text"
         case .upsertRedaction: "upsert_redaction"
         case .deleteRedactions: "delete_redactions"
+        case .upsertZoom: "upsert_zoom"
+        case .deleteZooms: "delete_zooms"
+        case .upsertAnnotation: "upsert_annotation"
+        case .deleteAnnotations: "delete_annotations"
         case .setLinked: "set_linked"
         case .slideClip: "slide_clip"
         case .addCameraTake: "add_camera_take"
@@ -193,6 +207,10 @@ nonisolated extension EditOp: Codable {
         case "delete_text": self = .deleteText(ids: try v(.ids))
         case "upsert_redaction": self = .upsertRedaction(item: try v(.item))
         case "delete_redactions": self = .deleteRedactions(ids: try v(.ids))
+        case "upsert_zoom": self = .upsertZoom(item: try v(.item))
+        case "delete_zooms": self = .deleteZooms(ids: try v(.ids))
+        case "upsert_annotation": self = .upsertAnnotation(item: try v(.item))
+        case "delete_annotations": self = .deleteAnnotations(ids: try v(.ids))
         case "set_linked": self = .setLinked(linked: try v(.linked))
         case "slide_clip": self = .slideClip(id: try v(.id), by_tl_ns: try v(.by_tl_ns))
         case "add_camera_take":
@@ -226,7 +244,8 @@ nonisolated extension EditOp: Codable {
             try c.encode(b, forKey: .b_tl_ns)
         case .deleteRanges(let ranges):
             try c.encode(ranges, forKey: .ranges)
-        case .deleteClips(let ids), .duplicate(let ids), .deleteText(let ids), .deleteRedactions(let ids):
+        case .deleteClips(let ids), .duplicate(let ids), .deleteText(let ids), .deleteRedactions(let ids),
+            .deleteZooms(let ids), .deleteAnnotations(let ids):
             try c.encode(ids, forKey: .ids)
         case .paste(let at, let clipboard):
             try c.encode(at, forKey: .at_tl_ns)
@@ -255,6 +274,10 @@ nonisolated extension EditOp: Codable {
         case .upsertText(let item):
             try c.encode(item, forKey: .item)
         case .upsertRedaction(let item):
+            try c.encode(item, forKey: .item)
+        case .upsertZoom(let item):
+            try c.encode(item, forKey: .item)
+        case .upsertAnnotation(let item):
             try c.encode(item, forKey: .item)
         case .setLinked(let linked):
             try c.encode(linked, forKey: .linked)
@@ -311,6 +334,8 @@ nonisolated struct EditorState: Codable, Hashable, Sendable {
     var doc: Doc
     /// The recording's markers on the edited timeline (desktop ADR-085).
     var markers: [TimelineMarkerItem]? = nil
+    /// The recording kept its clicks, so zooms can follow them (desktop ADR-099).
+    var has_clicks: Bool? = nil
     var revision: Int64
     var can_undo: Bool
     var can_redo: Bool

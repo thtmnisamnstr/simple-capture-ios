@@ -226,6 +226,29 @@ same panels in the inspector column).
 | B7 | Delete Box (bar or panel) | The box is gone; Undo brings it back |
 | B8 | Export | The video hides the area for exactly that stretch |
 
+### Zooms and the frame (ADR-095)
+
+| # | Step | Expected |
+|---|---|---|
+| ZF1 | Pause on small text; Zoom tool → Add Zoom; play | The picture moves in over about 0.7 s, stays, and moves out; a "Zoom 1.8×" item is on the Zoom lane |
+| ZF2 | With the zoom selected, drag the picture, then pinch it | It follows the finger and stops at its edges; the size changes; one Undo each |
+| ZF3 | Add Zoom again at the same place | "There is a zoom here already, or no room for one." |
+| ZF4 | Open a project copied from a Mac that recorded clicks; Zoom to Clicks; change one zoom; Redo Zoom to Clicks | Zooms where it was clicked; the changed one stays as it is. The button is not there for a recording made on the phone |
+| ZF5 | Frame: Space around, Round corners, Shadow, with a gradient background | The picture sits in the background with round corners and a shadow; all at 0 % looks as before |
+| ZF6 | Zoom in with space, corners, a blur box and a drawing on the picture; export | The zoomed picture stays inside its rounded frame; blur and drawing stay on what they cover; the export looks the same |
+| ZF7 | Copy the project to a Mac and open it | The same zooms and frame there |
+
+### Draw (ADR-096)
+
+| # | Step | Expected |
+|---|---|---|
+| DR1 | Draw → Arrow; drag from empty space to a button | An arrow points where the drag ended, for 3 s from the playhead |
+| DR2 | Drag the arrow; drag each end | It moves; the end follows the finger; one Undo per drag |
+| DR3 | Box and Highlight; change color and thickness; draw another | Each looks as chosen; the next one of that shape has the same style |
+| DR4 | Choose a shape and tap the preview once | Nothing is drawn; the shape is still ready |
+| DR5 | Cut a range before a drawing; change the speed; export | It stays on the same moment and the same spot |
+| DR6 | VoiceOver: Draw → Box, double-tap the drawing area, then the box's actions | A box in the middle; Move, Taller, Wider and Delete work |
+
 ### Remove Silences
 
 | # | Step | Expected |
@@ -261,11 +284,13 @@ Timeline). While a text field has focus, letters, Space and arrows type into it;
 | ↑ / ↓ | Playback → Previous/Next Cut | Moves the playhead to the previous or next clip boundary (or the end). |
 | Home / End | Playback → Go to Start/End | Start or end of the timeline. |
 | S | Timeline → Split at Playhead | Splits (every track while linked). |
-| Delete or Forward Delete (fn-Delete) | Timeline → Delete | Deletes the selected blur box or text (when no clip or range is selected), else ripple-deletes the clips or range. Forward Delete has no menu item of its own (ADR-074). |
+| Delete or Forward Delete (fn-Delete) | Timeline → Delete | Deletes the selected blur box, zoom, drawing or text (when no clip or range is selected), else ripple-deletes the clips or range. Forward Delete has no menu item of its own (ADR-074). |
 | I / O | Timeline → Mark In / Mark Out | Sets the range start / end at the playhead. |
 | Esc | Timeline → Clear Selection | Clears the selection and the range. |
 | T | Timeline → Add Text | Adds text at the playhead and opens the Text tool. |
 | B | Timeline → Add Blur Box | Adds a blur box at the playhead and opens the Blur tool. |
+| Z | Timeline → Add Zoom | Adds a zoom at the playhead and opens the Zoom tool. |
+| D | Timeline → Draw on the Screen | Opens the Draw tool with the last shape ready to draw; again or Esc puts it away. |
 | N | Timeline → Snapping | Turns snapping on or off. |
 | ⌘= / ⌘- | Timeline → Zoom In / Zoom Out | Zooms the timeline. |
 | ⌘E | Timeline → Export… | Opens the Export sheet. |
@@ -729,3 +754,19 @@ Use a take of about two minutes with clear speech on the microphone.
 1. Largest Dynamic Type size, VoiceOver on, light and dark, iPad split view and iPhone in landscape.
    Expected: every button is reachable and spoken ("Download from Apple", "Generate Captions",
    "Regenerate", "Remove Captions", the language picker); no text is clipped.
+
+**CAP-10 New recordings (ADR-097)**
+1. Settings → Caption new recordings → your language. If it says "download from Apple", expected: a
+   progress bar, and the language is chosen when it is done.
+2. Record the screen for a minute while speaking, then open simple-capture. Expected: "Making captions…"
+   under the preview, then "Made N captions."; one Undo removes them all.
+3. Edit, scroll the timeline and play while it says "Making captions…". Expected: nothing stutters.
+
+**CAP-11 Camera right after**
+1. Screen + Camera without the live camera, with the microphone off for the screen. Speak while recording
+   yourself. Expected: captions come after the camera is added, from what you said there.
+2. With New Recordings going to a Mac as well: the copy on the Mac has the captions.
+
+**CAP-12 Leaving the app**
+1. Start a long recording's captions, then go to the Home Screen for a minute and come back. Expected:
+   they are made. Again, but close the app in the app switcher: they are made after the next launch.

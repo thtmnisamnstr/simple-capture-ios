@@ -13,7 +13,28 @@ final class PreviewEditSession {
     var guideX: Double?
     var guideY: Double?
     /// True while the next drag on the preview draws a new blur box.
-    var drawingBlur = false
+    var drawingBlur = false {
+        didSet { if drawingBlur { drawing = nil } }
+    }
+    /// The shape the next drag on the preview draws.
+    var drawing: AnnotationKind? {
+        didSet {
+            guard let drawing else { return }
+            lastShape = drawing
+            drawingBlur = false
+        }
+    }
+    @ObservationIgnored private(set) var lastShape = AnnotationKind.arrow
+    /// The color and thickness last used for each kind, for the next one.
+    @ObservationIgnored var drawLooks: [AnnotationKind: DrawEdits.Look] = [:]
+
+    func toggleDrawing(_ kind: AnnotationKind? = nil, model: EditorModel) {
+        let next = kind ?? lastShape
+        drawing = drawing == nil || (kind != nil && drawing != next) ? next : nil
+        guard drawing != nil else { return }
+        model.selection = model.selection.filter { $0.kind != .draw }
+        if model.playing { Task { await model.pause() } }
+    }
     /// The style of the last text change, used for the next new text (desktop `lastStyle`).
     var lastStyle: TextStyle?
     /// The bundled font families, from the session's `fonts` action.

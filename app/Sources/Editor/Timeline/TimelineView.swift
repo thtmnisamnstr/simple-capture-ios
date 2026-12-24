@@ -247,9 +247,11 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
     private func snapTargets(excluding key: String?, playhead: Bool = true) -> [Int64] {
         var out = scene.starts + scene.cameraStarts
         if playhead { out.append(model.playheadNs) }
-        for it in model.text + model.blurs where "\(it.style == .text ? "text" : "blur"):\(it.id)" != key {
-            out.append(it.startTlNs)
-            out.append(it.endTlNs)
+        for kind in [TimelineItemKind.text, .draw, .zoom, .blur] {
+            for it in model.spans(kind) where "\(kind.rawValue):\(it.id)" != key {
+                out.append(it.startTlNs)
+                out.append(it.endTlNs)
+            }
         }
         return out
     }
@@ -360,7 +362,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
             return .trim(item: it, edge: .start, startX: Double(start.x))
         case .item(let it, .end) where it.ref.kind == .clip || it.ref.kind == .cameraClip:
             return .trim(item: it, edge: .end, startX: Double(start.x))
-        case .item(let it, let part) where (it.ref.kind == .text || it.ref.kind == .blur) && it.selected:
+        case .item(let it, let part) where it.ref.kind.isSpan && it.selected:
             return .span(item: it, part: part, startX: Double(start.x), moved: false)
         default:
             let px = viewport.viewX(shownPlayhead)
@@ -453,7 +455,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
     private func retimed(_ it: TimelinePlacedItem, part: TimelineMath.SpanPart, dx: Double) -> (
         start: Int64, end: Int64
     ) {
-        let items = it.ref.kind == .text ? model.text : model.blurs
+        let items = model.spans(it.ref.kind)
         let base = items[it.index]
         let targets = snapTargets(excluding: it.key)
         let dt = Int64((dx / pxPerSec * Double(TimelineMath.ns)).rounded())
@@ -485,7 +487,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         case .clip, .cameraClip:
             drag = .move(item: it, startX: x)
             moveChanged(it, startX: x, x: x)
-        case .text, .blur:
+        case .text, .blur, .zoom, .draw:
             drag = .span(item: it, part: .body, startX: x, moved: false)
         }
     }

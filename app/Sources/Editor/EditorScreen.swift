@@ -103,6 +103,10 @@ struct EditorScreen: View {
             CameraTakeSheet(model: CameraTakeModel(editor: model))
         }
         .onChange(of: model.selection) { _, selection in openToolForSelection(selection) }
+        .onChange(of: app.autoCaptions?.outcome) { _, o in
+            guard let o, o.dir == model.projectDir else { return }
+            if o.failed { model.errorMessage = o.text } else { model.show(notice: o.text) }
+        }
         .onChange(of: model.phase) { _, phase in
             if phase == .ready, let tool = app.launch.tool.flatMap(EditorTool.init(rawValue:)) {
                 openTool(tool)
@@ -272,7 +276,7 @@ struct EditorScreen: View {
         }
     }
 
-    /// As on the desktop, selecting a text item or a blur box (on the timeline or the preview)
+    /// As on the desktop, selecting a text item, blur box, zoom or drawing (on the timeline or the preview)
     /// switches to its tool.
     private func openToolForSelection(_ selection: Set<TimelineItemRef>) {
         guard selection.count == 1, let item = selection.first else { return }
@@ -280,6 +284,8 @@ struct EditorScreen: View {
         switch item.kind {
         case .text: tool = .text
         case .blur: tool = .blur
+        case .zoom: tool = .zoom
+        case .draw: tool = .draw
         default: return
         }
         let current = regular ? inspectorTool : sheetTool

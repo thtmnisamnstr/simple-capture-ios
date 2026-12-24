@@ -217,15 +217,15 @@ struct AutoSendTests {
         let first = r.auto()
         first.choose(r.macB.device_id)
         let dir = try await r.recording()
-        first.recordedBeforeCamera(dir)
-        first.awaitsCamera = { _ in true }
-        first.settleCameras()
+        first.recordedUnfinished(dir)
+        first.isUnfinished = { _ in true }
+        first.settle()
         try await Task.sleep(for: .milliseconds(300))
         #expect(first.waiting == 0)
         let relaunched = r.auto()
-        relaunched.settleCameras()
+        relaunched.settle()
         try await LinkFixtures.waitUntil("queued") { relaunched.waiting == 1 }
-        relaunched.settleCameras()
+        relaunched.settle()
         try await Task.sleep(for: .milliseconds(200))
         #expect(relaunched.waiting == 1)
     }

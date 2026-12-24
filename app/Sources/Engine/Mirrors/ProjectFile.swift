@@ -286,6 +286,8 @@ nonisolated struct ProjectV1: Codable, Hashable, Sendable {
     var audio_mix: [String: AudioMixEntry]
     var text: [TextItem]
     var redactions: [Redaction]? = nil
+    var zooms: [Zoom]? = nil
+    var annotations: [Annotation]? = nil
     var output: Output
     var export_presets: ExportPresets
     var fonts: [FontRef]

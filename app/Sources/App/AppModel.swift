@@ -21,6 +21,8 @@ final class AppModel {
     private(set) var deviceLinks: DeviceLinks?
     /// Sends new recordings to a chosen device (ADR-091); nil without the link.
     private(set) var autoSend: AutoSend?
+    /// Captions new recordings (ADR-097); nil when the engine did not start.
+    private(set) var autoCaptions: AutoCaptions?
     /// The "arrived from another device" notice is showing (ADR-061).
     /// The last thing another device sent, shown until dismissed (the link's own status moves
     /// on as soon as the next connection starts).
@@ -66,22 +68,24 @@ final class AppModel {
                     links: $0, outbox: paths.data.appendingPathComponent("link/outbox", isDirectory: true))
             }
             self.autoSend = autoSend
-            autoSend?.isPaused = {
+            let captions = AutoCaptions(backend: client)
+            self.autoCaptions = captions
+            let isPaused = {
                 if case .export = router.sheet { return true }
                 return router.cover != nil
             }
-            autoSend?.awaitsCamera = { router.awaitsCamera($0) }
-            router.onChange = { autoSend?.settleCameras() }
+            autoSend?.isPaused = isPaused
+            captions.isPaused = isPaused
+            autoSend?.isUnfinished = { router.awaitsCamera($0) || captions.awaits($0) }
+            captions.awaitsCamera = { router.awaitsCamera($0) }
+            captions.onSettled = { autoSend?.settle() }
+            router.onChange = { autoSend?.settle() }
             screenRecordings = ScreenRecordings(
                 inbox: BroadcastInbox.live(), backend: EngineRecordingBackend(client: client),
                 projectsDir: paths.projects
             ) { summary, request, cameraAdded in
                 let camera = cameraAdded ? nil : request?.camera
-                if camera == nil {
-                    autoSend?.recorded(summary.dir)
-                } else {
-                    autoSend?.recordedBeforeCamera(summary.dir)
-                }
+                Self.recorded(summary.dir, unfinished: camera != nil, captions: captions, autoSend: autoSend)
                 router.arrive(dir: summary.dir, camera: camera, message: "Your screen recording is saved.")
             }
         } catch {
@@ -98,6 +102,7 @@ final class AppModel {
         link?.start()
         screenRecordings?.start()
         followForAutoSend()
+        autoCaptions?.resume()
         if launch.demo { await ensureDemo() }
         await route(to: launch.screen)
         #if DEBUG
@@ -107,9 +112,25 @@ final class AppModel {
         #endif
     }
 
+    /// A recording made here was saved in `dir`.
+    func recorded(_ dir: String) {
+        guard let autoCaptions else { return }
+        Self.recorded(dir, unfinished: false, captions: autoCaptions, autoSend: autoSend)
+    }
+
+    private static func recorded(
+        _ dir: String, unfinished: Bool, captions: AutoCaptions, autoSend: AutoSend?
+    ) {
+        if captions.recorded(dir) || unfinished {
+            autoSend?.recordedUnfinished(dir)
+        } else {
+            autoSend?.recorded(dir)
+        }
+    }
+
     private func followForAutoSend() {
         guard let autoSend else { return }
-        autoSend.settleCameras()
+        autoSend.settle()
         autoSend.resume()
         hubSubscription = hub.subscribe { event in
             if case .libraryChanged = event { autoSend.libraryChanged() }

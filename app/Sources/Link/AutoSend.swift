@@ -21,8 +21,8 @@ final class AutoSend {
     @ObservationIgnored var endpoint: ((PairedMac) -> LinkEndpoint?)?
     /// The device is busy recording or exporting: nothing new starts meanwhile.
     @ObservationIgnored var isPaused: () -> Bool = { false }
-    /// Whether the camera for the recording in a folder is still to be recorded or refused.
-    @ObservationIgnored var awaitsCamera: (String) -> Bool = { _ in false }
+    /// Whether the recording in a folder still gets its camera or captions.
+    @ObservationIgnored var isUnfinished: (String) -> Bool = { _ in false }
 
     private let links: DeviceLinks
     private let outbox: URL
@@ -38,7 +38,7 @@ final class AutoSend {
     private var missing: Set<String> = []
 
     static let targetKey = "link.autoSendTo"
-    /// Project ids of Screen + Camera recordings whose camera is not settled yet.
+    /// Project ids of recordings that still get their camera or captions.
     static let undecidedKey = "link.autoSendUndecided"
     private static let heldName = "held"
     private static let partPrefix = ".part-"
@@ -123,9 +123,9 @@ final class AutoSend {
         resume()
     }
 
-    /// A Screen + Camera recording was saved in `dir` and its camera comes right after: it goes
-    /// once the camera is added or refused, also when that is only known at the next launch.
-    func recordedBeforeCamera(_ dir: String) {
+    /// A recording was saved in `dir` and its camera or captions come right after: it goes once
+    /// they are there or never will be, also when that is only known at the next launch.
+    func recordedUnfinished(_ dir: String) {
         guard target != nil, let id = LibraryProjectProvider.projectID(URL(fileURLWithPath: dir)) else {
             return
         }
@@ -137,14 +137,14 @@ final class AutoSend {
         set { defaults.set(newValue.sorted(), forKey: Self.undecidedKey) }
     }
 
-    /// Queues the Screen + Camera recordings whose camera is settled now.
-    func settleCameras() {
+    /// Queues the recordings that are finished now.
+    func settle() {
         guard !undecided.isEmpty else { return }
         Task {
             guard let dirs = await links.service.libraryProjects() else { return }
             for id in undecided {
                 if let dir = dirs[id] {
-                    if awaitsCamera(dir) { continue }
+                    if isUnfinished(dir) { continue }
                     undecided.remove(id)
                     recorded(dir)
                 } else {

@@ -35,8 +35,16 @@ struct TextBlurOverlay: View {
     private func content(geo: PreviewGeometry, frame: EditorFrame, doc: Doc) -> some View {
         let rec = frame.rec_ns
         if geo.screen != nil {
+            if let zoom = ZoomEdits.selected(model.selection, in: doc),
+                ZoomEdits.current([zoom], at: rec) != nil
+            {
+                ZoomPanLayer(session: session, zoom: zoom, geo: geo)
+            }
             ForEach(BlurEdits.shown(doc.redactions, at: rec), id: \.id) { box in
                 BlurBoxView(model: model, session: session, box: box, geo: geo)
+            }
+            ForEach(RecordingSpans.shown(doc.annotations, at: rec), id: \.id) { a in
+                DrawingView(model: model, session: session, item: a, geo: geo)
             }
         }
         let quads = frame.text ?? []
@@ -48,6 +56,9 @@ struct TextBlurOverlay: View {
         guides(geo)
         if session.drawingBlur, geo.screen != nil {
             BlurDrawLayer(model: model, session: session, geo: geo)
+        }
+        if let kind = session.drawing, geo.screen != nil {
+            ShapeDrawLayer(model: model, session: session, kind: kind, geo: geo)
         }
     }
 
@@ -82,16 +93,25 @@ struct TextBlurOverlay: View {
             {
                 model.seek(to, done: true)
             }
-        } else if let b = BlurEdits.selected(sel, in: doc), let span = BlurEdits.firstSpan(b, doc: doc) {
-            let rec = model.frame?.rec_ns ?? BlurEdits.recNs(doc: doc, playheadNs: model.playheadNs) ?? -1
-            if rec < b.start_rec_ns || rec >= b.end_rec_ns,
-                let to = TextEdits.seekInto(start: span.0, end: span.1, playheadNs: -1)
-            {
-                model.seek(to, done: true)
-            }
+        } else if let b = BlurEdits.selected(sel, in: doc) {
+            seek(into: b, doc: doc)
+        } else if let z = ZoomEdits.selected(sel, in: doc) {
+            seek(into: z, doc: doc)
+        } else if let a = DrawEdits.selected(sel, in: doc) {
+            seek(into: a, doc: doc)
         }
         if session.editingTextID != nil, TextEdits.selected(sel, in: doc)?.id != session.editingTextID {
             session.editingTextID = nil
+        }
+    }
+
+    private func seek(into item: some RecordingSpan, doc: Doc) {
+        guard let span = RecordingSpans.first(item, doc: doc) else { return }
+        let rec = model.frame?.rec_ns ?? BlurEdits.recNs(doc: doc, playheadNs: model.playheadNs) ?? -1
+        if rec < item.start_rec_ns || rec >= item.end_rec_ns,
+            let to = TextEdits.seekInto(start: span.0, end: span.1, playheadNs: -1)
+        {
+            model.seek(to, done: true)
         }
     }
 
@@ -111,6 +131,9 @@ struct TextBlurOverlay: View {
                 "editing=\(session.editingTextID == nil ? 0 : 1)",
                 "drawing=\(session.drawingBlur ? 1 : 0)",
                 "fonts=\(session.fonts.count)",
+                "zooms=\(doc?.zooms.count ?? 0)",
+                "drawings=\(doc?.annotations.count ?? 0)",
+                "shape=\(session.drawing?.name ?? "none")",
                 "quads=\(model.frame?.text?.count ?? 0)",
             ]
             if let t {
@@ -130,6 +153,19 @@ struct TextBlurOverlay: View {
                     "blur_style=\(b.style.rawValue)",
                     "blur_x=\(String(format: "%.3f", b.rect_norm.x))",
                     "blur_w=\(String(format: "%.3f", b.rect_norm.w))",
+                ]
+            }
+            if let z = ZoomEdits.selected(model.selection, in: doc) {
+                parts += [
+                    "zoom_scale=\(ZoomEdits.size(z.scale))",
+                    "zoom_x=\(String(format: "%.3f", z.focus_norm.x))",
+                ]
+            }
+            if let a = DrawEdits.selected(model.selection, in: doc) {
+                parts += [
+                    "draw_kind=\(a.kind.name)", "draw_color=\(FrameEdits.rgbaToHex(a.color))",
+                    "draw_x=\(String(format: "%.3f", a.from_norm.x))",
+                    "draw_to_x=\(String(format: "%.3f", a.to_norm.x))",
                 ]
             }
             return Color.clear
@@ -398,7 +434,7 @@ private struct InlineTextField: View {
 }
 
 /// A round handle with a 44-point touch target.
-private struct HandleView: View {
+struct HandleView: View {
     let color: Color
 
     var body: some View {
@@ -427,7 +463,7 @@ private struct BlurBoxView: View {
     private var selected: Bool { model.selection == [.blur(box.id)] }
 
     var body: some View {
-        if let r = geo.rect(draft ?? box.rect_norm), let sc = geo.screen {
+        if let r = geo.rect(draft ?? box.rect_norm), let shown = geo.onCanvas(r), let sc = geo.screen {
             ZStack(alignment: .topLeading) {
                 Rectangle()
                     .fill(Color.white.opacity(0.001))
@@ -443,11 +479,11 @@ private struct BlurBoxView: View {
                                     Rectangle().strokeBorder(.black.opacity(0.35), lineWidth: 1).padding(-1))
                         }
                     }
-                    .frame(width: max(r.width, 1), height: max(r.height, 1))
+                    .frame(width: shown.width, height: shown.height)
                     .contentShape(Rectangle())
                     .gesture(dragGesture(corner: nil, screen: sc))
                     .onTapGesture { select() }
-                    .position(x: r.midX, y: r.midY)
+                    .position(x: shown.midX, y: shown.midY)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(BlurEdits.label(box.style))
                     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -468,9 +504,9 @@ private struct BlurBoxView: View {
                     }
                     bar
                         .position(
-                            x: r.midX,
-                            y: r.minY - 34 > geo.canvas.minY
-                                ? r.minY - 34 : min(r.maxY + 34, geo.canvas.maxY - 26))
+                            x: shown.midX,
+                            y: shown.minY - 34 > geo.canvas.minY
+                                ? shown.minY - 34 : min(shown.maxY + 34, geo.canvas.maxY - 26))
                 }
             }
         }
@@ -581,7 +617,7 @@ private struct BlurDrawLayer: View {
     @State private var to: CGPoint?
 
     var body: some View {
-        if let sc = geo.screen {
+        if let sc = geo.screen.flatMap(geo.onCanvas) {
             ZStack(alignment: .topLeading) {
                 Rectangle()
                     .fill(Color.black.opacity(0.15))
