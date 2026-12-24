@@ -16,7 +16,7 @@ enum Audit {
         "editor-preview", "record.preview",
         // System bar buttons in sheet navigation bars (Liquid Glass style, system font).
         "add-yourself-cancel", "import-close", "settings-done", "export-close", "exports.done", "send-done",
-        "show-code-done", "link-done",
+        "show-code-done", "link-done", "cloud-done",
         // The same system text bar buttons in the Library's bar while selecting (ADR-082).
         "library.select.done", "library.select-all",
         // A standard menu Picker's value, drawn in the system's secondary style.
@@ -28,6 +28,8 @@ enum Audit {
         "settings-copy-to-mac-value",
         // Storage values: the same system LabeledContent values (checked at the largest size).
         "settings-storage-total", "settings-storage-free",
+        // Plain Form buttons, measured at the largest size by testCloudRowsGrowWithTheText.
+        "cloud-turn-on", "cloud-turn-off",
     ]
 
     /// Labels of system-styled text: Form footers and standard row titles.
@@ -37,6 +39,9 @@ enum Audit {
         "Frame rate", "Microphone", "Resolution", "Record", "Countdown",
         // Measured at the largest size by testSettingsRowTitlesGrowWithTheText.
         "Caption new recordings", "Cameras",
+        // The iCloud sheet's Form footers, measured by testCloudRowsGrowWithTheText.
+        "A copy leaves iCloud once another device adds it, or after 30 days. Your Library keeps its own.",
+        "Copies that are in iCloud stay there when you turn it off.",
         // The Export sheet's sound switch (a standard Toggle row in its Form).
         "Include Sound",
         // Storage rows: a bold "Total" title and "Available", plain LabeledContent rows checked
@@ -232,6 +237,41 @@ final class AccessibilityAuditUITests: XCTestCase {
         let largest = heights(["-scTextSize", "xxxl"])
         for (i, title) in titles.enumerated() {
             XCTAssertGreaterThan(largest[i], plain[i] * 2, "\(title): \(plain[i]) → \(largest[i])")
+        }
+    }
+
+    /// iCloud (ADR-098) switched off, and with another device's copy waiting.
+    @MainActor
+    func testCloudAudit() throws {
+        let off = launch(["-scScreen", "cloud", "-scFresh", "1", "-scCloud", "off"])
+        XCTAssertTrue(off.buttons["cloud-turn-on"].waitForExistence(timeout: 60))
+        try Audit.run(off, "iCloud (off)")
+        let on = launch(["-scScreen", "cloud", "-scFresh", "1", "-scDemo", "1", "-scCloud", "other"])
+        XCTAssertTrue(on.buttons["cloud-copy-here"].waitForExistence(timeout: 120))
+        try Audit.run(on, "iCloud")
+    }
+
+    @MainActor
+    func testCloudRowsGrowWithTheText() throws {
+        let kept =
+            "A copy leaves iCloud once another device adds it, or after 30 days. Your Library keeps its own."
+        let off = "Copies that are in iCloud stay there when you turn it off."
+        for (state, ids) in [("off", ["cloud-turn-on", kept]), ("on", [kept, "cloud-turn-off", off])] {
+            func heights(_ args: [String]) -> [CGFloat] {
+                let app = launch(["-scScreen", "cloud", "-scFresh", "1", "-scCloud", state] + args)
+                XCTAssertTrue(app.buttons["cloud-done"].waitForExistence(timeout: 60))
+                return ids.map { id in
+                    let row = id.hasPrefix("cloud-") ? app.buttons[id] : app.staticTexts[id]
+                    for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp(velocity: .slow) }
+                    XCTAssertTrue(row.isHittable, id)
+                    return row.frame.height
+                }
+            }
+            let (plain, largest) = (heights([]), heights(["-scTextSize", "xxxl"]))
+            for (i, id) in ids.enumerated() {
+                print("grows \(id): \(plain[i]) to \(largest[i])")
+                XCTAssertGreaterThan(largest[i], plain[i] * 1.4, "\(id): \(plain[i]) → \(largest[i])")
+            }
         }
     }
 

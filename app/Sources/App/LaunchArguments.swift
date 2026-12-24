@@ -6,7 +6,7 @@ import SwiftUI
 /// Besides the plan's arguments, `-scFresh 1` empties the Library first (UI tests).
 nonisolated struct LaunchArguments: Sendable, Equatable {
     enum Screen: String, Sendable {
-        case library, record, editor, export, `import`, settings, link, lab, exports
+        case library, record, editor, export, `import`, settings, link, lab, exports, cloud
         case addYourself = "add-yourself"
         /// The newest project arrives as a Screen + Camera "right after" recording would
         /// (`AppRouter.arrive` with the front camera), for the ADR-077 UI tests.
@@ -42,6 +42,13 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
     /// tool open).
     var select: String?
 
+    /// `-scCloud off|on|other`: an empty folder stands in for iCloud, with copying off or on;
+    /// `other` puts the demo project in it as another device's copy (with `-scDemo 1`).
+    var cloud: String?
+
+    /// `-scKept 1`: the demo project has a camera take that is not in the video yet (ADR-094).
+    var kept = false
+
     static func parse(_ args: [String]) -> LaunchArguments {
         var out = LaunchArguments()
         #if DEBUG
@@ -69,6 +76,8 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
                 Int64(($0 * 1000).rounded()) * 1_000_000
             }
             out.select = value("-scSelect")
+            out.cloud = value("-scCloud")
+            out.kept = value("-scKept") == "1"
         #endif
         return out
     }

@@ -230,25 +230,30 @@ struct CameraTakeSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 14) {
-                HStack(alignment: .center, spacing: 16) {
-                    bubble
-                    VStack(alignment: .leading, spacing: 8) {
-                        status
-                        if !model.stage.busy {
-                            CameraChoicePicker(choice: $model.camera, options: cameras.options)
-                                .accessibilityIdentifier("take-camera")
-                            Toggle("Microphone", isOn: $model.microphone)
-                                .accessibilityIdentifier("take-microphone")
-                            Toggle("Play the video's sound", isOn: $model.playSound)
-                                .accessibilityHint("Use headphones, or the microphone records it too.")
-                                .accessibilityIdentifier("take-sound")
+            VStack(spacing: 0) {
+                ScrollView {
+                    AdaptiveStack(spacing: 16) {
+                        bubble
+                        VStack(alignment: .leading, spacing: 8) {
+                            status
+                            if !model.stage.busy {
+                                CameraChoicePicker(choice: $model.camera, options: cameras.options)
+                                    .accessibilityIdentifier("take-camera")
+                                Toggle("Microphone", isOn: $model.microphone)
+                                    .accessibilityIdentifier("take-microphone")
+                                Toggle("Play the video's sound", isOn: $model.playSound)
+                                    .accessibilityHint("Use headphones, or the microphone records it too.")
+                                    .accessibilityIdentifier("take-sound")
+                            }
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
+                    .padding(.top)
                 }
-                button
+                .scrollBounceBehavior(.basedOnSize)
+                button.padding()
             }
-            .padding()
             .navigationTitle("Record Camera")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

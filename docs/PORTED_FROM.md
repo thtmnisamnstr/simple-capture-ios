@@ -74,3 +74,7 @@ the Library is listed; the phone calls both from `rust/sc-mobile/src/engine.rs`.
 `rust/sc-mobile/src/captions.rs`, its queue is `app/Sources/Captions/AutoCaptions.swift`. The zoom and
 drawing helpers of `ui/src/lib/editor.ts` (`newZoom`, `zoomView`, `panZoom`, `drawnShape`, `reshape`,
 `frameWith`) are `ZoomEdits.swift`, `DrawEdits.swift` and `FrameEdits.setFrame`.
+
+cefbfb0 (desktop ADR-101; iOS ADR-098): `sc_core::cloud` and `sc_av_apple::icloud` are used as they are.
+`app/src/icloud.rs` is `rust/sc-mobile/src/cloud.rs`; `CloudSheet.svelte` and the iCloud words of
+`ui/src/lib/appinfo.ts` are `app/Sources/Cloud/`.

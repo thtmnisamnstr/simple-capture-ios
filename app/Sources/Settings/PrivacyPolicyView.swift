@@ -73,10 +73,32 @@ struct PrivacyPolicyView: View {
         ),
     ]
 
+    /// Shown only by a build that offers iCloud (ADR-098).
+    static let cloud = (
+        title: "iCloud",
+        body: "Copying through iCloud is off until you turn it on. Then the projects you choose, with their "
+            + "titles, lengths and dates, this device's name and a random identifier made for it, are kept "
+            + "in your own iCloud Drive under Apple's privacy policy. The developer has no access to them. "
+            + "A copy is deleted when one of your devices adds it, when you remove it, or after 30 days, "
+            + "the next time the device that made it opens simple-capture with iCloud on. Turning iCloud "
+            + "off leaves the copies there."
+    )
+
+    static func sections(cloud offered: Bool) -> [(title: String, body: String)] {
+        guard offered, let network = sections.firstIndex(where: { $0.title == "Network" }) else {
+            return sections
+        }
+        var all = sections
+        all.insert(cloud, at: network + 1)
+        return all
+    }
+
+    var offersCloud = false
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                ForEach(Self.sections, id: \.title) { s in
+                ForEach(Self.sections(cloud: offersCloud), id: \.title) { s in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(s.title)
                             .font(.headline)

@@ -318,6 +318,14 @@ struct LibraryScreen: View {
             Label("Send to Device…", systemImage: "paperplane")
         }
         .disabled(!editable)
+        if app.cloud != nil {
+            Button {
+                router.present(.cloud(projectDir: item.dir))
+            } label: {
+                Label("Copy to iCloud", systemImage: "icloud.and.arrow.up")
+            }
+            .disabled(!editable)
+        }
         Button {
             startRename(item)
         } label: {
@@ -337,6 +345,9 @@ struct LibraryScreen: View {
             Button("Export") { router.present(.export(projectDir: item.dir)) }
             Button("Send to Device\u{2026}") {
                 router.present(.send(.project(dir: item.dir, title: item.title)))
+            }
+            if app.cloud != nil {
+                Button("Copy to iCloud") { router.present(.cloud(projectDir: item.dir)) }
             }
             Button("Rename") { startRename(item) }
             if LibraryActions.canAddYourself(item) {
@@ -385,6 +396,14 @@ struct LibraryScreen: View {
                         Label("Select", systemImage: "checkmark.circle")
                     }
                     .accessibilityIdentifier("library.select")
+                }
+                if app.cloud != nil {
+                    Button {
+                        router.present(.cloud(projectDir: nil))
+                    } label: {
+                        Label("iCloud", systemImage: "icloud")
+                    }
+                    .accessibilityIdentifier("library.cloud")
                 }
                 Section("Sort By") {
                     Picker("Sort", selection: $sort) {

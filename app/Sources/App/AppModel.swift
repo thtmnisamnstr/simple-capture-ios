@@ -23,6 +23,8 @@ final class AppModel {
     private(set) var autoSend: AutoSend?
     /// Captions new recordings (ADR-097); nil when the engine did not start.
     private(set) var autoCaptions: AutoCaptions?
+    /// Copies through the person's iCloud (ADR-098); nil in a build that isn't signed for it.
+    private(set) var cloud: CloudCopies?
     /// The "arrived from another device" notice is showing (ADR-061).
     /// The last thing another device sent, shown until dismissed (the link's own status moves
     /// on as soon as the next connection starts).
@@ -60,6 +62,12 @@ final class AppModel {
             let client = try EngineClient(paths: paths, appVersion: Self.appVersion)
             self.client = client
             lifecycle = AppLifecycle(client: client)
+            #if DEBUG
+                if let cloud = launch.cloud { Self.resetCloud(on: cloud != "off", dataDir: paths.data) }
+            #endif
+            cloud = CloudCopies.place(launch: launch, dataDir: paths.data).map {
+                CloudCopies(backend: client, place: $0, dataDir: paths.data)
+            }
             link = LinkService.make(paths: paths, client: client, router: router)
             deviceLinks = link.map { DeviceLinks(service: $0) }
             let router = self.router
@@ -104,6 +112,14 @@ final class AppModel {
         followForAutoSend()
         autoCaptions?.resume()
         if launch.demo { await ensureDemo() }
+        #if DEBUG
+            if launch.kept, case .ready(let dir) = demo { try? Self.keepTake(in: dir) }
+            if launch.cloud == "other", let client, case .ready(let dir) = demo {
+                try? await CloudCopies.seedFromAnotherDevice(
+                    dir, client: client, folder: Self.cloudStandIn(paths.data))
+            }
+        #endif
+        if let cloud { Task(priority: .utility) { await cloud.start() } }
         await route(to: launch.screen)
         #if DEBUG
             if let script = launch.captureFake, link != nil { router.present(.captureFake(script: script)) }
@@ -310,6 +326,29 @@ final class AppModel {
     }
 
     #if DEBUG
+        private static func keepTake(in dir: String) throws {
+            let folder = KeptTake.newFolder(in: dir)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let name = AddYourselfRecorder.cameraFileName
+            try Data([0]).write(to: folder.appendingPathComponent(name))
+            let camera = AddTracksTrack(
+                kind: .camera, file: name, firstSampleRecNs: 0, frames: 60, dropped: 0)
+            let take = TakeSpec(
+                camera: camera, t0RecNs: 0, endRecNs: 2_000_000_000, atTlNs: 1_000_000_000)
+            try KeptTake(folder: folder, note: .init(take: take, finished: true)).save()
+        }
+
+        private static func cloudStandIn(_ dataDir: URL) -> URL {
+            dataDir.appendingPathComponent("cloud-stand-in", isDirectory: true)
+        }
+
+        private static func resetCloud(on: Bool, dataDir: URL) {
+            let folder = cloudStandIn(dataDir)
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            UserDefaults.standard.set(on, forKey: CloudCopies.onKey)
+        }
+
         /// `-scFresh 1`: removes every `.sc` folder before the engine opens the projects folder.
         static func deleteAllProjects(in projects: URL) {
             let fm = FileManager.default
@@ -351,6 +390,8 @@ final class AppModel {
             router.present(.link)
         case .exports:
             router.present(.exports)
+        case .cloud:
+            if cloud != nil { router.present(.cloud(projectDir: nil)) }
         case .lab:
             #if DEBUG
                 router.present(.lab)

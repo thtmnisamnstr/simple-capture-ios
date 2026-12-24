@@ -163,6 +163,7 @@ pub struct Engine {
     /// Title changes that wait for the export reading the folder to end.
     folder_moves: Mutex<Vec<(PathBuf, String)>>,
     exporting: Mutex<Option<(PathBuf, Weak<ExportRun>)>>,
+    pub(crate) cloud: crate::cloud::Slot,
 }
 
 impl std::fmt::Debug for Engine {
@@ -227,6 +228,7 @@ impl Engine {
             recovery: Mutex::new(recovery),
             folder_moves: Mutex::new(Vec::new()),
             exporting: Mutex::new(None),
+            cloud: crate::cloud::Slot::default(),
         });
         crate::editor_render::spawn(&engine);
         Ok(engine)
@@ -397,6 +399,7 @@ impl Engine {
             }
             "new_captions_audio" => self.new_captions_audio(args),
             "new_captions_apply" => self.new_captions_apply(args),
+            a if a.starts_with("cloud_") => self.cloud_action(a, args),
             "fonts" => Ok(crate::editor::editor_fonts()),
             "recovery_report" => self.recovery_report(),
             "default_camera_key" => Ok(json!(default_camera_key())),

@@ -11,6 +11,7 @@ pub mod events;
 // (assemble, export_run) are written in parallel against docs/PLAN.md G.1 and G.2.
 pub mod assemble;
 pub mod captions;
+pub mod cloud;
 pub mod editor;
 pub mod editor_media;
 pub mod editor_render;

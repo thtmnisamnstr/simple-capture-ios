@@ -901,7 +901,7 @@ fn a_title_given_during_a_save_is_kept() {
                     &EditOp::SetTrackMix {
                         track_id: "mic".into(),
                         gain_db: f64::from(i % 7) - 8.0,
-                        muted: i % 2 == 0,
+                        muted: i.is_multiple_of(2),
                     },
                 );
                 rig.engine.set_active(false);

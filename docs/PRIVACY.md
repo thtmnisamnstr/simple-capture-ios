@@ -12,8 +12,9 @@ file. The app shows a summary of this text under Settings > About > Privacy Poli
 simple-capture collects no data. It has no account, no ads, no analytics, no crash reporting and
 no tracking, and it never connects to the internet, so nothing you record or do in the app is
 sent to the developer or to anyone else. Your recordings stay on your device unless you export,
-copy or share them yourself, and when you copy them to your own iPhone, iPad or Mac they go
-directly over your local network, encrypted, without passing through any server.
+copy or share them yourself. When you copy them to your own iPhone, iPad or Mac they go directly
+over your local network, encrypted, without passing through any server, unless you turn on copying
+through your own iCloud Drive.
 
 ## What the app collects
 
@@ -54,6 +55,20 @@ Not Collected".
 - **Spotlight.** The title, date, length and poster image of each project are added to the
   search index on this device, so you can find a project from Spotlight. iOS keeps this index on
   the device; the app rebuilds it whenever the Library refreshes, so a deleted project drops out.
+
+## iCloud
+
+Some versions of simple-capture can copy projects between your devices through your own iCloud
+Drive. It is off until you turn it on, and versions without it do not show it. When it is on:
+
+- Only the projects you choose are copied, each with its title, length and date, the name of the
+  device it came from and a random identifier that simple-capture made for that device.
+- Apple stores the copies in your iCloud account, under Apple's privacy policy, and they count
+  toward your storage. The developer has no access to them. iOS sends and fetches them; the app
+  itself still connects only to your own devices.
+- A copy is deleted from iCloud when one of your devices adds it to its Library, when you remove it,
+  or after 30 days, the next time the device that made it opens simple-capture with iCloud on.
+  Turning iCloud off deletes nothing, so remove the copies first if you no longer want them there.
 
 ## Backups
 

@@ -3215,3 +3215,29 @@ replaces or fills in.
 - **Alternatives:** iOS's background tasks (time not promised, and speech recognition there is not
   documented).
 - **Consequences:** captions of a recording made in another app start when simple-capture is opened.
+
+## ADR-098: Copies through the person's own iCloud Drive
+
+- **Status:** Accepted (2026-12-23), asked for by the owner. The phone's side of desktop ADR-101, which
+  replaces PLAN.md M12 and G.8: copies go both ways, and every signed Mac build takes part. Built and
+  tested against a stand-in folder; hidden until the app is signed for the container.
+- **Context:** Your Devices needs both devices on one network.
+- **Evidence:** `rust/sc-mobile/tests/cloud.rs`, `CloudCopiesTests`, `CloudUITests`,
+  `AccessibilityAuditUITests.testCloudAudit`. Not yet run against real iCloud.
+- **Decision:**
+  - The layout, checks, copying and deleting are `sc_core::cloud`, and iCloud itself is
+    `sc_av_apple::icloud`, both shared with the Mac. Swift only keeps the switch, names the device and
+    shows the list.
+  - The Info.plist key `SCCloudContainer` says the app is signed for iCloud. Without it Settings, the
+    Library and the privacy text do not mention iCloud. `-scCloud` puts a folder in its place in debug
+    builds.
+  - Off at first. While it is off the engine is not told where iCloud is, so nothing looks there.
+  - "Copy to iCloud" is in a project's menu; iCloud, with Copy Here and Remove, is in the Library's
+    ⋯ menu. Removing a copy that is not in this Library asks first.
+  - The calls run beside the engine actor, because the first look at iCloud can take seconds.
+  - This device's identifier for iCloud is a file left out of backups. A phone restored from another's
+    backup would otherwise take the other's copies for its own and delete them.
+- **Alternatives:** reading the entitlement at run time (iOS has no public call for it); a tab or a
+  toolbar button (the bar is full on iPhone).
+- **Consequences:** iOS decides when uploads run. A copy that is being added pauses while the app is
+  not in front, and starts over if iOS ends the app.

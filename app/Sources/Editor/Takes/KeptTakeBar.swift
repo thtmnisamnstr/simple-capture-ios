@@ -23,7 +23,7 @@ struct KeptTakeBar: View {
                 Button(role: .destructive) {
                     asking = true
                 } label: {
-                    Text("Delete…").frame(minHeight: 30)
+                    Text("Delete…").foregroundStyle(Color.destructiveLabel).frame(minHeight: 30)
                 }
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("kept-take-delete")
@@ -38,6 +38,9 @@ struct KeptTakeBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Larger text would push the editor's own bars off the screen.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityShowsLargeContentViewer()
         .background(Color(.secondarySystemBackground))
     }
 }

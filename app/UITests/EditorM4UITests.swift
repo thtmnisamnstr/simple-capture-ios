@@ -395,6 +395,44 @@ final class EditorM4UITests: XCTestCase {
         }
     }
 
+    /// ADR-094 at the largest text size: the bar for a kept take leaves the editor's own bars on
+    /// screen, and the take recorder keeps Record in reach.
+    @MainActor
+    func testCameraTakesFitAtTheLargestText() throws {
+        launch(camera: true, extra: ["-scKept", "1", "-scTextSize", "xxxl"])
+        let add = app.buttons["kept-take-add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 30))
+        XCTAssertTrue(add.isHittable)
+        XCTAssertGreaterThanOrEqual((add.frame.height * 100).rounded() / 100, 44)
+        XCTAssertTrue(app.buttons["editor-export"].isHittable)
+        let screen = app.windows.firstMatch.frame
+        XCTAssertTrue(screen.contains(element("editor-tools").frame), "\(element("editor-tools").frame)")
+        attach("kept-take")
+        app.buttons["kept-take-delete"].tap()
+        let delete = app.buttons["Delete Recording"].firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: 10))
+        delete.tap()
+        XCTAssertTrue(add.waitForNonExistence(timeout: 10))
+
+        openPanel("camera", large: false)
+        let ask = element("camera-record-take")
+        reveal(ask)
+        ask.tap()
+        let record = app.buttons["take-record"]
+        XCTAssertTrue(record.waitForExistence(timeout: 20))
+        XCTAssertTrue(record.isHittable)
+        XCTAssertTrue(app.buttons["take-cancel"].isHittable)
+        attach("take-sheet")
+    }
+
+    @MainActor
+    private func attach(_ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// Desktop ADR-080 / iOS ADR-065: a camera take recorded in the editor (the synthetic camera
     /// in the simulator) lands on the camera lane as "Take 2"; a second one as "Take 3".
     @MainActor

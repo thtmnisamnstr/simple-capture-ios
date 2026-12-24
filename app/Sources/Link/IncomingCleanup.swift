@@ -6,6 +6,7 @@ import Foundation
 /// they land.
 nonisolated enum IncomingCleanup {
     static let keepFor: TimeInterval = 7 * 24 * 60 * 60
+    static let keepCloudFor: TimeInterval = 60 * 60
 
     /// Removes staged items not modified within `keepFor`, two levels down (`from-mac/<token>`,
     /// `from-peer/<id>.part`, `opened/<uuid>`), and marks the folder as not backed up.
@@ -17,6 +18,13 @@ nonisolated enum IncomingCleanup {
         try? r.setResourceValues(values)
         let keys: [URLResourceKey] = [.contentModificationDateKey]
         for group in (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
+            // An iCloud copy starts over when it is tried again, so what a killed one left is no use.
+            if group.lastPathComponent.hasPrefix("cloud-") {
+                if now.timeIntervalSince(newest(group, fm: fm)) > keepCloudFor {
+                    try? fm.removeItem(at: group)
+                }
+                continue
+            }
             for item in (try? fm.contentsOfDirectory(at: group, includingPropertiesForKeys: keys)) ?? [] {
                 let modified = newest(item, fm: fm)
                 if now.timeIntervalSince(modified) > keepFor { try? fm.removeItem(at: item) }

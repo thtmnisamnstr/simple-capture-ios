@@ -22,6 +22,8 @@ final class AppRouter {
         case importFile(path: String)
         /// Deleted projects kept for 30 days (ADR-067).
         case recentlyDeleted
+        /// Copies in iCloud; with a project, copies that one there (ADR-098).
+        case cloud(projectDir: String?)
         /// `-scCaptureFake`: Record for This Mac with a scripted Mac (debug builds, ADR-071).
         case captureFake(script: String)
 
@@ -29,6 +31,7 @@ final class AppRouter {
             switch self {
             case .exports: "exports"
             case .recentlyDeleted: "recently-deleted"
+            case .cloud(let dir): "cloud:\(dir ?? "")"
             case .send(let item): "send:\(item.id)"
             case .importFile(let path): "import-file:\(path)"
             case .importer: "import"

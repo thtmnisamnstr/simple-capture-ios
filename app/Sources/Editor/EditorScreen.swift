@@ -101,6 +101,7 @@ struct EditorScreen: View {
         }
         .sheet(isPresented: $showingTake, onDismiss: { model.takeRequested = false }) {
             CameraTakeSheet(model: CameraTakeModel(editor: model))
+                .launchStyle(app.launch)
         }
         .onChange(of: model.selection) { _, selection in openToolForSelection(selection) }
         .onChange(of: app.autoCaptions?.outcome) { _, o in

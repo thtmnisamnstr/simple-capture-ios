@@ -116,6 +116,13 @@ private struct RootNavigation: View {
             }
             .presentationDetents([.large])
             .presentationSizing(.form)
+        case .cloud(let dir):
+            if let cloud = app.cloud {
+                CloudScreen(cloud: cloud, projectDir: dir)
+                    .presentationDetents([.large])
+                    .presentationSizing(.form)
+                    .launchStyle(app.launch)
+            }
         case .exports:
             ExportsScreen(app: app)
                 .presentationDetents([.large])

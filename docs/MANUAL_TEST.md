@@ -770,3 +770,30 @@ Use a take of about two minutes with clear speech on the microphone.
 **CAP-12 Leaving the app**
 1. Start a long recording's captions, then go to the Home Screen for a minute and come back. Expected:
    they are made. Again, but close the app in the app switcher: they are made after the next launch.
+
+## iCloud (ADR-098)
+
+IC1 works in a debug build with `-scCloud off` as a launch argument, which puts a folder in iCloud's
+place. IC2 to IC5 need the app signed for the container (the desktop repo's `docs/RELEASING.md`,
+"Turning on iCloud"), and a Mac and this device on the same Apple Account.
+
+**IC1 Turning it on**
+1. Library, touch and hold a project, Copy to iCloud. Expected: it says what is copied and where, and
+   nothing is copied yet. Turn On: the project is copied and listed. Remove: it goes.
+
+**IC2 To the Mac**
+1. Copy a project, lock the phone, and open iCloud… in the Mac's Library on another network. Expected:
+   the project appears with this device's name; Copy Here downloads it, and it opens and plays.
+
+**IC3 From the Mac**
+1. Copy a recording to iCloud on the Mac. Here: Library › ⋯ › iCloud. Expected: it is listed with the
+   Mac's name. Copy Here, and leave the app for a minute while it downloads. Expected: it goes on when
+   you come back, lands once, and is gone from the list on both.
+
+**IC4 No iCloud**
+1. Sign out of iCloud, or turn iCloud Drive off. Expected: iCloud says so and offers no copies; the rest
+   of the app works.
+
+**IC5 A full iCloud**
+1. With less free iCloud space than a project needs, copy it. Expected: the list says that iCloud is full;
+   the project is still in the Library.

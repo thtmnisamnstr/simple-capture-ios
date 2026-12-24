@@ -29,6 +29,7 @@ struct SettingsScreen: View {
                     }
                 }
                 CopyToMacSettingsSection(link: app.link, app: app)
+                if let cloud = app.cloud { CloudSettingsSection(cloud: cloud) }
                 storageSection
                 about
                 #if DEBUG
@@ -172,7 +173,7 @@ struct SettingsScreen: View {
             }
             .accessibilityIdentifier("settings-licenses-link")
             NavigationLink {
-                PrivacyPolicyView()
+                PrivacyPolicyView(offersCloud: app.cloud != nil)
             } label: {
                 Label("Privacy Policy", systemImage: "hand.raised")
             }
