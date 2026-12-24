@@ -15,7 +15,8 @@ struct PrivacyPolicyView: View {
             "Your recordings, edits and exports are saved in the app's folder on this device, which you "
                 + "can see in the Files app. They leave the device only when you export or copy them "
                 + "yourself, for example by saving an export to Photos or Files, sharing it, or copying it "
-                + "to one of your devices. A deleted project stays in Recently Deleted for 30 days. "
+                + "to one of your devices, or when you choose one of your devices for new recordings to be "
+                + "copied to. A deleted project stays in Recently Deleted for 30 days. "
                 + "Project titles are added to Spotlight on this device only."
         ),
         (
@@ -62,6 +63,11 @@ struct PrivacyPolicyView: View {
             "Deleting your data",
             "Delete a project from the Library (it stays in Recently Deleted for 30 days), forget a "
                 + "device in Your Devices to delete its key, or delete the app to remove everything it saved."
+        ),
+        (
+            "Contact",
+            "Questions about privacy: open an issue at \(SettingsScreen.supportAddress). Issues are public, so "
+                + "don't attach recordings or personal information."
         ),
     ]
 

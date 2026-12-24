@@ -548,6 +548,20 @@ impl Engine {
         }
     }
 
+    /// `Engine::based_on` for the project open in the editor, whose session would otherwise write
+    /// the earlier `rev` back. False when `dir` is not open.
+    pub(crate) fn editor_based_on(&self, dir: &Path, project_id: &str, rev: &str) -> bool {
+        {
+            let mut guard = lock(&self.editor.session);
+            let Some(s) = guard.as_mut().filter(|s| s.dir == dir) else {
+                return false;
+            };
+            sc_core::landing::based_on(Arc::make_mut(&mut s.project), project_id, rev);
+        }
+        self.editor_save(true);
+        true
+    }
+
     pub fn editor_autosave_tick(&self) {
         let due = lock(&self.editor.session)
             .as_ref()

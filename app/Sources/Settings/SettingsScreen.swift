@@ -169,6 +169,11 @@ struct SettingsScreen: View {
                 Label("Privacy Policy", systemImage: "hand.raised")
             }
             .accessibilityIdentifier("settings-privacy-link")
+            LabeledContent("Support") {
+                Text(Self.supportAddress)
+                    .textSelection(.enabled)
+            }
+            .accessibilityIdentifier("settings-support")
         } header: {
             Text("About")
                 .accessibilityIdentifier("settings-about")
@@ -179,6 +184,10 @@ struct SettingsScreen: View {
             )
         }
     }
+
+    /// The App Store support page (appstore/ios support_url.txt) as text: the app itself never
+    /// opens an internet address (`just netcheck`).
+    static let supportAddress = "github.com/thtmnisamnstr/simple-capture-ios/issues"
 
     static var versionText: String {
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String

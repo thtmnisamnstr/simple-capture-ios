@@ -102,6 +102,19 @@ nonisolated struct LibraryLandResult: Codable, Hashable, Sendable {
     var fresh_id: Bool? = nil
 }
 
+/// `library_land_back` (desktop ADR-096): where a project sent back to this device went. Only
+/// `in_use` is there when the original is open here.
+nonisolated struct LibraryLandBackResult: Codable, Hashable, Sendable {
+    var in_use: Bool
+    var name: String? = nil
+    var already: Bool? = nil
+    var replaced: Bool? = nil
+    /// The replaced project's `rev` now.
+    var rev: String? = nil
+    /// Why it landed as a copy: `changed` or `gone`.
+    var kept: String? = nil
+}
+
 nonisolated enum RecoveryOutcome: String, Codable, Hashable, Sendable, CaseIterable {
     case recovered
     case damaged

@@ -197,8 +197,8 @@ final class AddYourselfModel {
         else { return }
         prepareTask = Task {
             defer { prepareTask = nil }
+            if await AddYourselfSession.requestAccess() != nil { return }
             let source = AddYourselfSession.makeSource(camera: camera)
-            if await AddYourselfSession.requestAccess(for: source) != nil { return }
             let s = makeSession(client: client, clip: clip, source: source)
             do {
                 try await s.prepare()
@@ -261,11 +261,11 @@ final class AddYourselfModel {
             if let ready = session {
                 s = ready
             } else {
-                let source = AddYourselfSession.makeSource(camera: camera)
-                if let denied = await AddYourselfSession.requestAccess(for: source) {
+                if let denied = await AddYourselfSession.requestAccess() {
                     stage = .failed(denied)
                     return
                 }
+                let source = AddYourselfSession.makeSource(camera: camera)
                 if cancelled { return }
                 s = makeSession(client: client, clip: clip, source: source)
                 session = s
@@ -463,6 +463,11 @@ private struct AddYourselfConfirm: View {
             )
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("add-yourself-headphones")
+        }
+        if let notice = AddYourselfSession.noSoundNotice {
+            Label(notice, systemImage: "mic.slash")
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("add-yourself-no-sound")
         }
         Label("This can't be undone.", systemImage: "exclamationmark.triangle")
             .fixedSize(horizontal: false, vertical: true)

@@ -55,6 +55,10 @@ final class AppRouter {
         }
     }
 
+    /// A new recording is complete in this folder: a camera take, or a screen recording once its
+    /// camera was added or declined.
+    @ObservationIgnored var onRecorded: (String) -> Void = { _ in }
+
     var path: [Route] = []
     var sheet: Sheet?
     var cover: Cover?
@@ -98,7 +102,11 @@ final class AppRouter {
         open(a)
     }
 
-    func dismissPendingArrival() { pendingArrival = nil }
+    func dismissPendingArrival() {
+        let left = pendingArrival
+        pendingArrival = nil
+        if let left, left.camera != nil { onRecorded(left.dir) }
+    }
 
     /// With a camera, Add Yourself opens over the Library, not over the editor: the editor
     /// opens once `add_tracks` has added the camera, or on the recording alone when the user
@@ -145,12 +153,14 @@ final class AppRouter {
     /// desktop's `after_recording`); with nil (cancelled, discarded) the presentation just closes,
     /// except that Add Yourself opened after a recording still opens the editor on it.
     func finished(with projectDir: String?) {
+        let recorded = cover == .record ? projectDir : addYourselfArrival.map { projectDir ?? $0 }
         if let dir = projectDir ?? addYourselfArrival {
             openEditor(dir)
         } else {
             sheet = nil
             cover = nil
         }
+        if let recorded { onRecorded(recorded) }
     }
 
     func dismissSheet() { sheet = nil }

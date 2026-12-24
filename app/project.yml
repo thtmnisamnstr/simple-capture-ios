@@ -237,6 +237,10 @@ targets:
         # microphone recording for a Mac keeps going while the phone is locked (ADR-071).
         UIBackgroundModes:
           - audio
+        # Copies go on after the phone locks (ADR-090). A continued processing task needs its
+        # identifier here and no entitlement.
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.simplecapture.desktop.copy.*
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.simplecapture.desktop

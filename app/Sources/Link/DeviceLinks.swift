@@ -34,6 +34,7 @@ final class DeviceLinks {
     /// Showing a code holds one of the browsing counts.
     private var showBrowsing = false
     private var endBackground: (() -> Void)?
+    private let continued: ContinuedCopy
 
     /// Copies running now, for the app-wide progress notice.
     var busySessions: [PeerSession] { sessions.filter(\.isBusy) }
@@ -45,9 +46,19 @@ final class DeviceLinks {
     static let clientOptions = LinkClient.Options(
         app: "simple-capture \(AppModel.appVersion)", usesPairKeys: true)
 
-    init(service: LinkService) {
+    init(service: LinkService, continued: ContinuedCopy = ContinuedCopy()) {
         self.service = service
+        self.continued = continued
         service.onServedChange = { [weak self] in self?.updateCopyActivity() }
+        continued.onStopped = { [weak self] in self?.stopCopies() }
+    }
+
+    /// The system's Stop button, or iOS ending the background time.
+    private func stopCopies() {
+        for s in busySessions {
+            Task { await s.cancel(saying: "The copy was stopped. Try again to carry on.") }
+        }
+        updateCopyActivity()
     }
 
     /// The options for connecting to and pairing with another device as this one.
@@ -255,12 +266,49 @@ extension DeviceLinks {
         return nil
     }
 
+    /// A copy that may go on after the phone locks (ADR-090). iOS gives that time only to work a
+    /// person started here, so a copy another device started never asks for it.
+    private var continuing: (text: String, fraction: Double?)? {
+        guard let s = busySessions.first(where: \.mayContinueInBackground), let text = s.workingText
+        else { return nil }
+        return (text, s.workingFraction)
+    }
+
     func updateCopyActivity() {
-        if let now = copyNow {
+        if let now = continuing {
+            continued.copying(now.text, fraction: now.fraction)
+        } else {
+            continued.idle()
+        }
+        // iOS shows a continued task's progress itself, where the Live Activity would be.
+        if let now = copyNow, !continued.isRunning {
             LiveActivities.shared.copying(now.text, fraction: now.fraction)
         } else {
             LiveActivities.shared.copyEnded()
         }
+    }
+}
+
+/// Where a Library project was copied from (`imported_from` in its project.json).
+nonisolated struct CopyOrigin: Equatable, Sendable {
+    var deviceID: String
+    var projectID: String
+
+    init(deviceID: String, projectID: String) {
+        self.deviceID = deviceID
+        self.projectID = projectID
+    }
+
+    /// Nil for a project recorded or imported here.
+    init?(of dir: URL) {
+        guard let data = try? Data(contentsOf: dir.appendingPathComponent("project.json")),
+            let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let from = o["imported_from"] as? [String: Any],
+            let device = from["device_id"] as? String, !device.isEmpty,
+            let project = from["project_id"] as? String, !project.isEmpty,
+            from["rev"] is String
+        else { return nil }
+        self.init(deviceID: device, projectID: project)
     }
 }
 
@@ -298,9 +346,11 @@ final class PeerSession {
     private(set) var activity: Activity = .idle {
         didSet { links?.sessionChanged(self) }
     }
+    /// A person started this copy, so it may go on after the phone locks (ADR-090).
+    var mayContinueInBackground = true
     /// Close once the running copy ends (its screen was closed).
     var closeWhenIdle = false
-    private var canceled = false
+    private var canceled: String?
 
     var isBusy: Bool {
         if case .working = activity { return true }
@@ -318,12 +368,14 @@ final class PeerSession {
         return nil
     }
 
+    var wasCancelled: Bool { canceled != nil }
+
     /// Stops the running copy; nothing half-copied is kept (staging is resumable or removed).
-    func cancel() async {
+    func cancel(saying words: String = "Cancelled.") async {
         guard isBusy else { return }
-        canceled = true
+        canceled = words
         await client.close(reason: .user)
-        activity = .failed("Cancelled.")
+        activity = .failed(words)
     }
     private(set) var loaded = false
 
@@ -364,7 +416,7 @@ final class PeerSession {
                     ? "\u{201C}\(p.title)\u{201D} was already here."
                     : "\u{201C}\(p.title)\u{201D} is in your Library.")
         } catch {
-            activity = .failed(canceled ? "Cancelled." : PeerSession.describe(error))
+            activity = .failed(canceled ?? PeerSession.describe(error))
         }
     }
 
@@ -391,7 +443,7 @@ final class PeerSession {
             activity = .done("\u{201C}\(kept.lastPathComponent)\u{201D} is in Exports.")
         } catch {
             try? FileManager.default.removeItem(at: tmp)
-            activity = .failed(PeerSession.describe(error))
+            activity = .failed(canceled ?? PeerSession.describe(error))
         }
     }
 
@@ -404,7 +456,35 @@ final class PeerSession {
         await send(.export, url, url.lastPathComponent)
     }
 
-    private func send(_ kind: PushKind, _ url: URL, _ title: String) async {
+    /// Sends an edited copy back to take the place of the project it was copied from (desktop
+    /// ADR-096). A device of an earlier version gets nothing: the sheet offers a copy instead.
+    func sendBack(project dir: URL, title: String, to origin: CopyOrigin) async {
+        guard features.contains(LinkFeature.sendBack) else {
+            activity = .failed(
+                "\(mac.mac_name) has an earlier simple-capture that can't replace the original. Update it "
+                    + "there, or send a copy.")
+            return
+        }
+        await send(.project, dir, title, replaces: origin.projectID)
+    }
+
+    /// What to say once a project was sent back.
+    private func sentBack(_ r: LandResult, _ title: String) -> String {
+        let there = mac.mac_name
+        if r.replaced, r.already { return "\u{201C}\(title)\u{201D} was already up to date on \(there)." }
+        if r.replaced {
+            let kept = mac.isMac ? "the Trash" : "Recently Deleted"
+            return
+                "\u{201C}\(title)\u{201D} is updated on \(there). The version it replaced is in \(kept) there."
+        }
+        if r.kept == "changed" {
+            return "\u{201C}\(title)\u{201D} was added to \(there) as a copy, because the original there has "
+                + "changed since you copied it."
+        }
+        return "The original was no longer on \(there), so \u{201C}\(title)\u{201D} was added there."
+    }
+
+    private func send(_ kind: PushKind, _ url: URL, _ title: String, replaces: String? = nil) async {
         activity = .working("Sending \u{201C}\(title)\u{201D}…", 0)
         let report: @Sendable (PullProgress) -> Void = { progress in
             Task { @MainActor [weak self] in self?.progress("Sending \u{201C}\(title)\u{201D}…", progress) }
@@ -417,22 +497,34 @@ final class PeerSession {
                 // of this project are dropped and the push runs once more reading every file.
                 do {
                     r = try await client.push(
-                        kind: kind, source: url, hashes: cache.pushHashes(folder: url), progress: report)
+                        kind: kind, source: url, hashes: cache.pushHashes(folder: url), replaces: replaces,
+                        progress: report)
                 } catch LinkClientError.remote(let code, _) where code == .io {
                     await cache.forget(
                         folder: url.standardizedFileURL.resolvingSymlinksInPath().lastPathComponent)
-                    r = try await client.push(kind: kind, source: url, progress: report)
+                    r = try await client.push(kind: kind, source: url, replaces: replaces, progress: report)
                 }
                 await cache.save()
             } else {
                 r = try await client.push(kind: kind, source: url, progress: report)
             }
+            if let replaces {
+                if r.replaced, let rev = r.rev {
+                    try? await service?.basedOn(url, projectID: replaces, rev: rev)
+                }
+                activity = .done(sentBack(r, title))
+                return
+            }
             activity = .done(
                 r.already
                     ? "\u{201C}\(title)\u{201D} was already on \(mac.mac_name)."
                     : "Sent \u{201C}\(title)\u{201D} to \(mac.mac_name).")
+        } catch LinkClientError.remote(let code, _) where code == .notReady && replaces != nil {
+            activity = .failed(
+                "\u{201C}\(title)\u{201D} is open on \(mac.mac_name). Close it there, then send it back again."
+            )
         } catch {
-            activity = .failed(PeerSession.describe(error))
+            activity = .failed(canceled ?? PeerSession.describe(error))
         }
     }
 

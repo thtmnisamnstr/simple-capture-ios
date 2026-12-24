@@ -159,7 +159,8 @@ struct CaptureForMacScreen: View {
         } footer: {
             Text(
                 "\(shownMac) records with this \(UIDevice.current.model)'s microphone or camera, in step with the "
-                    + "screen, and collects the recording when it stops. With the microphone, recording goes on "
+                    + "screen, and collects the recording when it stops. Only what is switched on here is recorded. With "
+                    + "the microphone, recording goes on "
                     + "when this \(UIDevice.current.model) is locked; with the camera, keep simple-capture open."
             )
         }
@@ -169,7 +170,7 @@ struct CaptureForMacScreen: View {
         starting = true
         defer { starting = false }
         permissionText = nil
-        guard await Self.allowed(.audio) else {
+        if mic, !(await Self.allowed(.audio)) {
             permissionText = "simple-capture can't use the microphone. You can change this in Settings."
             return
         }

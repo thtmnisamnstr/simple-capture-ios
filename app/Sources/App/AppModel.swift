@@ -19,6 +19,8 @@ final class AppModel {
     private(set) var screenRecordings: ScreenRecordings?
     /// This device as a client of the other paired devices (ADR-061); nil without the link.
     private(set) var deviceLinks: DeviceLinks?
+    /// Sends new recordings to a chosen device (ADR-091); nil without the link.
+    private(set) var autoSend: AutoSend?
     /// The "arrived from another device" notice is showing (ADR-061).
     /// The last thing another device sent, shown until dismissed (the link's own status moves
     /// on as soon as the next connection starts).
@@ -58,12 +60,21 @@ final class AppModel {
             link = LinkService.make(paths: paths, client: client, router: router)
             deviceLinks = link.map { DeviceLinks(service: $0) }
             let router = self.router
+            let autoSend = deviceLinks.map {
+                AutoSend(
+                    links: $0, outbox: paths.data.appendingPathComponent("link/outbox", isDirectory: true))
+            }
+            self.autoSend = autoSend
+            // A second connection to the same device would close the one a sheet is using.
+            autoSend?.isPaused = { router.cover != nil || router.sheet != nil }
+            router.onRecorded = { autoSend?.recorded($0) }
             screenRecordings = ScreenRecordings(
                 inbox: BroadcastInbox.live(), backend: EngineRecordingBackend(client: client),
                 projectsDir: paths.projects
             ) { summary, request, cameraAdded in
                 let camera = cameraAdded ? nil : request?.camera
                 router.arrive(dir: summary.dir, camera: camera, message: "Your screen recording is saved.")
+                if camera == nil { autoSend?.recorded(summary.dir) }
             }
         } catch {
             startupError = EngineErrorText.of(error)
@@ -78,6 +89,7 @@ final class AppModel {
         lifecycle?.start()
         link?.start()
         screenRecordings?.start()
+        autoSend?.resume()
         if launch.demo { await ensureDemo() }
         await route(to: launch.screen)
         #if DEBUG

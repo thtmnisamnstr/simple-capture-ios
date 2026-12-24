@@ -284,6 +284,135 @@ struct DeviceLinksTests {
         }
         #expect(b.macs.isEmpty)
     }
+
+    /// Desktop ADR-096: A copies B's project, edits it and sends it back, twice; then B changes
+    /// its project and A's next version lands beside it. Nothing is sent to a device that can't.
+    @Test func anEditedCopyGoesBackInPlaceOfTheOriginal() async throws {
+        let envA = try EngineTestEnvironment()
+        let envB = try EngineTestEnvironment()
+        defer {
+            envA.remove()
+            envB.remove()
+        }
+        _ = try await envB.makeDemo(seconds: 1)
+        let center = NotificationCenter()
+        let a = device(envA, center)
+        let b = device(envB, center)
+        defer {
+            cleanUp(a, center)
+            cleanUp(b, center)
+        }
+        let libraryA = EngineLibraryBackend(client: envA.client)
+        let libraryB = EngineLibraryBackend(client: envB.client)
+        let (linksA, macB, _) = try await pair(a, b)
+        let session = try await linksA.connect(to: macB, endpoint: try endpoint(b))
+        #expect(session.features.contains(LinkFeature.sendBack))
+        await session.reload()
+        await session.get(try #require(session.projects.first))
+
+        func edit(_ title: String) async throws -> URL {
+            let item = try #require(try await libraryA.library().items.first)
+            return URL(fileURLWithPath: try await libraryA.rename(name: item.folderName, title: title))
+        }
+        var dir = try await edit("First edit")
+        let origin = try #require(CopyOrigin(of: dir))
+        #expect(origin.deviceID == b.ownIdentity.deviceID)
+
+        let features = session.features
+        session.features = features.filter { $0 != LinkFeature.sendBack }
+        await session.sendBack(project: dir, title: "First edit", to: origin)
+        guard case .failed(let why) = session.activity else {
+            Issue.record("an earlier version can't replace")
+            return
+        }
+        #expect(why.contains("earlier simple-capture"))
+        #expect(try await libraryB.library().items.map(\.title) == ["Export Proof"])
+        session.features = features
+
+        await session.sendBack(project: dir, title: "First edit", to: origin)
+        guard case .done(let done) = session.activity else {
+            Issue.record("\(session.activity)")
+            return
+        }
+        #expect(done.contains("Recently Deleted"))
+        #expect(try await libraryB.library().items.map(\.title) == ["First edit"])
+        #expect(try await libraryB.deleted().map(\.summary.title) == ["Export Proof"])
+
+        dir = try await edit("Second edit")
+        await session.sendBack(project: dir, title: "Second edit", to: origin)
+        #expect(try await libraryB.library().items.map(\.title) == ["Second edit"])
+
+        let there = try #require(try await libraryB.library().items.first)
+        _ = try await libraryB.rename(name: there.folderName, title: "Changed on B")
+        dir = try await edit("Third edit")
+        await session.sendBack(project: dir, title: "Third edit", to: origin)
+        guard case .done(let copied) = session.activity else {
+            Issue.record("\(session.activity)")
+            return
+        }
+        #expect(copied.contains("as a copy"))
+        #expect(
+            Set(try await libraryB.library().items.map(\.title)) == ["Changed on B", "Third edit"])
+        await session.close()
+    }
+
+    /// ADR-091: a new recording waits as it was recorded until the chosen device is there, and
+    /// one deleted meanwhile is not sent.
+    @Test func newRecordingsGoToTheChosenDevice() async throws {
+        let envA = try EngineTestEnvironment()
+        let envB = try EngineTestEnvironment()
+        defer {
+            envA.remove()
+            envB.remove()
+        }
+        let center = NotificationCenter()
+        let a = device(envA, center)
+        let b = device(envB, center)
+        defer {
+            cleanUp(a, center)
+            cleanUp(b, center)
+        }
+        let libraryA = EngineLibraryBackend(client: envA.client)
+        let libraryB = EngineLibraryBackend(client: envB.client)
+        let (linksA, macB, _) = try await pair(a, b)
+        let defaults = UserDefaults(suiteName: "auto-\(UUID().uuidString)")!
+        let outbox = envA.root.appendingPathComponent("outbox", isDirectory: true)
+        func make() -> AutoSend {
+            AutoSend(links: linksA, outbox: outbox, defaults: defaults, pause: .milliseconds(20))
+        }
+
+        _ = try await envA.makeDemo(seconds: 1)
+        let first = try #require(try await libraryA.library().items.first)
+        let auto = make()
+        auto.recorded(first.dir)
+        #expect(auto.waiting == 0, "off until a device is chosen")
+
+        auto.choose(macB.device_id)
+        auto.recorded(first.dir)
+        #expect(auto.waiting == 1)
+        _ = try await libraryA.rename(name: first.folderName, title: "Edited after recording")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(try await libraryB.library().items.isEmpty, "the device is not nearby")
+
+        let where_ = try endpoint(b)
+        let relaunched = make()
+        #expect(relaunched.targetID == macB.device_id && relaunched.waiting == 1)
+        auto.endpoint = { _ in where_ }
+        try await LinkFixtures.waitUntil("the recording is sent", timeout: .seconds(20)) { auto.waiting == 0 }
+        #expect(try await libraryB.library().items.map(\.title) == ["Export Proof"], "as recorded")
+        #expect(auto.problem == nil)
+
+        auto.endpoint = nil
+        let kept = try #require(try await libraryA.library().items.first)
+        auto.recorded(kept.dir)
+        try await libraryA.trash(name: kept.folderName)
+        try await LinkFixtures.waitUntil("the deleted recording is dropped", timeout: .seconds(20)) {
+            auto.waiting == 0
+        }
+        #expect(try await libraryB.library().items.count == 1)
+        auto.choose(nil)
+        #expect(auto.target == nil && !FileManager.default.fileExists(atPath: outbox.path))
+    }
 }
 
 @Suite struct LinkErrorWordingTests {

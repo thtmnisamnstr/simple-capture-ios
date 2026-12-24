@@ -31,6 +31,10 @@ import Testing
                 "_simplecapture._tcp"
             ])
         #expect(Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] == ["audio"])
+        #expect(
+            Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String] == [
+                ContinuedCopy.idPrefix + "*"
+            ])
         #expect(Bundle.main.object(forInfoDictionaryKey: "UIRequiresFullScreen") == nil)
     }
 

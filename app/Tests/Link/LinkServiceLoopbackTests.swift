@@ -44,7 +44,7 @@ struct LinkServiceLoopbackTests {
     /// Synthetic sources and a fake audio session for "Record for this Mac".
     private static func captureEnvironment() -> MacCaptureEnvironment {
         MacCaptureEnvironment(
-            makeSource: { MacCaptureEnvironment.syntheticSource(camera: $0 != nil) },
+            makeSource: { MacCaptureEnvironment.syntheticSource(camera: $0 != nil, microphone: $1) },
             audioSession: FakeAudioSession(), recorderEnvironment: RecorderTests.quietEnvironment(),
             device: CaptureDevice(name: "Test iPhone", model: "iPhone17,1", id: "phone-1"))
     }

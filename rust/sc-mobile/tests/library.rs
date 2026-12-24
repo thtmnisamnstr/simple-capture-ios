@@ -429,3 +429,69 @@ fn compose_still_renders_the_first_frame_and_the_screen_rect() {
         "no GPU work while inactive"
     );
 }
+
+/// Desktop ADR-096: a project copied from here comes back edited and takes its original's place;
+/// the original is in Recently Deleted. The copy's `rev` follows, open in the editor or not.
+#[test]
+fn a_project_sent_back_replaces_its_original() {
+    let rig = Rig::new("back");
+    let original = make_project(&rig.projects(), &Spec::default());
+    let p = ProjectV1::load(&original).expect("load");
+    let id = p.id.clone();
+    let base = sc_core::landing::rev(&original).expect("rev");
+    let incoming = rig.projects().join(".sc-incoming");
+    let stage = |n: &str, title: &str, base: &str| {
+        let dir = make_project(&incoming.join(n), &Spec::default());
+        let mut c = p.clone();
+        c.title = title.into();
+        c.extra.insert(
+            "imported_from".into(),
+            json!({"device_id": "me", "project_id": id, "rev": base}),
+        );
+        c.save(&dir).expect("save");
+        dir
+    };
+    let staged = stage("a", "Edited", &base);
+    let back = rig
+        .app(
+            "library_land_back",
+            json!({"staged": staged, "device_id": "ipad"}),
+        )
+        .expect("back");
+    assert_eq!(back["replaced"], true, "{back}");
+    assert_eq!(back["in_use"], false);
+    let landed = back["name"].as_str().expect("name");
+    let lib = rig.app("library", json!({})).expect("library");
+    assert_eq!(lib["items"].as_array().expect("items").len(), 1);
+    assert_eq!(lib["items"][0]["title"], "Edited");
+    let bin = rig.app("library_deleted", json!({})).expect("deleted");
+    assert_eq!(bin["items"].as_array().expect("items").len(), 1);
+
+    let stale = stage("b", "Edited again", &base);
+    let kept = rig
+        .app("library_land_back", json!({"staged": stale}))
+        .expect("copy");
+    assert_eq!(kept["replaced"], false, "{kept}");
+    assert_eq!(kept["kept"], "changed");
+    assert_ne!(kept["name"].as_str().expect("name"), landed);
+
+    let copy = kept["name"].as_str().expect("name").to_owned();
+    let from = |n: &str| {
+        ProjectV1::load(&rig.projects().join(n))
+            .expect("load")
+            .extra["imported_from"]["rev"]
+            .clone()
+    };
+    rig.app(
+        "library_based_on",
+        json!({"name": copy, "project_id": "another", "rev": "r1"}),
+    )
+    .expect("ignored");
+    assert_ne!(from(&copy), "r1");
+    rig.app(
+        "library_based_on",
+        json!({"name": copy, "project_id": id, "rev": "r2"}),
+    )
+    .expect("based on");
+    assert_eq!(from(&copy), "r2");
+}

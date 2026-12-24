@@ -42,6 +42,25 @@ nonisolated struct PhoneLinkReceiver: LinkReceiver {
         }
     }
 
+    let replacesOriginals = true
+
+    /// Desktop ADR-096: an edited copy comes back from another device; the original it replaces
+    /// goes to Recently Deleted.
+    func land(back staged: URL, name: String, replaces: String, from sender: ConnectedPeer?) async throws
+        -> LandResult
+    {
+        let r: LibraryLandBackResult
+        do {
+            r = try await backend.landBack(staged: staged.path, deviceID: sender?.deviceID)
+        } catch {
+            throw ReceiverError.badRequest(EngineErrorText.of(error))
+        }
+        if r.in_use { throw ReceiverError.inUse("The project is open on the other device.") }
+        return LandResult(
+            name: r.name ?? name, already: r.already ?? false, replaced: r.replaced ?? false, rev: r.rev,
+            kept: r.kept)
+    }
+
     func freeBytes() -> Int64? {
         let v = try? projects.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         return v?.volumeAvailableCapacityForImportantUsage

@@ -140,6 +140,31 @@ final class CallCounter: @unchecked Sendable {
         #expect(r.cover == nil && r.path == [.editor(projectDir: "/p/screen.sc")])
     }
 
+    /// ADR-091: only finished new recordings are announced, a Screen + Camera one once its camera
+    /// is settled; imports and Add Yourself on an existing project are not recordings.
+    @Test func newRecordingsAreAnnouncedOnce() {
+        let r = AppRouter()
+        var recorded: [String] = []
+        r.onRecorded = { recorded.append($0) }
+        r.present(.record)
+        r.finished(with: "/p/take.sc")
+        r.arrive(dir: "/p/screen.sc", camera: .back, message: "Saved")
+        #expect(recorded == ["/p/take.sc"], "the open editor is busy, so the camera is still to come")
+        r.dismissPendingArrival()
+        #expect(recorded == ["/p/take.sc", "/p/screen.sc"])
+        r.showLibrary()
+        r.arrive(dir: "/p/two.sc", camera: .back, message: "Saved")
+        r.finished(with: nil)
+        #expect(recorded.last == "/p/two.sc" && recorded.count == 3)
+        r.present(.importer)
+        r.finished(with: "/p/clip.sc")
+        r.present(.addYourself(projectDir: "/p/old.sc"))
+        r.finished(with: "/p/old.sc")
+        r.present(.record)
+        r.finished(with: nil)
+        #expect(recorded.count == 3)
+    }
+
     @Test func cancellingAnArrivalsAddYourselfOpensTheRecording() {
         let r = AppRouter()
         r.arrive(dir: "/p/screen.sc", camera: .front, message: "Saved")

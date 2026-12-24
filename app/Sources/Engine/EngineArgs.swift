@@ -22,6 +22,14 @@ nonisolated enum EngineArgs {
         try EngineJSON.args(["staged": staged, "device_id": deviceID, "rev": rev])
     }
 
+    static func libraryLandBack(staged: String, deviceID: String?) throws -> String {
+        try EngineJSON.args(["staged": staged, "device_id": deviceID])
+    }
+
+    static func libraryBasedOn(name: String, projectID: String, rev: String) throws -> String {
+        try EngineJSON.args(["name": name, "project_id": projectID, "rev": rev])
+    }
+
     static func libraryTrash(name: String) throws -> String {
         try EngineJSON.args(["name": name])
     }

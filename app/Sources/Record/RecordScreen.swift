@@ -125,7 +125,7 @@ struct RecordContent: View {
             case .explain(let kind):
                 CardScroll { PermissionExplainer(kind: kind, model: model) }
             case .denied(let kind):
-                CardScroll { PermissionDenied(kind: kind, model: model) }
+                CardScroll { PermissionDenied(kind: kind, model: model, source: source) }
             case .failed(let text):
                 CardScroll { FailureCard(text: text, model: model) }
             case .stopped(_, let message):
@@ -615,6 +615,8 @@ struct Card<Buttons: View>: View {
     }
 }
 
+/// Shown before iOS's own prompt. App Review (5.1.1(iv)) and the Human Interface Guidelines
+/// want exactly one button here, and it must open the prompt (ADR-092).
 struct PermissionExplainer: View {
     let kind: CapturePermissionKind
     let model: RecordModel
@@ -624,8 +626,8 @@ struct PermissionExplainer: View {
             symbol: kind == .camera ? "video.fill" : "mic.fill",
             title: kind == .camera ? "Record with your cameras" : "Record your voice",
             text: kind == .camera
-                ? "simple-capture uses the camera to record video. Next, iOS asks whether to allow it."
-                : "simple-capture uses the microphone to record sound with your video. Next, iOS asks whether to allow it."
+                ? "simple-capture uses the camera to record video. Next, iOS asks for your permission."
+                : "simple-capture uses the microphone to record sound with your video. Next, iOS asks for your permission."
         ) {
             Button {
                 Task { await model.continuePermission() }
@@ -634,13 +636,6 @@ struct PermissionExplainer: View {
             }
             .buttonStyle(.borderedProminent).tint(.accentFill)
             .accessibilityIdentifier("record.explainer.continue")
-            Button {
-                Task { await model.declinePermission() }
-            } label: {
-                Text(kind == .camera ? "Not Now" : "Record Without Sound").frame(
-                    maxWidth: .infinity, minHeight: 44)
-            }
-            .accessibilityIdentifier("record.explainer.decline")
         }
     }
 }
@@ -648,6 +643,7 @@ struct PermissionExplainer: View {
 struct PermissionDenied: View {
     let kind: CapturePermissionKind
     let model: RecordModel
+    var source: Binding<RecordSource>?
 
     var body: some View {
         Card(
@@ -662,6 +658,14 @@ struct PermissionDenied: View {
             }
             .buttonStyle(.borderedProminent).tint(.accentFill)
             .accessibilityIdentifier("record.denied.settings")
+            if let source {
+                Button {
+                    source.wrappedValue = .screen
+                } label: {
+                    Text("Record the Screen Instead").frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .accessibilityIdentifier("record.denied.screen")
+            }
             CloseButton(model: model)
         }
     }

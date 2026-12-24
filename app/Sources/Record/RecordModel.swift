@@ -153,18 +153,6 @@ final class RecordModel {
         await checkPermissions()
     }
 
-    /// "Not Now" on the camera explainer closes the screen; on the microphone explainer it
-    /// records without sound.
-    func declinePermission() async {
-        guard case .explain(let kind) = phase else { return }
-        if kind == .camera {
-            await close()
-            return
-        }
-        microphoneOn = false
-        await checkPermissions()
-    }
-
     func openSettings() {
         services.openSettings()
     }
@@ -246,8 +234,8 @@ final class RecordModel {
     }
 
     /// The user's own camera and microphone choices become the Settings defaults, as the
-    /// desktop's recording panel saves its choices. A microphone turned off by a refusal or by
-    /// "Record Without Sound" is not a choice and is not saved.
+    /// desktop's recording panel saves its choices. A microphone turned off by a refusal is
+    /// not a choice and is not saved.
     private func rememberChoices() {
         services.saveDefaults(RecordingDefaults(mode: mode, microphone: microphoneWanted, fps: fps))
     }
@@ -368,7 +356,7 @@ final class RecordModel {
         complete(dir)
     }
 
-    /// Close without a take (Close, Not Now, or after a failure).
+    /// Close without a take (Close, or after a failure).
     func close() async {
         guard !isTakeActive, !completed else { return }
         if case .stopped(let dir, _) = phase {

@@ -388,6 +388,17 @@ final class LinkService {
         try await libraryBackend.land(staged: staged.path, deviceID: deviceID, rev: rev)
     }
 
+    /// The ids of the Library's projects; nil when the Library can't be read.
+    func libraryProjectIDs() async -> Set<String>? {
+        guard let items = try? await libraryBackend.library().items else { return nil }
+        return Set(items.compactMap { LibraryProjectProvider.projectID(URL(fileURLWithPath: $0.dir)) })
+    }
+
+    /// Desktop ADR-096: the copy in `dir` replaced its original, which is now at `rev`.
+    func basedOn(_ dir: URL, projectID: String, rev: String) async throws {
+        try await libraryBackend.basedOn(name: dir.lastPathComponent, projectID: projectID, rev: rev)
+    }
+
     /// Remembers a device paired both ways (either side showed the code).
     func savePeer(
         deviceID: String, name: String, model: String, role: String?, key: Data, keyID: String? = nil

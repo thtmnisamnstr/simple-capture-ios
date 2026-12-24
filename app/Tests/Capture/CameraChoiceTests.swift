@@ -35,10 +35,11 @@ struct CameraChoiceTests {
 
     @Test func aUSBCameraOpensByItsIDAndStartsMirrored() {
         let usb = CameraChoice.external(id: "usb-1", name: "Logitech BRIO")
-        #expect(usb.sourceOptions.deviceID == "usb-1")
-        #expect(CameraChoice.front.sourceOptions.deviceID == nil)
-        #expect(CameraChoice.front.sourceOptions.mode == .front)
-        #expect(CameraChoice.back.sourceOptions.mode == .back)
+        #expect(usb.sourceOptions(microphone: true).deviceID == "usb-1")
+        #expect(CameraChoice.front.sourceOptions(microphone: true).deviceID == nil)
+        #expect(CameraChoice.front.sourceOptions(microphone: true).mode == .front)
+        #expect(CameraChoice.back.sourceOptions(microphone: true).mode == .back)
+        #expect(!CameraChoice.back.sourceOptions(microphone: false).microphone)
         #expect(usb.mirrors && CameraChoice.front.mirrors && !CameraChoice.back.mirrors)
         #expect(usb.title == "Logitech BRIO" && usb.spokenName == "Logitech BRIO")
         #expect(CameraChoice(.back) == .back && CameraChoice(.front) == .front)

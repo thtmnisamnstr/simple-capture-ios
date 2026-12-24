@@ -148,12 +148,15 @@ final class AddYourselfSession {
         recordingAudio = false
     }
 
-    /// The front camera on a device; the synthetic source in the simulator, which has no camera.
+    /// The camera on a device; the synthetic source in the simulator, which has no camera. Call
+    /// `requestAccess` first: without microphone access the take has no sound.
     nonisolated static func makeSource(camera: CameraChoice = .front) -> any CaptureSource {
         #if targetEnvironment(simulator)
             syntheticSource()
         #else
-            CameraCaptureSource(options: camera.sourceOptions)
+            CameraCaptureSource(
+                options: camera.sourceOptions(
+                    microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized))
         #endif
     }
 
@@ -166,17 +169,32 @@ final class AddYourselfSession {
     }
 
     /// Camera and microphone access, asked for when first needed. Returns a message to show when
-    /// access is denied.
-    static func requestAccess(for source: any CaptureSource) async -> String? {
-        guard source is CameraCaptureSource else { return nil }
-        if !(await AVCaptureDevice.requestAccess(for: .video)) {
+    /// the camera is refused; a refused microphone only means a take without sound (ADR-092).
+    static func requestAccess() async -> String? {
+        #if targetEnvironment(simulator)
+            return nil
+        #else
+            return await requestAccess { await AVCaptureDevice.requestAccess(for: $0) }
+        #endif
+    }
+
+    static func requestAccess(_ ask: (AVMediaType) async -> Bool) async -> String? {
+        guard await ask(.video) else {
             return
-                "simple-capture can't use the camera, which Add Yourself needs. You can change this in Settings."
+                "simple-capture can't use the camera, which this recording needs. You can change this in Settings."
         }
-        if !(await AVCaptureDevice.requestAccess(for: .audio)) {
-            return
-                "simple-capture can't use the microphone, which Add Yourself needs. You can change this in Settings."
-        }
+        _ = await ask(.audio)
         return nil
+    }
+
+    /// Shown while recording when the microphone is off for simple-capture.
+    static var noSoundNotice: String? {
+        #if targetEnvironment(simulator)
+            nil
+        #else
+            AVCaptureDevice.authorizationStatus(for: .audio) == .denied
+                ? "The microphone is off for simple-capture, so this has no sound. You can change this in Settings."
+                : nil
+        #endif
     }
 }

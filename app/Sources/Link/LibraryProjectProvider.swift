@@ -128,6 +128,8 @@ actor LibraryProjectProvider: ProjectProvider {
         return LinkPath.transferOrder(entries)
     }
 
+    func localFolder(of project: String) async -> URL? { try? await folder(project).dir }
+
     func openFile(project: String, path: String, offset: Int64) async throws -> any ProjectFileReader {
         let f = try await folder(project)
         guard LinkPath.isValid(path), LinkPath.isSent(path) else { throw ProviderError.notFound }

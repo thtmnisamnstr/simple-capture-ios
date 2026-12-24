@@ -50,11 +50,11 @@ final class CameraTakeModel {
     }
 
     private func start() async {
-        let source = AddYourselfSession.makeSource(camera: camera)
-        if let denied = await AddYourselfSession.requestAccess(for: source) {
+        if let denied = await AddYourselfSession.requestAccess() {
             stage = .failed(denied)
             return
         }
+        let source = AddYourselfSession.makeSource(camera: camera)
         let dir = URL(fileURLWithPath: editor.projectDir).appendingPathComponent(".takes", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         workDir = dir
@@ -227,6 +227,12 @@ struct CameraTakeSheet: View {
             Text("Records from the playhead while the video plays. Stop when you're done.")
                 .font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)
+            if let notice = AddYourselfSession.noSoundNotice {
+                Label(notice, systemImage: "mic.slash")
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("take-no-sound")
+            }
         case .starting: Text("Starting the camera…")
         case .countdown: Text("Get ready…")
         case .recording:

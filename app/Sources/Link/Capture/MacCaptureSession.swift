@@ -22,7 +22,8 @@ nonisolated struct CaptureOfferRoles: Equatable, Sendable {
 /// tested with synthetic sources, a fake audio session and an injected clock.
 struct MacCaptureEnvironment {
     /// A source for one take: camera `lens` with its microphone, or the microphone alone (nil).
-    var makeSource: (CaptureLens?) -> any CaptureSource
+    /// The camera (nil: none), with the microphone when it was chosen on this device.
+    var makeSource: (_ lens: CaptureLens?, _ microphone: Bool) -> any CaptureSource
     var audioSession: any RecordAudioSessionControlling
     var recorderEnvironment: RecorderEnvironment
     /// This phone, for `capture.json` `device`.
@@ -45,20 +46,21 @@ struct MacCaptureEnvironment {
         -> MacCaptureEnvironment
     {
         MacCaptureEnvironment(
-            makeSource: { lens in
-                if synthetic { return syntheticSource(camera: lens != nil) }
+            makeSource: { lens, microphone in
+                if synthetic { return syntheticSource(camera: lens != nil, microphone: microphone) }
                 guard let lens else { return MicCaptureSource() }
                 return CameraCaptureSource(
                     options: CameraCaptureSource.Options(
-                        mode: lens == .back ? .back : .front, microphone: true))
+                        mode: lens == .back ? .back : .front, microphone: microphone))
             },
             audioSession: synthetic ? NoAudioSession() : RecordAudioSession(),
             recorderEnvironment: .live, device: device)
     }
 
     /// Generated frames and tone, small enough for the simulator's software encoder.
-    static func syntheticSource(camera: Bool) -> any CaptureSource {
+    static func syntheticSource(camera: Bool, microphone: Bool) -> any CaptureSource {
         var o = SyntheticCaptureSource.Options()
+        o.microphone = microphone
         o.mainWidth = camera ? 320 : 64
         o.mainHeight = camera ? 180 : 36
         o.cameraSize = nil
@@ -345,7 +347,7 @@ final class MacCaptureSession {
             source = preview
         } else {
             if r.camera == nil { await endPreview() }
-            source = env.makeSource(r.camera)
+            source = env.makeSource(r.camera, roles.mic)
         }
         let backend = CaptureFolderBackend(
             root: store.root, session: r.session, macDeviceID: who, device: env.device)
@@ -641,7 +643,7 @@ final class MacCaptureSession {
     }
 
     private func beginAudio() {
-        guard !audioBegun else { return }
+        guard !audioBegun, roles?.mic == true else { return }
         do {
             try env.audioSession.begin()
             audioBegun = true
@@ -657,7 +659,7 @@ final class MacCaptureSession {
     }
 
     private func startPreview(_ lens: CaptureLens) async {
-        guard let camera = env.makeSource(lens) as? CameraCaptureSource else { return }
+        guard let camera = env.makeSource(lens, roles?.mic == true) as? CameraCaptureSource else { return }
         cameraSource = camera
         previewLens = lens
         // Delivers frames (not only the on-screen preview), so the Mac's bubble shows the

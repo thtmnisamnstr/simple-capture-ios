@@ -52,6 +52,7 @@ struct SendToDeviceSheet: View {
     let item: SendItem
     @State private var session: PeerSession?
     @State private var error: String?
+    @State private var origin: CopyOrigin?
     @Environment(\.dismiss) private var dismiss
 
     private var link: LinkService? { app.link }
@@ -78,6 +79,11 @@ struct SendToDeviceSheet: View {
                     }
                     if links.localNetworkDenied {
                         LocalNetworkDeniedRow()
+                    }
+                    if let mac = link.macs.first(where: {
+                        $0.device_id != nil && $0.device_id == origin?.deviceID
+                    }) {
+                        sendBackSection(mac, nearby: links.online(mac) != nil, links)
                     }
                     Section {
                         let devices = link.macs.filter(\.bothWays)
@@ -137,7 +143,10 @@ struct SendToDeviceSheet: View {
                 }
             }
         }
-        .onAppear { links?.startBrowsing() }
+        .onAppear {
+            links?.startBrowsing()
+            if case .project(let dir, _) = item { origin = CopyOrigin(of: URL(fileURLWithPath: dir)) }
+        }
         .onDisappear {
             if let s = session { links?.release(s) }
             links?.stopBrowsing()
@@ -166,14 +175,46 @@ struct SendToDeviceSheet: View {
         }
     }
 
-    private func send(to mac: PairedMac, _ links: DeviceLinks) async {
+    /// Desktop ADR-096: this project was copied from `mac`, so the edited version can replace it.
+    private func sendBackSection(_ mac: PairedMac, nearby: Bool, _ links: DeviceLinks) -> some View {
+        Section {
+            Button {
+                Task { await send(to: mac, links, back: true) }
+            } label: {
+                Label {
+                    VStack(alignment: .leading) {
+                        Text("Send Back to \(mac.mac_name)")
+                        Text(nearby ? "Replaces the original" : "Not nearby")
+                            .font(.footnote)
+                            .foregroundStyle(Color(uiColor: .label).opacity(0.72))
+                    }
+                } icon: {
+                    Image(systemName: "arrow.uturn.backward")
+                }
+            }
+            .disabled(!nearby || isBusy)
+            .accessibilityIdentifier("send-back")
+        } footer: {
+            Text(
+                "This project was copied from \(mac.mac_name). Your version takes the original's place there, and "
+                    + "the original goes to \(mac.isMac ? "the Trash" : "Recently Deleted"). If the original has "
+                    + "changed since, both are kept.")
+        }
+    }
+
+    private func send(to mac: PairedMac, _ links: DeviceLinks, back: Bool = false) async {
         error = nil
         do {
             if let old = session { links.release(old) }
             let s = try await links.connect(to: mac)
             session = s
             switch item {
-            case .project(let dir, let title): await s.send(project: URL(fileURLWithPath: dir), title: title)
+            case .project(let dir, let title):
+                if back, let origin {
+                    await s.sendBack(project: URL(fileURLWithPath: dir), title: title, to: origin)
+                    return
+                }
+                await s.send(project: URL(fileURLWithPath: dir), title: title)
             case .video(let path): await s.send(video: URL(fileURLWithPath: path))
             case .projects(let list):
                 for p in list {

@@ -71,17 +71,6 @@ import Testing
         #expect(m.phase == .denied(.camera))
     }
 
-    @Test func notNowOnTheCameraExplainerCloses() async throws {
-        let rig = try RecordRig()
-        rig.camera = .notDetermined
-        let m = rig.model()
-        await m.appear()
-        await m.declinePermission()
-        #expect(rig.done == [nil])
-        #expect(rig.requested.isEmpty)
-        #expect(rig.backend.calls.isEmpty)
-    }
-
     @Test func aDeniedMicrophoneRecordsWithoutSound() async throws {
         let rig = try RecordRig()
         rig.microphone = .denied
@@ -97,16 +86,17 @@ import Testing
         await m.close()
     }
 
-    @Test func recordWithoutSoundSkipsTheMicrophone() async throws {
+    @Test func refusingTheMicrophonePromptRecordsWithoutSound() async throws {
         let rig = try RecordRig()
         rig.microphone = .notDetermined
+        rig.grant[.microphone] = false
         let m = rig.model()
         await m.appear()
         #expect(m.phase == .explain(.microphone))
-        await m.declinePermission()
+        await m.continuePermission()
+        #expect(rig.requested == [.microphone], "Continue always leads to the system prompt")
         #expect(m.phase == .ready)
         #expect(!m.microphoneOn)
-        #expect(rig.requested.isEmpty)
         #expect(!rig.audio.active)
         await m.close()
     }

@@ -20,10 +20,20 @@ nonisolated protocol LibraryBackend: Sendable {
     /// `library_land`: moves a project another device sent into the Library, by the Mac's
     /// landing rule (ADR-059, desktop ADR-084).
     func land(staged: String, deviceID: String?, rev: String?) async throws -> LibraryLandResult
+    /// `library_land_back` (desktop ADR-096): a project sent back takes its original's place.
+    func landBack(staged: String, deviceID: String?) async throws -> LibraryLandBackResult
+    /// `library_based_on`: the copy `name` replaced project `projectID` elsewhere, now at `rev`.
+    func basedOn(name: String, projectID: String, rev: String) async throws
 }
 
 extension LibraryBackend {
     func land(staged: String, deviceID: String?, rev: String?) async throws -> LibraryLandResult {
+        throw CocoaError(.featureUnsupported)
+    }
+    func landBack(staged: String, deviceID: String?) async throws -> LibraryLandBackResult {
+        throw CocoaError(.featureUnsupported)
+    }
+    func basedOn(name: String, projectID: String, rev: String) async throws {
         throw CocoaError(.featureUnsupported)
     }
     func deleted() async throws -> [DeletedProject] { [] }
@@ -67,6 +77,18 @@ nonisolated struct EngineLibraryBackend: LibraryBackend {
         let data = try await client.app(
             "library_land", argsJSON: EngineArgs.libraryLand(staged: staged, deviceID: deviceID, rev: rev))
         return try EngineJSON.decode(LibraryLandResult.self, from: data)
+    }
+
+    func landBack(staged: String, deviceID: String?) async throws -> LibraryLandBackResult {
+        let data = try await client.app(
+            "library_land_back", argsJSON: EngineArgs.libraryLandBack(staged: staged, deviceID: deviceID))
+        return try EngineJSON.decode(LibraryLandBackResult.self, from: data)
+    }
+
+    func basedOn(name: String, projectID: String, rev: String) async throws {
+        _ = try await client.app(
+            "library_based_on",
+            argsJSON: EngineArgs.libraryBasedOn(name: name, projectID: projectID, rev: rev))
     }
 
     func poster(name: String) async throws -> String {

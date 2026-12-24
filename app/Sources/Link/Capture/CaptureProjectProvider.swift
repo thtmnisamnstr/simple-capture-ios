@@ -43,6 +43,10 @@ nonisolated struct CaptureProjectProvider: ProjectProvider {
         return files
     }
 
+    func localFolder(of project: String) async -> URL? {
+        CaptureSessionID.session(ofProject: project) == nil ? await base.localFolder(of: project) : nil
+    }
+
     func openFile(project: String, path: String, offset: Int64) async throws -> any ProjectFileReader {
         guard let session = CaptureSessionID.session(ofProject: project) else {
             return try await base.openFile(project: project, path: path, offset: offset)

@@ -53,7 +53,7 @@ struct MacCaptureSessionTests {
         init() throws {
             root = try LinkFixtures.tempDir("captures")
             let env = MacCaptureEnvironment(
-                makeSource: { MacCaptureEnvironment.syntheticSource(camera: $0 != nil) },
+                makeSource: { MacCaptureEnvironment.syntheticSource(camera: $0 != nil, microphone: $1) },
                 audioSession: audio,
                 recorderEnvironment: RecorderEnvironment(
                     thermalState: { .nominal }, freeBytes: { [freeBox] _ in freeBox.value },
@@ -253,7 +253,8 @@ struct MacCaptureSessionTests {
         #expect(session.state == .idle && session.txt.isEmpty)
     }
 
-    @Test func cameraModeRecordsTheCameraWithItsMicrophone() async throws {
+    /// ADR-092: the microphone is off on this device, so nothing it hears is recorded.
+    @Test func cameraModeWithoutTheMicrophoneRecordsNoSound() async throws {
         let w = try World()
         defer { w.remove() }
         await w.session.enter(CaptureOfferRoles(mic: false, camera: .back), macID: nil, macName: "Mac A")
@@ -264,9 +265,23 @@ struct MacCaptureSessionTests {
         let tracks = try await w.arm(mic: false, camera: .back)
         #expect(
             tracks == [
-                CaptureTrackInfo(kind: "camera", codec: "hevc", width: 320, height: 180, fps: 30),
-                CaptureTrackInfo(kind: "mic", codec: "aac", sampleRate: 48_000),
+                CaptureTrackInfo(kind: "camera", codec: "hevc", width: 320, height: 180, fps: 30)
             ])
+        try w.sync()
+        _ = try w.session.start(
+            CapStartRequest(id: 3, session: Self.s1, startMacNs: Self.macNow()), from: Self.macA)
+        try await Task.sleep(for: .milliseconds(500))
+        _ = try await w.stop()
+        #expect(try w.manifest(Self.s1).tracks.map(\.kind) == [.camera])
+        #expect(!w.audio.active)
+        await w.session.leave()
+    }
+
+    @Test func cameraModeWithTheMicrophoneRecordsBoth() async throws {
+        let w = try World()
+        defer { w.remove() }
+        await w.session.enter(CaptureOfferRoles(mic: true, camera: .back), macID: nil, macName: "Mac A")
+        #expect(try await w.arm(mic: false, camera: .back).map(\.kind) == ["camera", "mic"])
         try w.sync()
         _ = try w.session.start(
             CapStartRequest(id: 3, session: Self.s1, startMacNs: Self.macNow()), from: Self.macA)

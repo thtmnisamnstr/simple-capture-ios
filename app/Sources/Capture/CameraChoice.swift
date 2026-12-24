@@ -46,11 +46,11 @@ nonisolated enum CameraChoice: Hashable, Sendable, Identifiable {
     }
 
     /// What `CameraCaptureSource` opens: a built-in camera by position, a USB camera by its id.
-    var sourceOptions: CameraCaptureSource.Options {
+    func sourceOptions(microphone: Bool) -> CameraCaptureSource.Options {
         switch self {
-        case .front: .init(mode: .front, microphone: true, fps: 30)
-        case .back: .init(mode: .back, microphone: true, fps: 30)
-        case .external(let id, _): .init(mode: .front, microphone: true, fps: 30, deviceID: id)
+        case .front: .init(mode: .front, microphone: microphone, fps: 30)
+        case .back: .init(mode: .back, microphone: microphone, fps: 30)
+        case .external(let id, _): .init(mode: .front, microphone: microphone, fps: 30, deviceID: id)
         }
     }
 }

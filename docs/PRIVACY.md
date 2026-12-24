@@ -1,6 +1,6 @@
 # simple-capture for iPhone and iPad: Privacy Policy
 
-Effective date: December 4, 2026
+Effective date: December 23, 2026
 
 This policy covers simple-capture for iPhone and iPad. simple-capture for Mac, Windows and Linux
 has its own policy in the desktop repository's `docs/PRIVACY.md`; the App Store listing, which
@@ -44,6 +44,9 @@ Not Collected".
 - **Recordings for a Mac.** When you use Record for This Mac, the phone's camera and microphone
   files for that recording are kept in the app's folders until the Mac has collected them, and
   deleted 7 days after that.
+- **New recordings waiting for a device.** When you choose a device under Your Devices › New
+  Recordings, a copy of each new recording waits in the app's own folder until it was sent, you
+  delete the recording, or you turn this off.
 - **Remote notes.** Notes you type on the Remote screen are kept on this device, per Mac, and are
   never sent to the Mac.
 - **Settings.** Your recording defaults, export settings and presets, and editor preferences,
@@ -72,7 +75,8 @@ You can turn any of them off at any time in the Settings app.
 - **Camera**: to record video when you record with a camera, add yourself to a project, record
   a camera take in the editor, or record for your Mac as its camera.
 - **Microphone**: to record your voice with a recording, and to record for your Mac as its
-  microphone when you choose Record for This Mac.
+  microphone when you choose Record for This Mac. When the microphone is switched off there, the
+  camera records without sound.
 - **Photos (add only)**: to save an export to your photo library. The app cannot see your
   photos. Importing a clip uses the system photo picker, which gives the app only the clip you
   pick and needs no permission.
@@ -100,7 +104,7 @@ be placed again after you edit; it is deleted with the project.
 
 simple-capture never connects to the internet: no servers, no update checks, no crash reporting
 and no remote settings. The only connections it makes are to your own devices on your local
-network, through Your Devices, and only while simple-capture is open and you have turned on
+network, through Your Devices, and only while simple-capture is open (or finishing a copy) and you have turned on
 sharing there or started a copy, the Remote or Record for This Mac. While you record for a Mac,
 the connection to that Mac stays open until the recording ends, even if the phone locks.
 
@@ -122,6 +126,10 @@ the connection to that Mac stays open until the recording ends, even if the phon
   can frame yourself in the Mac's preview. They go only to that Mac, over the local network, and
   are never stored by either device; the full recording is the phone's own file, sent after you
   stop.
+- **New recordings by themselves.** Off unless you choose a device under Your Devices › New
+  Recordings. Then each new recording is copied to that one device when it is nearby.
+- **While the phone is locked.** A copy you start on this device can go on after it locks; iOS shows
+  its progress and a Stop button.
 - **Encryption.** Every connection is encrypted with TLS using the key the two devices agreed on
   when you paired, goes directly from one of your devices to the other, and passes through no
   server; the developer never receives it. Forget a device in Your Devices to delete its key.
@@ -153,8 +161,9 @@ simple-capture with the developer. You control that setting.
 
 ## Sharing your recordings
 
-Recordings leave your device only when you send them yourself: by saving an export to Photos or
-Files, sharing it, or copying it to one of your devices. A service you send it with handles it
+Recordings leave your device only when you send them yourself, by saving an export to Photos or
+Files, sharing it, or copying it to one of your devices, or when you chose one of your devices for
+new recordings. A service you send it with handles it
 under its own privacy policy.
 
 ## Children

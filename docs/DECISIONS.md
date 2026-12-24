@@ -3021,3 +3021,81 @@ replaces or fills in.
 - **Consequences:** When simple-capture#66 is merged into `main` with a merge commit the pin is on
   `main` again; then remove `release/0.2` from the four places. A squash merge or a rewritten
   `release/0.2` needs a new `just engine-bump`.
+
+## ADR-089: Send Back replaces the original on the device it came from
+
+- **Status:** Accepted (2026-12-23). The phone's half of desktop ADR-096, on engine pin f5d6814.
+- **Context:** An edited copy sent to the Mac arrived beside its original as "Project 2". The owner
+  asked for it to replace the original with a backup.
+- **Evidence:** `a_project_sent_back_replaces_its_original` (engine) and
+  `anEditedCopyGoesBackInPlaceOfTheOriginal` (two devices over loopback, a peer without the feature,
+  and an original changed meanwhile).
+- **Decision:** For a project whose `imported_from.device_id` is a paired device, Send to Device
+  offers "Send Back to <device>" above the ordinary copy and says what happens to the original. It
+  sends `put_begin.replaces`. When the other device does not list `send_back`, nothing is sent and
+  the message says to update it or send a copy. The phone receives send backs too; originals go to
+  Recently Deleted. After a replacement the copy's `imported_from.rev` follows the original, so it
+  can be sent back again.
+- **Alternatives:** Always replace (an unexpected loss of the original); fall back to a copy on an
+  older device (the button would not do what it says).
+- **Consequences:** An original open in an editor is refused with "Close it there, then send it back
+  again".
+
+## ADR-090: A copy started on the phone goes on after it locks
+
+- **Status:** Accepted (2026-12-23). Provisional until MANUAL_TEST SC1 to SC4 on a device: the
+  simulator does not lock or suspend the app as a phone does.
+- **Context:** A copy had about 30 s after the phone locked.
+- **Evidence:** Apple's `BGContinuedProcessingTask` documentation and the iOS 27.2 SDK header
+  `BGTaskRequest.h` (wildcard identifiers; CPU and network need no entitlement; only work a person
+  started). `ContinuedCopyTests` run the lifecycle with a fake system.
+- **Decision:** `ContinuedCopy` holds one task for all copies this device starts, with a fresh
+  identifier under `com.simplecapture.desktop.copy.` each time, real progress, and a 3 s pause before
+  ending so several projects share it. iOS's Stop ends the copy; what was sent is kept and trying
+  again carries on. When iOS refuses, the copy gets the earlier background time. iOS shows the task's
+  progress, so the app's own Live Activity is not shown at the same time.
+- **Alternatives:** A silent audio session to stay awake (App Review guideline 2.5.4 forbids it);
+  asking for a task when a Mac starts the copy (nobody acted on the phone, which the API requires).
+- **Consequences:** `BGTaskSchedulerPermittedIdentifiers` in Info.plist. A copy the Mac starts still
+  needs the phone awake. Closing the app in the app switcher ends the copy.
+
+## ADR-091: New recordings can go to one device by themselves
+
+- **Status:** Accepted (2026-12-23).
+- **Context:** The owner asked for new recordings to reach the Mac without a tap each time.
+- **Evidence:** `newRecordingsGoToTheChosenDevice` and `newRecordingsAreAnnouncedOnce`.
+- **Decision:** Your Devices › New Recordings › Send To, off by default. Camera takes and screen
+  recordings (a Screen + Camera one once its camera is settled) are cloned into
+  `Application Support/simple-capture/link/outbox`, which takes no space while the original exists and keeps the recording
+  as recorded, and sent oldest first while the app is open and the device nearby. It waits while a
+  sheet or a recording is open, because a second connection to a device closes the first. Deleted
+  recordings are dropped, a cancelled copy waits for Try Again, and turning it off empties the queue.
+- **Alternatives:** Sending the Library folder itself (the editor changes it while it is sent); a
+  background schedule (iOS does not promise when, and the devices must both be awake).
+- **Consequences:** An edited original and its waiting clone take the space of what differs.
+  Imports, and Add Yourself on an older project, are not sent.
+
+## ADR-092: One button before each iOS prompt, and no feature asks for more than it needs
+
+- **Status:** Accepted (2026-12-23). Closes Questions for the owner 11; changes ADR-071 (the camera's
+  microphone) and the refusal rules of the Record and Add Yourself screens.
+- **Context:** The owner asked to fix "Not Now" and anything else App Review might reject.
+- **Evidence:** App Review Guidelines 2.3.1, 2.5.4, 2.5.14, 5.1.1(i), (iii) and (iv), and Human
+  Interface Guidelines, Privacy ("Include only one button and make it clear that it opens the system
+  alert"; no close or cancel), read on 2026-12-23. The two extensions import no required-reason API
+  (`nm -u` on the 2026-12-05 archive), so they need no privacy manifest.
+- **Decision:**
+  - The explainer cards have only Continue. A refusal in the iOS prompt records without sound, or
+    shows "Camera access is off".
+  - That card also offers Record the Screen Instead: the source picker was hidden there and the
+    camera choice remembered, so refusing the camera shut people out of screen recording.
+  - Add Yourself and camera takes no longer need the microphone; they say that there is no sound.
+  - Record for This Mac with only the camera chosen neither asks for the microphone nor records it.
+    Before, it recorded a muted backup that the screen did not mention.
+  - Settings › About shows the support address as text, and the privacy policy has a Contact part.
+    It is not a link, so `just netcheck` stays as strict as it was.
+  - The review notes describe the background task, Send Back and New Recordings.
+- **Alternatives:** Removing the cards and showing the iOS prompt directly (the cards say what the
+  second camera and the microphone are for, and Apple accepts one with a single button).
+- **Consequences:** A camera capture for a Mac without the microphone has no audio track; every Mac
+  version adds the tracks it gets (`merge_capture`). Lip-sync by ear then needs the Mac's own sound.

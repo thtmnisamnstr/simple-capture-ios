@@ -41,7 +41,7 @@ Hands-on checks the owner runs at ★ gates. Sections are added by the milestone
 
 ## Record (M2)
 
-1. Fresh install. From the Library tap Record. Expected: a "Record with your cameras" card appears before the iOS camera prompt. Tap Continue, then Allow. Expected: a "Record your voice" card appears before the microphone prompt; tap Continue, then Allow. The back camera fills the screen and the front camera shows as a round bubble at top right, below the time pill.
+1. Fresh install. From the Library tap Record. Expected: a "Record with your cameras" card appears before the iOS camera prompt. The card has only Continue. Tap it, then Allow. Expected: a "Record your voice" card appears before the microphone prompt; tap Continue, then Allow. The back camera fills the screen and the front camera shows as a round bubble at top right, below the time pill.
 2. Drag the bubble toward each corner. Expected: it snaps to the nearest corner and never covers the Close button, the time pill, the camera picker or the bottom controls. With VoiceOver on, the bubble offers the "Move to next corner" action.
 3. Speak. Expected: the green meter beside the microphone button rises and falls. With VoiceOver, the microphone button reads "Microphone, On, level N percent".
 4. Tap Back, then Front, then Both. Expected: the preview switches each time; Both shows the bubble. On a device without two-camera support (the 2018 iPad Pro may be one), only Back and Front are offered.
@@ -54,7 +54,7 @@ Hands-on checks the owner runs at ★ gates. Sections are added by the milestone
 11. During a take, force-quit the app from the app switcher. Relaunch. Expected: the take is in the Library with the "Recovered" badge and plays up to about the last second before the quit.
 12. Settings → Recording: set Cameras to Front camera, Microphone off, 60 fps. Open Record. Expected: Front is selected, no bubble, the microphone shows off, and no microphone prompt appears. Record 5 s; the take is 60 fps with no sound.
 13. On the Record screen tap Back, then close it and open Settings. Expected: Settings now shows Back camera.
-14. iOS Settings → simple-capture → turn Camera off. Open Record. Expected: "Camera access is off" with Open Settings (opens the app's iOS settings page) and Close.
+14. iOS Settings → simple-capture → turn Camera off. Open Record. Expected: "Camera access is off" with Open Settings (opens the app's iOS settings page), Record the Screen Instead (switches to screen recording) and Close.
 15. Turn the Microphone off in iOS Settings, open Record. Expected: the screen opens with the microphone off; tapping the microphone shows "Microphone access is off, so takes have no sound…" with Open Settings.
 16. Fill the device until less than 500 MB is free, then tap Record. Expected: "Not enough storage to record. At least 500 MB must be free; N is free now." and no take starts.
 17. Set the largest accessibility text size. Open Record. Expected: the pill and camera picker stack vertically with whole words, nothing overlaps, and the bubble sits below the pill.
@@ -581,8 +581,8 @@ Needs the Mac app with desktop D8 and D9 (choosing the phone in the Camera and M
   recording went on while locked; "Sending to <Mac> NN%", then "Done"; the Mac's editor has the
   phone's sound in step with the screen (clap on camera: within a frame).
 - **RC4:** Camera for Mac, Back. Expected: a preview to frame with; Dim Screen darkens it and a
-  tap brings it back; the recording's camera is the phone's, following cuts; the phone's own
-  sound is in the project but muted.
+  tap brings it back; the recording's camera is the phone's, following cuts; with Mic for
+  Mac on too, the phone's own sound is in the project but muted.
 - **RC5:** while recording in Camera mode, go to the Home Screen. Expected: the phone's part ends
   ("The camera stopped when simple-capture left the screen"); the Mac still merges what was
   recorded.
@@ -609,6 +609,48 @@ Needs the Mac app with desktop D8 and D9 (choosing the phone in the Camera and M
   merged camera sits where the bubble was.
 - **PV3:** turn the phone's Wi-Fi off for a moment. Expected: the Mac shows the placeholder with
   "No picture", and the picture returns when the link does.
+
+## Send Back, copies after locking, new recordings (ADR-089 to ADR-091)
+
+Two paired devices with this version; the Mac steps need simple-capture 0.2.0.
+
+- **SB1:** on the phone, copy a project from the Mac, edit it, then Send to Device… › Send Back to
+  <Mac>. Expected: the Mac's project has the edits under the same name, its earlier version is in
+  the Trash, and the phone says so. Edit and send back again: it works again.
+- **SB2:** edit the original on the Mac, then send back from the phone. Expected: both are kept and
+  the phone says the original has changed.
+- **SB3:** open the original in the Mac's editor, then send back. Expected: "is open on <Mac>. Close
+  it there, then send it back again." Nothing is changed on the Mac.
+- **SC1:** send a project of 1 GB or more to the Mac and lock the phone at once. Expected: iOS shows
+  the copy on the Lock Screen with its progress, only once, and the project arrives with the phone
+  still locked.
+- **SC2:** the same with the phone's Home Screen instead of locking, then with several selected
+  projects. Expected: one system progress for all of them, and all arrive.
+- **SC3:** press Stop on the system's progress. Expected: the copy ends, simple-capture says it was
+  stopped, and sending again carries on where it was.
+- **SC4:** start the copy on the Mac instead and lock the phone. Expected: as before, it goes on for a
+  few seconds, stops, and resumes when simple-capture is opened.
+- **SC5:** Your Devices › New Recordings › Send To › <Mac>. Record with the camera, Stop. Expected:
+  the take opens in the editor and arrives on the Mac without a tap. Repeat with a screen recording.
+- **SC6:** quit simple-capture on the Mac, record twice on the phone. Expected: Your Devices says 2
+  recordings wait. Open the Mac app and leave Your Devices on the phone: both arrive.
+- **SC7:** delete a waiting recording, and set Send To to Off with one waiting. Expected: neither is
+  sent; the second stays in the Library.
+
+## App Review fixes (ADR-092)
+
+Delete the app first so that iOS asks again.
+
+- **AR1:** Record › Camera, Continue, Don't Allow. Expected: "Camera access is off". Record the
+  Screen Instead opens screen recording, and Record opens on it the next time too.
+- **AR2:** allow the camera, refuse the microphone. Expected: the camera records without sound.
+- **AR3:** with the microphone off, Add Yourself and Camera › Record Camera… Expected: both record,
+  and both say there is no sound.
+- **AR4:** delete the app and pair again; Record for This Mac with only Camera for Mac on. Expected:
+  no microphone prompt and no orange dot, only the camera's green one. The Mac's recording has the
+  phone's picture and no phone sound.
+- **AR5:** Screen + Camera on an iPad that keeps the camera live, microphone never asked for.
+  Expected: only the camera prompt appears before the Screen Broadcast sheet.
 
 ## Captions (M10)
 

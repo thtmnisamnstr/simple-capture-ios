@@ -167,6 +167,9 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
   - 2026-12-05 (owner approved running it): signed `just archive` ARCHIVE SUCCEEDED (0.1.0 (1)) and `just export-ipa` EXPORT SUCCEEDED: `build/ipa/SimpleCapture.ipa` (22 MB), signed by Xcode's cloud-managed Apple Distribution certificate with automatic "iOS Team Store" profiles for the app, the broadcast extension and the widgets (app group present in all three). Not uploaded; upload stays the owner's.
 - [ ] M12 iCloud outbox (optional)
+- [x] SR.19 App Review fixes (ADR-092): one-button explainers, Record the Screen Instead after a refused camera, no microphone needed for Add Yourself, camera takes or a camera-only Record for This Mac, support address in Settings, privacy policy and review notes. Verified: `just check` exit 0 on 2026-12-23 (635 unit tests; 79 UI tests, 5 of them skipped as screenshot or iPad-only); explainer and refusal cards looked at in the simulator. By hand: MANUAL_TEST AR1 to AR5
+- [x] SR.18 Copies go on after the phone locks (ADR-090) and New Recordings go to one device by themselves (ADR-091). Verified: `ContinuedCopyTests` (3), `newRecordingsGoToTheChosenDevice`, `newRecordingsAreAnnouncedOnce`. The lock itself needs a device: MANUAL_TEST SC1 to SC7
+- [x] SR.17 Send Back (ADR-089, desktop ADR-096): engine pin f5d6814, `library_land_back`, `library_based_on`. Verified: engine test and the two-device loopback test, with a peer that lacks the feature. By hand: MANUAL_TEST SB1 to SB3
 - [x] SR.16 Engine on desktop release/0.2 and every compatible library updated (ADR-088), refusal messages without "Allow" (ADR-087): engine pin 4126442 (0.2.0 rebased on v0.1.1), Rust 1.100.1, cargo-deny 0.22.3, serde_json 1.0.157 (RUSTSEC-2026-0649, -0650, -0659). `just lint`, `just deny`, `just netcheck` and `just build` exit 0, `just test-rust` all pass, `scripts/xcbuild.sh test` TEST SUCCEEDED: 629 unit tests, 79 UI tests with 5 skipped
 - [x] SR.15 Pair keys, served progress and cached push hashes (ADR-085, desktop ADR-091 #47, #52, #54): engine pin fc12414; pair keys on both sides when both have them, `key_id` in `peers.json`, Forget revokes pair-key devices and retires the link key with the last old-way device, served-transfer rows, banner and Live Activity, `PushHashes` from `LinkHashCache` with one retry without them, names follow `hello`; silences defaults from `sc_core::silence`. `just lint` exit 0, `just test-rust` all pass, 627 unit tests, `LinkUITests` 2/2 and `SendToDeviceUITests` 1/1 pass; device checks PK1-PK8
 - [x] SR.14 One copy of the shared engine code (desktop ADR-090 #48, a685c14; also ADR-091 #47): engine pin a685c14; sc-mobile calls `sc_core::captions`, `sc_decode::speech::write_wav`, `sc_core::library`, `sc_export::{store, poster, dto, target_kbps}`, `sc_record::recovery::report_json` and `sc_geometry::even_fit`; `dto.rs` and `stage.rs` deleted, `captions.rs`, `library.rs`, `exports.rs` and `export_run.rs` slimmed (docs/PORTED_FROM.md). `just test-rust` all pass with no JSON fixture changed, `just lint` exit 0, 620 unit tests (MirrorFixtureTests included), and `CaptionsUITests`, `EditorTests` (with the keyboard tests), `EditorM4UITests`, `EditorM5Tests`, `ExportSheetUITests`, `ExportsUITests`, `LibraryUITests` (48 tests, 2 skipped as before, 0 failures) pass. ADR-091's served progress and `PushHashes` were done in SR.15
@@ -244,7 +247,7 @@ Export (1.65×) and Decode (677 fps) all still PASS.
    is open" checkbox, off by default. Should it be on by default (the Local Network prompt would
    then appear the first time the Mac app opens)? **Answered 2026-12-03: on by default (desktop
    #30, ADR-081).**
-9. **The phone as a value-add to the Mac (2026-12-04 review):** each needs a yes before building:
+9. **The phone as a value-add to the Mac (2026-12-04 review):** each needs a yes before building (**(c), (e) and (f) answered yes and built 2026-12-23, ADR-089 to ADR-091**):
    (a) the phone as a remote for the Mac recorder (Record/Stop/Pause/switch source/markers; a new
    optional `markers` field in the project format); (b) the phone as a synced wireless microphone
    or second camera angle for a Mac recording, merged as a mic track or camera take (needs the
@@ -261,12 +264,9 @@ Export (1.65×) and Decode (677 fps) all still PASS.
    stored `device_name` from `hello_ok` on each connection (no protocol change; older phones
    send the same field). The phone's own peer list behaves the same and would follow with the
    per-pair-key change. Worth doing?
-11. **"Not Now" before the camera and microphone prompts (ADR-087):** the explainer cards let
-   people skip the iOS prompt ("Not Now", "Record Without Sound"). Apple's Human Interface
-   Guidelines (Privacy, pre-alert screens) say such a screen has one button and no way to leave
-   without seeing the system alert, and App Review rejected the Mac app on 2026-12-22 under the
-   same guideline, 5.1.1(iv), for its button wording. Remove both buttons, so Continue always leads
-   to the iOS prompt and a refusal there still records without sound?
+11. **"Not Now" before the camera and microphone prompts (ADR-087):** should the explainer cards
+   lose their second buttons? **Answered 2026-12-23: yes, and fix anything else App Review might
+   reject (ADR-092).**
 
 ## Blocked
 

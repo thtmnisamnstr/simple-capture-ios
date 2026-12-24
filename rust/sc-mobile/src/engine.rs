@@ -323,6 +323,14 @@ impl Engine {
                     "fresh_id": landed.fresh_id,
                 }))
             }
+            "library_land_back" => self.land_back(args),
+            "library_based_on" => {
+                let dir = self.library_dir(args)?;
+                let id: String = arg(args, "project_id")?;
+                let rev: String = arg(args, "rev")?;
+                self.based_on(&dir, &id, &rev)?;
+                Ok(Value::Null)
+            }
             "library_trash" => {
                 let dir = self.library_dir(args)?;
                 if self.is_exporting(&dir) {
@@ -409,6 +417,56 @@ impl Engine {
     }
 
     /// `args.name` is a folder name directly inside the projects folder.
+    /// Desktop ADR-096: a project another device sent back takes its original's place, and the
+    /// original goes to Recently Deleted.
+    fn land_back(&self, args: &Value) -> Reply {
+        use sc_core::landing::{Origin, SendBackError, SentBack};
+        let staged: PathBuf = arg(args, "staged")?;
+        let origin = Origin {
+            device_id: opt_arg(args, "device_id")?,
+            rev: sc_core::landing::rev(&staged)?,
+        };
+        let root = self.projects_dir();
+        let in_use = |dir: &Path| {
+            self.editor_dir().as_deref() == Some(dir)
+                || self.is_exporting(dir)
+                || ProjectLock::acquire(dir).is_err()
+        };
+        let retire = |dir: &Path| {
+            crate::recently_deleted::delete(&root, dir, std::time::SystemTime::now()).map(|_| ())
+        };
+        let (dir, already, rev, kept) =
+            match sc_core::landing::land_back(&staged, &root, &origin, in_use, retire) {
+                Ok(SentBack::Replaced { dir, already, rev }) => (dir, already, Some(rev), None),
+                Ok(SentBack::Copied { landed, why }) => {
+                    (landed.dir, landed.already, None, Some(why.as_str()))
+                }
+                Err(SendBackError::InUse) => return Ok(json!({ "in_use": true })),
+                Err(SendBackError::Failed(e)) => return Err(e),
+            };
+        if already {
+            let _ = std::fs::remove_dir_all(&staged);
+        } else {
+            self.emit("library-changed", json!({}));
+        }
+        let name = dir.file_name().map(|n| n.to_string_lossy().into_owned());
+        Ok(json!({ "in_use": false, "name": name, "already": already,
+            "replaced": rev.is_some(), "rev": rev, "kept": kept }))
+    }
+
+    /// The copy in `dir` replaced its original on another device, whose `rev` is now `rev`, so
+    /// the copy can be sent back again.
+    fn based_on(&self, dir: &Path, project_id: &str, rev: &str) -> Result<(), String> {
+        if self.editor_based_on(dir, project_id, rev) {
+            return Ok(());
+        }
+        let mut p = ProjectV1::load(dir).map_err(|e| e.to_string())?;
+        if sc_core::landing::based_on(&mut p, project_id, rev) {
+            p.save(dir).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn library_dir(&self, args: &Value) -> Result<PathBuf, String> {
         let name = args
             .get("name")

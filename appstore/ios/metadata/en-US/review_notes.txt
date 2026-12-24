@@ -1,26 +1,27 @@
 simple-capture records the screen (through the system's screen broadcast) and the cameras, and edits the recordings on the device. There is no account, sign-in, server or in-app purchase, and the app never connects to the internet, so no demo account is needed. Everything below except Your Devices works on one iPhone or iPad.
 
 SCREEN RECORDING AND THE BROADCAST EXTENSION
-The app contains a ReplayKit broadcast upload extension ("simple-capture" in the system's Screen Broadcast sheet). It is used only to record: it writes the screen, microphone and app sound to files in the app's App Group container on the device and streams nothing. The sheet's "Broadcast" wording is the system's.
+The ReplayKit broadcast upload extension ("simple-capture" in the Screen Broadcast sheet) only records: it writes the screen, microphone and app sound to files in the app's App Group container and streams nothing. The sheet's "Broadcast" wording is the system's.
 
-PERMISSIONS (asked only when a feature needs them)
-- Notifications: the first time you tap Record for a screen recording, so the extension can say "Screen recording saved" when you stop from another app.
-- Camera and Microphone: when you record with a camera, add yourself, record a camera take, or use Record for This Mac.
-- Photos (add only): the first time you export to Photos. Importing uses the system photo picker, which needs no permission.
-- Local Network: only when you use Your Devices (see below).
-- Background audio (UIBackgroundModes audio): keeps the live camera of Screen + Camera running in Picture in Picture on iPads that allow it, and keeps a microphone recording for a Mac going while the phone is locked.
+PERMISSIONS (asked only when a feature needs them; the app works without each)
+- Camera and Microphone: when you record with a camera, add yourself, record a camera take, or use Record for This Mac. On the Record screen a short explanation comes first, with one button, Continue, that opens the iOS prompt. Without the microphone, recordings have no sound; without the camera, you can still record the screen, import and edit.
+- Notifications: the first time you tap Record for a screen recording, to say "Screen recording saved" when you stop from another app.
+- Photos (add only): the first time you export to Photos.
+- Local Network: only once you use Your Devices.
+
+BACKGROUND
+- Audio (UIBackgroundModes audio): keeps the live camera of Screen + Camera running in Picture in Picture on iPads that allow it, and a microphone recording for a Mac going while the phone is locked.
+- Continued processing task: a copy you start here goes on after the phone locks, with the system's progress and Stop button.
 
 TRY IT ON ONE DEVICE
-1. Screen: tap Record at the bottom of the Library. Screen is selected; choose Entire Screen or Selection, tap Record, then Start Broadcast in the system sheet. Use any app briefly, then stop from the red status indicator or Control Center, or tap Stop in the Dynamic Island and then Stop Broadcast. The recording appears in the Library.
+1. Screen: tap Record in the Library, choose Screen, then Entire Screen or Selection, tap Record, then Start Broadcast. Use any app briefly, then stop from the red status indicator or Control Center. The recording appears in the Library.
 2. Camera: tap Record, choose Camera, then Both, Back or Front (Both needs a model with two-camera support). Record a few seconds, then Stop. The editor opens.
-3. Edit: Play, scrub the timeline, tap a clip, then Split, Delete, Speed or Mute. Undo and Redo are at the top. The tool strip also has Camera (bubble, and Record Camera… for another take), Frame, Audio, Text, Blur, Silences and Captions. Captions use on-device speech recognition; a missing speech model is downloaded by iOS from Apple only after you tap Download from Apple.
+3. Edit: play, tap a clip, then Split, Delete, Speed or Mute. The tool strip has Camera, Frame, Audio, Text, Blur, Silences and Captions. Captions use on-device speech recognition; iOS downloads a missing speech model from Apple only after you tap Download from Apple.
 4. Export: tap Export…, choose MP4 or GIF, then Photos or Files.
-5. Library: touch and hold a project for Edit, Export, Share…, Send to Device…, Rename, Add Yourself and Delete. Deleted projects stay in Recently Deleted (at the end of the Library) for 30 days.
-6. Control: in Control Center, add the simple-capture "Record Screen" control. It opens the app with the Screen Broadcast sheet ready, because iOS starts a screen recording only from that sheet.
+5. Library: touch and hold a project for Edit, Export, Share…, Send to Device…, Rename, Add Yourself and Delete. Deleted projects stay in Recently Deleted for 30 days.
+6. Control Center: the "Record Screen" control opens the app with the Screen Broadcast sheet ready.
 
 YOUR DEVICES (needs a second device with simple-capture)
-Your Devices (laptop and phone button in the Library) copies projects and exported videos between the person's own iPhones, iPads and Macs over the local network, directly and encrypted, after pairing once with a typed code: on one device tap Show a Code, on the other Enter a Code. A second iPhone or iPad with this build is enough to try copying, Send to Device and Handoff (both devices signed in to the same Apple Account with Handoff on). Remote and Record for This Mac need simple-capture for Mac on the same network. Without a second device, Share… still sends a project or video with AirDrop and the share sheet.
+Copies projects and exported videos between the person's own iPhones, iPads and Macs over the local network, directly and encrypted, after pairing once: tap Show a Code on one device and Enter a Code on the other. A second iPhone or iPad with this build is enough to try copying, Send to Device, Send Back (an edited copy replaces its original, which goes to Recently Deleted or the Mac's Trash) and New Recordings (off by default: copies each new recording to one chosen device). Remote and Record for This Mac need simple-capture for Mac on the same network. The app finds paired devices with Bonjour (_simplecapture._tcp) and makes no other connections.
 
-The Local Network prompt appears only once Your Devices is used: turning on Let Other Devices Copy, pairing, or opening Remote or Record for This Mac. The app uses Bonjour (_simplecapture._tcp) to find paired devices nearby. Apart from these connections to the person's own devices it makes no connections at all, and it never connects to the internet.
-
-Projects are in the app's Documents folder (Files app: On My iPhone or On My iPad > simple-capture). The privacy policy is in Settings > About > Privacy Policy.
+Projects are in the Files app under On My iPhone or On My iPad > simple-capture. The privacy policy and the support address are in Settings > About.

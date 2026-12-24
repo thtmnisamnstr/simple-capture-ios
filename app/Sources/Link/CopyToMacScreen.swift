@@ -32,8 +32,8 @@ struct CopyToMacScreen: View {
                 Text(
                     "Copy projects and exported videos between this \(UIDevice.current.model) and your other "
                         + "iPhones, iPads and Macs with simple-capture, either way, over your Wi-Fi network. "
-                        + "Nothing goes to the internet. The first time you turn this on, iOS asks whether "
-                        + "simple-capture may find devices on your local network.")
+                        + "Nothing goes to the internet. The first time you turn this on, iOS asks about "
+                        + "finding devices on your local network.")
             }
 
             if link.enabled {
@@ -43,6 +43,7 @@ struct CopyToMacScreen: View {
                     debugSection
                 #endif
                 macsSection
+                if let auto = app?.autoSend, !auto.choices.isEmpty { AutoSendSection(auto: auto) }
             }
         }
         .navigationTitle("Your Devices")
