@@ -217,9 +217,11 @@ struct SendToDeviceSheet: View {
                 await s.send(project: URL(fileURLWithPath: dir), title: title)
             case .video(let path): await s.send(video: URL(fileURLWithPath: path))
             case .projects(let list):
-                for p in list {
-                    await s.send(project: URL(fileURLWithPath: p.dir), title: p.title)
-                    if case .failed = s.activity { break }
+                await s.batch {
+                    for p in list {
+                        await s.send(project: URL(fileURLWithPath: p.dir), title: p.title)
+                        if case .failed = s.activity { break }
+                    }
                 }
             }
         } catch {

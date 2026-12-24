@@ -292,11 +292,15 @@ struct ScreenRecordPanel: View {
                 .appendingPathComponent(UUID().uuidString, isDirectory: true))
         do {
             try await cam.start()
+            guard !Task.isCancelled else {
+                await cam.cancel()
+                return
+            }
             liveCamera = cam
             recordings?.liveCamera = cam
             cameraError = nil
         } catch {
-            cameraError = error.localizedDescription
+            if !Task.isCancelled { cameraError = error.localizedDescription }
         }
     }
 }

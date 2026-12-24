@@ -48,6 +48,7 @@ struct ShowCodeSheet: View {
             }
         }
         .onAppear { if links.showing == .idle { links.showCode() } }
+        .onDisappear { PairingCodeFile.remove() }
     }
 
     @ViewBuilder
@@ -338,8 +339,17 @@ struct LocalNetworkDeniedRow: View {
 enum PairingCodeFile {
     static let fileExtension = "scpair"
 
+    private static var folder: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("pairing", isDirectory: true)
+    }
+
+    /// The code is not kept: the file goes when the screen that shared it closes.
+    static func remove() {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
     static func write(_ code: PairingCode) -> URL? {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pairing", isDirectory: true)
+        let dir = folder
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent(
             "Pair with \(code.macName.isEmpty ? "simple-capture" : code.macName).scpair")

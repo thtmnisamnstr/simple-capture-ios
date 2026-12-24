@@ -30,8 +30,10 @@ struct AutoSendSection: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("auto-send-waiting")
-                Button("Try Again") { auto.resume() }
-                    .accessibilityIdentifier("auto-send-retry")
+                if auto.problem != nil || auto.holding {
+                    Button("Try Again") { auto.retry() }
+                        .accessibilityIdentifier("auto-send-retry")
+                }
             }
         } header: {
             Text("New Recordings")

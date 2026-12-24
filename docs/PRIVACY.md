@@ -86,8 +86,9 @@ You can turn any of them off at any time in the Settings app.
 - **Notifications**: so the app can tell you "Screen recording saved" when you stop a recording
   from another app. These notifications are made on the device; nothing is sent from a server.
 
-What the cameras and the microphone capture is written only to files on your device and
-processed only there: drawing waveforms, finding silences, making captions and encoding exports
+The app uses the cameras to show you the picture before you record, and records only after you start.
+What it records is written to files on your device and processed only there (the preview pictures for
+your Mac, below, are the one thing sent while recording): drawing waveforms, finding silences, making captions and encoding exports
 all happen on the device.
 
 ## Captions
@@ -110,7 +111,8 @@ the connection to that Mac stays open until the recording ends, even if the phon
 
 - **Pairing.** You pair two devices once by typing a short code that one of them shows (or by
   sending that code to your other device with AirDrop). The two devices then agree on a key that
-  only they know. The code is used once and never stored.
+  only they know. A code works once and for a few minutes. It is not kept: the small file made for
+  AirDrop is deleted when you close the screen that shows the code.
 - **Finding each other.** While sharing is on, the app announces itself on your local network
   with Bonjour (`_simplecapture._tcp`), under the name you give this device in Your Devices (or
   its model name, such as "iPhone", until you do), with a random identifier made by
@@ -121,15 +123,17 @@ the connection to that Mac stays open until the recording ends, even if the phon
   lengths, sizes, dates and small poster images), the projects and videos you copy, this
   device's name in Your Devices, its model and simple-capture identifier, Remote commands and the Mac recorder's
   status, and, while you record for a Mac, the recording's files and its timing.
-- **Camera preview for your Mac.** While you record for a Mac as its camera, the phone sends that
-  Mac small, low-rate pictures from the camera (a few a second, at most 320 pixels on the long side) so you
-  can frame yourself in the Mac's preview. They go only to that Mac, over the local network, and
-  are never stored by either device; the full recording is the phone's own file, sent after you
-  stop.
+- **Camera preview for your Mac.** While Record for This Mac is on with the camera, from the moment
+  you turn it on until you turn it off, close its screen or the recording ends, the phone sends the
+  Mac you chose small, low-rate pictures from the camera (a few a second, at most 320 pixels on the
+  long side) so you can frame yourself in the Mac's preview. They go only to that Mac, over the
+  local network, and are never stored by either device; the full recording is the phone's own file,
+  sent after you stop.
 - **New recordings by themselves.** Off unless you choose a device under Your Devices › New
-  Recordings. Then each new recording is copied to that one device when it is nearby.
+  Recordings. Then each new recording is copied to that one device when it is nearby and
+  simple-capture is open. Choosing Off or forgetting the device stops a copy under way.
 - **While the phone is locked.** A copy you start on this device can go on after it locks; iOS shows
-  its progress and a Stop button.
+  its progress and a Stop button. Copies the app starts by itself do not.
 - **Encryption.** Every connection is encrypted with TLS using the key the two devices agreed on
   when you paired, goes directly from one of your devices to the other, and passes through no
   server; the developer never receives it. Forget a device in Your Devices to delete its key.

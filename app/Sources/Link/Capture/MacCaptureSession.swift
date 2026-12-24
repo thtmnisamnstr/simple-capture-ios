@@ -92,6 +92,7 @@ nonisolated final class MicOnlyCaptureSource: CaptureSource, @unchecked Sendable
     }
 
     func stop() async { await inner.stop() }
+    func endSession() async { await inner.endSession() }
 }
 
 /// "Record for this Mac" (desktop ADR-086, iOS ADR-071): the phone records its microphone or
@@ -110,6 +111,9 @@ final class MacCaptureSession {
     /// `cap_arm` refuses with `no_space` under these (desktop `DirectoryCaptureProvider`).
     static let minFreeWithCamera: Int64 = 2_000_000_000
     static let minFreeMicOnly: Int64 = 500_000_000
+    /// Apple's required-reason rules keep a device's free space on the device. The field stays in
+    /// the protocol; 0 is "unknown", and no Mac reads it (`cap_arm` answers `no_space`).
+    static let freeBytesNotSent: Int64 = 0
 
     private(set) var state: CaptureState = .idle
     /// What the mode offers; nil outside it.
@@ -149,6 +153,8 @@ final class MacCaptureSession {
     private var arming = false
     private var audioBegun = false
     private var previewLens: CaptureLens?
+    /// Whether Record for This Mac is on screen. Off it, only a take already under way goes on.
+    private(set) var onScreen = false
     /// The camera's newest small picture for the Mac's preview bubble (desktop ADR-088).
     nonisolated let previewFrames = PreviewJPEGStore()
     private let previewQueue = DispatchQueue(label: "capture.preview.frames", qos: .utility)
@@ -186,6 +192,7 @@ final class MacCaptureSession {
     func enter(_ roles: CaptureOfferRoles, macID: String?, macName: String) async {
         guard !roles.isEmpty, !holdsListener else { return }
         self.roles = roles
+        onScreen = true
         targetID = macID
         targetName = macName
         state = .waiting
@@ -198,6 +205,32 @@ final class MacCaptureSession {
             beginAudio()
             await startPreview(lens)
         }
+    }
+
+    func screenShown() { onScreen = true }
+
+    /// The screen went away: a take under way goes on, anything else ends the mode.
+    func screenHidden() async {
+        onScreen = false
+        guard roles != nil, !holdsListener else { return }
+        await retire()
+    }
+
+    /// Turns the camera and microphone off and takes no more recordings, keeping the last one's
+    /// outcome for the Mac to ask about.
+    private func retire() async {
+        roles = nil
+        targetID = nil
+        targetName = nil
+        if state != .finished, state != .failed { state = .idle }
+        await endPreview()
+        endAudio()
+        changed()
+    }
+
+    private func retireIfHidden() {
+        guard !onScreen, roles != nil else { return }
+        Task { if !onScreen, !holdsListener { await retire() } }
     }
 
     /// Leaves the mode; a capture under way stops first (as `user`).
@@ -291,7 +324,7 @@ final class MacCaptureSession {
         }
         return CaptureOffer(
             mic: roles.mic, camera: roles.camera, state: state, session: holdsListener ? session : nil,
-            freeBytes: freeBytes ?? 0)
+            freeBytes: Self.freeBytesNotSent)
     }
 
     func arm(_ r: CapArmRequest, from peer: ConnectedPeer) async throws -> [CaptureTrackInfo] {
@@ -484,7 +517,7 @@ final class MacCaptureSession {
         let over = state == .finished || state == .failed
         return CaptureStatusResult(
             state: state, session: holdsListener || over ? session : nil, elapsedNs: elapsedNs,
-            freeBytes: freeBytes ?? 0, warning: warning, ended: over ? ended : nil)
+            freeBytes: Self.freeBytesNotSent, warning: warning, ended: over ? ended : nil)
     }
 
     func list(from peer: ConnectedPeer) -> [CaptureSummary] {
@@ -507,7 +540,8 @@ final class MacCaptureSession {
         guard let roles else {
             throw LinkCaptureError(.notReady, "the phone is not in Record for this Mac")
         }
-        if let target = targetID, let who = peer.deviceID, who != target, !(holdsListener && owner == who) {
+        let who = peer.deviceID ?? ""
+        if let target = targetID, who != target, !(holdsListener && owner == who) {
             throw LinkCaptureError(.notReady, "the phone is recording for \(targetName ?? "another Mac")")
         }
         return roles
@@ -597,6 +631,7 @@ final class MacCaptureSession {
         if roles?.camera == nil { endAudio() }
         refresh()
         changed()
+        retireIfHidden()
     }
 
     /// Throws the live capture away; back to `connected` (or `idle` outside the mode).
@@ -615,6 +650,7 @@ final class MacCaptureSession {
         state = roles == nil ? .idle : .connected
         refresh()
         changed()
+        retireIfHidden()
     }
 
     private func resetOutcome() {
@@ -657,6 +693,9 @@ final class MacCaptureSession {
         audioBegun = false
         env.audioSession.end()
     }
+
+    /// Whether `peer` may see the camera: only the Mac the mode was started for.
+    func allowPreview(to peer: ConnectedPeer) throws { _ = try ready(peer) }
 
     private func startPreview(_ lens: CaptureLens) async {
         guard let camera = env.makeSource(lens, roles?.mic == true) as? CameraCaptureSource else { return }
@@ -736,6 +775,7 @@ nonisolated struct MacCaptureLink: CaptureProvider {
     /// The newest picture, newer than `sinceSeq` when one comes within half a second. Frames are
     /// as the file records them (never the mirrored selfie view), so `mirrored` is false.
     func preview(sinceSeq: Int64?, from peer: ConnectedPeer) async throws -> CapturePreviewFrame {
+        try await session.allowPreview(to: peer)
         guard let f = await session.previewFrames.frame(since: sinceSeq) else {
             throw LinkCaptureError(.notReady, "the phone has no camera picture yet")
         }

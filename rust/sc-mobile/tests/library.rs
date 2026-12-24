@@ -1,6 +1,8 @@
 mod common;
 
 use common::{Rig, Spec, TempDir, make_project, projects_dir};
+use std::path::{Path, PathBuf};
+
 use sc_core::folder::ProjectLock;
 use sc_core::project::{ProjectState, ProjectV1};
 use serde_json::json;
@@ -452,6 +454,18 @@ fn a_project_sent_back_replaces_its_original() {
         dir
     };
     let staged = stage("a", "Edited", &base);
+    let refused = rig
+        .app(
+            "library_land_back",
+            json!({"staged": staged, "busy": [original]}),
+        )
+        .expect("busy");
+    assert_eq!(
+        refused,
+        json!({"in_use": true}),
+        "Add Yourself is recording"
+    );
+    assert!(original.is_dir());
     let back = rig
         .app(
             "library_land_back",
@@ -466,6 +480,22 @@ fn a_project_sent_back_replaces_its_original() {
     assert_eq!(lib["items"][0]["title"], "Edited");
     let bin = rig.app("library_deleted", json!({})).expect("deleted");
     assert_eq!(bin["items"].as_array().expect("items").len(), 1);
+
+    let replaced = bin["items"][0]["dir"].as_str().expect("dir");
+    let replaced = Path::new(replaced).file_name().expect("name");
+    let restored = rig
+        .app(
+            "library_restore",
+            json!({"name": replaced.to_str().expect("utf-8")}),
+        )
+        .expect("restore");
+    let restored = PathBuf::from(restored["dir"].as_str().expect("dir"));
+    rig.app("library", json!({})).expect("library");
+    assert_ne!(ProjectV1::load(&restored).expect("load").id, id);
+    let kept_id = ProjectV1::load(&rig.projects().join(landed))
+        .expect("load")
+        .id;
+    assert_eq!(kept_id, id, "the newer one keeps it");
 
     let stale = stage("b", "Edited again", &base);
     let kept = rig

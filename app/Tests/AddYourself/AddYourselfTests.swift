@@ -95,6 +95,76 @@ import UIKit
         }
     }
 
+    /// ADR-093: a take that can't be added is kept, and is added once the project is there again.
+    @Test @MainActor func aTakeThatCannotBeAddedIsKeptAndFollowsTheProject() async throws {
+        let dir = try await Self.makeDemo(title: "Add yourself kept")
+        let clip = try AddYourselfClip.load(projectDir: dir)
+        let work = Self.workDir()
+        let session = AddYourselfSession(
+            client: TestEngine.client, projectDir: dir, clip: clip,
+            source: AddYourselfSession.syntheticSource(), workDir: work)
+        try await session.start()
+        try await Task.sleep(for: .milliseconds(1_200))
+        let away = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.moveItem(atPath: dir, toPath: away.path)
+        await #expect(throws: (any Error).self) { try await session.finish() }
+        #expect(session.hasTake)
+        #expect(FileManager.default.fileExists(atPath: work.appendingPathComponent("camera.mov").path))
+
+        let renamed = URL(fileURLWithPath: dir).deletingLastPathComponent()
+            .appendingPathComponent("2026-12-23 10.00.00 Renamed \(UUID().uuidString.prefix(4)).sc")
+        try FileManager.default.moveItem(at: away, to: renamed)
+        _ = try await session.add()
+        #expect(URL(fileURLWithPath: session.projectDir).lastPathComponent == renamed.lastPathComponent)
+        #expect(try TestEngine.rawProject(dir: session.projectDir).trackIDs.contains("camera"))
+        #expect(!session.hasTake && !FileManager.default.fileExists(atPath: work.path))
+    }
+
+    @Test @MainActor func aTakeThatIsNotAddedIsDeletedOnClose() async throws {
+        let dir = try await Self.makeDemo(title: "Add yourself deleted")
+        let work = Self.workDir()
+        let session = AddYourselfSession(
+            client: TestEngine.client, projectDir: dir, clip: try AddYourselfClip.load(projectDir: dir),
+            source: AddYourselfSession.syntheticSource(), workDir: work)
+        try await session.start()
+        try await Task.sleep(for: .milliseconds(800))
+        try FileManager.default.removeItem(atPath: dir)
+        await #expect(throws: (any Error).self) { try await session.finish() }
+        #expect(session.hasTake)
+        await session.cancel()
+        #expect(!session.hasTake && !FileManager.default.fileExists(atPath: work.path))
+    }
+
+    /// Cancel while the camera is still starting must not leave it running.
+    @Test @MainActor func cancellingAStartEndsTheSource() async throws {
+        let source = SlowSource()
+        let recorder = AddYourselfRecorder(source: source, workDir: Self.workDir())
+        let start = Task { try await recorder.start() }
+        try await Task.sleep(for: .milliseconds(50))
+        await recorder.cancel()
+        await #expect(throws: (any Error).self) { try await start.value }
+        #expect(!source.running)
+    }
+
+    @Test @MainActor func theLiveCameraStopsWhenCancelledWhileStarting() async throws {
+        let source = SlowSource()
+        let camera = LiveScreenCamera(
+            camera: .front, workDir: Self.workDir(), makeSource: { source }, requestAccess: { true })
+        let start = Task { try await camera.start() }
+        try await Task.sleep(for: .milliseconds(50))
+        await camera.cancel()
+        await #expect(throws: (any Error).self) { try await start.value }
+        #expect(!source.running && !camera.running)
+    }
+
+    @Test func aRefusedMicrophoneIsAnnouncedAndOneSwitchedOffIsNot() {
+        let notice = AddYourselfSession.noSoundNotice(microphone:status:)
+        #expect(notice(true, .authorized) == nil)
+        #expect(notice(true, .denied)?.contains("Settings") == true)
+        #expect(notice(true, .restricted) != nil)
+        #expect(notice(false, .denied) == nil)
+    }
+
     /// ADR-084: the camera runs while the bubble is placed, nothing is recorded before Start,
     /// and the placement becomes the overlay's first keyframe.
     @Test @MainActor func aPreparedTakeStartsWhereTheBubbleWasPlaced() async throws {
@@ -164,5 +234,27 @@ import UIKit
     @Test func aMissingProjectIsUnreadable() {
         let missing = TestEngine.paths.projects.appendingPathComponent("missing-\(UUID().uuidString).sc").path
         #expect(throws: AddYourselfClip.LoadError.self) { try AddYourselfClip.load(projectDir: missing) }
+    }
+}
+
+/// A synthetic source that takes a moment to prepare, as a camera does.
+nonisolated final class SlowSource: CaptureSource, @unchecked Sendable {
+    private let inner = AddYourselfSession.syntheticSource()
+    private let lock = NSLock()
+    private var on = false
+    var running: Bool { lock.withLock { on } }
+    var hardwareCost: Double { 0 }
+
+    func prepare() async throws -> CaptureConfiguration {
+        try await Task.sleep(for: .milliseconds(200))
+        return try await inner.prepare()
+    }
+    func start(sink: any CaptureSink, queue: DispatchQueue) async throws {
+        try await inner.start(sink: sink, queue: queue)
+        lock.withLock { on = true }
+    }
+    func stop() async {
+        await inner.stop()
+        lock.withLock { on = false }
     }
 }

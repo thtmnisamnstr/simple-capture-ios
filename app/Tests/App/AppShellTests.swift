@@ -142,27 +142,30 @@ final class CallCounter: @unchecked Sendable {
 
     /// ADR-091: only finished new recordings are announced, a Screen + Camera one once its camera
     /// is settled; imports and Add Yourself on an existing project are not recordings.
-    @Test func newRecordingsAreAnnouncedOnce() {
+    /// ADR-093: a Screen + Camera recording waits only while its camera is offered or recorded.
+    @Test func aRecordingAwaitsItsCameraUntilThatIsSettled() {
         let r = AppRouter()
-        var recorded: [String] = []
-        r.onRecorded = { recorded.append($0) }
-        r.present(.record)
-        r.finished(with: "/p/take.sc")
+        var settled = 0
+        r.onChange = { if !r.awaitsCamera("/p/screen.sc") { settled += 1 } }
+        r.openEditor("/p/open.sc")
         r.arrive(dir: "/p/screen.sc", camera: .back, message: "Saved")
-        #expect(recorded == ["/p/take.sc"], "the open editor is busy, so the camera is still to come")
-        r.dismissPendingArrival()
-        #expect(recorded == ["/p/take.sc", "/p/screen.sc"])
+        #expect(r.awaitsCamera("/p/screen.sc") && !r.awaitsCamera("/p/open.sc"))
+        settled = 0
+        r.arrive(dir: "/p/airdropped.sc", camera: nil, message: "A project arrived")
+        #expect(!r.awaitsCamera("/p/screen.sc") && settled > 0, "replaced by another arrival")
+
         r.showLibrary()
-        r.arrive(dir: "/p/two.sc", camera: .back, message: "Saved")
-        r.finished(with: nil)
-        #expect(recorded.last == "/p/two.sc" && recorded.count == 3)
-        r.present(.importer)
-        r.finished(with: "/p/clip.sc")
-        r.present(.addYourself(projectDir: "/p/old.sc"))
-        r.finished(with: "/p/old.sc")
-        r.present(.record)
-        r.finished(with: nil)
-        #expect(recorded.count == 3)
+        r.arrive(dir: "/p/screen.sc", camera: .back, message: "Saved")
+        #expect(r.awaitsCamera("/p/screen.sc"), "Add Yourself is open on it")
+        settled = 0
+        r.showLibrary()
+        #expect(!r.awaitsCamera("/p/screen.sc") && settled > 0, "left without an answer")
+
+        r.openEditor("/p/open.sc")
+        r.arrive(dir: "/p/screen.sc", camera: .back, message: "Saved")
+        settled = 0
+        r.dismissPendingArrival()
+        #expect(settled > 0)
     }
 
     @Test func cancellingAnArrivalsAddYourselfOpensTheRecording() {

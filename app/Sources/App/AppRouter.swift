@@ -55,13 +55,13 @@ final class AppRouter {
         }
     }
 
-    /// A new recording is complete in this folder: a camera take, or a screen recording once its
-    /// camera was added or declined.
-    @ObservationIgnored var onRecorded: (String) -> Void = { _ in }
+    /// What is on screen, or offered, changed (a Screen + Camera recording's camera may be
+    /// settled now, ADR-091).
+    @ObservationIgnored var onChange: () -> Void = {}
 
     var path: [Route] = []
     var sheet: Sheet?
-    var cover: Cover?
+    var cover: Cover? { didSet { onChange() } }
 
     /// A project that became ready while the user was busy elsewhere (an export, another
     /// project, a sheet): offered by a notice instead of taking the screen away.
@@ -71,7 +71,7 @@ final class AppRouter {
         var camera: BroadcastRequest.Camera?
     }
 
-    private(set) var pendingArrival: Arrival?
+    private(set) var pendingArrival: Arrival? { didSet { onChange() } }
 
     /// The recording Add Yourself was opened on after a Screen + Camera arrival: cancelling it
     /// still opens the editor on the recording (ADR-077). Nil for every other presentation.
@@ -103,9 +103,14 @@ final class AppRouter {
     }
 
     func dismissPendingArrival() {
-        let left = pendingArrival
         pendingArrival = nil
-        if let left, left.camera != nil { onRecorded(left.dir) }
+    }
+
+    /// Whether the camera for the recording in `dir` is being recorded, or still offered.
+    func awaitsCamera(_ dir: String) -> Bool {
+        if let a = pendingArrival, a.dir == dir, a.camera != nil { return true }
+        if case .addYourself(dir, _) = cover { return true }
+        return false
     }
 
     /// With a camera, Add Yourself opens over the Library, not over the editor: the editor
@@ -153,14 +158,12 @@ final class AppRouter {
     /// desktop's `after_recording`); with nil (cancelled, discarded) the presentation just closes,
     /// except that Add Yourself opened after a recording still opens the editor on it.
     func finished(with projectDir: String?) {
-        let recorded = cover == .record ? projectDir : addYourselfArrival.map { projectDir ?? $0 }
         if let dir = projectDir ?? addYourselfArrival {
             openEditor(dir)
         } else {
             sheet = nil
             cover = nil
         }
-        if let recorded { onRecorded(recorded) }
     }
 
     func dismissSheet() { sheet = nil }
@@ -179,5 +182,6 @@ final class AppRouter {
             cover = .addYourself(projectDir: to, camera: camera)
         }
         if addYourselfArrival == from { addYourselfArrival = to }
+        if pendingArrival?.dir == from { pendingArrival?.dir = to }
     }
 }

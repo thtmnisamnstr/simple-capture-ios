@@ -128,6 +128,48 @@ struct MacCaptureSessionTests {
         }
     }
 
+    /// ADR-093: closing the screen ends the mode, except for a take a Mac already started.
+    @Test func closingTheScreenEndsTheModeUnlessATakeIsUnderWay() async throws {
+        let w = try World()
+        defer { w.remove() }
+        let session = w.session!
+        await session.enter(
+            CaptureOfferRoles(mic: true, camera: nil), macID: Self.macA.deviceID, macName: "Mac A")
+        _ = try session.hello(from: Self.macA)
+        await session.screenHidden()
+        #expect(session.state == .idle && session.txt.isEmpty)
+        #expect(await Self.code { _ = try session.hello(from: Self.macA) } == .notReady)
+        #expect(await Self.code { _ = try await w.arm() } == .notReady)
+
+        session.screenShown()
+        await session.enter(
+            CaptureOfferRoles(mic: true, camera: nil), macID: Self.macA.deviceID, macName: "Mac A")
+        try await w.record()
+        await session.screenHidden()
+        #expect(session.state == .recording && session.holdsListener, "the take goes on")
+        #expect(session.targetName == "Mac A", "the banner names the Mac")
+        _ = try await w.stop()
+        try await LinkFixtures.waitUntil("the mode ended") { session.roles == nil }
+        #expect(!w.audio.active)
+        #expect(session.status(from: Self.macA).state == .finished, "the Mac can still ask")
+        #expect(await Self.code { _ = try await w.arm(Self.s2) } == .notReady, "no new take unseen")
+    }
+
+    @Test func onlyTheChosenMacSeesTheCamera() async throws {
+        let w = try World()
+        defer { w.remove() }
+        let session = w.session!
+        await session.enter(
+            CaptureOfferRoles(mic: false, camera: .front), macID: Self.macA.deviceID, macName: "Mac A")
+        #expect(await Self.code { try session.allowPreview(to: Self.macA) } == nil)
+        #expect(await Self.code { try session.allowPreview(to: Self.macB) } == .notReady)
+        let nobody = ConnectedPeer(
+            role: "mac", app: "simple-capture 1", deviceID: nil, deviceName: nil, model: nil)
+        #expect(await Self.code { try session.allowPreview(to: nobody) } == .notReady)
+        await session.leave()
+        #expect(await Self.code { try session.allowPreview(to: Self.macA) } == .notReady)
+    }
+
     @Test func everyTransitionFromWaitingToMerged() async throws {
         let w = try World()
         defer { w.remove() }
@@ -143,7 +185,7 @@ struct MacCaptureSessionTests {
 
         let offer = try session.hello(from: Self.macA)
         #expect(offer.mic && offer.camera == nil && offer.state == .connected && offer.session == nil)
-        #expect(offer.freeBytes == w.free)
+        #expect(offer.freeBytes == 0, "free space stays on the phone (ADR-093)")
         #expect(session.state == .connected && session.macName == "Mac A")
         #expect(
             await Self.code { _ = try session.hello(from: Self.macB) } == .notReady, "only the screen's Mac")

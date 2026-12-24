@@ -34,6 +34,8 @@ final class DeviceLinks {
     /// Showing a code holds one of the browsing counts.
     private var showBrowsing = false
     private var endBackground: (() -> Void)?
+    /// Whether the app is on screen; tests set it.
+    @ObservationIgnored var inFront: () -> Bool = { UIApplication.shared.applicationState == .active }
     private let continued: ContinuedCopy
 
     /// Copies running now, for the app-wide progress notice.
@@ -51,10 +53,23 @@ final class DeviceLinks {
         self.continued = continued
         service.onServedChange = { [weak self] in self?.updateCopyActivity() }
         continued.onStopped = { [weak self] in self?.stopCopies() }
+        service.onForgot = { [weak self] in self?.dropForgotten() }
     }
 
-    /// The system's Stop button, or iOS ending the background time.
+    /// A device was forgotten and its copies ended.
+    @ObservationIgnored var onForgot: (() -> Void)?
+
+    private func dropForgotten() {
+        for s in sessions where !service.macs.contains(where: { $0.mac_id == s.mac.mac_id }) {
+            Task { await s.cancel() }
+        }
+        onForgot?()
+    }
+
+    /// The system's Stop button, or iOS ending the background time. iOS also ends a task that
+    /// seems stalled; with the app in front the copy needs no task, so it goes on.
     private func stopCopies() {
+        guard !inFront() else { return }
         for s in busySessions {
             Task { await s.cancel(saying: "The copy was stopped. Try again to carry on.") }
         }
@@ -77,13 +92,31 @@ final class DeviceLinks {
         guard browser == nil, service.options.advertise, service.enabled else { return }
         let b = LinkBrowser(
             onState: { [weak self] state in
-                Task { @MainActor in self?.localNetworkDenied = state == .denied }
+                Task { @MainActor in self?.browserChanged(state) }
             },
             onServices: { [weak self] list in
                 Task { @MainActor in self?.services = list }
             })
         browser = b
         b.start()
+    }
+
+    private func browserChanged(_ state: LinkBrowser.State) {
+        localNetworkDenied = state == .denied
+        guard case .failed = state else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            restartBrowsing()
+        }
+    }
+
+    /// Looks for devices afresh: iOS can end the search while the app is suspended.
+    func restartBrowsing() {
+        guard browsers > 0, let old = browser else { return }
+        old.stop()
+        browser = nil
+        browsers -= 1
+        startBrowsing()
     }
 
     func stopBrowsing() {
@@ -197,7 +230,7 @@ final class DeviceLinks {
     /// Connects to a paired device. Throws when it is not nearby or refuses the key.
     func connect(to mac: PairedMac, endpoint: LinkEndpoint? = nil) async throws -> PeerSession {
         let client = try await open(mac, endpoint: endpoint)
-        let session = PeerSession(mac: mac, client: client, links: self)
+        let session = PeerSession(mac: mac, client: client, links: self, endpoint: endpoint)
         session.features = await client.peer.features
         sessions.append(session)
         return session
@@ -211,7 +244,7 @@ final class DeviceLinks {
 
     /// Connects with the pair key, or the device's link key for one paired the earlier way
     /// (desktop ADR-091), and keeps the name and model it now gives.
-    private func open(_ mac: PairedMac, endpoint: LinkEndpoint?) async throws -> LinkClient {
+    fileprivate func open(_ mac: PairedMac, endpoint: LinkEndpoint?) async throws -> LinkClient {
         guard let credential = try service.credential(for: mac) else { throw PeerSession.Failure.notBothWays }
         guard let where_ = endpoint ?? online(mac)?.endpoint else { throw PeerSession.Failure.notNearby }
         let client = try await LinkClient.connect(to: where_, credential: credential, options: options)
@@ -226,7 +259,7 @@ final class DeviceLinks {
 
     /// The screen that opened `session` went away: close it now, or when its copy finishes.
     func release(_ session: PeerSession) {
-        if session.isBusy {
+        if session.isBusy || session.inBatch {
             session.closeWhenIdle = true
         } else {
             sessions.removeAll { $0 === session }
@@ -237,7 +270,7 @@ final class DeviceLinks {
     /// A session's activity changed: keep the screen awake and ask for background time while
     /// anything is copying, and close released sessions that are done.
     func sessionChanged(_ session: PeerSession) {
-        if !session.isBusy, session.closeWhenIdle {
+        if !session.isBusy, !session.inBatch, session.closeWhenIdle {
             sessions.removeAll { $0 === session }
             Task { await session.close() }
         }
@@ -337,7 +370,8 @@ final class PeerSession {
     }
 
     let mac: PairedMac
-    private let client: LinkClient
+    private var client: LinkClient
+    private let endpoint: LinkEndpoint?
     private weak var links: DeviceLinks?
     /// What the other device offers (`hello_ok.features`), e.g. `remote` on a Mac.
     var features: [String] = []
@@ -351,6 +385,22 @@ final class PeerSession {
     /// Close once the running copy ends (its screen was closed).
     var closeWhenIdle = false
     private var canceled: String?
+    /// Several items are being sent one after another: the session stays open between them.
+    private(set) var inBatch = false
+
+    func batch(_ body: () async -> Void) async {
+        inBatch = true
+        await body()
+        inBatch = false
+        links?.sessionChanged(self)
+    }
+
+    /// Cancelling closes the connection, so the next action opens a new one.
+    private func reconnect() async throws {
+        guard canceled != nil, let links else { return }
+        client = try await links.open(mac, endpoint: endpoint)
+        canceled = nil
+    }
 
     var isBusy: Bool {
         if case .working = activity { return true }
@@ -379,8 +429,9 @@ final class PeerSession {
     }
     private(set) var loaded = false
 
-    init(mac: PairedMac, client: LinkClient, links: DeviceLinks) {
+    init(mac: PairedMac, client: LinkClient, links: DeviceLinks, endpoint: LinkEndpoint? = nil) {
         self.mac = mac
+        self.endpoint = endpoint
         self.client = client
         self.links = links
     }
@@ -389,6 +440,7 @@ final class PeerSession {
 
     func reload() async {
         do {
+            try await reconnect()
             projects = try await client.list().filter { $0.state == .ready }
             exports = (try? await client.exports()) ?? []
             loaded = true
@@ -403,6 +455,7 @@ final class PeerSession {
         activity = .working("Copying \u{201C}\(p.title)\u{201D}…", 0)
         let part = service.incomingRoot.appendingPathComponent("from-peer/\(p.id).part", isDirectory: true)
         do {
+            try await reconnect()
             try FileManager.default.createDirectory(at: part, withIntermediateDirectories: true)
             let manifest = try await client.pull(project: p.id, into: part) { progress in
                 Task { @MainActor [weak self] in
@@ -427,6 +480,7 @@ final class PeerSession {
         let tmp = service.incomingRoot.appendingPathComponent(
             "from-peer/videos-\(UUID().uuidString)", isDirectory: true)
         do {
+            try await reconnect()
             try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
             let file = try await client.pullExport(id: e.id, to: tmp) { progress in
                 Task { @MainActor [weak self] in
@@ -478,18 +532,20 @@ final class PeerSession {
                 "\u{201C}\(title)\u{201D} is updated on \(there). The version it replaced is in \(kept) there."
         }
         if r.kept == "changed" {
-            return "\u{201C}\(title)\u{201D} was added to \(there) as a copy, because the original there has "
-                + "changed since you copied it."
+            return "\u{201C}\(title)\u{201D} was added to \(there) as a copy, because the original there is "
+                + "not the version you copied."
         }
         return "The original was no longer on \(there), so \u{201C}\(title)\u{201D} was added there."
     }
 
     private func send(_ kind: PushKind, _ url: URL, _ title: String, replaces: String? = nil) async {
         activity = .working("Sending \u{201C}\(title)\u{201D}…", 0)
+        let copyID = replaces == nil ? nil : LibraryProjectProvider.projectID(url)
         let report: @Sendable (PullProgress) -> Void = { progress in
             Task { @MainActor [weak self] in self?.progress("Sending \u{201C}\(title)\u{201D}…", progress) }
         }
         do {
+            try await reconnect()
             let r: LandResult
             if kind == .project, let cache = service?.hashCache {
                 // Desktop ADR-091: hashes from the cache, so the project is not read twice. A
@@ -510,7 +566,14 @@ final class PeerSession {
             }
             if let replaces {
                 if r.replaced, let rev = r.rev {
-                    try? await service?.basedOn(url, projectID: replaces, rev: rev)
+                    for _ in 0..<2 {
+                        do {
+                            try await service?.basedOn(url, id: copyID, projectID: replaces, rev: rev)
+                            break
+                        } catch {
+                            try? await Task.sleep(for: .milliseconds(300))
+                        }
+                    }
                 }
                 activity = .done(sentBack(r, title))
                 return
@@ -519,10 +582,10 @@ final class PeerSession {
                 r.already
                     ? "\u{201C}\(title)\u{201D} was already on \(mac.mac_name)."
                     : "Sent \u{201C}\(title)\u{201D} to \(mac.mac_name).")
-        } catch LinkClientError.remote(let code, _) where code == .notReady && replaces != nil {
+        } catch LinkClientError.remote(let code, let why) where code == .notReady && replaces != nil {
             activity = .failed(
-                "\u{201C}\(title)\u{201D} is open on \(mac.mac_name). Close it there, then send it back again."
-            )
+                "\(mac.mac_name) can't replace the original of \u{201C}\(title)\u{201D} now. "
+                    + (why.isEmpty ? "" : "\(why) ") + "Send it back again when it is free.")
         } catch {
             activity = .failed(canceled ?? PeerSession.describe(error))
         }

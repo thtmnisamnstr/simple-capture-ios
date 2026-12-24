@@ -14,7 +14,7 @@ import UIKit
 struct DeviceLinksTests {
     /// A device on `env`. `usesPairKeys: false` plays the build before desktop ADR-091; the
     /// same `keyAccount` and `defaults` on the same `env` play that device after an update.
-    private func device(
+    func device(
         _ env: EngineTestEnvironment, _ center: NotificationCenter, usesPairKeys: Bool = true,
         keyAccount: String = "link-key-test-\(UUID().uuidString)",
         defaults: UserDefaults = UserDefaults(suiteName: "links-\(UUID().uuidString)")!
@@ -30,18 +30,18 @@ struct DeviceLinksTests {
         return s
     }
 
-    private func cleanUp(_ s: LinkService, _ center: NotificationCenter) {
+    func cleanUp(_ s: LinkService, _ center: NotificationCenter) {
         s.stop(center: center)
         for m in s.macs { if let id = m.device_id { try? s.peerKey(id).delete() } }
         try? LinkKeyStore(account: s.options.keyAccount).delete()
     }
 
-    private func endpoint(_ s: LinkService) throws -> LinkEndpoint {
+    func endpoint(_ s: LinkService) throws -> LinkEndpoint {
         .hostPort("127.0.0.1", try #require(s.port))
     }
 
     /// A shows a code and B types it; returns A's links and each side's record of the other.
-    private func pair(_ a: LinkService, _ b: LinkService) async throws -> (
+    func pair(_ a: LinkService, _ b: LinkService) async throws -> (
         links: DeviceLinks, macB: PairedMac, macA: PairedMac
     ) {
         let linksA = DeviceLinks(service: a)
@@ -406,6 +406,7 @@ struct DeviceLinksTests {
         let kept = try #require(try await libraryA.library().items.first)
         auto.recorded(kept.dir)
         try await libraryA.trash(name: kept.folderName)
+        auto.libraryChanged()
         try await LinkFixtures.waitUntil("the deleted recording is dropped", timeout: .seconds(20)) {
             auto.waiting == 0
         }

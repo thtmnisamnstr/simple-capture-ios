@@ -100,6 +100,7 @@ final class AddYourselfModel {
     let projectDir: String
     /// Front unless Screen + Camera chose Back; a USB camera can be chosen before starting.
     var camera: CameraChoice
+    var microphone = RecordingDefaults.load().microphone
     private var routeObserver: (any NSObjectProtocol)?
     private var ticker: Task<Void, Never>?
     private var cancelled = false
@@ -181,6 +182,7 @@ final class AddYourselfModel {
         let s = AddYourselfSession(
             client: client, projectDir: projectDir, clip: clip, source: source, workDir: work)
         s.camera = camera
+        s.microphone = microphone
         // Cleared in stop(), cancel() and releaseCamera(), which breaks the model → session →
         // handler cycle.
         s.recorder.setInterruptionHandler { _ in
@@ -197,8 +199,9 @@ final class AddYourselfModel {
         else { return }
         prepareTask = Task {
             defer { prepareTask = nil }
-            if await AddYourselfSession.requestAccess() != nil { return }
-            let source = AddYourselfSession.makeSource(camera: camera)
+            if await AddYourselfSession.requestAccess(microphone: microphone) != nil { return }
+            if cancelled || stage != .confirm { return }
+            let source = AddYourselfSession.makeSource(camera: camera, microphone: microphone)
             let s = makeSession(client: client, clip: clip, source: source)
             do {
                 try await s.prepare()
@@ -226,8 +229,9 @@ final class AddYourselfModel {
         await s.cancel()
     }
 
-    /// Another camera was chosen while placing the bubble: the preview follows it.
-    func cameraChanged() {
+    /// Another camera was chosen, or the microphone switched, while placing the bubble: the
+    /// camera starts again with the new choice.
+    func inputsChanged() {
         Task {
             await releaseCamera()
             prepareCamera()
@@ -252,7 +256,7 @@ final class AddYourselfModel {
         doneHandler = onDone
         Task {
             await prepareTask?.value
-            if let stale = session, stale.camera != camera {
+            if let stale = session, stale.camera != camera || stale.microphone != microphone {
                 session = nil
                 stale.recorder.setInterruptionHandler(nil)
                 await stale.cancel()
@@ -261,11 +265,11 @@ final class AddYourselfModel {
             if let ready = session {
                 s = ready
             } else {
-                if let denied = await AddYourselfSession.requestAccess() {
+                if let denied = await AddYourselfSession.requestAccess(microphone: microphone) {
                     stage = .failed(denied)
                     return
                 }
-                let source = AddYourselfSession.makeSource(camera: camera)
+                let source = AddYourselfSession.makeSource(camera: camera, microphone: microphone)
                 if cancelled { return }
                 s = makeSession(client: client, clip: clip, source: source)
                 session = s
@@ -308,13 +312,29 @@ final class AddYourselfModel {
         session.recorder.setInterruptionHandler(nil)
         if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
         routeObserver = nil
+        save(session, onDone: onDone) { try await session.finish() }
+    }
+
+    /// Whether a recorded take is waiting to be added after a failure.
+    var canRetry: Bool { session?.hasTake == true }
+
+    func retry(onDone: @escaping (String?) -> Void) {
+        guard case .failed = stage, let session, session.hasTake else { return }
+        stage = .saving
+        save(session, onDone: onDone) { try await session.add() }
+    }
+
+    private func save(
+        _ session: AddYourselfSession, onDone: @escaping (String?) -> Void,
+        _ work: @escaping () async throws -> RecordingSummary
+    ) {
         Task {
             defer { ScreenAwake.shared.set("add-yourself", false) }
             do {
-                _ = try await session.finish()
-                onDone(projectDir)
+                _ = try await work()
+                onDone(session.projectDir)
             } catch {
-                stage = .failed("You could not be added: \(error.localizedDescription)")
+                stage = .failed("You could not be added: \(EngineErrorText.of(error))")
             }
         }
     }
@@ -356,7 +376,10 @@ private struct AddYourselfContent: View {
             ProgressView("Adding you to the project…")
                 .accessibilityIdentifier("add-yourself-saving")
         case .failed(let message):
-            AddYourselfFailed(message: message, onClose: { onDone(nil) })
+            AddYourselfFailed(
+                message: message,
+                onRetry: model.canRetry ? { model.retry(onDone: onDone) } : nil,
+                onClose: { onDone(nil) })
         }
     }
 }
@@ -386,7 +409,8 @@ private struct AddYourselfConfirm: View {
         .onChange(of: cameras.options) { _, options in
             model.camera = CameraChoices.resolve(model.camera, in: options)
         }
-        .onChange(of: model.camera) { model.cameraChanged() }
+        .onChange(of: model.camera) { model.inputsChanged() }
+        .onChange(of: model.microphone) { model.inputsChanged() }
     }
 
     /// Most of the screen, so the bubble is easy to place; less at accessibility text sizes.
@@ -440,8 +464,10 @@ private struct AddYourselfConfirm: View {
     @ViewBuilder private var details: some View {
         Text(
             "Record yourself while \u{201C}\(model.clip?.title ?? "this project")\u{201D} plays. "
-                + "The \(model.cameraName) and microphone are added to the project as a camera bubble "
-                + "and a sound track."
+                + (model.microphone
+                    ? "The \(model.cameraName) and microphone are added to the project as a camera bubble "
+                        + "and a sound track."
+                    : "The \(model.cameraName) is added to the project as a camera bubble, without sound.")
         )
         .fixedSize(horizontal: false, vertical: true)
         // ADR-080: with a USB camera plugged into the iPad, choose which camera records.
@@ -451,20 +477,24 @@ private struct AddYourselfConfirm: View {
             }
             .accessibilityIdentifier("add-yourself-camera")
         }
+        Toggle("Microphone", isOn: $model.microphone)
+            .accessibilityIdentifier("add-yourself-microphone")
         if model.headphones {
             Label("Headphones are connected, so the clip plays aloud.", systemImage: "headphones")
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("add-yourself-headphones")
         } else {
             Label(
-                "No headphones: the clip plays silently so the microphone records only you. "
-                    + "Connect headphones to hear it.",
+                model.microphone
+                    ? "No headphones: the clip plays silently so the microphone records only you. "
+                        + "Connect headphones to hear it."
+                    : "No headphones: the clip plays silently. Connect headphones to hear it.",
                 systemImage: "speaker.slash"
             )
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("add-yourself-headphones")
         }
-        if let notice = AddYourselfSession.noSoundNotice {
+        if let notice = AddYourselfSession.noSoundNotice(microphone: model.microphone) {
             Label(notice, systemImage: "mic.slash")
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("add-yourself-no-sound")
@@ -481,7 +511,7 @@ private struct AddYourselfConfirm: View {
         }
         .buttonStyle(.borderedProminent).tint(.accentFill)
         .accessibilityHint(
-            "Plays the clip and records you with the \(model.cameraName) and microphone."
+            "Plays the clip and records you with the \(model.cameraName)\(model.microphone ? " and microphone" : "")."
         )
         .accessibilityIdentifier("add-yourself-start")
         .padding(.horizontal)
@@ -628,7 +658,9 @@ private struct AddYourselfRecording: View {
 
 private struct AddYourselfFailed: View {
     let message: String
+    let onRetry: (() -> Void)?
     let onClose: () -> Void
+    @State private var asking = false
 
     var body: some View {
         ScrollView {
@@ -642,11 +674,28 @@ private struct AddYourselfFailed: View {
                         .foregroundStyle(.orange)
                         .accessibilityLabel("Error")
                 }
-                Button(action: onClose) {
+                if let onRetry {
+                    Text("Your recording is kept until you close this screen.")
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(action: onRetry) {
+                        Text("Try Again").frame(minWidth: 120, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent).tint(.accentFill)
+                    .accessibilityIdentifier("add-yourself-retry")
+                }
+                Button {
+                    if onRetry == nil { onClose() } else { asking = true }
+                } label: {
                     Text("Close").frame(minWidth: 120, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("add-yourself-close")
+                .confirmationDialog(
+                    "Delete this recording of you?", isPresented: $asking, titleVisibility: .visible
+                ) {
+                    Button("Delete Recording", role: .destructive, action: onClose)
+                }
             }
             .padding()
             .frame(maxWidth: 560)

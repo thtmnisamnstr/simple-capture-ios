@@ -25,14 +25,20 @@ final class CameraTakeModel {
 
     let editor: EditorModel
     var camera: CameraChoice = .front
+    var microphone = RecordingDefaults.load().microphone
     var playSound = AudioRoute.headphonesConnected
     private(set) var stage: Stage = .ready
     private(set) var recorder: AddYourselfRecorder?
     private var t0: Int64 = 0
     private var startPlayhead: Int64 = 0
     private var workDir: URL?
+    /// A recorded take that could not be added yet.
+    private var pending: TakeSpec?
+    var canRetry: Bool { pending != nil && stage.isFailed }
     private var audio = false
     private var watcher: Task<Void, Never>?
+    /// Counts takes and cancels, so a start that was cancelled meanwhile knows to stop.
+    private var attempt = 0
 
     init(editor: EditorModel) {
         self.editor = editor
@@ -45,16 +51,21 @@ final class CameraTakeModel {
 
     func record() {
         guard stage == .ready || stage.isFailed else { return }
+        dropPending()
         stage = .starting
-        Task { await start() }
+        attempt += 1
+        let mine = attempt
+        Task { await start(mine) }
     }
 
-    private func start() async {
-        if let denied = await AddYourselfSession.requestAccess() {
+    private func start(_ mine: Int) async {
+        let denied = await AddYourselfSession.requestAccess(microphone: microphone)
+        guard mine == attempt else { return }
+        if let denied {
             stage = .failed(denied)
             return
         }
-        let source = AddYourselfSession.makeSource(camera: camera)
+        let source = AddYourselfSession.makeSource(camera: camera, microphone: microphone)
         let dir = URL(fileURLWithPath: editor.projectDir).appendingPathComponent(".takes", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         workDir = dir
@@ -69,18 +80,26 @@ final class CameraTakeModel {
         do {
             try await r.start()
         } catch {
+            guard mine == attempt else { return }
             await fail("The camera could not start: \(error.localizedDescription)")
             return
         }
+        guard mine == attempt else { return }
         if editor.playing { await editor.pause() }
+        guard mine == attempt else { return }
         for n in [3, 2, 1] {
             stage = .countdown(n)
             try? await Task.sleep(for: .seconds(1))
-            if stage != .countdown(n) { return }
+            guard mine == attempt else { return }
         }
         startPlayhead = editor.playheadNs
         await editor.setPlaybackMuted(!playSound)
+        guard mine == attempt else { return }
         await editor.play()
+        guard mine == attempt else {
+            await editor.pause()
+            return
+        }
         t0 = HostTime.nowNs()
         r.arm(t0HostNs: t0, durationNs: max(editor.durationNs - startPlayhead, 0))
         stage = .recording
@@ -107,21 +126,47 @@ final class CameraTakeModel {
             guard let camera = spec.tracks.first(where: { $0.kind == .camera }) else {
                 throw CaptureError.message("No video arrived from the camera.")
             }
-            let take = TakeSpec(
+            pending = TakeSpec(
                 camera: camera, mic: spec.tracks.first { $0.kind == .mic }, device: spec.device, t0RecNs: 0,
                 endRecNs: max(stopHost - t0, 0), atTlNs: startPlayhead)
+        } catch {
+            await fail("The take could not be saved. \(EngineErrorText.of(error))")
+            return
+        }
+        await add()
+    }
+
+    /// Adds a take that could not be added before.
+    func retry() async {
+        guard canRetry else { return }
+        stage = .saving
+        await add()
+    }
+
+    private func add() async {
+        guard let take = pending else { return }
+        do {
             try await editor.addTake(take)
+            pending = nil
             cleanUp()
             recorder = nil
             stage = .ready
             Announce.say("The camera take was added.")
         } catch {
-            await fail("The take could not be added. \(EngineErrorText.of(error))")
+            recorder = nil
+            stage = .failed("The take could not be added. \(EngineErrorText.of(error))")
         }
+    }
+
+    private func dropPending() {
+        guard pending != nil else { return }
+        pending = nil
+        cleanUp()
     }
 
     /// Throws the take away (Cancel, or leaving the editor).
     func cancel() async {
+        attempt += 1
         watcher?.cancel()
         if stage == .recording {
             await editor.pause()
@@ -130,6 +175,7 @@ final class CameraTakeModel {
         await recorder?.cancel()
         recorder = nil
         endAudio()
+        pending = nil
         cleanUp()
         stage = .ready
     }
@@ -170,6 +216,8 @@ struct CameraTakeSheet: View {
                         if !model.stage.busy {
                             CameraChoicePicker(choice: $model.camera, options: cameras.options)
                                 .accessibilityIdentifier("take-camera")
+                            Toggle("Microphone", isOn: $model.microphone)
+                                .accessibilityIdentifier("take-microphone")
                             Toggle("Play the video's sound", isOn: $model.playSound)
                                 .accessibilityHint("Use headphones, or the microphone records it too.")
                                 .accessibilityIdentifier("take-sound")
@@ -194,8 +242,8 @@ struct CameraTakeSheet: View {
                 }
             }
         }
-        .presentationDetents([.height(300), .medium])
-        .presentationBackgroundInteraction(.enabled(upThrough: .height(300)))
+        .presentationDetents([.height(340), .medium])
+        .presentationBackgroundInteraction(.enabled(upThrough: .height(340)))
         .interactiveDismissDisabled(model.stage.busy)
         .onDisappear { Task { await model.cancel() } }
         .onChange(of: cameras.options) { _, options in
@@ -227,14 +275,11 @@ struct CameraTakeSheet: View {
             Text("Records from the playhead while the video plays. Stop when you're done.")
                 .font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)
-            if let notice = AddYourselfSession.noSoundNotice {
-                Label(notice, systemImage: "mic.slash")
-                    .font(.footnote)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("take-no-sound")
-            }
+            noSound
         case .starting: Text("Starting the camera…")
-        case .countdown: Text("Get ready…")
+        case .countdown:
+            Text("Get ready…")
+            noSound
         case .recording:
             SwiftUI.TimelineView(.periodic(from: .now, by: 0.5)) { _ in
                 Label(RecordModel.formatElapsed(model.elapsedNs), systemImage: "record.circle")
@@ -242,12 +287,28 @@ struct CameraTakeSheet: View {
                     .font(.headline.monospacedDigit())
             }
             .accessibilityIdentifier("take-recording")
+            noSound
         case .saving: Label("Adding the take…", systemImage: "hourglass")
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle")
                 .font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("take-failed")
+            if model.canRetry {
+                Button("Try Again") { Task { await model.retry() } }
+                    .buttonStyle(.bordered)
+                    .accessibilityHint("Adds the take you recorded. Recording again replaces it.")
+                    .accessibilityIdentifier("take-retry")
+            }
+        }
+    }
+
+    @ViewBuilder private var noSound: some View {
+        if let notice = AddYourselfSession.noSoundNotice(microphone: model.microphone) {
+            Label(notice, systemImage: "mic.slash")
+                .font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("take-no-sound")
         }
     }
 

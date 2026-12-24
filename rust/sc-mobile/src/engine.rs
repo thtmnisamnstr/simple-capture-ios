@@ -266,6 +266,7 @@ impl Engine {
         match action {
             "library" => {
                 let root = self.projects_dir();
+                sc_core::landing::separate_ids(&root, |d| self.in_use(d));
                 let items = crate::library::list(&root);
                 Ok(json!({
                     "root": root,
@@ -427,16 +428,19 @@ impl Engine {
             rev: sc_core::landing::rev(&staged)?,
         };
         let root = self.projects_dir();
-        let in_use = |dir: &Path| {
-            self.editor_dir().as_deref() == Some(dir)
-                || self.is_exporting(dir)
-                || ProjectLock::acquire(dir).is_err()
-        };
+        // Add Yourself changes a project at its end only, so nothing in the engine shows it.
+        let busy: Vec<PathBuf> = opt_arg::<Vec<PathBuf>>(args, "busy")?
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|d| d.canonicalize().ok())
+            .collect();
+        let in_use =
+            |dir: &Path| self.in_use(dir) || dir.canonicalize().is_ok_and(|d| busy.contains(&d));
         let retire = |dir: &Path| {
             crate::recently_deleted::delete(&root, dir, std::time::SystemTime::now()).map(|_| ())
         };
         let (dir, already, rev, kept) =
-            match sc_core::landing::land_back(&staged, &root, &origin, in_use, retire) {
+            match sc_core::landing::land_back(&staged, &root, &origin, in_use, retire, |f| f()) {
                 Ok(SentBack::Replaced { dir, already, rev }) => (dir, already, Some(rev), None),
                 Ok(SentBack::Copied { landed, why }) => {
                     (landed.dir, landed.already, None, Some(why.as_str()))
@@ -452,6 +456,12 @@ impl Engine {
         let name = dir.file_name().map(|n| n.to_string_lossy().into_owned());
         Ok(json!({ "in_use": false, "name": name, "already": already,
             "replaced": rev.is_some(), "rev": rev, "kept": kept }))
+    }
+
+    fn in_use(&self, dir: &Path) -> bool {
+        self.editor_dir().as_deref() == Some(dir)
+            || self.is_exporting(dir)
+            || ProjectLock::acquire(dir).is_err()
     }
 
     /// The copy in `dir` replaced its original on another device, whose `rev` is now `rev`, so

@@ -79,6 +79,8 @@ struct RecordServices {
     var defaults = RecordingDefaults()
     /// Stores the user's choices made on the Record screen as the new defaults.
     var saveDefaults: (RecordingDefaults) -> Void = { _ in }
+    /// A take was saved in this project folder, whatever happens on screen next.
+    var recorded: (String) -> Void = { _ in }
 
     static func live(app: AppModel, options: RecordLaunchOptions = .current) -> RecordServices {
         let synthetic = options.synthetic
@@ -130,7 +132,8 @@ struct RecordServices {
             setIdleTimerDisabled: { ScreenAwake.shared.set("record", $0) },
             autostart: options.autostart,
             defaults: RecordingDefaults.load(),
-            saveDefaults: { $0.save() })
+            saveDefaults: { $0.save() },
+            recorded: { app.autoSend?.recorded($0) })
     }
 
     static func systemStatus(_ kind: CapturePermissionKind) -> CapturePermissionStatus {

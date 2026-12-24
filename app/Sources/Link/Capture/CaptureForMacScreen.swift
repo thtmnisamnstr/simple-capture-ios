@@ -86,10 +86,8 @@ struct CaptureForMacScreen: View {
         .overlay {
             if dimmed { dimOverlay }
         }
-        .onDisappear {
-            // Waiting on a screen nobody sees helps no one; a capture under way goes on.
-            if inMode, !live, capture.state != .finished { Task { await capture.leave() } }
-        }
+        .onAppear { capture.screenShown() }
+        .onDisappear { Task { await capture.screenHidden() } }
         .confirmationDialog(
             "Stop recording on this \(UIDevice.current.model)?", isPresented: $confirmStop,
             titleVisibility: .visible
@@ -526,3 +524,30 @@ struct CaptureForMacScreen: View {
         }
     }
 #endif
+
+/// "Recording for <Mac>" over every other screen while a take a Mac started goes on after its
+/// screen was closed: the camera and microphone are on, so the way to stop them stays in view.
+struct CaptureForMacBanner: View {
+    let link: LinkService?
+
+    var body: some View {
+        if let capture = link?.capture, capture.holdsListener, !capture.onScreen {
+            HStack(spacing: 12) {
+                Label("Recording for \(capture.targetName ?? "your Mac")", systemImage: "record.circle")
+                    .foregroundStyle(.red)
+                    .font(.headline)
+                Spacer(minLength: 0)
+                Button("Stop") { Task { await capture.stopFromPhone() } }
+                    .buttonStyle(.borderedProminent).tint(.red)
+                    .accessibilityLabel("Stop recording for \(capture.targetName ?? "your Mac")")
+                    .accessibilityIdentifier("capture-banner-stop")
+            }
+            .padding(14)
+            .frame(maxWidth: 520)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+            .padding()
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("capture-banner")
+        }
+    }
+}

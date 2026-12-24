@@ -342,6 +342,7 @@ final class RecordModel {
 
     /// The scene went to the background (D.6): stop and finalize the take now.
     func sceneEnteredBackground() {
+        countdown = nil
         guard isTakeActive, finishTask == nil else { return }
         let end = services.beginBackgroundTask()
         finishTask = Task {
@@ -421,6 +422,7 @@ final class RecordModel {
         phase = .finishing
         do {
             let summary = try await r.stop()
+            services.recorded(summary.dir)
             elapsedNs = r.elapsedNs
             endTakeChrome()
             if let message = r.stopMessage {

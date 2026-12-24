@@ -618,9 +618,11 @@ Two paired devices with this version; the Mac steps need simple-capture 0.2.0.
   <Mac>. Expected: the Mac's project has the edits under the same name, its earlier version is in
   the Trash, and the phone says so. Edit and send back again: it works again.
 - **SB2:** edit the original on the Mac, then send back from the phone. Expected: both are kept and
-  the phone says the original has changed.
-- **SB3:** open the original in the Mac's editor, then send back. Expected: "is open on <Mac>. Close
-  it there, then send it back again." Nothing is changed on the Mac.
+  the phone says the original there is not the version you copied.
+- **SB3:** open the original in the Mac's editor, then send back. Expected: the phone says
+  <Mac> can't replace the original now because it is open there. Nothing is changed on the Mac.
+- **SB4:** on the Mac, put the replaced version back from the Trash and open the Library. Expected:
+  both are there, and copying either to the phone brings the one you chose.
 - **SC1:** send a project of 1 GB or more to the Mac and lock the phone at once. Expected: iOS shows
   the copy on the Lock Screen with its progress, only once, and the project arrives with the phone
   still locked.
@@ -636,6 +638,10 @@ Two paired devices with this version; the Mac steps need simple-capture 0.2.0.
   recordings wait. Open the Mac app and leave Your Devices on the phone: both arrive.
 - **SC7:** delete a waiting recording, and set Send To to Off with one waiting. Expected: neither is
   sent; the second stays in the Library.
+- **SC8:** record several minutes, and while it is being sent by itself choose Off, then try again with
+  Forget This Device. Expected: the copy stops at once and nothing arrives on the Mac.
+- **SC9:** while a new recording is being sent by itself, lock the phone. Expected: no system progress
+  on the Lock Screen; the copy stops and goes on when simple-capture is opened.
 
 ## App Review fixes (ADR-092)
 
@@ -651,6 +657,13 @@ Delete the app first so that iOS asks again.
   phone's picture and no phone sound.
 - **AR5:** Screen + Camera on an iPad that keeps the camera live, microphone never asked for.
   Expected: only the camera prompt appears before the Screen Broadcast sheet.
+- **AR6:** as AR5, then stop the recording from Control Center while another app is in front.
+  Expected: the green camera dot goes out within a few seconds, without opening simple-capture.
+- **AR7:** turn on Record for This Mac with the camera, then close its screen. Expected: the green dot
+  goes out and the Mac says the phone is not available. Again, but close it while the Mac records:
+  "Recording for <Mac>" with Stop stays on top of every screen, and Stop ends the take.
+- **AR8:** Record › Camera with a countdown, and go to the Home Screen during it. Expected: back in
+  the app nothing starts by itself.
 
 ## Captions (M10)
 

@@ -24,13 +24,13 @@ nonisolated final class AddYourselfRecorder: CaptureSink, @unchecked Sendable {
     private var endHostNs = Int64.max
     private var configurationValue: CaptureConfiguration?
     private var onInterrupted: (@Sendable (CaptureInterruption) -> Void)?
+    private var cancelled = false
 
     // Queue-confined.
     private var cameraWriter: TrackWriter?
     private var micWriter: TrackWriter?
     private var accepting = false
     private var sourceDropped: [String: Int64] = [:]
-    private var started = false
 
     init(source: any CaptureSource, workDir: URL) {
         self.source = source
@@ -51,6 +51,7 @@ nonisolated final class AddYourselfRecorder: CaptureSink, @unchecked Sendable {
     /// `arm` sets `T`.
     func start() async throws {
         let config = try await source.prepare()
+        try await stopIfCancelled()
         guard let main = config.tracks.first(where: { $0.id == RecordingTrackID.main }), let v = main.video
         else { throw CaptureError.message("The camera delivers no video.") }
         lock.withLock { configurationValue = config }
@@ -74,7 +75,6 @@ nonisolated final class AddYourselfRecorder: CaptureSink, @unchecked Sendable {
             self.cameraWriter = camera
             self.micWriter = micWriter
             self.accepting = true
-            self.started = true
         }
         do {
             try await source.start(sink: self, queue: queue)
@@ -82,6 +82,14 @@ nonisolated final class AddYourselfRecorder: CaptureSink, @unchecked Sendable {
             await cancel()
             throw error
         }
+        try await stopIfCancelled()
+    }
+
+    /// `cancel` during `start` cannot stop what has not started yet, so `start` checks.
+    private func stopIfCancelled() async throws {
+        guard lock.withLock({ cancelled }) else { return }
+        await cancel()
+        throw CancellationError()
     }
 
     /// Sets `t0 = T` (the clip's start host time) and the end of the clip, `T + duration`.
@@ -99,7 +107,7 @@ nonisolated final class AddYourselfRecorder: CaptureSink, @unchecked Sendable {
             clockValue.stop(atHostNs: min(stopHostNs, endHostNs))
             return (clockValue.t0HostNs, configurationValue)
         }
-        await source.stop()
+        await source.endSession()
         let (camera, mic, dropped) = await onQueue { () -> (TrackWriter?, TrackWriter?, [String: Int64]) in
             self.accepting = false
             return (self.cameraWriter, self.micWriter, self.sourceDropped)
@@ -132,15 +140,15 @@ nonisolated final class AddYourselfRecorder: CaptureSink, @unchecked Sendable {
 
     /// Stops delivery and throws the files away.
     func cancel() async {
-        let wasStarted = await onQueue { () -> Bool in
+        lock.withLock { cancelled = true }
+        await onQueue {
             self.accepting = false
             self.cameraWriter?.cancel()
             self.micWriter?.cancel()
             self.cameraWriter = nil
             self.micWriter = nil
-            return self.started
         }
-        if wasStarted { await source.stop() }
+        await source.endSession()
         try? FileManager.default.removeItem(at: workDir)
     }
 

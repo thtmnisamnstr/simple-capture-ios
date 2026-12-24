@@ -45,6 +45,7 @@ private struct RootNavigation: View {
         }
         .overlay(alignment: .top) {
             VStack(spacing: 0) {
+                CaptureForMacBanner(link: app.link)
                 ReceivedBanner(app: app)
                 ArrivalBanner(router: router)
                 TransferBanner(links: app.deviceLinks)

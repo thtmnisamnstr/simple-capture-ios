@@ -50,6 +50,12 @@ nonisolated protocol CaptureSource: AnyObject, Sendable {
     func start(sink: any CaptureSink, queue: DispatchQueue) async throws
     /// Stops delivery. When it returns, no further sink calls are queued.
     func stop() async
+    /// Stops delivery and turns the camera or microphone itself off.
+    func endSession() async
     /// `AVCaptureMultiCamSession.hardwareCost` (0 for single-camera and synthetic sources).
     var hardwareCost: Double { get }
+}
+
+extension CaptureSource {
+    nonisolated func endSession() async { await stop() }
 }

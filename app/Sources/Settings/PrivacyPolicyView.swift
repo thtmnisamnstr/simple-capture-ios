@@ -25,8 +25,8 @@ struct PrivacyPolicyView: View {
                 + "and only when you turn it on: it finds your paired iPhones, iPads and Macs with Bonjour, "
                 + "and copies projects and videos, runs the Remote and records for your Mac directly "
                 + "between your devices, encrypted with a key they agreed on when you paired them. While "
-                + "you record for a Mac as its camera, the Mac also gets small, low-rate preview pictures "
-                + "that neither device stores. Nothing goes through a server, and the developer never "
+                + "Record for This Mac is on with the camera, also before the recording starts, the Mac you "
+                + "chose gets small, low-rate preview pictures that neither device stores. Nothing goes through a server, and the developer never "
                 + "receives it. Handoff passes a project's title and identifier between your devices "
                 + "through Apple's Continuity."
         ),
@@ -40,8 +40,8 @@ struct PrivacyPolicyView: View {
             "Permissions",
             "Every screen recording starts from iOS's own Screen Broadcast sheet, and the broadcast "
                 + "extension writes it only to files on this device. iOS asks before the app can use the "
-                + "camera and the microphone, which it uses only while you record (also when you record "
-                + "for your Mac), before it adds an export to your photo library, before it uses the "
+                + "camera and the microphone, which it uses to show you the picture before you record and "
+                + "while you record (also when you record for your Mac), before it adds an export to your photo library, before it uses the "
                 + "local network, and before it shows a notification that a recording was saved. "
                 + "Choosing a video to import uses the system photo picker, which gives the app only the "
                 + "video you pick. You can turn any permission off at any time in the Settings app."
@@ -66,8 +66,9 @@ struct PrivacyPolicyView: View {
         ),
         (
             "Contact",
-            "Questions about privacy: open an issue at \(SettingsScreen.supportAddress). Issues are public, so "
-                + "don't attach recordings or personal information."
+            "This is a summary. The full policy is at \(SettingsScreen.privacyAddress). Questions about "
+                + "privacy: open an issue at \(SettingsScreen.supportAddress). Issues are public, so don't "
+                + "attach recordings or personal information."
         ),
     ]
 

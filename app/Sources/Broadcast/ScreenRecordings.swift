@@ -81,10 +81,12 @@ final class ScreenRecordings {
         } else if live == nil, wasLive || UIApplication.shared.applicationState == .active {
             LiveActivities.shared.recordingEnded()
         }
-        if let live, let t0 = live.manifest.t0HostNs {
-            liveCamera?.attach(broadcastID: live.manifest.id, t0HostNs: t0)
-        }
+        await followLiveCamera(inbox, now: now)
         for e in inbox.empty(now: now) {
+            if let cam = liveCamera, cam.broadcastID == e.manifest.id {
+                liveCamera = nil
+                await cam.cancel()
+            }
             if e.manifest.state == .failed, let why = e.manifest.error { failure = why }
             inbox.remove(e)
         }
@@ -92,6 +94,27 @@ final class ScreenRecordings {
             let next = inbox.ready(now: now).first
         else { return }
         await importRecording(next)
+    }
+
+    /// Ties the camera to the screen recording it was started for, and turns it off as soon as
+    /// that recording ends, whichever app is in front.
+    private func followLiveCamera(_ inbox: BroadcastInbox, now: Date) async {
+        guard let cam = liveCamera else { return }
+        if cam.broadcastID == nil {
+            guard let live, let t0 = live.manifest.t0HostNs else { return }
+            if live.manifest.request?.liveCamera == false {
+                liveCamera = nil
+                await cam.cancel()
+            } else {
+                cam.attach(broadcastID: live.manifest.id, t0HostNs: t0)
+            }
+            return
+        }
+        guard inbox.ready(now: now).contains(where: { $0.manifest.id == cam.broadcastID }) else { return }
+        // Without the camera's Picture in Picture iOS may suspend the app before its file is closed.
+        let hold = BackgroundTask()
+        _ = await cam.finish()
+        hold.end()
     }
 
     private func importRecording(_ entry: BroadcastInbox.Entry) async {

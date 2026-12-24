@@ -38,6 +38,7 @@ final class AppModel {
 
     private(set) var demo: DemoState = .none
     private var launched = false
+    private var hubSubscription: EngineEventSubscription?
 
     var hub: EngineEventHub { EngineEventHub.shared }
 
@@ -65,16 +66,23 @@ final class AppModel {
                     links: $0, outbox: paths.data.appendingPathComponent("link/outbox", isDirectory: true))
             }
             self.autoSend = autoSend
-            // A second connection to the same device would close the one a sheet is using.
-            autoSend?.isPaused = { router.cover != nil || router.sheet != nil }
-            router.onRecorded = { autoSend?.recorded($0) }
+            autoSend?.isPaused = {
+                if case .export = router.sheet { return true }
+                return router.cover != nil
+            }
+            autoSend?.awaitsCamera = { router.awaitsCamera($0) }
+            router.onChange = { autoSend?.settleCameras() }
             screenRecordings = ScreenRecordings(
                 inbox: BroadcastInbox.live(), backend: EngineRecordingBackend(client: client),
                 projectsDir: paths.projects
             ) { summary, request, cameraAdded in
                 let camera = cameraAdded ? nil : request?.camera
+                if camera == nil {
+                    autoSend?.recorded(summary.dir)
+                } else {
+                    autoSend?.recordedBeforeCamera(summary.dir)
+                }
                 router.arrive(dir: summary.dir, camera: camera, message: "Your screen recording is saved.")
-                if camera == nil { autoSend?.recorded(summary.dir) }
             }
         } catch {
             startupError = EngineErrorText.of(error)
@@ -89,7 +97,7 @@ final class AppModel {
         lifecycle?.start()
         link?.start()
         screenRecordings?.start()
-        autoSend?.resume()
+        followForAutoSend()
         if launch.demo { await ensureDemo() }
         await route(to: launch.screen)
         #if DEBUG
@@ -97,6 +105,23 @@ final class AppModel {
             // The editor says when its preview is drawn; other screens get a few seconds.
             if launch.storeShots, launch.screen != .editor { StoreShotReady.mark(after: .seconds(3)) }
         #endif
+    }
+
+    private func followForAutoSend() {
+        guard let autoSend else { return }
+        autoSend.settleCameras()
+        autoSend.resume()
+        hubSubscription = hub.subscribe { event in
+            if case .libraryChanged = event { autoSend.libraryChanged() }
+        }
+        Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(
+                named: UIApplication.didBecomeActiveNotification
+            ).map({ _ in () }) {
+                self?.deviceLinks?.restartBrowsing()
+                autoSend.resume()
+            }
+        }
     }
 
     /// The Library's engine calls. Without an engine (startup failed) every call fails.
@@ -167,7 +192,11 @@ final class AppModel {
         case .pairFirst(let name):
             openedMessage = "Pair \(name) in Your Devices to continue its projects here."
         case .copy(let peer):
-            if !link.enabled { link.setEnabled(true) }
+            guard link.enabled else {
+                openedMessage =
+                    "Turn on copying in Your Devices to copy \u{201C}\(info.title)\u{201D} from \(peer.mac_name)."
+                return
+            }
             links.startBrowsing()
             defer { links.stopBrowsing() }
             for _ in 0..<20 where links.online(peer) == nil { try? await Task.sleep(for: .milliseconds(500)) }

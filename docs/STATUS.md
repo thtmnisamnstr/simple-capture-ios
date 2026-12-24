@@ -16,6 +16,13 @@ days (ADR-067). CI had failed twice on a slow type check in LibraryScreen (fixed
 fixes are desktop PRs (link reliability ADR-082, undo steps, shared landing ADR-084). Checks:
 MANUAL_TEST "Parity and device-link fixes".
 
+**Adversarial review of ADR-089 to ADR-092 (2026-12-23, ADR-093):** three independent reviews
+(privacy and App Review, copying and New Recordings, Send Back's data safety). Fixed: a live camera
+that went on after the screen recording, Record for This Mac staying on unseen, New Recordings
+going on after Off or Forget and losing some recordings, and a camera take lost when its project was
+replaced meanwhile; the desktop side is in ADR-096's update. Checks: MANUAL_TEST SB4, SC8, SC9,
+AR6 to AR8.
+
 ## Notes on the plan vs this machine (2026-12-01)
 
 - Part J's "no simulator runtime" and "xcode-select points at the Command Line Tools" are out of date: Xcode 27.2 is selected and the iOS 27.2 runtime is installed.

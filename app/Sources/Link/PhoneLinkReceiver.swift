@@ -10,6 +10,7 @@ nonisolated struct PhoneLinkReceiver: LinkReceiver {
     let backend: any LibraryBackend
     let exports: ExportsFolder
     let projects: URL
+    let activity: any ProjectActivitySource
 
     func land(kind: PushKind, name: String, staged: URL) async throws -> LandResult {
         try await land(kind: kind, name: name, staged: staged, from: nil)
@@ -51,11 +52,14 @@ nonisolated struct PhoneLinkReceiver: LinkReceiver {
     {
         let r: LibraryLandBackResult
         do {
-            r = try await backend.landBack(staged: staged.path, deviceID: sender?.deviceID)
+            r = try await backend.landBack(
+                staged: staged.path, deviceID: sender?.deviceID, busy: activity.busyDirs().sorted())
         } catch {
             throw ReceiverError.badRequest(EngineErrorText.of(error))
         }
-        if r.in_use { throw ReceiverError.inUse("The project is open on the other device.") }
+        if r.in_use {
+            throw ReceiverError.inUse("It is open, being exported or getting a camera take there.")
+        }
         return LandResult(
             name: r.name ?? name, already: r.already ?? false, replaced: r.replaced ?? false, rev: r.rev,
             kept: r.kept)

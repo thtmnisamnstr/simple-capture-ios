@@ -3070,6 +3070,7 @@ replaces or fills in.
   as recorded, and sent oldest first while the app is open and the device nearby. It waits while a
   sheet or a recording is open, because a second connection to a device closes the first. Deleted
   recordings are dropped, a cancelled copy waits for Try Again, and turning it off empties the queue.
+  Changed by ADR-093.
 - **Alternatives:** Sending the Library folder itself (the editor changes it while it is sent); a
   background schedule (iOS does not promise when, and the devices must both be awake).
 - **Consequences:** An edited original and its waiting clone take the space of what differs.
@@ -3099,3 +3100,33 @@ replaces or fills in.
   second camera and the microphone are for, and Apple accepts one with a single button).
 - **Consequences:** A camera capture for a Mac without the microphone has no audio track; every Mac
   version adds the tracks it gets (`merge_capture`). Lip-sync by ear then needs the Mac's own sound.
+
+## ADR-093: What the adversarial review of ADR-090 to ADR-092 changed
+
+- **Status:** Accepted (2026-12-23). Changes ADR-090, ADR-091 and ADR-092, and the phone's side of
+  desktop ADR-096.
+- **Context:** The owner asked for an adversarial review before more was built. Three reviewers read
+  the changes; each finding was checked against the code, and the serious ones were reproduced.
+- **Evidence:** `AutoSendTests`, `AddYourselfTests`, `MacCaptureSessionTests`, `AppShellTests`,
+  `rust/sc-mobile/tests/library.rs`, and the desktop `landing::` tests.
+- **Decision:**
+  - New Recordings: Off, another device or Forget stops the copy under way at once, and Forget turns
+    it off. A take is queued when it is saved, whatever is on screen; a Screen + Camera recording
+    waits, across launches, until its camera is added or refused. A recording that fails lets the
+    next one go first. A cancelled copy is marked `held` and only Try Again clears it. Sending no
+    longer waits for open sheets (the reason in ADR-091 was wrong: a device accepts several
+    connections, one per item), only for the full-screen recorders and Export.
+  - Copies the app starts by itself never ask for a continued processing task: Apple gives it to work
+    a person started. If iOS ends the task while the app is in front, the copy goes on.
+  - The camera and microphone stop with what uses them: a source is ended with `endSession()`, a
+    cancelled start stops itself, and the live camera of a screen recording ends with the recording.
+  - Record for This Mac ends when its screen closes. A take a Mac already started goes on, with
+    "Recording for <Mac>" and Stop over every other screen. Only the chosen Mac gets preview
+    pictures. Free space is no longer told to the Mac (required-reason API E174.1 keeps it on the
+    device): the message says 0; no Mac version reads the field.
+  - Add Yourself and camera takes follow the microphone switch and say when there is no sound.
+  - A take that cannot be added to its project is kept and can be added again. A project being used by
+    Add Yourself is not replaced by one that is sent back.
+  - Handoff no longer turns Your Devices on by itself; it says how.
+- **Alternatives:** Keeping Record for This Mac on in the background (the camera would run unseen).
+- **Consequences:** Leaving the Record for This Mac screen means turning it on again.

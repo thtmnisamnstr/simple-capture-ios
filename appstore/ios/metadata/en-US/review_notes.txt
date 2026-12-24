@@ -4,14 +4,14 @@ SCREEN RECORDING AND THE BROADCAST EXTENSION
 The ReplayKit broadcast upload extension ("simple-capture" in the Screen Broadcast sheet) only records: it writes the screen, microphone and app sound to files in the app's App Group container and streams nothing. The sheet's "Broadcast" wording is the system's.
 
 PERMISSIONS (asked only when a feature needs them; the app works without each)
-- Camera and Microphone: when you record with a camera, add yourself, record a camera take, or use Record for This Mac. On the Record screen a short explanation comes first, with one button, Continue, that opens the iOS prompt. Without the microphone, recordings have no sound; without the camera, you can still record the screen, import and edit.
+- Camera and Microphone: when you record with a camera, add yourself, record a camera take, or use Record for This Mac. On the Record screen a short explanation comes first, with one button, Continue, that opens the iOS prompt; elsewhere iOS asks directly. Without the microphone, recordings have no sound; without the camera, you can still record the screen, import and edit.
 - Notifications: the first time you tap Record for a screen recording, to say "Screen recording saved" when you stop from another app.
 - Photos (add only): the first time you export to Photos.
 - Local Network: only once you use Your Devices.
 
 BACKGROUND
 - Audio (UIBackgroundModes audio): keeps the live camera of Screen + Camera running in Picture in Picture on iPads that allow it, and a microphone recording for a Mac going while the phone is locked.
-- Continued processing task: a copy you start here goes on after the phone locks, with the system's progress and Stop button.
+- Continued processing task: only a copy the person starts here goes on after the phone locks, with the system's progress and Stop button.
 
 TRY IT ON ONE DEVICE
 1. Screen: tap Record in the Library, choose Screen, then Entire Screen or Selection, tap Record, then Start Broadcast. Use any app briefly, then stop from the red status indicator or Control Center. The recording appears in the Library.
@@ -19,9 +19,12 @@ TRY IT ON ONE DEVICE
 3. Edit: play, tap a clip, then Split, Delete, Speed or Mute. The tool strip has Camera, Frame, Audio, Text, Blur, Silences and Captions. Captions use on-device speech recognition; iOS downloads a missing speech model from Apple only after you tap Download from Apple.
 4. Export: tap Export…, choose MP4 or GIF, then Photos or Files.
 5. Library: touch and hold a project for Edit, Export, Share…, Send to Device…, Rename, Add Yourself and Delete. Deleted projects stay in Recently Deleted for 30 days.
-6. Control Center: the "Record Screen" control opens the app with the Screen Broadcast sheet ready.
+6. Control Center: add the "Record Screen" control first (Edit Controls); it opens the app with the Screen Broadcast sheet ready.
 
-YOUR DEVICES (needs a second device with simple-capture)
-Copies projects and exported videos between the person's own iPhones, iPads and Macs over the local network, directly and encrypted, after pairing once: tap Show a Code on one device and Enter a Code on the other. A second iPhone or iPad with this build is enough to try copying, Send to Device, Send Back (an edited copy replaces its original, which goes to Recently Deleted or the Mac's Trash) and New Recordings (off by default: copies each new recording to one chosen device). Remote and Record for This Mac need simple-capture for Mac on the same network. The app finds paired devices with Bonjour (_simplecapture._tcp) and makes no other connections.
+YOUR DEVICES (the laptop-and-phone button in the Library; needs a second device)
+Copies projects and exported videos between the person's own iPhones, iPads and Macs over the local network, directly and encrypted, after pairing once: tap Show a Code on one device and Enter a Code on the other. A second iPhone or iPad with this build is enough to try:
+- Send to Device: touch and hold a project. On a project copied from that device it also offers Send Back: the edited copy replaces its original, which goes to Recently Deleted or the Mac's Trash.
+- New Recordings, in Your Devices: off by default; copies each new recording to one chosen device while the app is open.
+Remote and Record for This Mac are on a paired Mac's page and need simple-capture 0.2 for Mac on the same network. While the phone records for a Mac, the screen says so and has Stop. The app finds devices with Bonjour (_simplecapture._tcp) and makes no other connections.
 
 Projects are in the Files app under On My iPhone or On My iPad > simple-capture. The privacy policy and the support address are in Settings > About.

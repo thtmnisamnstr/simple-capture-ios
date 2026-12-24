@@ -171,7 +171,9 @@ final class LinkService {
             backend: backend, activity: activity, cache: cache, onActivity: { a in sink.send(a) })
         provider = library
         exportsFolder = ExportsFolder(projects: paths.projects)
-        receiver = PhoneLinkReceiver(backend: backend, exports: exportsFolder, projects: paths.projects)
+        receiver = PhoneLinkReceiver(
+            backend: backend, exports: exportsFolder, projects: paths.projects,
+            activity: activity)
         libraryBackend = backend
         stagingRoot = paths.projects.appendingPathComponent(".sc-incoming", isDirectory: true)
             .appendingPathComponent("from-mac", isDirectory: true)
@@ -202,6 +204,9 @@ final class LinkService {
         enabled = false
         macs = try peers.removeAllMacs().macs
     }
+
+    /// A device was forgotten (`DeviceLinks` ends its copies).
+    @ObservationIgnored var onForgot: (() -> Void)?
 
     // MARK: Lifecycle
 
@@ -388,15 +393,24 @@ final class LinkService {
         try await libraryBackend.land(staged: staged.path, deviceID: deviceID, rev: rev)
     }
 
-    /// The ids of the Library's projects; nil when the Library can't be read.
-    func libraryProjectIDs() async -> Set<String>? {
-        guard let items = try? await libraryBackend.library().items else { return nil }
-        return Set(items.compactMap { LibraryProjectProvider.projectID(URL(fileURLWithPath: $0.dir)) })
+    /// The Library's projects, id to folder; nil when the Library can't be read.
+    func libraryProjects() async -> [String: String]? {
+        guard let dirs = try? await libraryBackend.library().items.map(\.dir) else { return nil }
+        return await Task.detached {
+            var out: [String: String] = [:]
+            for dir in dirs {
+                if let id = LibraryProjectProvider.projectID(URL(fileURLWithPath: dir)) { out[id] = dir }
+            }
+            return out
+        }.value
     }
 
     /// Desktop ADR-096: the copy in `dir` replaced its original, which is now at `rev`.
-    func basedOn(_ dir: URL, projectID: String, rev: String) async throws {
-        try await libraryBackend.basedOn(name: dir.lastPathComponent, projectID: projectID, rev: rev)
+    /// The copy (`id`) may have been renamed while it was being sent.
+    func basedOn(_ dir: URL, id: String?, projectID: String, rev: String) async throws {
+        let now = id == nil ? nil : await libraryProjects()?[id ?? ""]
+        let name = now.map { URL(fileURLWithPath: $0).lastPathComponent } ?? dir.lastPathComponent
+        try await libraryBackend.basedOn(name: name, projectID: projectID, rev: rev)
     }
 
     /// Remembers a device paired both ways (either side showed the code).
@@ -442,6 +456,7 @@ final class LinkService {
             record("link key replaced")
         }
         refreshKeys()
+        onForgot?()
     }
 
     /// A paired device said who it is (desktop ADR-091 update): keeps its new name and model. A
@@ -464,6 +479,7 @@ final class LinkService {
         macs = try peers.removeAllMacs().macs
         record("forgot-all")
         restart(reason: .user)
+        onForgot?()
     }
 
     // MARK: Listener

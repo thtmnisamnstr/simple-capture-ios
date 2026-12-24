@@ -20,27 +20,42 @@ final class LiveScreenCamera {
     let pip = CameraPiP()
     private(set) var broadcastID: String?
     private(set) var running = false
-    private var source: CameraCaptureSource?
+    private var source: (any CaptureSource)?
     private var sink: LiveCameraSink?
     private var configuration: CaptureConfiguration?
     private let workDir: URL
     private var audio = false
+    private var cancelled = false
+    private var ending: Task<BroadcastCameraTake?, Never>?
+    private let makeSource: () -> any CaptureSource
+    private let requestAccess: () async -> Bool
 
-    init(camera: BroadcastRequest.Camera, workDir: URL) {
+    init(
+        camera: BroadcastRequest.Camera, workDir: URL,
+        makeSource: (() -> any CaptureSource)? = nil,
+        requestAccess: @escaping () async -> Bool = { await AVCaptureDevice.requestAccess(for: .video) }
+    ) {
         self.camera = camera
         self.workDir = workDir
+        self.makeSource =
+            makeSource ?? {
+                CameraCaptureSource(
+                    options: .init(
+                        mode: camera == .front ? .front : .back, microphone: false, fps: 30,
+                        multitasking: true))
+            }
+        self.requestAccess = requestAccess
     }
 
     /// Starts the camera (preview and Picture in Picture); nothing is written yet.
     func start() async throws {
-        guard source == nil else { return }
-        guard await AVCaptureDevice.requestAccess(for: .video) else {
+        guard source == nil, !cancelled else { return }
+        guard await requestAccess() else {
             throw CaptureError.message(
                 "Recording yourself with the screen needs the camera. You can change this in Settings.")
         }
-        let src = CameraCaptureSource(
-            options: .init(
-                mode: camera == .front ? .front : .back, microphone: false, fps: 30, multitasking: true))
+        guard !cancelled else { throw CancellationError() }
+        let src = makeSource()
         let config = try await src.prepare()
         guard let spec = config.tracks.first(where: { $0.id == RecordingTrackID.main })?.video else {
             throw CaptureError.message("The camera did not start.")
@@ -50,6 +65,10 @@ final class LiveScreenCamera {
             url: workDir.appendingPathComponent("camera.mov"), width: spec.width, height: spec.height,
             fps: spec.fps, display: pip.displays)
         try await src.start(sink: s, queue: s.queue)
+        guard !cancelled else {
+            await src.endSession()
+            throw CancellationError()
+        }
         do {
             try AudioSessionCoordinator.shared.beginRecording()
             audio = true
@@ -66,15 +85,24 @@ final class LiveScreenCamera {
     /// The extension's recording started at host time `t0HostNs`: frames from then on are
     /// written.
     func attach(broadcastID: String, t0HostNs: Int64) {
-        guard running, self.broadcastID == nil else { return }
+        guard running, ending == nil, self.broadcastID == nil else { return }
         self.broadcastID = broadcastID
         sink?.attach(t0HostNs: t0HostNs)
     }
 
-    /// Stops the camera and returns the recorded bubble, or nil when nothing was written.
+    /// Stops the camera and returns the recorded bubble, or nil when nothing was written. Called
+    /// when the screen recording ends and again when it is imported: the second call gets the
+    /// first one's answer.
     func finish() async -> BroadcastCameraTake? {
+        if let ending { return await ending.value }
+        let task = Task { await self.end() }
+        ending = task
+        return await task.value
+    }
+
+    private func end() async -> BroadcastCameraTake? {
         guard let source, let sink else { return nil }
-        await source.stop()
+        await source.endSession()
         let finished = await sink.finish()
         teardown()
         guard let finished, finished.frames > 0, let spec = configuration?.tracks.first?.video else {
@@ -90,8 +118,8 @@ final class LiveScreenCamera {
     }
 
     func cancel() async {
-        guard let source else { return }
-        await source.stop()
+        cancelled = true
+        await source?.endSession()
         sink?.cancel()
         teardown()
         try? FileManager.default.removeItem(at: workDir)
