@@ -1,9 +1,8 @@
 import SwiftUI
 
 /// A labelled slider for a document value. While the finger is down it shows its own value (the
-/// document catches up a moment later); every change goes to `onChange`, and `onEnd` runs when the
-/// finger lifts, where the caller seals the undo step. The title sits above the slider so it
-/// never clips at the largest text sizes.
+/// document catches up a moment later); every change goes to `onChange`. The title sits above the
+/// slider so it never clips at the largest text sizes.
 struct EditSlider: View {
     let title: String
     let value: Double
@@ -15,9 +14,11 @@ struct EditSlider: View {
     var maxLabel: String? = nil
     var id: String
     var onChange: (Double) -> Void
+    /// Ends the undo step before a drag.
     var onEnd: () -> Void
 
     @State private var draft: Double?
+    @State private var editing = false
 
     var body: some View {
         let shown = draft ?? value
@@ -50,7 +51,7 @@ struct EditSlider: View {
         let binding = Binding(
             get: { shown },
             set: { v in
-                draft = v
+                if editing { draft = v }
                 onChange(v)
             })
         Group {
@@ -58,13 +59,13 @@ struct EditSlider: View {
                 Slider(value: binding, in: range, step: step) {
                     Text(title)
                 } onEditingChanged: {
-                    ended($0)
+                    editingChanged($0)
                 }
             } else {
                 Slider(value: binding, in: range) {
                     Text(title)
                 } onEditingChanged: {
-                    ended($0)
+                    editingChanged($0)
                 }
             }
         }
@@ -74,10 +75,11 @@ struct EditSlider: View {
         .accessibilityIdentifier(id)
     }
 
-    private func ended(_ editing: Bool) {
-        guard !editing else { return }
-        draft = nil
-        onEnd()
+    /// The step ends when the next drag starts, not when this one stops: a slider can still send
+    /// its last value after it reports the end, which would become an undo step of its own.
+    private func editingChanged(_ now: Bool) {
+        editing = now
+        if now { onEnd() } else { draft = nil }
     }
 }
 
