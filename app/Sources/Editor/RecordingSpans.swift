@@ -8,9 +8,9 @@ nonisolated protocol RecordingSpan: Identifiable where ID == String {
     var end_rec_ns: Int64 { get set }
 }
 
-extension Redaction: RecordingSpan {}
-extension Zoom: RecordingSpan {}
-extension Annotation: RecordingSpan {}
+nonisolated extension Redaction: RecordingSpan {}
+nonisolated extension Zoom: RecordingSpan {}
+nonisolated extension Annotation: RecordingSpan {}
 
 nonisolated enum RecordingSpans {
     /// The items showing at recording time `rec`.
