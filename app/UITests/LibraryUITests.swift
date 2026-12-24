@@ -182,7 +182,9 @@ final class LibraryUITests: XCTestCase {
         let bin = app.buttons["library.recently-deleted"]
         XCTAssertTrue(bin.waitForExistence(timeout: 10))
 
-        // It is in Recently Deleted; empty it for the other tests (`-scFresh` keeps the bin).
+        try Audit.run(app, "Library (Recently Deleted row)")
+
+        // It is in Recently Deleted; empty it.
         bin.tap()
         XCTAssertTrue(app.descendants(matching: .any)["deleted.item.Demo"].waitForExistence(timeout: 10))
         app.buttons["deleted.all"].tap()

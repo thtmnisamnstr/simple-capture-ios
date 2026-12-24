@@ -256,7 +256,7 @@ final class CloudCopies {
             ).running != nil {
                 try await Task.sleep(for: .milliseconds(50))
             }
-            _ = try await client.app("library_trash", argsJSON: name)
+            try FileManager.default.removeItem(atPath: dir)
         }
     }
 #endif

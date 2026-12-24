@@ -212,11 +212,14 @@ struct LibraryScreen: View {
         Button {
             router.present(.recentlyDeleted)
         } label: {
-            HStack {
+            AdaptiveStack {
                 Label("Recently Deleted", systemImage: "trash")
-                Spacer()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Text("\(model.deletedCount)").foregroundStyle(.secondary)
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
+                }
             }
             .padding(14)
             .frame(minHeight: 44)

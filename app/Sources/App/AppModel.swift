@@ -349,11 +349,12 @@ final class AppModel {
             UserDefaults.standard.set(on, forKey: CloudCopies.onKey)
         }
 
-        /// `-scFresh 1`: removes every `.sc` folder before the engine opens the projects folder.
+        /// `-scFresh 1`: removes every `.sc` folder and Recently Deleted before the engine opens the projects folder.
         static func deleteAllProjects(in projects: URL) {
             let fm = FileManager.default
             let entries = (try? fm.contentsOfDirectory(at: projects, includingPropertiesForKeys: nil)) ?? []
-            for url in entries where url.pathExtension == "sc" {
+            for url in entries where url.pathExtension == "sc" || url.lastPathComponent == ".recently-deleted"
+            {
                 try? fm.removeItem(at: url)
             }
         }
