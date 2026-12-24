@@ -41,6 +41,10 @@ Design and rules: [docs/PLAN.md](docs/PLAN.md), [CLAUDE.md](CLAUDE.md),
 [docs/DECISIONS.md](docs/DECISIONS.md). Progress: [docs/STATUS.md](docs/STATUS.md). Hands-on test
 script: [docs/MANUAL_TEST.md](docs/MANUAL_TEST.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
+What is planned next, for this app and the desktop app, is in the desktop repository's
+[ROADMAP.md](https://github.com/thtmnisamnstr/simple-capture/blob/main/docs/ROADMAP.md) (there
+from desktop 0.2.0 on).
+
 ## Privacy
 
 The app collects no data and never connects to the internet: no account, ads, analytics or
