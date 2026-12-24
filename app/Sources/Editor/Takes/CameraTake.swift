@@ -31,9 +31,8 @@ final class CameraTakeModel {
     private(set) var recorder: AddYourselfRecorder?
     private var t0: Int64 = 0
     private var startPlayhead: Int64 = 0
-    private var workDir: URL?
-    /// A recorded take that could not be added yet.
-    private var pending: TakeSpec?
+    /// The take being recorded, or one that could not be added yet.
+    private var pending: KeptTake?
     var canRetry: Bool { pending != nil && stage.isFailed }
     private var audio = false
     private var watcher: Task<Void, Never>?
@@ -51,7 +50,7 @@ final class CameraTakeModel {
 
     func record() {
         guard stage == .ready || stage.isFailed else { return }
-        dropPending()
+        pending = nil
         stage = .starting
         attempt += 1
         let mine = attempt
@@ -66,10 +65,10 @@ final class CameraTakeModel {
             return
         }
         let source = AddYourselfSession.makeSource(camera: camera, microphone: microphone)
-        let dir = URL(fileURLWithPath: editor.projectDir).appendingPathComponent(".takes", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        workDir = dir
-        let r = AddYourselfRecorder(source: source, workDir: dir)
+        let r = AddYourselfRecorder(source: source, workDir: KeptTake.newFolder(in: editor.projectDir))
+        r.setInterruptionHandler { [weak self] _ in
+            Task { @MainActor in await self?.interrupted() }
+        }
         recorder = r
         do {
             try AudioSessionCoordinator.shared.beginRecording()
@@ -101,7 +100,9 @@ final class CameraTakeModel {
             return
         }
         t0 = HostTime.nowNs()
-        r.arm(t0HostNs: t0, durationNs: max(editor.durationNs - startPlayhead, 0))
+        let left = max(editor.durationNs - startPlayhead, 0)
+        r.arm(t0HostNs: t0, durationNs: left)
+        keep(r.draft(), endRecNs: left, finished: false)
         stage = .recording
         Announce.say("Recording your camera.")
         watcher = Task { [weak self] in
@@ -122,18 +123,33 @@ final class CameraTakeModel {
         await editor.setPlaybackMuted(false)
         endAudio()
         do {
-            let spec = try await r.finish(stopHostNs: stopHost)
-            guard let camera = spec.tracks.first(where: { $0.kind == .camera }) else {
-                throw CaptureError.message("No video arrived from the camera.")
-            }
-            pending = TakeSpec(
-                camera: camera, mic: spec.tracks.first { $0.kind == .mic }, device: spec.device, t0RecNs: 0,
-                endRecNs: max(stopHost - t0, 0), atTlNs: startPlayhead)
+            keep(
+                try await r.finish(stopHostNs: stopHost), endRecNs: max(stopHost - t0, 0), finished: true)
         } catch {
+            if (try? await pending?.ready()) != nil {
+                recorder = nil
+                stage = .failed("The take was cut short. \(EngineErrorText.of(error))")
+                return
+            }
             await fail("The take could not be saved. \(EngineErrorText.of(error))")
             return
         }
         await add()
+    }
+
+    private func keep(_ spec: AddTracksSpec, endRecNs: Int64, finished: Bool) {
+        guard let recorder, let camera = spec.tracks.first(where: { $0.kind == .camera }) else { return }
+        let take = TakeSpec(
+            camera: camera, mic: spec.tracks.first { $0.kind == .mic }, device: spec.device, t0RecNs: 0,
+            endRecNs: endRecNs, atTlNs: startPlayhead)
+        let kept = KeptTake(folder: recorder.workDir, note: .init(take: take, finished: finished))
+        try? kept.save()
+        pending = kept
+    }
+
+    /// Another app or a call took the camera: what was recorded until then is the take.
+    private func interrupted() async {
+        if stage == .recording { await stop() } else if stage.busy, stage != .saving { await cancel() }
     }
 
     /// Adds a take that could not be added before.
@@ -146,9 +162,8 @@ final class CameraTakeModel {
     private func add() async {
         guard let take = pending else { return }
         do {
-            try await editor.addTake(take)
+            try await editor.add(take)
             pending = nil
-            cleanUp()
             recorder = nil
             stage = .ready
             Announce.say("The camera take was added.")
@@ -158,13 +173,26 @@ final class CameraTakeModel {
         }
     }
 
-    private func dropPending() {
-        guard pending != nil else { return }
+    /// The sheet or the editor went away: a take being recorded ends and is kept.
+    func leave() async {
+        guard stage == .recording, let r = recorder else {
+            if stage != .saving { await cancel() }
+            return
+        }
+        let stopHost = HostTime.nowNs()
+        attempt += 1
+        watcher?.cancel()
+        stage = .saving
+        endAudio()
+        if let spec = try? await r.finish(stopHostNs: stopHost) {
+            keep(spec, endRecNs: max(stopHost - t0, 0), finished: true)
+        }
+        recorder = nil
         pending = nil
-        cleanUp()
+        stage = .ready
     }
 
-    /// Throws the take away (Cancel, or leaving the editor).
+    /// Throws a take being recorded away. One that could not be added stays in the project.
     func cancel() async {
         attempt += 1
         watcher?.cancel()
@@ -176,7 +204,6 @@ final class CameraTakeModel {
         recorder = nil
         endAudio()
         pending = nil
-        cleanUp()
         stage = .ready
     }
 
@@ -184,18 +211,13 @@ final class CameraTakeModel {
         await recorder?.cancel()
         recorder = nil
         endAudio()
-        cleanUp()
+        pending = nil
         stage = .failed(message)
     }
 
     private func endAudio() {
         if audio { AudioSessionCoordinator.shared.endRecording() }
         audio = false
-    }
-
-    private func cleanUp() {
-        if let workDir { try? FileManager.default.removeItem(at: workDir) }
-        workDir = nil
     }
 }
 
@@ -245,7 +267,12 @@ struct CameraTakeSheet: View {
         .presentationDetents([.height(340), .medium])
         .presentationBackgroundInteraction(.enabled(upThrough: .height(340)))
         .interactiveDismissDisabled(model.stage.busy)
-        .onDisappear { Task { await model.cancel() } }
+        .onDisappear {
+            Task {
+                await model.leave()
+                model.editor.refreshKept()
+            }
+        }
         .onChange(of: cameras.options) { _, options in
             if !model.stage.busy { model.camera = CameraChoices.resolve(model.camera, in: options) }
         }
@@ -297,7 +324,7 @@ struct CameraTakeSheet: View {
             if model.canRetry {
                 Button("Try Again") { Task { await model.retry() } }
                     .buttonStyle(.bordered)
-                    .accessibilityHint("Adds the take you recorded. Recording again replaces it.")
+                    .accessibilityHint("Adds the take you recorded.")
                     .accessibilityIdentifier("take-retry")
             }
         }

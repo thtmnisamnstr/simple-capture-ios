@@ -662,6 +662,12 @@ Delete the app first so that iOS asks again.
 - **AR7:** turn on Record for This Mac with the camera, then close its screen. Expected: the green dot
   goes out and the Mac says the phone is not available. Again, but close it while the Mac records:
   "Recording for <Mac>" with Stop stays on top of every screen, and Stop ends the take.
+- **KT1:** Camera › Record Camera…, and during the take swipe simple-capture away in the app switcher. Open
+  the project again. Expected: "A camera take recorded at … isn’t in the video yet." Add to Video puts it
+  where it was recorded, with at most the last second missing.
+- **KT2:** the same with Add Yourself. Expected: "A recording of you isn’t in the video yet"; Add to
+  Video adds the bubble where it was placed, and the editor comes back with it.
+- **KT3:** a phone call during a camera take. Expected: the take ends and is added up to the call.
 - **AR8:** Record › Camera with a countdown, and go to the Home Screen during it. Expected: back in
   the app nothing starts by itself.
 

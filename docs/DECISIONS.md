@@ -3130,3 +3130,24 @@ replaces or fills in.
   - Handoff no longer turns Your Devices on by itself; it says how.
 - **Alternatives:** Keeping Record for This Mac on in the background (the camera would run unseen).
 - **Consequences:** Leaving the Record for This Mac screen means turning it on again.
+
+## ADR-094: A recording of the camera is kept until it is added or deleted
+
+- **Status:** Accepted (2026-12-23), asked for by the owner. Extends ADR-065, ADR-084 and ADR-093; the
+  phone's side of desktop ADR-097. The project format is unchanged.
+- **Context:** Camera takes and Add Yourself kept a recording that could not be added only while their
+  screen was open. Closing it, or the app being ended, lost the recording.
+- **Evidence:** `AddYourselfTests` (cut off by a crash, project moved or renamed, deleted on request,
+  ended during the countdown).
+- **Decision:**
+  - Both record into a folder of their own in the project's `.takes/`. `take.json` there is written before
+    the first frame and again when the files are closed (`KeptTake`). The folder goes away when the
+    recording is in the project, when it is deleted by hand, or when recording never started.
+  - The editor lists the oldest one under its top bar with **Add to Video** and **Delete…**.
+  - For one that was cut off, lengths come from the files, which are written in one-second pieces. The
+    first picture is taken to be at the start, which can be off by one frame.
+  - A camera take that loses the camera to a call, or whose sheet goes away, ends and is kept.
+  - A project replaced by a sent-back version hands its `.takes/` on (desktop `landing`).
+- **Alternatives:** a folder outside the project (would have to follow renames and deletions).
+- **Consequences:** a kept recording uses space until it is handled, and is part of the project's folder
+  when that is shared as a file, but not when it is copied to a device.

@@ -89,6 +89,10 @@ final class EditorModel {
     /// The text item ⌘C or ⌘X took (desktop `textClipboard`); ⌘V pastes it at the playhead.
     var textClipboard: TextItem?
 
+    /// A recording of the camera that could not be added, or was cut off (iOS ADR-094).
+    private(set) var kept: KeptTake?
+    private(set) var addingKept = false
+
     // Status line
     var errorMessage: String?
     var notice: String?
@@ -161,6 +165,7 @@ final class EditorModel {
             let st = try EngineJSON.decode(EditorState.self, from: try await client.editor("state"))
             apply(state: st)
             phase = .ready
+            refreshKept()
             reloadPeaks()
             layerView?.reattach()
         } catch {
@@ -438,6 +443,49 @@ final class EditorModel {
         let st = try EngineJSON.decode(EditorState.self, from: try await call("add_take", argsJSON: json))
         apply(state: st)
         reloadPeaks()
+    }
+
+    /// Adds a take from its folder and deletes that.
+    func add(_ take: KeptTake) async throws {
+        let note = try await take.ready()
+        if var spec = note.take {
+            // The timeline may have been cut since.
+            if spec.atTlNs >= durationNs { spec.atTlNs = playheadNs }
+            try await addTake(spec)
+        } else if let spec = note.tracks, let client {
+            await close()
+            do {
+                _ = try await client.addTracks(dir: projectDir, specJSON: try RecordingJSON.encode(spec))
+            } catch {
+                await open()
+                throw error
+            }
+            await open()
+        }
+        take.delete()
+    }
+
+    func refreshKept() {
+        guard phase == .ready else { return }
+        kept = KeptTake.first(in: projectDir)
+    }
+
+    func addKept() async {
+        guard let take = kept, !addingKept else { return }
+        addingKept = true
+        defer { addingKept = false }
+        do {
+            try await add(take)
+            Announce.say("The recording was added.")
+        } catch {
+            errorMessage = "The recording could not be added. \(EngineErrorText.of(error))"
+        }
+        refreshKept()
+    }
+
+    func deleteKept() {
+        kept?.delete()
+        refreshKept()
     }
 
     /// Mutes or unmutes playback (a camera take records over silent playback unless asked).

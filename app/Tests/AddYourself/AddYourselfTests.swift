@@ -120,6 +120,41 @@ import UIKit
         #expect(!session.hasTake && !FileManager.default.fileExists(atPath: work.path))
     }
 
+    /// iOS ADR-094: the app ended while recording. The files were never closed and `take.json` says
+    /// so; the editor offers the recording and its length comes from the files.
+    @Test @MainActor func aRecordingCutOffByACrashIsOfferedAndAdded() async throws {
+        let dir = try await Self.makeDemo(title: "Add yourself crash")
+        let running = Self.workDir()
+        let session = AddYourselfSession(
+            client: TestEngine.client, projectDir: dir, clip: try AddYourselfClip.load(projectDir: dir),
+            source: AddYourselfSession.syntheticSource(), workDir: running)
+        try await session.start()
+        try await Task.sleep(for: .milliseconds(2_200))
+        let left = KeptTake.newFolder(in: dir)
+        try FileManager.default.createDirectory(
+            at: left.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: running, to: left)
+        await session.cancel()
+
+        let kept = try #require(KeptTake.first(in: dir))
+        #expect(!kept.note.finished)
+        let spec = try #require(try await kept.ready().tracks)
+        #expect(spec.tracks.allSatisfy { $0.file.hasPrefix(kept.folder.path) && $0.frames > 0 })
+        _ = try await TestEngine.client.addTracks(dir: dir, specJSON: RecordingJSON.encode(spec))
+        #expect(try TestEngine.rawProject(dir: dir).trackIDs.contains("camera"))
+        kept.delete()
+        #expect(KeptTake.first(in: dir) == nil)
+    }
+
+    @Test @MainActor func aTakeThatNeverStartedLeavesNothing() async throws {
+        let dir = try await Self.makeDemo(title: "Take countdown")
+        let folder = KeptTake.newFolder(in: dir)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: folder.appendingPathComponent(AddYourselfRecorder.cameraFileName))
+        #expect(KeptTake.first(in: dir) == nil)
+        #expect(!FileManager.default.fileExists(atPath: folder.deletingLastPathComponent().path))
+    }
+
     @Test @MainActor func aTakeThatIsNotAddedIsDeletedOnClose() async throws {
         let dir = try await Self.makeDemo(title: "Add yourself deleted")
         let work = Self.workDir()

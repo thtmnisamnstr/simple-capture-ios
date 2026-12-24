@@ -177,10 +177,7 @@ final class AddYourselfModel {
     private func makeSession(client: EngineClient, clip: AddYourselfClip, source: any CaptureSource)
         -> AddYourselfSession
     {
-        let work = app.paths.tmp.appendingPathComponent("add-yourself", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let s = AddYourselfSession(
-            client: client, projectDir: projectDir, clip: clip, source: source, workDir: work)
+        let s = AddYourselfSession(client: client, projectDir: projectDir, clip: clip, source: source)
         s.camera = camera
         s.microphone = microphone
         // Cleared in stop(), cancel() and releaseCamera(), which breaks the model → session →
@@ -379,6 +376,12 @@ private struct AddYourselfContent: View {
             AddYourselfFailed(
                 message: message,
                 onRetry: model.canRetry ? { model.retry(onDone: onDone) } : nil,
+                onDelete: {
+                    Task {
+                        await model.cancel()
+                        onDone(nil)
+                    }
+                },
                 onClose: { onDone(nil) })
         }
     }
@@ -659,6 +662,7 @@ private struct AddYourselfRecording: View {
 private struct AddYourselfFailed: View {
     let message: String
     let onRetry: (() -> Void)?
+    let onDelete: () -> Void
     let onClose: () -> Void
     @State private var asking = false
 
@@ -675,26 +679,34 @@ private struct AddYourselfFailed: View {
                         .accessibilityLabel("Error")
                 }
                 if let onRetry {
-                    Text("Your recording is kept until you close this screen.")
-                        .font(.footnote)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        "Your recording is kept. The editor also offers to add it when you open the project."
+                    )
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
                     Button(action: onRetry) {
                         Text("Try Again").frame(minWidth: 120, minHeight: 44)
                     }
                     .buttonStyle(.borderedProminent).tint(.accentFill)
                     .accessibilityIdentifier("add-yourself-retry")
                 }
-                Button {
-                    if onRetry == nil { onClose() } else { asking = true }
-                } label: {
-                    Text("Close").frame(minWidth: 120, minHeight: 44)
+                Button(action: onClose) {
+                    Text(onRetry == nil ? "Close" : "Add Later").frame(minWidth: 120, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("add-yourself-close")
-                .confirmationDialog(
-                    "Delete this recording of you?", isPresented: $asking, titleVisibility: .visible
-                ) {
-                    Button("Delete Recording", role: .destructive, action: onClose)
+                if onRetry != nil {
+                    Button(role: .destructive) {
+                        asking = true
+                    } label: {
+                        Text("Delete Recording…").frame(minWidth: 120, minHeight: 44)
+                    }
+                    .accessibilityIdentifier("add-yourself-delete")
+                    .confirmationDialog(
+                        "Delete this recording of you?", isPresented: $asking, titleVisibility: .visible
+                    ) {
+                        Button("Delete Recording", role: .destructive, action: onDelete)
+                    }
                 }
             }
             .padding()

@@ -14,9 +14,9 @@ final class AddYourselfSession {
     let client: EngineClient
     private(set) var projectDir: String
     private let projectID: String?
-    private var recorded: AddTracksSpec?
+    private var kept: KeptTake?
     /// A finished take is waiting to be added (again).
-    var hasTake: Bool { recorded != nil }
+    var hasTake: Bool { finished && kept != nil }
     /// The camera recorded: the front one, the back one chosen for Screen + Camera, or a USB
     /// camera.
     var camera: CameraChoice = .front
@@ -38,13 +38,14 @@ final class AddYourselfSession {
 
     init(
         client: EngineClient, projectDir: String, clip: AddYourselfClip, source: any CaptureSource,
-        workDir: URL
+        workDir: URL? = nil
     ) {
         self.client = client
         self.projectDir = projectDir
         projectID = LibraryProjectProvider.projectID(URL(fileURLWithPath: projectDir))
         self.clip = clip
-        self.recorder = AddYourselfRecorder(source: source, workDir: workDir)
+        self.recorder = AddYourselfRecorder(
+            source: source, workDir: workDir ?? KeptTake.newFolder(in: projectDir))
     }
 
     var durationNs: Int64 { clip.durationNs }
@@ -95,6 +96,16 @@ final class AddYourselfSession {
         recorder.arm(t0HostNs: t, durationNs: clip.durationNs)
         player.start(atHostNs: t)
         t0HostNs = t
+        keep(recorder.draft(), finished: false)
+    }
+
+    private func keep(_ spec: AddTracksSpec, finished: Bool) {
+        var spec = spec
+        spec.mirror = camera.mirrors
+        spec.placement = placement
+        let take = KeptTake(folder: recorder.workDir, note: .init(tracks: spec, finished: finished))
+        try? take.save()
+        kept = take
     }
 
     /// The headphone rule, re-applied whenever the audio route changes (headphones unplugged
@@ -122,27 +133,29 @@ final class AddYourselfSession {
         let stop = HostTime.nowNs()
         player.stop()
         endAudio()
-        var spec: AddTracksSpec
         do {
-            spec = try await recorder.finish(stopHostNs: stop)
+            keep(try await recorder.finish(stopHostNs: stop), finished: true)
         } catch {
-            await recorder.cancel()
+            if (try? await kept?.ready()) == nil {
+                kept = nil
+                await recorder.cancel()
+            }
             throw error
         }
-        spec.mirror = camera.mirrors
-        spec.placement = placement
-        recorded = spec
         return try await add()
     }
 
     /// Adds the finished take to the project. When that fails the take is kept, so this can be
-    /// called again; `cancel` throws it away.
+    /// called again, now or from the editor; `cancel` throws it away.
     func add() async throws -> RecordingSummary {
-        guard let recorded else { throw CaptureError.message("There is no take to add.") }
+        guard kept != nil else { throw CaptureError.message("There is no take to add.") }
         await followProject()
-        let json = try await client.addTracks(dir: projectDir, specJSON: try RecordingJSON.encode(recorded))
-        self.recorded = nil
-        recorder.removeFiles()
+        guard let take = kept, let spec = try await take.ready().tracks else {
+            throw CaptureError.message("There is no take to add.")
+        }
+        let json = try await client.addTracks(dir: projectDir, specJSON: try RecordingJSON.encode(spec))
+        kept = nil
+        take.delete()
         return try RecordingJSON.decode(RecordingSummary.self, from: json)
     }
 
@@ -154,16 +167,22 @@ final class AddYourselfSession {
                 LibraryProjectProvider.projectID(URL(fileURLWithPath: $0.dir)) == projectID
             })
         else { return }
+        if let folder = kept?.folder, folder.path.hasPrefix(projectDir + "/") {
+            kept?.folder = URL(fileURLWithPath: now.dir)
+                .appendingPathComponent(
+                    String(folder.path.dropFirst(projectDir.count + 1)), isDirectory: true)
+        }
         projectDir = now.dir
     }
 
     /// Throws the take away; the project is unchanged.
     func cancel() async {
-        if recorded != nil {
-            recorded = nil
-            recorder.removeFiles()
+        let take = kept
+        kept = nil
+        guard !finished else {
+            take?.delete()
+            return
         }
-        guard !finished else { return }
         finished = true
         await abandon()
     }

@@ -61,6 +61,7 @@ struct EditorScreen: View {
             } action: {
                 topBarHeight = $0
             }
+            if let kept = model.kept, !showingTake { KeptTakeBar(model: model, take: kept) }
             switch model.phase {
             case .failed(let message):
                 failed(message)

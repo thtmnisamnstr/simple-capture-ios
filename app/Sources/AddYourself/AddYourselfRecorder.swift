@@ -100,6 +100,26 @@ nonisolated final class AddYourselfRecorder: CaptureSink, @unchecked Sendable {
         }
     }
 
+    /// The spec `finish` will return, before anything is known about the files.
+    func draft() -> AddTracksSpec {
+        let (t0, config) = lock.withLock { (clockValue.t0HostNs, configurationValue) }
+        func track(_ kind: RecordingTrackKind, _ name: String) -> AddTracksTrack {
+            AddTracksTrack(
+                kind: kind, file: workDir.appendingPathComponent(name).path, firstSampleRecNs: 0, frames: 0,
+                dropped: 0)
+        }
+        var tracks = [track(.camera, Self.cameraFileName)]
+        if config?.tracks.contains(where: { $0.id == RecordingTrackID.mic }) == true {
+            tracks.append(track(.mic, Self.micFileName))
+        }
+        return AddTracksSpec(
+            t0HostNs: t0 ?? 0, device: Self.device(config), tracks: tracks)
+    }
+
+    private static func device(_ config: CaptureConfiguration?) -> RecordingDevice {
+        config?.device ?? RecordingDevice(id: "ios:front-camera", name: "Front Camera")
+    }
+
     /// Stops at `stopHostNs` (never later than the clip's end), finishes the files and returns
     /// the `add_tracks` spec.
     func finish(stopHostNs: Int64) async throws -> AddTracksSpec {
@@ -134,8 +154,7 @@ nonisolated final class AddYourselfRecorder: CaptureSink, @unchecked Sendable {
                     kind: .mic, file: m.url.path, firstSampleRecNs: max(first, 0), frames: m.frames,
                     dropped: m.dropped + (dropped[RecordingTrackID.mic] ?? 0)))
         }
-        let device = config?.device ?? RecordingDevice(id: "ios:front-camera", name: "Front Camera")
-        return AddTracksSpec(t0HostNs: t0, device: device, tracks: tracks)
+        return AddTracksSpec(t0HostNs: t0, device: Self.device(config), tracks: tracks)
     }
 
     /// Stops delivery and throws the files away.
@@ -149,11 +168,6 @@ nonisolated final class AddYourselfRecorder: CaptureSink, @unchecked Sendable {
             self.micWriter = nil
         }
         await source.endSession()
-        try? FileManager.default.removeItem(at: workDir)
-    }
-
-    /// Deletes the work folder (after `add_tracks` moved the files out of it, or on failure).
-    func removeFiles() {
         try? FileManager.default.removeItem(at: workDir)
     }
 
