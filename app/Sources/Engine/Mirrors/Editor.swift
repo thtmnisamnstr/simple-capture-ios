@@ -336,6 +336,8 @@ nonisolated struct EditorState: Codable, Hashable, Sendable {
     var markers: [TimelineMarkerItem]? = nil
     /// The recording kept its clicks, so zooms can follow them (desktop ADR-099).
     var has_clicks: Bool? = nil
+    /// What this version can't show in the project (desktop ADR-103).
+    var newer: String? = nil
     var revision: Int64
     var can_undo: Bool
     var can_redo: Bool

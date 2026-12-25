@@ -226,7 +226,9 @@ struct ExportSheetModelTests {
         #expect(ExportChoices.madeFor(of: ExportChoices.defaults(for: .mov)) == nil)
         // The desktop's five destinations, the vertical one made for a 9:16 frame.
         #expect(ExportChoices.madeFor.map(\.id) == ["email", "slack", "youtube", "vertical", "gif"])
-        #expect(ExportChoices.madeFor.first { $0.id == "vertical" }?.frame == .r9x16)
+        let vertical = ExportChoices.madeFor.first { $0.id == "vertical" }
+        #expect(vertical?.frame == .r9x16)
+        #expect(vertical?.settings().fps == 60)
         #expect(ExportChoices.aspect(ofRatio: [1080, 1920]) == .r9x16)
         #expect(ExportChoices.aspect(ofRatio: [16, 9]) == .r16x9)
         #expect(
@@ -394,6 +396,10 @@ struct ExportSheetModelTests {
         w.completion(.success(url))
         #expect(await until { model.phase == .finished("Saved to Photos") })
         #expect(saved.urls == [url])
+        #expect(model.shareURL == url, "Share is offered with the exported file")
+        #expect(model.keptURL == nil, "Copy is only for a file that stays")
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        await model.close()
         #expect(!FileManager.default.fileExists(atPath: url.path), "the temporary file is deleted")
     }
 

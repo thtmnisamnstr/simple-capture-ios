@@ -160,13 +160,15 @@ struct ExportSheetContent: View {
             ExportMessageView(
                 symbol: "checkmark.circle.fill", title: message, message: nil, identifier: "export-success"
             ) {
-                if let kept = model.keptURL {
-                    ShareLink(item: kept) {
+                if let shared = model.shareURL {
+                    ShareLink(item: shared) {
                         Label("Share…", systemImage: "square.and.arrow.up.on.square")
                     }
                     .buttonStyle(.bordered)
                     .accessibilityHint("AirDrop, Messages, or another app.")
                     .accessibilityIdentifier("export-share")
+                }
+                if let kept = model.keptURL {
                     Button {
                         ExportClipboard.copy(kept)
                         copied = true
@@ -280,6 +282,18 @@ private struct ExportForm: View {
                 .accessibilityIdentifier("export-made-for")
             } footer: {
                 if let d = model.madeFor { Text(d.hint) }
+            }
+            if let newer = model.newer {
+                Section {
+                    HStack(spacing: 12) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .foregroundStyle(.tint)
+                            .accessibilityHidden(true)
+                        Text(newer)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("export-newer")
+                    }
+                }
             }
             if let want = model.madeFor?.frame, want != model.frameAspect {
                 Section {

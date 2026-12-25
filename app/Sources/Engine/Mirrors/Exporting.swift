@@ -325,6 +325,8 @@ nonisolated struct ExportOptions: Codable, Hashable, Sendable {
     /// `[num, den]` of the exact frame shape.
     var ratio: [Int]
     var default_dir: String?
+    /// What this version can't export from the project (desktop ADR-103).
+    var newer: String? = nil
 }
 
 /// Reply of `export_estimate`.

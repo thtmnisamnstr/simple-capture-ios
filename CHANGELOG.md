@@ -73,6 +73,10 @@ local network. No account, and the app never connects to the internet.
 - Space around the picture, round corners and a shadow, over the frame's background.
 - Remove Silences: a suggested level, the list of quiet parts, and one-step removal.
 - Captions from on-device speech recognition, edited like text. New recordings can get them by themselves.
+  In a 9:16 frame they are short lines placed clear of the buttons TikTok, Reels and Shorts draw over
+  the video, and they move there when you change the frame.
+- When a project from a later version has something in it that this version can't show, the editor and
+  the export sheet say so, and that part of the project is left as it is.
 - More camera takes recorded in the editor, each cut and placed on the camera lane with its own
   thumbnails and waveform; Restart or Discard during a take.
 - On iPad, a USB camera for camera takes and Add Yourself.
@@ -80,9 +84,11 @@ local network. No account, and the app never connects to the internet.
 
 ### Export
 - MP4 (H.264 or HEVC), MOV (H.264 or HEVC) and GIF, with quality, frame rate and size choices,
-  Made-for settings (email, Slack and Teams, YouTube, GIF), named presets, the last settings per
+  Made-for settings (email, Slack and Teams, YouTube, TikTok, Reels and Shorts, GIF), named presets, the last settings per
   format, and a size and time estimate.
-- Save to Photos (add-only permission), Files or Exports (for your devices), with or without sound. The screen stays awake during an export, and
+- Save to Photos (add-only permission), Files or Exports (for your devices), with or without sound.
+  After saving to Photos, Share… sends the same video on without opening Photos.
+  The screen stays awake during an export, and
   an export interrupted by leaving the app starts again from the beginning.
 
 ### Settings

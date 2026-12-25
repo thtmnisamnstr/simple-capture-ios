@@ -104,6 +104,9 @@ Open the demo project or a 30 s recording from the Library.
 13. Fill the device until less than 500 MB is free, then tap Export. Expected: it refuses with "There isn't enough free space to export. Free up … and try again."
 14. Turn on the largest accessibility text size and VoiceOver; open the sheet. Expected: no text is clipped, the format picker becomes a menu, the estimate appears in its own section, and every control is announced with a label.
 15. On iPad (also in Split View and Slide Over), open Export. Expected: a form-sized sheet with the same content; usable at every window size.
+16. Export to Photos, then tap Share… under "Saved to Photos" and send it with AirDrop and Messages (ADR-099). Expected: the same video arrives; Done closes the sheet.
+17. Choose Made for: TikTok, Reels & Shorts for a 60 fps recording. Expected: Frame rate says 60 fps and the exported video has it; a 30 fps recording stays at 30.
+18. On a copied project add `"uses": [{"id": "test", "name": "music"}]` at the top level of `project.json` in the Files app or on a Mac; open it, then Export (desktop ADR-103). Expected: "Made with a newer version" under the timeline; tapping it, and the export sheet, say it uses music, which this version can't show or export. The export works.
 
 ## Copy an export (ADR-079)
 
@@ -744,6 +747,13 @@ Use a take of about two minutes with clear speech on the microphone.
 **CAP-7 Remove**
 1. Tap **Remove Captions**. Expected: "Removed N captions."; every caption gone, other text items
    stay. Undo once brings all of them back.
+
+**CAP-7b Vertical video (desktop ADR-104)**
+1. With captions nobody has changed, Frame → 9:16. Expected: short lines a little above the lower third
+   and slightly left of the middle; one Undo brings back the old frame and lines.
+2. Move one caption, then change the frame. Expected: that one stays where you put it.
+3. Export for TikTok, Reels & Shorts and look at it as a draft in each app. Expected: no caption is
+   under a button or the description.
 
 **CAP-8 Export and the Mac (★ Gate M10)**
 1. Generate captions, fix a word, cut a clip, Regenerate, export. Expected: the exported video

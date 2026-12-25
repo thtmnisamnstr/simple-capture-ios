@@ -61,6 +61,14 @@ final class ExportSheetModel {
 
     /// The finished file when it was kept in Exports (so it can be shared at once).
     private(set) var keptURL: URL?
+    /// The finished file while it can be shared: the kept one, or the copy behind a Photos save,
+    /// which goes when the sheet closes.
+    var shareURL: URL? {
+        guard case .finished = phase else { return nil }
+        return keptURL ?? outputURL
+    }
+    /// What this version can't export from the project (desktop ADR-103).
+    var newer: String? { options?.newer }
 
     /// The device's kept Exports folder (the Mac destination), when the screen has one.
     var keptExportsDir: URL? { services.keptExportsDir }
@@ -407,7 +415,6 @@ final class ExportSheetModel {
             Task {
                 do {
                     try await services.saveToPhotos(url)
-                    removeOutput()
                     phase = .finished("Saved to Photos")
                 } catch {
                     // Keep the file: Files still works without Photos access.

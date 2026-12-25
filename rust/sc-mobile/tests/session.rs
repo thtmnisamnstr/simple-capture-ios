@@ -924,3 +924,43 @@ fn a_title_given_during_a_save_is_kept() {
     });
     call(&s, "close", json!({})).expect("close");
 }
+
+/// Desktop ADR-103: the phone says what it leaves out of a later version's project, and keeps it.
+#[test]
+fn a_project_from_a_later_version_says_what_is_left_out() {
+    let rig = Rig::new("newer");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let open = || {
+        let dir = dir.to_string_lossy().into();
+        rig.engine.clone().open_editor(dir).expect("open")
+    };
+    let s = open();
+    assert_eq!(state(&s)["newer"], json!(null));
+    call(&s, "close", json!({})).expect("close");
+
+    let uses = json!([{ "id": "from-the-future", "name": "music", "more": 1 }]);
+    let mut p = ProjectV1::load(&dir).expect("load");
+    p.extra.insert("uses".into(), uses.clone());
+    p.save(&dir).expect("save");
+    let s = open();
+    let said = state(&s)["newer"].as_str().expect("a notice").to_string();
+    assert!(said.contains("uses music, which"), "{said}");
+    let o = call(&s, "export_options", json!({})).expect("options");
+    assert_eq!(o["newer"], said);
+    call(&s, "rename", json!({ "title": "Kept" })).expect("rename");
+    call(&s, "close", json!({})).expect("close");
+    let saved = ProjectV1::load(&dir)
+        .or_else(|_| {
+            let moved = std::fs::read_dir(rig.projects()).expect("projects");
+            let dir = moved
+                .flatten()
+                .map(|e| e.path())
+                .find(|p| p.extension().is_some());
+            ProjectV1::load(&dir.expect("the renamed project"))
+        })
+        .expect("load");
+    assert_eq!(
+        (saved.title.as_str(), &saved.extra["uses"]),
+        ("Kept", &uses)
+    );
+}

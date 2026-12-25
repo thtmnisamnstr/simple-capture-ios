@@ -793,19 +793,20 @@ pub mod demo {
     const MS: i64 = 1_000_000;
     pub const CLICK_MS: i64 = 30;
 
-    /// Optional args: `seconds` (2..=600, default 6), `camera`, `title`, `sctrk`.
+    /// Optional args: `seconds` (2..=600, default 6), `camera`, `title`, `sctrk`, `newer`.
     pub fn make(engine: &Engine, args: &Value) -> Result<PathBuf, String> {
         let seconds: i64 = opt_arg::<i64>(args, "seconds")?.unwrap_or(6).clamp(2, 600);
         let camera = opt_arg::<bool>(args, "camera")?.unwrap_or(false);
         let title = opt_arg::<String>(args, "title")?.unwrap_or_else(|| "Demo".into());
         let sctrk = opt_arg::<bool>(args, "sctrk")?.unwrap_or(false);
+        let newer = opt_arg::<bool>(args, "newer")?.unwrap_or(false);
         let now = LocalDateTime::now();
         let dir = sc_core::folder::create_project_dir(&engine.projects_dir, &now, &title)
             .map_err(|e| e.to_string())?;
         let made = (|| {
             let _lock = ProjectLock::acquire(&dir).map_err(|e| e.to_string())?;
             std::fs::create_dir_all(dir.join("tracks")).map_err(|e| e.to_string())?;
-            let p = build(
+            let mut p = build(
                 &dir,
                 &now,
                 &title,
@@ -814,6 +815,10 @@ pub mod demo {
                 sctrk,
                 &engine.app_version,
             )?;
+            if newer {
+                let uses = json!([{ "id": "demo-newer", "name": "music" }]);
+                p.extra.insert(sc_core::uses::KEY.into(), uses);
+            }
             p.save(&dir).map_err(|e| e.to_string())
         })();
         if let Err(e) = made {

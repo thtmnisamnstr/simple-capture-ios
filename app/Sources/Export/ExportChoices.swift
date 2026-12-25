@@ -265,13 +265,14 @@ nonisolated enum ExportChoices {
                 return s
             }),
         MadeFor(
-            id: "vertical", label: "TikTok, Reels & Shorts", hint: "Vertical 1080 × 1920 MP4, high quality",
+            id: "vertical", label: "TikTok, Reels & Shorts",
+            hint: "Vertical 1080 × 1920 MP4, high quality, your recording's frame rate up to 60",
             frame: .r9x16,
             settings: {
                 var s = ExportSettings.forFormat(.mp4)
                 s.quality = .high
                 s.size = .long(1920)
-                s.fps = 30
+                s.fps = 60
                 s.audio_kbps = 192
                 return s
             }),

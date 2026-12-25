@@ -39,6 +39,8 @@ enum Audit {
         "Frame rate", "Microphone", "Resolution", "Record", "Countdown",
         // Measured at the largest size by testSettingsRowTitlesGrowWithTheText.
         "Caption new recordings", "Cameras",
+        // The Export sheet's picker titles, measured by testExportRowTitlesGrowWithTheText.
+        "Video", "Quality",
         // The iCloud sheet's Form footers, measured by testCloudRowsGrowWithTheText.
         "A copy leaves iCloud once another device adds it, or after 30 days. Your Library keeps its own.",
         "Copies that are in iCloud stay there when you turn it off.",
@@ -196,6 +198,31 @@ final class AccessibilityAuditUITests: XCTestCase {
         try Audit.run(app, "Export")
     }
 
+    /// A project from a later version: the notice under the timeline and in the export sheet.
+    @MainActor
+    func testNewerProjectNoticeAudit() throws {
+        let editor = launch(["-scScreen", "editor", "-scDemo", "newer", "-scFresh", "1"])
+        let notice = editor.buttons["editor-newer"].firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 300), editor.debugDescription)
+        try Audit.run(editor, "Editor (newer project)")
+        notice.tap()
+        let alert = editor.alerts["Made with a Newer Version"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        let said = NSPredicate(format: "label CONTAINS %@", "uses music, which")
+        XCTAssertTrue(alert.staticTexts.matching(said).firstMatch.exists, alert.debugDescription)
+        alert.buttons["OK"].tap()
+        let plain = notice.frame.height
+        let large = launch(["-scScreen", "editor", "-scDemo", "newer", "-scTextSize", "xxxl"])
+        let grown = large.buttons["editor-newer"].firstMatch
+        XCTAssertTrue(grown.waitForExistence(timeout: 120), large.debugDescription)
+        XCTAssertTrue(grown.isHittable)
+        XCTAssertGreaterThan(grown.frame.height, plain * 1.5, "\(plain) → \(grown.frame.height)")
+        let export = launch(["-scScreen", "export", "-scDemo", "newer"])
+        let row = export.descendants(matching: .any)["export-newer"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 120), export.debugDescription)
+        try Audit.run(export, "Export (newer project)")
+    }
+
     @MainActor
     func testImportSheetAudit() throws {
         let app = launch(["-scScreen", "import"])
@@ -219,17 +246,34 @@ final class AccessibilityAuditUITests: XCTestCase {
 
     @MainActor
     func testSettingsRowTitlesGrowWithTheText() throws {
-        let titles = ["Cameras", "Caption new recordings"]
+        checkGrowth(
+            of: ["Cameras", "Caption new recordings"], in: ["-scScreen", "settings", "-scFresh", "1"],
+            ready: "Done")
+    }
+
+    @MainActor
+    func testExportRowTitlesGrowWithTheText() throws {
+        checkGrowth(
+            of: ["Video", "Quality"], in: ["-scScreen", "export", "-scDemo", "1"], ready: "export-start",
+            insideButtons: true)
+    }
+
+    @MainActor
+    private func checkGrowth(
+        of titles: [String], in screen: [String], ready: String, insideButtons: Bool = false
+    ) {
+        /// A title inside its row's button is never hittable itself.
+        func shown(_ title: XCUIElement) -> Bool { title.exists && (insideButtons || title.isHittable) }
         func heights(_ args: [String]) -> [CGFloat] {
-            let app = launch(["-scScreen", "settings", "-scFresh", "1", "-scNoAnimations", "1"] + args)
-            XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 60))
+            let app = launch(screen + ["-scNoAnimations", "1"] + args)
+            XCTAssertTrue(app.buttons[ready].waitForExistence(timeout: 120))
             return titles.map { text in
-                let title = app.staticTexts[text].firstMatch
-                for _ in 0..<8 where !(title.exists && title.isHittable) { app.swipeUp(velocity: .slow) }
+                let title = app.staticTexts.matching(NSPredicate(format: "label == %@", text)).firstMatch
+                for _ in 0..<8 where !shown(title) { app.swipeUp(velocity: .slow) }
                 let shot = XCTAttachment(screenshot: app.screenshot())
                 shot.lifetime = .keepAlways
                 add(shot)
-                XCTAssertTrue(title.isHittable, text)
+                XCTAssertTrue(shown(title), text)
                 return title.frame.height
             }
         }

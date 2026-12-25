@@ -223,6 +223,7 @@ struct EditorTimelineArea: View {
     /// the top bar off the screen; pinch zooms, and ⌘= / ⌘- / N do the rest from a keyboard.
     var showsControls = true
     @State private var width: Double = 0
+    @State private var showingNewer = false
 
     private var trackWidth: Double { width - TimelineMetrics(style: style).headerWidth }
 
@@ -339,8 +340,28 @@ struct EditorTimelineArea: View {
 
     @ViewBuilder private var status: some View {
         let line = statusLine
-        if line.text != nil || line.chip != nil {
+        let newer = line.text == nil ? model.state?.newer : nil
+        if line.text != nil || line.chip != nil || newer != nil {
             HStack(spacing: 8) {
+                if let newer {
+                    Button {
+                        showingNewer = true
+                    } label: {
+                        Label("Made with a newer version", systemImage: "exclamationmark.triangle")
+                            .font(.footnote)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityHint("Says what this version can't show.")
+                    .accessibilityIdentifier("editor-newer")
+                    .alert("Made with a Newer Version", isPresented: $showingNewer) {
+                        Button("OK") {}
+                    } message: {
+                        Text(newer)
+                    }
+                }
                 if let text = line.text {
                     Label(text, systemImage: line.symbol)
                         .font(.footnote)
@@ -372,7 +393,8 @@ struct EditorTimelineArea: View {
         if let e = model.errorMessage { return (e, true, "exclamationmark.triangle.fill", chip) }
         if let notice = model.notice { return (notice, false, "checkmark.circle", chip) }
         let making = model.app.autoCaptions?.makingDir == model.projectDir
-        return (making ? "Making captions…" : nil, false, "captions.bubble", chip)
+        if making { return ("Making captions…", false, "captions.bubble", chip) }
+        return (nil, false, "", chip)
     }
 }
 

@@ -19,6 +19,8 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
     var demoCamera = false
     /// `-scDemo store`: the App Store screenshots' Library instead (`debug_make_store_demo`).
     var demoStore = false
+    /// `-scDemo newer`: the demo project says it uses something this version can't show.
+    var demoNewer = false
     var appearance: ColorScheme?
     var largestText = false
     /// `-scLab <item>` runs one Lab item on launch (UI tests).
@@ -57,9 +59,10 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
                 return args[i + 1]
             }
             out.screen = value("-scScreen").flatMap(Screen.init(rawValue:))
-            out.demo = ["1", "camera", "store"].contains(value("-scDemo"))
+            out.demo = ["1", "camera", "store", "newer"].contains(value("-scDemo"))
             out.demoCamera = value("-scDemo") == "camera"
             out.demoStore = value("-scDemo") == "store"
+            out.demoNewer = value("-scDemo") == "newer"
             switch value("-scAppearance") {
             case "light": out.appearance = .light
             case "dark": out.appearance = .dark

@@ -196,7 +196,10 @@ final class AppModel {
                         "debug_make_store_demo", ["portrait": UIDevice.current.userInterfaceIdiom == .phone],
                         as: ProjectSummary.self)
                     : try await client.appDecoded(
-                        "debug_make_demo", ["title": Self.demoTitle, "camera": launch.demoCamera],
+                        "debug_make_demo",
+                        [
+                            "title": Self.demoTitle, "camera": launch.demoCamera, "newer": launch.demoNewer,
+                        ],
                         as: ProjectSummary.self)
                 demo = .ready(projectDir: item.dir)
             } catch {

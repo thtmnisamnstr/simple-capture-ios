@@ -3241,3 +3241,29 @@ replaces or fills in.
   toolbar button (the bar is full on iPhone).
 - **Consequences:** iOS decides when uploads run. A copy that is being added pauses while the app is
   not in front, and starts over if iOS ends the app.
+
+## ADR-099: Share after saving to Photos
+
+- **Status:** Accepted (2026-12-24), asked for by the owner.
+- **Context:** an export saved to Photos was deleted at once, so sending it to someone meant opening
+  Photos and finding it. Share was offered only for exports kept in Exports.
+- **Evidence:** `ExportSheetModelTests.photosDestinationSaysSavedToPhotos`.
+- **Decision:** after "Saved to Photos" the sheet offers Share… with the file it exported, and deletes
+  the file when the sheet closes. Copy stays for kept exports only: what is pasted is read from the
+  file later, when this one is gone.
+- **Alternatives:** keeping every export in Exports (uses space twice); sharing the item in Photos (needs
+  permission to read the photo library, and the app only asks to add).
+- **Consequences:** the export takes its space twice until the sheet closes.
+
+## ADR-100: "Made with a newer version" is a button on the phone
+
+- **Status:** Accepted (2026-12-24). The phone's side of desktop ADR-103.
+- **Context:** the Mac writes the whole sentence in the line under its timeline. On a phone that is three
+  lines of the editor, and at the largest text sizes the line had no room and disappeared.
+- **Evidence:** `testNewerProjectNoticeAudit`, which failed on the sentence and also looks at the largest
+  text size.
+- **Decision:** the line is a button, "Made with a newer version", that opens the sentence in an alert. The
+  export sheet, which scrolls, has the whole sentence.
+- **Alternatives:** the sentence with a line limit (hides which feature is missing); an alert each time the
+  project opens (in the way of somebody who already knows).
+- **Consequences:** which feature it is takes a tap in the editor.

@@ -78,3 +78,6 @@ drawing helpers of `ui/src/lib/editor.ts` (`newZoom`, `zoomView`, `panZoom`, `dr
 cefbfb0 (desktop ADR-101; iOS ADR-098): `sc_core::cloud` and `sc_av_apple::icloud` are used as they are.
 `app/src/icloud.rs` is `rust/sc-mobile/src/cloud.rs`; `CloudSheet.svelte` and the iCloud words of
 `ui/src/lib/appinfo.ts` are `app/Sources/Cloud/`.
+
+d6b3a32 (desktop ADR-103, ADR-104; iOS ADR-099, ADR-100): `newer` in `editor_state` and `export_options`, and the
+vertical destination at 60 fps. The caption placement is `sc_core::captions`, used as it is.

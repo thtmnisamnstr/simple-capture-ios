@@ -353,6 +353,7 @@ impl Engine {
                 "doc": s.history.doc(),
                 "markers": timeline_markers(&s.project, s.history.doc()),
                 "has_clicks": sc_core::pointer::has_log(&s.project, &s.dir),
+                "newer": sc_core::uses::newer_notice(&s.project),
                 "revision": s.history.revision(),
                 "can_undo": s.history.can_undo(),
                 "can_redo": s.history.can_redo(),

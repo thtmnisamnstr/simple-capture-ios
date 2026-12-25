@@ -75,10 +75,10 @@ enum   ScError { Message { text } }
 | `fonts` | `{}` | `{bundled: [FontInfo], system: []}`. The phone offers bundled families only (D.5). | `app-fonts.json` |
 | `recovery_report` | `{}` | `[RecoveryReportDto]` from the launch scan | `app-recovery-report.json` |
 | `default_camera_key` | `{}` | `CameraKey` (the desktop's default bubble) | `app-default-camera-key.json` |
-| `export_options` | `{name?}` | `ExportOptions` for the library project `name`, or the open editor's project when `name` is absent. Extra key `formats: ["mp4","mov","gif"]` lists what the phone writes. `available.video.<codec>.{best,fast}` is true for `h264` and `hevc` only; `gifski` is false. | `app-export-options.json` |
+| `export_options` | `{name?}` | `ExportOptions` for the library project `name`, or the open editor's project when `name` is absent. Extra key `formats: ["mp4","mov","gif"]` lists what the phone writes. `available.video.<codec>.{best,fast}` is true for `h264` and `hevc` only; `gifski` is false. `newer` as in `state`. | `app-export-options.json` |
 | `export_preset_save` | `{name, settings: ExportSettings}` | the export store `{last_format, per_format, presets}` | `app-export-preset-save.json` |
 | `export_preset_delete` | `{name}` | the export store | `app-export-preset-delete.json` |
-| `debug_make_demo` | `{seconds?: 2..600 = 6, camera?: false, title?: "Demo", sctrk?: false}` | `LibraryItem` of the new project. Debug builds only. Emits `library-changed`. | `app-debug-make-demo.json` |
+| `debug_make_demo` | `{seconds?: 2..600 = 6, camera?: false, title?: "Demo", sctrk?: false, newer?: false}` | `LibraryItem` of the new project. Debug builds only. Emits `library-changed`. | `app-debug-make-demo.json` |
 | `debug_make_store_demo` | `{portrait?: false, library?: true, fps?: 1..30 = 30, sctrk?: false}` | `LibraryItem` of "Quarterly plan", the edited project of the App Store screenshots' synthetic Library (ADR-086). Debug builds only. Emits `library-changed`. | none |
 
 `LibraryItem` is `{dir, title, created_at, state, duration_ns, edited_ns, bytes, has_camera,
@@ -111,7 +111,7 @@ about real time (6 s by default), so call it from the `EngineClient` actor, neve
 
 | Action | Args | Reply | Fixture |
 |---|---|---|---|
-| `state` | `{}` | `EditorState`: `{project_dir, title, rec_len_ns, fps, tracks:[{id,kind}], segments:[{id,start_rec_ns,end_rec_ns}], doc, revision, can_undo, can_redo, playhead_tl_ns, playing, clipboard_ns, frames_presented, first_frame_ms}` | `editor-state.json` |
+| `state` | `{}` | `EditorState`: `{project_dir, title, rec_len_ns, fps, tracks:[{id,kind}], segments:[{id,start_rec_ns,end_rec_ns}], doc, newer, revision, can_undo, can_redo, playhead_tl_ns, playing, clipboard_ns, frames_presented, first_frame_ms}`. `newer` is the sentence to show when the project has something this version leaves out, or null (desktop ADR-103) | `editor-state.json` |
 | `edit` | `{op: EditOp, coalesce?: String}` | `DocUpdate` `{doc, revision, can_undo, can_redo, playhead_tl_ns}` when the document changed (and an `editor-doc` event), else `{revision}` | `editor-edit.json`, `editor-edit-unchanged.json`; one example per op in `roundtrip-editop-*.json` |
 | `undo`, `redo` | `{}` | `DocUpdate` or `{revision}` | `editor-undo.json`, `editor-redo.json` |
 | `seal` | `{}` | `{revision}`: ends the current coalescing run | `editor-seal.json` |
