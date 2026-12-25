@@ -24,13 +24,6 @@ extension Notification.Name {
     static let editorReattachPreview = Notification.Name("sc.reattachPreview")
 }
 
-/// User-facing text of an engine or Swift error: the desktop's English message for `ScError`.
-nonisolated func engineErrorText(_ error: any Error) -> String {
-    if case ScError.Message(let text) = error { return text }
-    if let e = error as? LocalizedError, let d = e.errorDescription { return d }
-    return error.localizedDescription
-}
-
 /// Keeps a view (and so its layer) alive until a layer call that uses it has returned, and lets
 /// it be released on the main thread afterwards.
 final class EditorLayerKeepAlive: @unchecked Sendable {

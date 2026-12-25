@@ -12,6 +12,33 @@ private final class Recorder {
     var thumbCalls = 0
 }
 
+private final class FakePan: UIPanGestureRecognizer {
+    var at = CGPoint.zero
+    var moved = CGPoint.zero
+    var speed = CGPoint.zero
+    var touches = 1
+    var phase = UIGestureRecognizer.State.possible
+
+    override var state: UIGestureRecognizer.State {
+        get { phase }
+        set { phase = newValue }
+    }
+    override var numberOfTouches: Int { touches }
+    override func location(in view: UIView?) -> CGPoint { at }
+    override func translation(in view: UIView?) -> CGPoint { moved }
+    override func velocity(in view: UIView?) -> CGPoint { speed }
+
+    func send(_ phase: UIGestureRecognizer.State, to view: TimelineView) {
+        self.phase = phase
+        view.perform(NSSelectorFromString("onPan:"), with: self)
+    }
+}
+
+private final class FakeTouch: UITouch {
+    var at = CGPoint.zero
+    override func location(in view: UIView?) -> CGPoint { at }
+}
+
 @MainActor
 @Suite struct TimelineGestureTests {
     /// Compact, 400 points wide, 40 points per second: clip 1 spans x 16...176, clip 2 (selected)
@@ -60,6 +87,45 @@ private final class Recorder {
         view.actions.seek = { [unowned view] t, _ in view.model.playheadNs = t }
         view.scrubChanged(toViewX: 181)
         #expect(view.model.playheadNs == 4 * NS)
+    }
+
+    @Test func touchingASlidingTimelineStopsIt() async throws {
+        let view = makeView()
+        view.model.pxPerSec = 400
+        let pan = FakePan()
+        pan.at = CGPoint(x: 200, y: 50)
+        pan.send(.began, to: view)
+        pan.speed = CGPoint(x: -1500, y: 0)
+        pan.send(.ended, to: view)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(view.scrollX > 20, "slides on: \(view.scrollX)")
+        pan.touches = 0
+        _ = view.gestureRecognizer(pan, shouldReceive: FakeTouch())
+        let stopped = view.scrollX
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(view.scrollX == stopped)
+    }
+
+    @Test func aSecondFingerDoesNotChangeWhatTheFirstTookHoldOf() {
+        let view = makeView()
+        var trims = 0
+        view.actions.trim = { _, _, _ in trims += 1 }
+        let pan = FakePan()
+        let first = FakeTouch()
+        first.at = CGPoint(x: 180, y: 50)  // clip 2's start
+        pan.touches = 0
+        _ = view.gestureRecognizer(pan, shouldReceive: first)
+        let second = FakeTouch()
+        second.at = CGPoint(x: 60, y: 50)
+        pan.touches = 1
+        _ = view.gestureRecognizer(pan, shouldReceive: second)
+        pan.at = CGPoint(x: 192, y: 50)
+        pan.moved = CGPoint(x: 12, y: 0)
+        pan.send(.began, to: view)
+        pan.at.x = 200
+        pan.moved.x = 20
+        pan.send(.ended, to: view)
+        #expect(trims == 1)
     }
 
     @Test func longPressBeginsOnlyOnItemBodies() {
@@ -158,8 +224,5 @@ private final class Recorder {
         view.scroll(to: 4)
         _ = renderer.image { _ in view.draw(view.bounds) }
         #expect(rec.thumbCalls == first)
-        view.thumbnailsChanged()
-        _ = renderer.image { _ in view.draw(view.bounds) }
-        #expect(rec.thumbCalls == 2 * first)
     }
 }

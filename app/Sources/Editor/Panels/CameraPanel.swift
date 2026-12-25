@@ -255,14 +255,11 @@ struct CameraPanel: View {
         )
         .frame(minHeight: 44)
         .accessibilityIdentifier("camera-linked")
-        Text(
+        PanelNote(
             linked
                 ? "Cuts and moves apply to the screen and the camera together. Turn off to edit the camera on its own."
                 : "Cuts and moves apply to one track. Drag a camera clip on the timeline to slide it in time. Turning this on again closes the gaps in the screen."
         )
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
         if let doc = model.doc, let clip = CameraEdits.slidable(doc: doc, selection: model.selection) {
             slide(clip)
         }

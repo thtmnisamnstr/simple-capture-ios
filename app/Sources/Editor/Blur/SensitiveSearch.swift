@@ -17,13 +17,31 @@ final class SensitiveSearch {
         }
     }
 
-    var suggestions: [Suggestion]?
+    private(set) var found: [SensitiveText]?
+    private var skipped: Set<Int> = []
     var style = RedactStyle.pixelate
     private(set) var looking = false
     private(set) var adding = false
     private(set) var error: String?
 
-    var chosenCount: Int { suggestions?.filter(\.chosen).count ?? 0 }
+    init(found: [SensitiveText]? = nil) {
+        self.found = found
+    }
+
+    /// What was found and shows on the timeline as it is now; nil before the search is done.
+    func suggestions(in doc: Doc?) -> [Suggestion]? {
+        found.map { found in
+            doc.map { Self.suggestions(found, doc: $0) }?.map {
+                var s = $0
+                s.chosen = !skipped.contains(s.id)
+                return s
+            } ?? []
+        }
+    }
+
+    func toggle(_ s: Suggestion) {
+        if skipped.remove(s.id) == nil { skipped.insert(s.id) }
+    }
 
     /// Returns false when the search was stopped.
     func look(_ model: EditorModel) async -> Bool {
@@ -32,16 +50,16 @@ final class SensitiveSearch {
         defer { looking = false }
         do {
             guard let found = try await model.findSensitive() else { return false }
-            suggestions = model.doc.map { Self.suggestions(found, doc: $0) } ?? []
+            self.found = found
         } catch {
-            self.error = engineErrorText(error)
+            self.error = EngineErrorText.of(error)
         }
         return true
     }
 
     /// Hides the chosen ones as one undo step.
     func hide(_ model: EditorModel) async -> Bool {
-        let boxes = Self.boxes(suggestions ?? [], style: style, id: TextEdits.newID)
+        let boxes = Self.boxes(suggestions(in: model.doc) ?? [], style: style, id: TextEdits.newID)
         guard !boxes.isEmpty, !adding else { return false }
         adding = true
         defer { adding = false }

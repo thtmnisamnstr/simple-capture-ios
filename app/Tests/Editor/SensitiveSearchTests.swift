@@ -27,6 +27,26 @@ private let NS: Int64 = 1_000_000_000
         #expect(out.first?.place.start_rec_ns == 4 * NS)
     }
 
+    /// The list stays open while the timeline changes under it.
+    @Test func theListFollowsTheTimelineAndKeepsWhatWasLeftOut() throws {
+        let search = SensitiveSearch(found: [Self.text("email", (0, 1)), Self.text("card", (2, 3))])
+        let doc = try EditorEditsTests.doc()
+        var list = try #require(search.suggestions(in: doc))
+        #expect(list.map(\.id) == [0, 1] && list.allSatisfy(\.chosen))
+        search.toggle(list[1])
+
+        var cut = doc
+        cut.edl.clips.remove(at: 0)
+        list = try #require(search.suggestions(in: cut))
+        #expect(list.map(\.id) == [1] && list[0].span.start == 0, "moved up, and the cut one is gone")
+        #expect(!list[0].chosen)
+
+        list = try #require(search.suggestions(in: doc))
+        #expect(list.map(\.chosen) == [true, false], "back after Undo, as it was")
+        search.toggle(list[1])
+        #expect(search.suggestions(in: doc)?.allSatisfy(\.chosen) == true)
+    }
+
     @Test func everyPlaceOfAChosenOneGetsABox() throws {
         let doc = try EditorEditsTests.doc()
         var out = SensitiveSearch.suggestions(

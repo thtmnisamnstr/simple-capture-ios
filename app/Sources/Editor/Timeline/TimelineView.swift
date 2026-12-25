@@ -235,13 +235,6 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         if report { actions.zoomChanged(next) }
     }
 
-    /// Zoom so the whole timeline fits, and report it.
-    func fitZoom() {
-        let px = TimelineMath.fitPxPerSec(trackWidth: viewport.trackWidth, duration: model.durationNs)
-        scrollX = 0
-        setZoom(px, anchorX: 0, report: true)
-    }
-
     // MARK: Snapping
 
     /// Times a drag snaps to. A scrub leaves out the playhead: the editor writes each scrub
@@ -288,7 +281,11 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
     }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        if g is UIPanGestureRecognizer { touchDown = touch.location(in: self) }
+        if g is UIPanGestureRecognizer, g.numberOfTouches == 0 {
+            // Like a scroll view: touching it stops it, so the pan takes hold of what was touched.
+            stopDeceleration()
+            touchDown = touch.location(in: self)
+        }
         return true
     }
 
@@ -597,9 +594,6 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         }
     }
 
-    /// The item key the pointer is over, if any (for tests and the demo).
-    var hoveredKey: String? { hover?.key }
-
     // MARK: Pointer
 
     func pointerInteraction(
@@ -689,10 +683,4 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         return img
     }
 
-    /// Forgets the thumbnails the view kept, for when the editor replaces images at the same
-    /// indices (for example after regenerating them).
-    func thumbnailsChanged() {
-        thumbCache.removeAllObjects()
-        setNeedsDisplay()
-    }
 }

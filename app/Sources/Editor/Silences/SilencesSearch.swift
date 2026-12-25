@@ -18,6 +18,7 @@ final class SilencesSearch {
     private(set) var found: Silences?
     private(set) var error: String?
     private(set) var busy = true
+    private var foundKey: Key?
 
     /// What the search depends on; `run` is keyed on it.
     struct Key: Hashable {
@@ -34,26 +35,33 @@ final class SilencesSearch {
             try? await Task.sleep(for: .milliseconds(120))
             if Task.isCancelled { return }
         }
+        let key = key(revision: model.revision)
         do {
             let args = try EngineArgs.silences(threshold_db: threshold, min_ms: minMs)
             let s = try await model.request("silences", argsJSON: args, as: Silences.self)
             if Task.isCancelled { return }
-            found = s
-            error = nil
-            if threshold == nil { threshold = s.threshold_db.rounded() }
+            show(s, for: key)
             model.marks = Self.marks(s)
         } catch {
             if Task.isCancelled { return }
-            self.error = engineErrorText(error)
+            self.error = EngineErrorText.of(error)
             model.marks = []
         }
+        busy = false
+    }
+
+    func show(_ s: Silences, for key: Key) {
+        found = s
+        foundKey = key
+        error = nil
+        if threshold == nil { threshold = s.threshold_db.rounded() }
         busy = false
     }
 
     /// Removes every silence found, as one edit (desktop `remove`). True when it worked.
     @discardableResult
     func remove(_ model: EditorModel) async -> Bool {
-        guard let op = Self.removeOp(found), !busy else { return false }
+        guard canRemove(revision: model.revision), let op = Self.removeOp(found) else { return false }
         busy = true
         defer { busy = false }
         let n = found?.ranges.count ?? 0
@@ -67,7 +75,11 @@ final class SilencesSearch {
         return false
     }
 
-    var canRemove: Bool { !busy && Self.removeOp(found) != nil }
+    /// False until the search has caught up with the level and the document: what was found before
+    /// a change is no longer where the silences are.
+    func canRemove(revision: Int64) -> Bool {
+        !busy && foundKey == key(revision: revision) && Self.removeOp(found) != nil
+    }
 
     /// The Auto button shows when the level is not the suggested one.
     var suggestion: Double? {

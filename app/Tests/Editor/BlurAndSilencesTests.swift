@@ -133,10 +133,21 @@ private func close(_ a: RectNorm, _ b: RectNorm) -> Bool {
         #expect(search.key(revision: 3) != search.key(revision: 4))
     }
 
+    @Test func whatWasFoundBeforeAnEditIsNotRemoved() throws {
+        let search = SilencesSearch()
+        search.threshold = -40
+        #expect(!search.canRemove(revision: 3), "nothing found yet")
+        search.show(try Self.found(), for: search.key(revision: 3))
+        #expect(search.canRemove(revision: 3))
+        #expect(!search.canRemove(revision: 4), "the document changed")
+        search.threshold = -45
+        #expect(!search.canRemove(revision: 3), "another level")
+    }
+
     @Test func searchArgumentsAreTheDesktops() throws {
         let args = try EngineArgs.silences(threshold_db: -45, min_ms: 1000)
         let tree = try MirrorCheck.tree(args)
         #expect(tree["threshold_db"]?.doubleValue == -45)
-        #expect(tree["min_ms"]?.int64Value == 1000)
+        #expect(tree["min_ms"] == 1000)
     }
 }

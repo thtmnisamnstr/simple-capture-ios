@@ -191,10 +191,7 @@ struct CaptionsPanelContent: View {
             n == 0
             ? (captions.lastResult ?? "No captions yet.")
             : (n == 1 ? "1 caption." : "\(n) captions.") + " Edit or restyle them with the Text tool."
-        return Text(text)
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        return PanelNote(text)
             .accessibilityIdentifier("captions-summary")
             .accessibilityValue("count=\(n) regenerate=\(captions.showRegenerate ? 1 : 0)")
     }

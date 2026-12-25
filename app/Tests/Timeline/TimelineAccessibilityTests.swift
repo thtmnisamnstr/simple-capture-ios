@@ -109,7 +109,7 @@ private let NS = TimelineMath.ns
         #expect(clipLabels.first == "Clip 1, 0:00 to 0:01")
     }
 
-    @Test func viewAdoptsTheModelZoomAndReportsFit() {
+    @Test func viewAdoptsTheModelZoom() {
         let view = makeView()
         var zooms: [Double] = []
         view.actions.zoomChanged = { zooms.append($0) }
@@ -118,9 +118,6 @@ private let NS = TimelineMath.ns
         view.model = m
         #expect(view.pxPerSec == 100)
         #expect(zooms.isEmpty)
-        view.fitZoom()
-        // 400 points less 40 of padding over 8 seconds.
-        #expect(zooms == [45])
         #expect(Double(view.intrinsicContentSize.height) == view.geometry.totalHeight)
     }
 }

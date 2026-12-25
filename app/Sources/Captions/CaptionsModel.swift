@@ -6,6 +6,7 @@ import SCSpeech
 /// is one; tests drive an `EngineClient` directly.
 protocol CaptionsEngine: AnyObject {
     func call(_ action: String, argsJSON: String) async throws -> Data
+    func callAside(_ action: String) async throws -> Data
     func absorb(_ u: DocUpdate)
 }
 
@@ -62,7 +63,6 @@ final class CaptionsModel {
     var supported: Bool { transcriber != nil }
     var hasSound: Bool { status?.track != nil }
     var count: Int { status?.count ?? 0 }
-    var needsDownload: Bool { modelStatus == .supported || modelStatus == .downloading }
     var canGenerate: Bool { supported && hasSound && modelStatus == .installed && !busy && !locale.isEmpty }
     /// Regenerating needs no recognizer when the transcript for the language is saved.
     var canRegenerate: Bool {
@@ -96,7 +96,7 @@ final class CaptionsModel {
                 CaptionsStatus.self, from: try await engine.call("captions_status", argsJSON: EngineArgs.none)
             )
         } catch {
-            errorText = engineErrorText(error)
+            errorText = EngineErrorText.of(error)
         }
     }
 
@@ -161,7 +161,7 @@ final class CaptionsModel {
         do {
             step = .readingSound
             let audio = try EngineJSON.decode(
-                CaptionsAudio.self, from: try await engine.call("captions_audio", argsJSON: EngineArgs.none))
+                CaptionsAudio.self, from: try await engine.callAside("captions_audio"))
             wav = URL(fileURLWithPath: audio.path)
             step = .recognizing
             let transcript = try await transcriber.transcribe(
@@ -226,7 +226,7 @@ final class CaptionsModel {
     }
 
     static func text(_ error: any Error) -> String {
-        guard let e = error as? TranscriberError else { return engineErrorText(error) }
+        guard let e = error as? TranscriberError else { return EngineErrorText.of(error) }
         switch e {
         case .unavailable: return "Captions need iOS 26 or later."
         case .unsupportedLocale(let id): return "Captions aren't available in \(languageName(id))."

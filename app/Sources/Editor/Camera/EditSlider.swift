@@ -15,7 +15,7 @@ struct EditSlider: View {
     var id: String
     var onChange: (Double) -> Void
     /// Ends the undo step before a drag.
-    var onEnd: () -> Void
+    var onEnd: () -> Void = {}
 
     @State private var draft: Double?
     @State private var editing = false
@@ -122,11 +122,12 @@ struct ChoiceGrid<Item: Hashable>: View {
 /// scrolled out of view.
 struct EqualColumns: Layout {
     var minWidth: CGFloat
+    var maxWidth: CGFloat = .infinity
     var spacing: CGFloat = 8
 
     private func columns(_ width: CGFloat, _ count: Int) -> (Int, CGFloat) {
         let n = max(1, min(count, Int((width + spacing) / (minWidth + spacing))))
-        return (n, max(0, (width - spacing * CGFloat(n - 1)) / CGFloat(n)))
+        return (n, min(max(0, (width - spacing * CGFloat(n - 1)) / CGFloat(n)), maxWidth))
     }
 
     private func rows(_ subviews: Subviews, _ n: Int, _ w: CGFloat) -> [CGFloat] {

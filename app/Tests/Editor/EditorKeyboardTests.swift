@@ -28,6 +28,14 @@ private let NS: Int64 = 1_000_000_000
         #expect(bound.count == desktop.count)
     }
 
+    @Test func everyKeyIsInTheMenusOnce() {
+        let shown =
+            EditorCommands.undo + EditorCommands.edit
+            + (EditorCommands.playback + EditorCommands.timeline).flatMap { $0 }
+        #expect(shown.count == EditorKey.allCases.count)
+        #expect(Set(shown) == Set(EditorKey.allCases))
+    }
+
     /// The desktop deletes on both `Delete` and `Backspace`: Forward Delete is an alternate key
     /// for the one Delete command, not a second menu item.
     @Test func forwardDeleteIsAnAlternateForDelete() {

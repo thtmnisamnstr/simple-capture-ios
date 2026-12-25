@@ -168,7 +168,7 @@ final class EditorModel {
             reloadPeaks()
             layerView?.reattach()
         } catch {
-            phase = .failed(engineErrorText(error))
+            phase = .failed(EngineErrorText.of(error))
         }
     }
 
@@ -437,6 +437,11 @@ final class EditorModel {
         return try await client.editorRaw(action, argsJSON: argsJSON)
     }
 
+    func callAside(_ action: String) async throws -> Data {
+        guard let client else { throw EngineClientError.noSession }
+        return try await client.editorAside(action)
+    }
+
     /// Any `EditorSession.call` action, its reply decoded.
     func request<T: Decodable>(_ action: String, argsJSON: String = EngineArgs.none, as: T.Type) async throws
         -> T
@@ -453,7 +458,7 @@ final class EditorModel {
             absorb(u)
             return u
         } catch {
-            errorMessage = engineErrorText(error)
+            errorMessage = EngineErrorText.of(error)
             return nil
         }
     }
@@ -503,12 +508,8 @@ final class EditorModel {
     /// Looks through the recording for text that may be private; nil when it was stopped. It takes a
     /// while, so it runs beside the `EngineClient` actor, which the editor keeps using.
     func findSensitive() async throws -> [SensitiveText]? {
-        guard let session else { throw EngineClientError.noSession }
         findingFraction = 0
-        return try await Task.detached(priority: .userInitiated) {
-            let reply = try session.call(action: "sensitive_find", argsJson: EngineArgs.none)
-            return try EngineJSON.decode([SensitiveText]?.self, from: reply)
-        }.value
+        return try EngineJSON.decode([SensitiveText]?.self, from: try await callAside("sensitive_find"))
     }
 
     func stopFindingSensitive() {
@@ -538,7 +539,7 @@ final class EditorModel {
             errorMessage = nil
             savedFrame = SavedFrame(url: URL(fileURLWithPath: reply.path))
         } catch {
-            errorMessage = engineErrorText(error)
+            errorMessage = EngineErrorText.of(error)
         }
     }
 
@@ -729,7 +730,7 @@ final class EditorModel {
                 errorMessage = nil
             } catch {
                 title = prev
-                errorMessage = engineErrorText(error)
+                errorMessage = EngineErrorText.of(error)
             }
         }
     }
@@ -758,7 +759,7 @@ final class EditorModel {
             playheadNs = r.playhead_tl_ns
             errorMessage = nil
         } catch {
-            errorMessage = engineErrorText(error)
+            errorMessage = EngineErrorText.of(error)
         }
     }
 
@@ -828,7 +829,7 @@ final class EditorModel {
             do {
                 try await client.attachLayer(session, layer: ptr, widthPx: widthPx, heightPx: heightPx)
             } catch {
-                self?.errorMessage = "The preview could not start: \(engineErrorText(error))"
+                self?.errorMessage = "The preview could not start: \(EngineErrorText.of(error))"
             }
             _ = keep
         }

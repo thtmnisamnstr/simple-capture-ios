@@ -64,7 +64,7 @@ struct ZoomPanel: View {
         }
         if model.playing { Task { await model.pause() } }
         model.selection = [.zoom(zoom.id)]
-        PreviewEditSession.of(model).live.send(.upsertZoom(item: zoom))
+        PreviewEditSession.of(model).live.push(.upsertZoom(item: zoom))
     }
 
     private func selected(_ zoom: Zoom) -> some View {
@@ -88,7 +88,7 @@ struct ZoomPanel: View {
             )
             Button(role: .destructive) {
                 model.selection = []
-                session.live.send(.deleteZooms(ids: [zoom.id]))
+                session.live.push(.deleteZooms(ids: [zoom.id]))
             } label: {
                 Label("Delete Zoom", systemImage: "trash").frame(maxWidth: .infinity, minHeight: 44)
                     .foregroundStyle(Color.destructiveLabel)
@@ -111,6 +111,6 @@ struct ZoomPanel: View {
     private func change(_ id: String, _ control: String, _ f: (inout Zoom) -> Void) {
         guard var z = model.doc?.zooms.first(where: { $0.id == id }) else { return }
         f(&z)
-        session.live.send(ZoomEdits.upsert(z), coalesce: "zoom-\(control)-\(id)")
+        session.live.push(ZoomEdits.upsert(z), coalesce: "zoom-\(control)-\(id)")
     }
 }

@@ -10,6 +10,7 @@ struct SensitivePanel: View {
     private var session: PreviewEditSession { .of(model) }
 
     var body: some View {
+        let suggestions = search.suggestions(in: model.doc)
         VStack(alignment: .leading, spacing: 12) {
             PanelHeading("Find Text to Hide")
             if search.looking {
@@ -22,8 +23,8 @@ struct SensitivePanel: View {
                     .font(.callout)
                 }
                 .accessibilityIdentifier("sensitive-progress")
-            } else if let found = search.suggestions {
-                if found.isEmpty {
+            } else if let suggestions {
+                if suggestions.isEmpty {
                     PanelNote(
                         "Found no email addresses, card numbers, access keys or passwords. That doesn’t mean there are none, so watch the video before you share it."
                     )
@@ -32,7 +33,7 @@ struct SensitivePanel: View {
                     PanelNote(
                         "These are suggestions. Something may be missing, so watch the video before you share it."
                     )
-                    list(found)
+                    list(suggestions)
                     ChoiceRow(
                         title: "Look", choices: [(RedactStyle.pixelate, "Blur"), (.black, "Black")],
                         selected: search.style, id: { "sensitive-style-\($0.rawValue)" }
@@ -45,7 +46,7 @@ struct SensitivePanel: View {
                     .foregroundStyle(.red)
                     .accessibilityIdentifier("sensitive-error")
             }
-            AdaptiveStack { buttons }
+            AdaptiveStack { buttons(suggestions) }
         }
         .task {
             if await !search.look(model) { onDone() }
@@ -56,9 +57,9 @@ struct SensitivePanel: View {
         }
     }
 
-    @ViewBuilder private var buttons: some View {
-        let count = search.chosenCount
-        let total = search.suggestions?.count ?? 0
+    @ViewBuilder private func buttons(_ suggestions: [SensitiveSearch.Suggestion]?) -> some View {
+        let count = suggestions?.filter(\.chosen).count ?? 0
+        let total = suggestions?.count ?? 0
         if total > 0 {
             Button {
                 Task { if await search.hide(model) { onDone() } }
@@ -70,18 +71,18 @@ struct SensitivePanel: View {
             .accessibilityIdentifier("sensitive-hide")
         }
         Button(action: onDone) {
-            Text(search.suggestions?.isEmpty == true ? "Back" : "Cancel")
+            Text(suggestions?.isEmpty == true ? "Back" : "Cancel")
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.bordered)
         .accessibilityIdentifier("sensitive-close")
     }
 
-    private func list(_ found: [SensitiveSearch.Suggestion]) -> some View {
-        ForEach(Array(found.enumerated()), id: \.element.id) { i, s in
+    private func list(_ suggestions: [SensitiveSearch.Suggestion]) -> some View {
+        ForEach(Array(suggestions.enumerated()), id: \.element.id) { i, s in
             HStack(spacing: 8) {
                 Button {
-                    search.suggestions?[i].chosen.toggle()
+                    search.toggle(s)
                 } label: {
                     Image(systemName: s.chosen ? "checkmark.circle.fill" : "circle")
                         .font(.title3)

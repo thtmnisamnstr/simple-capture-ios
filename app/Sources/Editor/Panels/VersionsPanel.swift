@@ -68,7 +68,7 @@ struct VersionsPanel: View {
             versions = try await model.versions()
             error = nil
         } catch {
-            self.error = engineErrorText(error)
+            self.error = EngineErrorText.of(error)
         }
     }
 

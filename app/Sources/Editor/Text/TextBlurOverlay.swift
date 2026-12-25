@@ -66,11 +66,33 @@ struct TextBlurOverlay: View {
         }
         guides(geo)
         if session.drawingBlur, geo.screen != nil {
-            BlurDrawLayer(model: model, session: session, geo: geo)
+            DrawLayer(
+                geo: geo, hint: "Drag across what to hide. Or double-tap to add a box in the middle.",
+                id: "blur-draw-area"
+            ) { a, b in
+                guard let rect = BlurEdits.drawnRect(from: a, to: b) else { return }
+                addBlur(rect)
+            } onAdd: {
+                addBlur(BlurEdits.defaultRect)
+            }
         }
         if let kind = session.drawing, geo.screen != nil {
-            ShapeDrawLayer(model: model, session: session, kind: kind, geo: geo)
+            DrawLayer(
+                geo: geo, arrow: kind == .arrow,
+                hint: "Drag across it. Or double-tap to add one in the middle.", id: "draw-area"
+            ) { a, b in
+                DrawPanel.add(model: model, session: session, kind: kind, from: a, to: b)
+            } onAdd: {
+                DrawPanel.add(
+                    model: model, session: session, kind: kind, from: PointF(x: 0.35, y: 0.4),
+                    to: PointF(x: 0.65, y: 0.6))
+            }
         }
+    }
+
+    private func addBlur(_ rect: RectNorm) {
+        session.drawingBlur = false
+        BlurPanel.add(model: model, session: session, rect: rect)
     }
 
     private func layer(of id: String, _ doc: Doc) -> Int { doc.text.first { $0.id == id }?.layer ?? 0 }
@@ -118,7 +140,7 @@ struct TextBlurOverlay: View {
 
     private func seek(into item: some RecordingSpan, doc: Doc) {
         guard let span = RecordingSpans.first(item, doc: doc) else { return }
-        let rec = model.frame?.rec_ns ?? BlurEdits.recNs(doc: doc, playheadNs: model.playheadNs) ?? -1
+        let rec = model.frame?.rec_ns ?? RecordingSpans.at(model.playheadNs, doc: doc)?.rec ?? -1
         if rec < item.start_rec_ns || rec >= item.end_rec_ns,
             let to = TextEdits.seekInto(start: span.0, end: span.1, playheadNs: -1)
         {
@@ -174,7 +196,7 @@ struct TextBlurOverlay: View {
             }
             if let a = DrawEdits.selected(model.selection, in: doc) {
                 parts += [
-                    "draw_kind=\(a.kind.name)", "draw_color=\(FrameEdits.rgbaToHex(a.color))",
+                    "draw_kind=\(a.kind.name)", "draw_color=\(TextStyling.rgbaToHex(a.color))",
                     "draw_x=\(String(format: "%.3f", a.from_norm.x))",
                     "draw_to_x=\(String(format: "%.3f", a.to_norm.x))",
                 ]
@@ -319,7 +341,7 @@ private struct TextBoxView: View {
         start = nil
         session.guideX = nil
         session.guideY = nil
-        if let cur = session.current(item.id, in: model) { RecentTextStyles.remember(cur.style) }
+        if let cur = session.current(item.id, in: model) { session.remember(cur.style) }
         session.live.end()
     }
 
@@ -541,7 +563,7 @@ private struct BlurBoxView: View {
                 draft = rect
                 var next = s
                 next.rect_norm = rect
-                session.live.send(BlurEdits.upsert(next), coalesce: "blur-\(box.id)")
+                session.live.push(BlurEdits.upsert(next), coalesce: "blur-\(box.id)")
             }
             .onEnded { _ in
                 start = nil
@@ -559,7 +581,7 @@ private struct BlurBoxView: View {
             ForEach([RedactStyle.pixelate, .black], id: \.self) { st in
                 let on = box.style == st
                 Button {
-                    if let op = BlurEdits.setStyle(box, st) { session.live.send(op) }
+                    if let op = BlurEdits.setStyle(box, st) { session.live.push(op) }
                 } label: {
                     // The chosen look is filled with the accent, its label in the background colour
                     // (over 4.5:1 in light and dark); the other is accent text on the bar.
@@ -576,7 +598,7 @@ private struct BlurBoxView: View {
             }
             Button {
                 model.selection = []
-                session.live.send(BlurEdits.delete(box.id))
+                session.live.push(BlurEdits.delete(box.id))
             } label: {
                 Image(systemName: "trash").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
@@ -595,7 +617,7 @@ private struct BlurBoxView: View {
     @ViewBuilder private var accessibilityEdits: some View {
         Button(box.style == .black ? "Use Blur" : "Use Black") {
             if let op = BlurEdits.setStyle(box, box.style == .black ? .pixelate : .black) {
-                session.live.send(op)
+                session.live.push(op)
             }
         }
         Button("Move Up") { nudge(dx: 0, dy: -0.05, corner: nil) }
@@ -606,7 +628,7 @@ private struct BlurBoxView: View {
         Button("Smaller") { nudge(dx: -0.05, dy: -0.05, corner: (1, 1)) }
         Button("Delete Box") {
             model.selection = []
-            session.live.send(BlurEdits.delete(box.id))
+            session.live.push(BlurEdits.delete(box.id))
         }
     }
 
@@ -614,66 +636,6 @@ private struct BlurBoxView: View {
         select()
         var next = box
         next.rect_norm = BlurEdits.dragRect(box.rect_norm, dx: dx, dy: dy, corner: corner)
-        session.live.send(BlurEdits.upsert(next))
-    }
-}
-
-/// While Draw is on: a drag over the screen picture draws a new box from the playhead.
-private struct BlurDrawLayer: View {
-    let model: EditorModel
-    let session: PreviewEditSession
-    let geo: PreviewGeometry
-
-    @State private var from: CGPoint?
-    @State private var to: CGPoint?
-
-    var body: some View {
-        if let sc = geo.screen.flatMap(geo.onCanvas) {
-            ZStack(alignment: .topLeading) {
-                Rectangle()
-                    .fill(Color.black.opacity(0.15))
-                    .frame(width: sc.width, height: sc.height)
-                    .position(x: sc.midX, y: sc.midY)
-                    .gesture(
-                        DragGesture(minimumDistance: 4, coordinateSpace: .named(TextBlurOverlay.space))
-                            .onChanged { v in
-                                from = v.startLocation
-                                to = v.location
-                            }
-                            .onEnded { v in
-                                commit(v.startLocation, v.location)
-                            }
-                    )
-                    .accessibilityElement()
-                    .accessibilityLabel("Drawing area")
-                    .accessibilityHint("Drag across what to hide. Or double-tap to add a box in the middle.")
-                    .accessibilityAction {
-                        session.drawingBlur = false
-                        BlurPanel.add(model: model, session: session, rect: BlurEdits.defaultRect)
-                    }
-                    .accessibilityIdentifier("blur-draw-area")
-                if let a = from, let b = to {
-                    let r = CGRect(
-                        x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
-                    Rectangle()
-                        .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6, 3]))
-                        .background(Color.accentColor.opacity(0.15))
-                        .frame(width: r.width, height: r.height)
-                        .position(x: r.midX, y: r.midY)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
-        }
-    }
-
-    private func commit(_ a: CGPoint, _ b: CGPoint) {
-        from = nil
-        to = nil
-        guard let na = geo.normalized(a), let nb = geo.normalized(b),
-            let rect = BlurEdits.drawnRect(from: na, to: nb)
-        else { return }
-        session.drawingBlur = false
-        BlurPanel.add(model: model, session: session, rect: rect)
+        session.live.push(BlurEdits.upsert(next))
     }
 }

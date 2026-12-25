@@ -41,10 +41,7 @@ struct ClipPanel: View {
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 holdLength(held)
-                Text("The picture stays still here with no sound. You can also drag its right edge.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                PanelNote("The picture stays still here with no sound. You can also drag its right edge.")
             } else {
                 Text(heading)
                     .font(.headline)

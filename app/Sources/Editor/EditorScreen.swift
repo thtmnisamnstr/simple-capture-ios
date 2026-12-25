@@ -40,6 +40,8 @@ struct EditorScreen: View {
 
     private var regular: Bool { sizeClass == .regular }
 
+    private var occupied: Bool { exporting || recordingTake != nil }
+
     /// The open project for Handoff (ADR-064).
     private var handoffInfo: Handoff.Info? {
         guard model.phase == .ready, let link = app.link, let id = projectID else { return nil }
@@ -103,7 +105,9 @@ struct EditorScreen: View {
             activity.isEligibleForSearch = false
             activity.isEligibleForPublicIndexing = false
         }
+        .onChange(of: occupied) { _, now in app.router.occupied = now }
         .onDisappear {
+            app.router.occupied = false
             app.editorClosed(projectDir)
             Task { await model.close() }
         }
@@ -159,6 +163,7 @@ struct EditorScreen: View {
                 },
                 range: model.range.flatMap(EditorEdits.span)
             ) { exporting = false }
+            .launchStyle(app.launch)
         }
         .sheet(item: $shownFrame, onDismiss: { model.savedFrame = nil }) { frame in
             SavedFrameSheet(frame: frame).launchStyle(app.launch)
@@ -262,7 +267,7 @@ struct EditorScreen: View {
                     preferredContentSizeCategory: UIContentSizeCategory(typeSize))),
             3)
         let tall = TimelineGeometry(
-            model: model.timeline, metrics: TimelineMetrics(scale: scale, style: .tall))
+            model: model.timelineBase, metrics: TimelineMetrics(scale: scale, style: .tall))
         return EditorLayout.regularTimelineStyle(
             tallHeight: tall.totalHeight, editorHeight: editorFrame.height)
     }
@@ -284,7 +289,7 @@ struct EditorScreen: View {
 
     /// The keyboard commands' editor, while nothing is presented over it.
     private var keyTarget: EditorKeyTarget? {
-        guard !exporting, !renaming, model.savedFrame == nil, model.phase == .ready else { return nil }
+        guard !occupied, !renaming, model.savedFrame == nil, model.phase == .ready else { return nil }
         return EditorKeyTarget(model: model, openTool: openTool, export: { Task { await openExport() } })
     }
 

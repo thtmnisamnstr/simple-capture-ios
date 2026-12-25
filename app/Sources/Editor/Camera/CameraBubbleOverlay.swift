@@ -248,9 +248,9 @@ struct CameraBubbleOverlay: View {
 
         static func bg(_ b: Background) -> String {
             switch b {
-            case .solid(let c): "solid:\(FrameEdits.rgbaToHex(c))"
+            case .solid(let c): "solid:\(TextStyling.rgbaToHex(c))"
             case .linear(let stops, _):
-                "linear:\(stops.map { FrameEdits.rgbaToHex($0.color) }.joined(separator: "-"))"
+                "linear:\(stops.map { TextStyling.rgbaToHex($0.color) }.joined(separator: "-"))"
             case .radial: "radial"
             case .image(let asset, _, _, _): "image:\(asset)"
             }

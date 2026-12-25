@@ -17,6 +17,8 @@ final class RecordingCaptionsEngine: CaptionsEngine {
         try await client.editorRaw(action, argsJSON: argsJSON)
     }
 
+    func callAside(_ action: String) async throws -> Data { try await client.editorAside(action) }
+
     func absorb(_ u: DocUpdate) {
         if let d = u.doc { doc = d }
     }
@@ -142,7 +144,7 @@ struct CaptionsModelTests {
         let r = try await rig(modelInstalled: false)
         defer { r.env.remove() }
         await r.model.select(locale: "en-US")
-        #expect(r.model.needsDownload)
+        #expect(r.model.modelStatus == .supported)
         #expect(!r.model.canGenerate)
         await r.model.generate()
         #expect(await r.fake.downloads.isEmpty)

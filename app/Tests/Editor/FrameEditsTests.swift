@@ -71,10 +71,10 @@ import UniformTypeIdentifiers
     }
 
     @Test func hexConversionsMatchTheDesktop() {
-        #expect(FrameEdits.hexToRgba("#2563eb") == Rgba(37.0 / 255, 99.0 / 255, 235.0 / 255, 1))
-        #expect(FrameEdits.hexToRgba("nonsense") == Rgba(0, 0, 0, 1))
-        #expect(FrameEdits.rgbaToHex(Rgba(1, 0.5, 2, 1)) == "#ff80ff")
-        for s in FrameEdits.solids { #expect(FrameEdits.rgbaToHex(FrameEdits.hexToRgba(s.hex)) == s.hex) }
+        #expect(TextStyling.hexToRgba("#2563eb") == Rgba(37.0 / 255, 99.0 / 255, 235.0 / 255, 1))
+        #expect(TextStyling.hexToRgba("nonsense") == Rgba(0, 0, 0, 1))
+        #expect(TextStyling.rgbaToHex(Rgba(1, 0.5, 2, 1)) == "#ff80ff")
+        for s in FrameEdits.solids { #expect(TextStyling.rgbaToHex(TextStyling.hexToRgba(s.hex)) == s.hex) }
         #expect(FrameEdits.solids.count == 9 && FrameEdits.gradients.count == 6)
     }
 

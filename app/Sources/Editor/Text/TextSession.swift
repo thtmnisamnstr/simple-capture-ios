@@ -39,15 +39,16 @@ final class PreviewEditSession {
     }
     /// The style of the last text change, used for the next new text (desktop `lastStyle`).
     var lastStyle: TextStyle?
+    private(set) var recentStyles = RecentTextStyles.load()
     /// The bundled font families, from the session's `fonts` action.
     var fonts: [FontInfo] = []
     var fontsError: String?
 
-    @ObservationIgnored let live: LiveEdit
+    @ObservationIgnored let live: EditStream
     @ObservationIgnored private var fontsTask: Task<Void, Never>?
 
     private init(model: EditorModel) {
-        live = LiveEdit(model: model)
+        live = EditStream(model: model)
     }
 
     private static let sessions = NSMapTable<EditorModel, PreviewEditSession>.weakToStrongObjects()
@@ -69,7 +70,7 @@ final class PreviewEditSession {
                 self?.fonts = r.bundled
                 self?.fontsError = nil
             } catch {
-                self?.fontsError = engineErrorText(error)
+                self?.fontsError = EngineErrorText.of(error)
             }
             self?.fontsTask = nil
         }
@@ -81,7 +82,12 @@ final class PreviewEditSession {
     func change(_ item: TextItem, coalesce: String? = nil) {
         lastStyle = item.style
         sent = item
-        live.send(.upsertText(item: item), coalesce: coalesce)
+        live.push(.upsertText(item: item), coalesce: coalesce)
+    }
+
+    func remember(_ style: TextStyle) {
+        RecentTextStyles.remember(style)
+        recentStyles = RecentTextStyles.load()
     }
 
     /// The newest version of text item `id`: the one last sent while edits are still on their
@@ -90,59 +96,6 @@ final class PreviewEditSession {
     func current(_ id: String, in model: EditorModel) -> TextItem? {
         if live.busy, let s = sent, s.id == id { return s }
         return model.doc?.text.first { $0.id == id }
-    }
-}
-
-/// Sends edits one at a time, in order, keeping only the newest of those that pile up while one
-/// is in flight (the desktop sends drag edits once per animation frame). `end()` seals the run
-/// after the last one, so a whole drag is one undo step.
-@MainActor
-final class LiveEdit {
-    private weak var model: EditorModel?
-    private var inFlight = false
-    private var queue: [(op: EditOp, coalesce: String?)] = []
-    private var sealAfter = false
-
-    init(model: EditorModel) { self.model = model }
-
-    /// True while an edit is being sent or waiting.
-    var busy: Bool { inFlight || !queue.isEmpty }
-
-    func send(_ op: EditOp, coalesce: String? = nil) {
-        if let last = queue.last, let key = coalesce, last.coalesce == key {
-            // A newer value of the same drag replaces the one still waiting.
-            queue[queue.count - 1] = (op, coalesce)
-        } else {
-            queue.append((op, coalesce))
-        }
-        pump()
-    }
-
-    /// Ends a drag: seals the coalescing run once the last edit has gone.
-    func end() {
-        sealAfter = true
-        pump()
-    }
-
-    private func pump() {
-        guard !inFlight else { return }
-        if !queue.isEmpty {
-            let next = queue.removeFirst()
-            inFlight = true
-            Task {
-                await model?.send(next.op, coalesce: next.coalesce)
-                inFlight = false
-                pump()
-            }
-        } else if sealAfter {
-            sealAfter = false
-            inFlight = true
-            Task {
-                await model?.seal()
-                inFlight = false
-                pump()
-            }
-        }
     }
 }
 

@@ -64,7 +64,7 @@ private let NS: Int64 = 1_000_000_000
                 to: PointF(x: 1.9, y: 0.5), look: DrawEdits.defaultLook(.arrow)))
         #expect(a.to_norm == PointF(x: 1, y: 0.5))
         #expect(a.start_rec_ns == NS && a.end_rec_ns == 2 * NS)
-        #expect(FrameEdits.rgbaToHex(a.color) == "#ff3b30")
+        #expect(TextStyling.rgbaToHex(a.color) == "#ff3b30")
     }
 
     @Test func movingKeepsTheSizeAndCornersReshape() {

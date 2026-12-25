@@ -59,10 +59,7 @@ struct FramePanel: View {
             spoken: { $0 == .cover ? "Fill the frame" : "Fit inside the frame" },
             isOn: { $0 == canvas.fit }, id: { "frame-fit-\($0.rawValue)" },
             pick: { f in canvasEdit { FrameEdits.setFit($0, f) } })
-        Text(FrameEdits.fitCaption(canvas.fit))
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        PanelNote(FrameEdits.fitCaption(canvas.fit))
     }
 
     // MARK: The screen above the camera
@@ -108,14 +105,11 @@ struct FramePanel: View {
                         return FrameEdits.setFraming(segment: segment, fit, own: own)
                     }
                 })
-            Text(
+            PanelNote(
                 count > 1
                     ? "The part of the recording under the playhead, from one source to the next switch. Default follows the frame setting above."
                     : "Default follows the frame setting above."
             )
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
             if let own, own.fit == .cover {
                 focusSlider(segment, own, horizontal: true)
                 focusSlider(segment, own, horizontal: false)
@@ -146,10 +140,7 @@ struct FramePanel: View {
     @ViewBuilder private func background(_ canvas: ProjectCanvas) -> some View {
         let bg = canvas.background
         PanelHeading("Background")
-        Text(FrameEdits.summary(bg))
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        PanelNote(FrameEdits.summary(bg))
             .accessibilityLabel("Background, \(FrameEdits.summary(bg))")
             .accessibilityIdentifier("frame-background-summary")
         swatches(
@@ -248,7 +239,7 @@ struct FramePanel: View {
             canvasEdit { FrameEdits.setBackground($0, bg) }
             await stream.drain()
         } catch {
-            imageError = engineErrorText(error)
+            imageError = EngineErrorText.of(error)
         }
     }
 }
@@ -281,23 +272,22 @@ struct Swatch: View {
     private var fill: AnyShapeStyle {
         switch background {
         case .solid(let c):
-            AnyShapeStyle(Self.color(c))
+            AnyShapeStyle(Color(rgba: c))
         case .linear(let stops, let angle):
             AnyShapeStyle(
                 LinearGradient(
-                    stops: stops.map { .init(color: Self.color($0.color), location: $0.at) },
+                    stops: stops.map { .init(color: Color(rgba: $0.color), location: $0.at) },
                     startPoint: Self.unit(angle + 180), endPoint: Self.unit(angle)))
         case .radial(let stops, _, _):
             AnyShapeStyle(
                 RadialGradient(
-                    stops: stops.map { .init(color: Self.color($0.color), location: $0.at) }, center: .center,
+                    stops: stops.map { .init(color: Color(rgba: $0.color), location: $0.at) },
+                    center: .center,
                     startRadius: 0, endRadius: 30))
         case .image:
             AnyShapeStyle(.gray.opacity(0.4))
         }
     }
-
-    static func color(_ c: Rgba) -> Color { Color(.sRGB, red: c.r, green: c.g, blue: c.b, opacity: c.a) }
 
     /// The point a CSS gradient angle points to (0° up, 90° right).
     static func unit(_ deg: Double) -> UnitPoint {

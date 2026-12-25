@@ -1,58 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// A titled slider whose drag is one undo step: while the finger is down it shows its own value
-/// (the document catches up a moment later) and calls `onChange` for each value; on release it
-/// calls `onEnd` (the caller seals the coalescing run).
-struct LiveSlider: View {
-    let title: String
-    let value: Double
-    let range: ClosedRange<Double>
-    var step: Double = 1
-    var format: (Double) -> String = { String(Int($0.rounded())) }
-    let id: String
-    let onChange: @MainActor (Double) -> Void
-    var onEnd: () -> Void = {}
-
-    @State private var draft: Double?
-
-    var body: some View {
-        let shown = draft ?? min(max(value, range.lowerBound), range.upperBound)
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title)
-                Spacer(minLength: 8)
-                Text(format(shown))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityHidden(true)
-            Slider(
-                value: Binding(
-                    get: { shown },
-                    set: { v in
-                        if draft != nil { draft = v }
-                        onChange(v)
-                    }),
-                in: range, step: step,
-                onEditingChanged: { editing in
-                    if editing {
-                        draft = shown
-                    } else {
-                        draft = nil
-                        onEnd()
-                    }
-                }
-            ) {
-                Text(title)
-            }
-            .frame(minHeight: 44)
-            .accessibilityValue(format(shown))
-            .accessibilityIdentifier(id)
-        }
-    }
-}
-
 /// Buttons for one choice out of a few, side by side when they fit and stacked when they do
 /// not (the largest text sizes). The chosen one is filled and has the Selected trait.
 struct ChoiceRow<T: Hashable>: View {
@@ -103,7 +51,7 @@ struct SwatchGrid: View {
     let onPick: @MainActor (String) -> Void
 
     var body: some View {
-        ColumnsLayout(minWidth: 44, maxWidth: 52, spacing: 6) {
+        EqualColumns(minWidth: 44, maxWidth: 52, spacing: 6) {
             ForEach(colors, id: \.self) { hex in
                 let on = hex == selectedHex
                 Button {
@@ -244,53 +192,6 @@ extension Rgba {
         UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
         func c(_ v: CGFloat) -> Double { (min(max(Double(v), 0), 1) * 10000).rounded() / 10000 }
         self.init(c(r), c(g), c(b), alpha)
-    }
-}
-
-/// Equal columns at least `minWidth` wide (as many as fit), laid out eagerly so every control
-/// exists for VoiceOver and UI tests (a lazy grid drops the ones scrolled away).
-struct ColumnsLayout: Layout {
-    var minWidth: CGFloat
-    var maxWidth: CGFloat = .infinity
-    var spacing: CGFloat = 8
-
-    private func columns(_ width: CGFloat) -> (count: Int, cell: CGFloat) {
-        let n = max(1, Int((width + spacing) / (minWidth + spacing)))
-        let cell = min((width - spacing * CGFloat(n - 1)) / CGFloat(n), maxWidth)
-        return (n, max(cell, 1))
-    }
-
-    private func rows(_ subviews: Subviews, cell: CGFloat, count: Int) -> [CGFloat] {
-        var heights: [CGFloat] = []
-        for start in stride(from: 0, to: subviews.count, by: count) {
-            let row = subviews[start..<min(start + count, subviews.count)]
-            heights.append(row.map { $0.sizeThatFits(.init(width: cell, height: nil)).height }.max() ?? 0)
-        }
-        return heights
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? (minWidth * 4 + spacing * 3)
-        let (n, cell) = columns(width)
-        let h = rows(subviews, cell: cell, count: n)
-        return CGSize(width: width, height: h.reduce(0, +) + spacing * CGFloat(max(h.count - 1, 0)))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let (n, cell) = columns(bounds.width)
-        let h = rows(subviews, cell: cell, count: n)
-        var y = bounds.minY
-        for (r, rowHeight) in h.enumerated() {
-            for c in 0..<n {
-                let i = r * n + c
-                guard i < subviews.count else { break }
-                let x = bounds.minX + CGFloat(c) * (cell + spacing)
-                subviews[i].place(
-                    at: CGPoint(x: x, y: y), anchor: .topLeading,
-                    proposal: .init(width: cell, height: rowHeight))
-            }
-            y += rowHeight + spacing
-        }
     }
 }
 

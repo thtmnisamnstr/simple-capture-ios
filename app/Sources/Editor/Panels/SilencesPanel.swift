@@ -28,7 +28,7 @@ struct SilencesPanel: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent).tint(.accentFill)
-            .disabled(!search.canRemove || model.phase != .ready)
+            .disabled(!search.canRemove(revision: model.revision) || model.phase != .ready)
             .accessibilityIdentifier("silences-remove")
             list
         }
@@ -43,7 +43,7 @@ struct SilencesPanel: View {
     private var level: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let t = search.threshold {
-                LiveSlider(
+                EditSlider(
                     title: "Quieter than", value: t, range: SilencesSearch.levelRange, step: 1,
                     format: { "\(Int($0)) dB" }, id: "silences-level",
                     onChange: { search.threshold = $0 })

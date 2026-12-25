@@ -426,54 +426,37 @@ struct EditorCommands: Commands {
     var body: some Commands {
         let _ = EditorKeyRouting.focused = target
         CommandGroup(replacing: .undoRedo) {
-            item(.undo)
-            item(.redo)
+            ForEach(Self.undo) { item($0) }
         }
         CommandGroup(replacing: .pasteboard) {
-            item(.cut)
-            item(.copy)
-            item(.paste)
-            item(.duplicate)
-            item(.selectAll)
+            ForEach(Self.edit) { item($0) }
         }
-        CommandMenu("Playback") {
-            item(.playPause)
-            Divider()
-            item(.shuttleBack)
-            item(.shuttleStop)
-            item(.shuttleForward)
-            Divider()
-            item(.frameBack)
-            item(.frameForward)
-            item(.secondBack)
-            item(.secondForward)
-            item(.previousCut)
-            item(.nextCut)
-            item(.previousMarker)
-            item(.nextMarker)
-            item(.start)
-            item(.end)
-        }
-        CommandMenu("Timeline") {
-            item(.split)
-            item(.delete)
-            Divider()
-            item(.markIn)
-            item(.markOut)
-            item(.clear)
-            Divider()
-            item(.addText)
-            item(.addBlur)
-            item(.addZoom)
-            item(.draw)
-            item(.addMarker)
-            Divider()
-            item(.zoomIn)
-            item(.zoomOut)
-            item(.snapping)
-            Divider()
-            item(.saveFrame)
-            item(.export)
+        CommandMenu("Playback") { groups(Self.playback) }
+        CommandMenu("Timeline") { groups(Self.timeline) }
+    }
+
+    nonisolated static let undo: [EditorKey] = [.undo, .redo]
+    nonisolated static let edit: [EditorKey] = [.cut, .copy, .paste, .duplicate, .selectAll]
+    nonisolated static let playback: [[EditorKey]] = [
+        [.playPause],
+        [.shuttleBack, .shuttleStop, .shuttleForward],
+        [
+            .frameBack, .frameForward, .secondBack, .secondForward, .previousCut, .nextCut, .previousMarker,
+            .nextMarker, .start, .end,
+        ],
+    ]
+    nonisolated static let timeline: [[EditorKey]] = [
+        [.split, .hold, .delete],
+        [.markIn, .markOut, .clear],
+        [.addText, .addBlur, .addZoom, .draw, .addMarker],
+        [.zoomIn, .zoomOut, .snapping],
+        [.saveFrame, .export],
+    ]
+
+    private func groups(_ groups: [[EditorKey]]) -> some View {
+        ForEach(groups, id: \.self) { keys in
+            if keys != groups.first { Divider() }
+            ForEach(keys) { item($0) }
         }
     }
 

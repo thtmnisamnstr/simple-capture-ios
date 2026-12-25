@@ -84,7 +84,7 @@ struct DrawingView: View {
                 let next = DrawEdits.reshape(
                     s, dx: v.translation.width / sc.width, dy: v.translation.height / sc.height, part: part)
                 draft = next
-                session.live.send(.upsertAnnotation(item: next), coalesce: "draw-\(item.id)")
+                session.live.push(.upsertAnnotation(item: next), coalesce: "draw-\(item.id)")
             }
             .onEnded { _ in
                 start = nil
@@ -108,13 +108,13 @@ struct DrawingView: View {
         Button(item.kind == .arrow ? "Move Tip Right" : "Wider") { nudge(0.05, 0, .ends(x: .to, y: .to)) }
         Button("Delete") {
             model.selection = []
-            session.live.send(.deleteAnnotations(ids: [item.id]))
+            session.live.push(.deleteAnnotations(ids: [item.id]))
         }
     }
 
     private func nudge(_ dx: Double, _ dy: Double, _ part: DrawEdits.Part) {
         select()
-        session.live.send(.upsertAnnotation(item: DrawEdits.reshape(item, dx: dx, dy: dy, part: part)))
+        session.live.push(.upsertAnnotation(item: DrawEdits.reshape(item, dx: dx, dy: dy, part: part)))
     }
 }
 
@@ -133,12 +133,15 @@ nonisolated private struct HitShape: Shape {
     }
 }
 
-/// While a shape is chosen in the Draw tool: a drag over the screen picture draws it.
-struct ShapeDrawLayer: View {
-    let model: EditorModel
-    let session: PreviewEditSession
-    let kind: AnnotationKind
+/// While the Draw or Blur tool is on: a drag over the screen picture draws something.
+struct DrawLayer: View {
     let geo: PreviewGeometry
+    var arrow = false
+    let hint: String
+    let id: String
+    let onDraw: (PointF, PointF) -> Void
+    /// Adds one in the middle (VoiceOver's double-tap).
+    let onAdd: () -> Void
 
     @State private var from: CGPoint?
     @State private var to: CGPoint?
@@ -161,22 +164,21 @@ struct ShapeDrawLayer: View {
                                 to = nil
                                 if let a = geo.normalized(v.startLocation), let b = geo.normalized(v.location)
                                 {
-                                    DrawPanel.add(model: model, session: session, kind: kind, from: a, to: b)
+                                    onDraw(a, b)
                                 }
                             }
                     )
                     .accessibilityElement()
                     .accessibilityLabel("Drawing area")
-                    .accessibilityHint("Drag across it. Or double-tap to add one in the middle.")
-                    .accessibilityAction {
-                        DrawPanel.add(
-                            model: model, session: session, kind: kind, from: PointF(x: 0.35, y: 0.4),
-                            to: PointF(x: 0.65, y: 0.6))
-                    }
-                    .accessibilityIdentifier("draw-area")
+                    .accessibilityHint(hint)
+                    .accessibilityAction { onAdd() }
+                    .accessibilityIdentifier(id)
                 if let a = from, let b = to {
-                    preview(a, b)
-                        .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6, 3]))
+                    let path = outline(a, b)
+                    path.fill(Color.accentColor.opacity(arrow ? 0 : 0.15))
+                        .overlay {
+                            path.stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6, 3]))
+                        }
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -184,8 +186,8 @@ struct ShapeDrawLayer: View {
         }
     }
 
-    private func preview(_ a: CGPoint, _ b: CGPoint) -> Path {
-        guard kind == .arrow else {
+    private func outline(_ a: CGPoint, _ b: CGPoint) -> Path {
+        guard arrow else {
             return Path(
                 CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y)))
         }

@@ -22,7 +22,7 @@ struct CameraFrameSoundEngineTests {
             env = try EngineTestEnvironment()
             let args = try EngineJSON.args(["seconds": 4, "title": "Camera Proof", "camera": true])
             dir = try EngineJSON.decode(
-                LibraryItem.self, from: try await env.client.appRaw("debug_make_demo", argsJSON: args)
+                ProjectSummary.self, from: try await env.client.app("debug_make_demo", argsJSON: args)
             ).dir
             _ = try await env.client.openEditor(dir: dir)
             state = try EngineJSON.decode(

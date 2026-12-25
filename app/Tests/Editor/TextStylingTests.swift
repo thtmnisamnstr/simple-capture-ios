@@ -333,6 +333,16 @@ private let NS: Int64 = 1_000_000_000
         RecentTextStyles.remember(again, defaults)
         #expect(RecentTextStyles.load(defaults).map(\.size_1080) == [5, 8, 7, 6, 4, 3])
     }
+
+    @Test func aStyleJustUsedIsInTheOpenEditorsRecentStyles() {
+        let was = UserDefaults.standard.data(forKey: RecentTextStyles.key)
+        defer { UserDefaults.standard.set(was, forKey: RecentTextStyles.key) }
+        let session = PreviewEditSession.of(EditorModel(app: AppModel(), projectDir: "/nowhere"))
+        var style = TextStyling.defaultStyle()
+        style.size_1080 = 77
+        session.remember(style)
+        #expect(session.recentStyles.first == style)
+    }
 }
 
 /// The preview's drag maths (desktop `boxOf`, `inBox`, `onTextMove`).

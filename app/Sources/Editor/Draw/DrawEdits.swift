@@ -27,7 +27,7 @@ nonisolated enum DrawEdits {
     ]
 
     static func defaultLook(_ kind: AnnotationKind) -> Look {
-        Look(color: FrameEdits.hexToRgba(kind == .highlight ? "#ffd60a" : "#ff3b30"), width: 8)
+        Look(color: TextStyling.hexToRgba(kind == .highlight ? "#ffd60a" : "#ff3b30"), width: 8)
     }
 
     static func label(_ kind: AnnotationKind) -> String {

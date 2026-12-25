@@ -41,7 +41,7 @@ struct ZoomPanLayer: View {
                 guard screen.width > 0, screen.height > 0, pinchStart == nil else { return }
                 let next = ZoomEdits.pan(
                     s, dx: v.translation.width / screen.width, dy: v.translation.height / screen.height)
-                session.live.send(ZoomEdits.upsert(next), coalesce: "zoom-focus-\(s.id)")
+                session.live.push(ZoomEdits.upsert(next), coalesce: "zoom-focus-\(s.id)")
             }
             .onEnded { _ in
                 start = nil
@@ -57,7 +57,7 @@ struct ZoomPanLayer: View {
                 var next = s
                 next.scale = min(
                     max(s.scale * v.magnification, ZoomEdits.scales.lowerBound), ZoomEdits.scales.upperBound)
-                session.live.send(ZoomEdits.upsert(next), coalesce: "zoom-scale-\(s.id)")
+                session.live.push(ZoomEdits.upsert(next), coalesce: "zoom-scale-\(s.id)")
             }
             .onEnded { _ in
                 pinchStart = nil
@@ -67,6 +67,6 @@ struct ZoomPanLayer: View {
     }
 
     private func nudge(_ dx: Double, _ dy: Double) {
-        session.live.send(ZoomEdits.upsert(ZoomEdits.pan(zoom, dx: dx, dy: dy)))
+        session.live.push(ZoomEdits.upsert(ZoomEdits.pan(zoom, dx: dx, dy: dy)))
     }
 }

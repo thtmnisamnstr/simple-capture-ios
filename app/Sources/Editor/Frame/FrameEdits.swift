@@ -141,44 +141,34 @@ nonisolated enum FrameEdits {
         ("Mint", "#11998e", "#38ef7d"), ("Slate", "#232526", "#414345"), ("Peach", "#ffecd2", "#fcb69f"),
     ]
 
-    static func hexToRgba(_ hex: String) -> Rgba {
-        var s = hex.trimmingCharacters(in: .whitespaces)
-        if s.hasPrefix("#") { s.removeFirst() }
-        guard s.count == 6, let n = Int(s, radix: 16) else { return Rgba(0, 0, 0, 1) }
-        return Rgba(Double((n >> 16) & 255) / 255, Double((n >> 8) & 255) / 255, Double(n & 255) / 255, 1)
-    }
-
-    static func rgbaToHex(_ c: Rgba) -> String {
-        func h(_ v: Double) -> String {
-            String(format: "%02x", Int((min(max(v, 0), 1) * 255).rounded()))
-        }
-        return "#\(h(c.r))\(h(c.g))\(h(c.b))"
-    }
-
-    static func solid(_ hex: String) -> Background { .solid(color: hexToRgba(hex)) }
+    static func solid(_ hex: String) -> Background { .solid(color: TextStyling.hexToRgba(hex)) }
 
     /// A two-stop linear gradient (desktop `linear`, 135 degrees by default).
     static func linear(_ from: String, _ to: String, angle: Double = 135) -> Background {
         .linear(
-            stops: [GradientStop(at: 0, color: hexToRgba(from)), GradientStop(at: 1, color: hexToRgba(to))],
+            stops: [
+                GradientStop(at: 0, color: TextStyling.hexToRgba(from)),
+                GradientStop(at: 1, color: TextStyling.hexToRgba(to)),
+            ],
             angle_deg: angle)
     }
 
     static func isSolid(_ bg: Background, _ hex: String) -> Bool {
-        if case .solid(let c) = bg { return rgbaToHex(c) == hex.lowercased() }
+        if case .solid(let c) = bg { return TextStyling.rgbaToHex(c) == hex.lowercased() }
         return false
     }
 
     static func isGradient(_ bg: Background, from: String, to: String) -> Bool {
         guard case .linear(let stops, _) = bg, stops.count == 2 else { return false }
-        return rgbaToHex(stops[0].color) == from.lowercased() && rgbaToHex(stops[1].color) == to.lowercased()
+        return TextStyling.rgbaToHex(stops[0].color) == from.lowercased()
+            && TextStyling.rgbaToHex(stops[1].color) == to.lowercased()
     }
 
     /// The background in words (desktop `backgroundSummary`, with the preset names).
     static func summary(_ bg: Background) -> String {
         switch bg {
         case .solid(let c):
-            let hex = rgbaToHex(c)
+            let hex = TextStyling.rgbaToHex(c)
             return solids.first { $0.hex == hex }?.name ?? "Colour \(hex)"
         case .linear(_, let angle):
             if let g = gradients.first(where: { isGradient(bg, from: $0.from, to: $0.to) }) {

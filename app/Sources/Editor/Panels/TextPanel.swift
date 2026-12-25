@@ -34,12 +34,9 @@ struct TextPanel: View {
             .buttonStyle(.borderedProminent).tint(.accentFill)
             .disabled(model.phase != .ready)
             .accessibilityIdentifier("text-add")
-            Text(
+            PanelNote(
                 "Double-tap text in the preview to type on it. Drag it to move it; pinch or use the corner handles to resize; twist or use the round handle to rotate."
             )
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
             let items = TextEdits.sorted(model.doc?.text ?? [])
             if !items.isEmpty {
                 PanelHeading("On the Timeline")
@@ -88,7 +85,7 @@ struct TextPanel: View {
             durationNs: EditorTimelineMapping.duration(doc),
             style: session.lastStyle)
         model.selection = [.text(item.id)]
-        session.live.send(op)
+        session.live.push(op)
         if model.playing { Task { await model.pause() } }
         model.seek(TextEdits.visibleAt(item), done: true)
     }
@@ -101,7 +98,6 @@ private struct TextInspector: View {
     let item: TextItem
 
     @State private var draft: String?
-    @State private var recent: [TextStyle] = RecentTextStyles.load()
     @FocusState private var typing: Bool
 
     private var s: TextStyle { item.style }
@@ -119,7 +115,7 @@ private struct TextInspector: View {
             backgroundSection
             positionSection
             animationSection
-            timing
+            ShowsRow(span: (item.start_tl_ns, item.end_tl_ns)).padding(.top, 8)
             actions
         }
     }
@@ -130,20 +126,28 @@ private struct TextInspector: View {
     private func update(_ coalesce: String? = nil, _ f: (inout TextItem) -> Void) {
         guard var next = session.current(item.id, in: model) else { return }
         f(&next)
-        session.change(next, coalesce: coalesce)
+        session.change(next, coalesce: coalesce.map { "text-\($0)-\(item.id)" })
     }
 
     private func style(_ coalesce: String? = nil, _ f: (TextStyle) -> TextStyle) {
         update(coalesce) { $0.style = f($0.style) }
     }
 
-    private func end() { session.live.end() }
+    private func slider(
+        title: String, value: Double, range: ClosedRange<Double>, step: Double = 1,
+        format: @escaping (Double) -> String = { String(Int($0.rounded())) }, id: String,
+        onChange: @escaping (Double) -> Void
+    ) -> some View {
+        EditSlider(
+            title: title, value: value, range: range, step: step, format: format, id: id, onChange: onChange,
+            onEnd: session.live.end)
+    }
 
     // MARK: Sections
 
     /// Back to the list, and Add; side by side when they fit, wrapping at large text sizes.
     private var header: some View {
-        ColumnsLayout(minWidth: 150) {
+        EqualColumns(minWidth: 150) {
             Button {
                 model.selection = []
             } label: {
@@ -171,7 +175,7 @@ private struct TextInspector: View {
                     get: { draft ?? item.content },
                     set: { v in
                         draft = v
-                        update("text-\(item.id)") { $0.content = v }
+                        update("content") { $0.content = v }
                     }),
                 axis: .vertical
             )
@@ -181,7 +185,7 @@ private struct TextInspector: View {
             .onChange(of: typing) { _, on in
                 if !on {
                     draft = nil
-                    end()
+                    session.live.end()
                 }
             }
             .accessibilityLabel("Text")
@@ -202,13 +206,12 @@ private struct TextInspector: View {
     private var presets: some View {
         VStack(alignment: .leading, spacing: 6) {
             PanelHeading("Styles")
-            ColumnsLayout(minWidth: 130) {
+            EqualColumns(minWidth: 130) {
                 ForEach(TextStyling.presets, id: \.name) { p in
                     Button {
                         let next = TextStyling.applyPreset(item, p)
                         update { $0 = TextStyling.applyPreset($0, p) }
-                        RecentTextStyles.remember(next.style)
-                        recent = RecentTextStyles.load()
+                        session.remember(next.style)
                     } label: {
                         PresetLabel(preset: p)
                     }
@@ -217,6 +220,7 @@ private struct TextInspector: View {
                     .accessibilityIdentifier("text-preset-\(p.name)")
                 }
             }
+            let recent = session.recentStyles
             if !recent.isEmpty {
                 Text("Recent").font(.subheadline).foregroundStyle(.secondary)
                 ScrollView(.horizontal) {
@@ -301,25 +305,25 @@ private struct TextInspector: View {
             ) { Text("All Caps") }
             .frame(minHeight: 44)
             .accessibilityIdentifier("text-caps")
-            LiveSlider(
+            slider(
                 title: "Size", value: s.size_1080, range: 20...320, id: "text-size",
-                onChange: { v in style("size") { set($0, \.size_1080, v) } }, onEnd: end)
+                onChange: { v in style("size") { set($0, \.size_1080, v) } })
             ChoiceRow(
                 title: "Align", choices: [(TextAlign.left, "Left"), (.center, "Centre"), (.right, "Right")],
                 selected: s.align, id: { "text-align-\($0.rawValue)" }
             ) { a in style { set($0, \.align, a) } }
-            LiveSlider(
+            slider(
                 title: "Line Height", value: s.line_height, range: 0.8...2, step: 0.05,
                 format: { String(format: "%.2f", $0) }, id: "text-line-height",
-                onChange: { v in style("lh") { set($0, \.line_height, v) } }, onEnd: end)
-            LiveSlider(
+                onChange: { v in style("lh") { set($0, \.line_height, v) } })
+            slider(
                 title: "Letter Spacing", value: s.letter_spacing, range: -10...40, step: 0.5,
                 format: { String(format: "%g", $0) }, id: "text-letter-spacing",
-                onChange: { v in style("ls") { set($0, \.letter_spacing, v) } }, onEnd: end)
-            LiveSlider(
+                onChange: { v in style("ls") { set($0, \.letter_spacing, v) } })
+            slider(
                 title: "Opacity", value: s.opacity, range: 0.05...1, step: 0.01,
                 format: { "\(Int(($0 * 100).rounded()))%" }, id: "text-opacity",
-                onChange: { v in style("op") { set($0, \.opacity, v) } }, onEnd: end)
+                onChange: { v in style("op") { set($0, \.opacity, v) } })
         }
     }
 
@@ -344,11 +348,11 @@ private struct TextInspector: View {
                         c in
                         style("g2") { TextStyling.setGradientEnd($0, c) }
                     }
-                    LiveSlider(
+                    slider(
                         title: "Angle", value: lin.angle_deg, range: 0...360, step: 15,
                         format: { "\(Int($0))°" },
                         id: "text-gradient-angle",
-                        onChange: { v in style("ga") { TextStyling.setGradientAngle($0, v) } }, onEnd: end)
+                        onChange: { v in style("ga") { TextStyling.setGradientAngle($0, v) } })
                 }
             }
         }
@@ -367,11 +371,10 @@ private struct TextInspector: View {
                 onToggle: { on in style { TextStyling.setOutline($0, on) } }
             ) {
                 if let o = s.outline {
-                    LiveSlider(
+                    slider(
                         title: "Outline Width", value: o.width_1080, range: 1...20, step: 0.5,
                         format: { String(format: "%g", $0) }, id: "text-outline-width",
-                        onChange: { v in style("ow") { patch($0, \.outline) { $0.width_1080 = v } } },
-                        onEnd: end)
+                        onChange: { v in style("ow") { patch($0, \.outline) { $0.width_1080 = v } } })
                     ColorWell(title: "Outline Colour", color: o.color, id: "text-outline-colour") { c in
                         style("oc") { patch($0, \.outline) { $0.color = c } }
                     }
@@ -382,16 +385,14 @@ private struct TextInspector: View {
                 onToggle: { on in style { TextStyling.setShadow($0, on) } }
             ) {
                 if let sh = s.shadow {
-                    LiveSlider(
+                    slider(
                         title: "Shadow Blur", value: sh.blur_1080, range: 0...30, step: 0.5,
                         format: { String(format: "%g", $0) }, id: "text-shadow-blur",
-                        onChange: { v in style("sb") { patch($0, \.shadow) { $0.blur_1080 = v } } },
-                        onEnd: end)
-                    LiveSlider(
+                        onChange: { v in style("sb") { patch($0, \.shadow) { $0.blur_1080 = v } } })
+                    slider(
                         title: "Shadow Offset", value: sh.offset_1080.y, range: -20...20, step: 1,
                         id: "text-shadow-offset",
-                        onChange: { v in style("so") { patch($0, \.shadow) { $0.offset_1080.y = v } } },
-                        onEnd: end)
+                        onChange: { v in style("so") { patch($0, \.shadow) { $0.offset_1080.y = v } } })
                     ColorWell(title: "Shadow Colour", color: sh.color, id: "text-shadow-colour") { c in
                         style("sc") { TextStyling.setShadowColor($0, c) }
                     }
@@ -402,10 +403,9 @@ private struct TextInspector: View {
                 onToggle: { on in style { TextStyling.setGlow($0, on) } }
             ) {
                 if let g = s.glow {
-                    LiveSlider(
+                    slider(
                         title: "Glow Size", value: g.radius_1080, range: 2...40, id: "text-glow-size",
-                        onChange: { v in style("gr") { patch($0, \.glow) { $0.radius_1080 = v } } },
-                        onEnd: end)
+                        onChange: { v in style("gr") { patch($0, \.glow) { $0.radius_1080 = v } } })
                     ColorWell(title: "Glow Colour", color: g.color, id: "text-glow-colour") { c in
                         style("gc") { patch($0, \.glow) { $0.color = c } }
                     }
@@ -429,14 +429,13 @@ private struct TextInspector: View {
                 ColorWell(title: "Custom Background", color: b.color, id: "text-box-custom") { c in
                     style("bc") { TextStyling.setBoxColor($0, c) }
                 }
-                LiveSlider(
+                slider(
                     title: "Background Opacity", value: b.color.a, range: 0.1...1, step: 0.05,
                     format: { "\(Int(($0 * 100).rounded()))%" }, id: "text-box-opacity",
-                    onChange: { v in style("ba") { TextStyling.setBoxOpacity($0, v) } }, onEnd: end)
-                LiveSlider(
+                    onChange: { v in style("ba") { TextStyling.setBoxOpacity($0, v) } })
+                slider(
                     title: "Corners", value: b.radius_1080, range: 0...40, id: "text-box-corners",
-                    onChange: { v in style("br") { patch($0, \.background) { $0.radius_1080 = v } } },
-                    onEnd: end)
+                    onChange: { v in style("br") { patch($0, \.background) { $0.radius_1080 = v } } })
             }
         }
     }
@@ -451,14 +450,14 @@ private struct TextInspector: View {
                 guard let y = TextStyling.places.first(where: { $0.label == label })?.y else { return }
                 update { $0 = TextStyling.setPlace($0, x: 0.5, y: y) }
             }
-            LiveSlider(
+            slider(
                 title: "Scale", value: item.transform.scale, range: 0.2...4, step: 0.01,
                 format: { String(format: "%.2f×", $0) }, id: "text-scale",
-                onChange: { v in update("scale") { $0.transform.scale = v } }, onEnd: end)
-            LiveSlider(
+                onChange: { v in update("scale") { $0.transform.scale = v } })
+            slider(
                 title: "Rotation", value: item.transform.rotation_deg, range: -180...180, step: 1,
                 format: { "\(Int($0.rounded()))°" }, id: "text-rotation",
-                onChange: { v in update("rot") { $0.transform.rotation_deg = v } }, onEnd: end)
+                onChange: { v in update("rot") { $0.transform.rotation_deg = v } })
         }
     }
 
@@ -469,12 +468,9 @@ private struct TextInspector: View {
                 animRow(slot)
             }
             if let shared = TextStyling.sharedAnim(item) {
-                Text(
+                PanelNote(
                     "In and out overlap on this \(String(format: "%.1f", TextStyling.lengthS(item))) s clip, so they share it: in \(String(format: "%.2f", shared.in)) s, then out \(String(format: "%.2f", shared.out)) s."
                 )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("text-anim-shared")
             }
             MenuRow(
@@ -485,10 +481,10 @@ private struct TextInspector: View {
                 update { $0 = TextStyling.setEmphasis($0, EmphasisKind(rawValue: k)) }
             }
             if let em = item.anim.emphasis {
-                LiveSlider(
+                slider(
                     title: "Every", value: em.period_s, range: 0.3...4, step: 0.1,
                     format: { String(format: "%.1f s", $0) }, id: "text-loop-period",
-                    onChange: { v in update("em") { $0.anim.emphasis?.period_s = v } }, onEnd: end)
+                    onChange: { v in update("em") { $0.anim.emphasis?.period_s = v } })
             }
         }
     }
@@ -505,15 +501,14 @@ private struct TextInspector: View {
         }
         if let a {
             VStack(alignment: .leading, spacing: 4) {
-                LiveSlider(
+                slider(
                     title: "\(slot.label) Duration", value: min(a.duration_s, len),
                     range: 0.1...max(0.1, len),
                     step: 0.05, format: { String(format: "%.2f s", $0) },
                     id: "text-anim-\(slot.rawValue)-duration",
                     onChange: { v in
                         update("\(slot.rawValue)-d") { $0 = TextStyling.patchAnim($0, slot, duration: v) }
-                    },
-                    onEnd: end)
+                    })
                 MenuRow(
                     title: "\(slot.label) Easing", selection: a.easing,
                     choices: TextStyling.easings.map { ($0.kind, $0.label) },
@@ -526,36 +521,13 @@ private struct TextInspector: View {
         }
     }
 
-    private var timing: some View {
-        SizeSwitch {
-            HStack {
-                Text("Shows")
-                Spacer()
-                times
-            }
-        } narrow: {
-            VStack(alignment: .leading) {
-                Text("Shows")
-                times
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .padding(.top, 8)
-    }
-
-    private var times: some View {
-        Text("\(TimelineMath.formatTime(item.start_tl_ns)) – \(TimelineMath.formatTime(item.end_tl_ns))")
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-    }
-
     private var actions: some View {
         let others = (model.doc?.text.count ?? 0) > 1
-        return ColumnsLayout(minWidth: 150) {
+        return EqualColumns(minWidth: 150) {
             Button {
                 let (op, copy) = TextEdits.duplicate(item, id: TextEdits.newID())
                 model.selection = [.text(copy.id)]
-                session.live.send(op)
+                session.live.push(op)
             } label: {
                 Label("Duplicate", systemImage: "plus.square.on.square").frame(
                     maxWidth: .infinity, minHeight: 44)
@@ -584,7 +556,7 @@ private struct TextInspector: View {
             }
             Button(role: .destructive) {
                 model.selection = []
-                session.live.send(TextEdits.delete(item.id))
+                session.live.push(TextEdits.delete(item.id))
             } label: {
                 Label("Delete", systemImage: "trash").frame(maxWidth: .infinity, minHeight: 44)
                     .foregroundStyle(Color.destructiveLabel)

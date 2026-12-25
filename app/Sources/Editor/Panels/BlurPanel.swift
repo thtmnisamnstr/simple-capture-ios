@@ -31,12 +31,9 @@ struct BlurPanel: View {
             if let box {
                 selected(box)
             } else {
-                Text(
+                PanelNote(
                     "A box hides part of the screen with a mosaic or black. Drag it on the preview to move it, and its corners to resize it."
                 )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
                 if model.findsText {
                     Button {
                         finding = true
@@ -49,7 +46,10 @@ struct BlurPanel: View {
                     .accessibilityHint("Looks for email addresses, card numbers, access keys and passwords")
                     .accessibilityIdentifier("blur-find")
                 }
-                list
+                RecordingSpanList(
+                    model: model, items: model.doc?.redactions ?? [], kind: .blur,
+                    label: { BlurEdits.label($0.style) },
+                    symbol: { $0.style == .black ? "rectangle.fill" : "mosaic" })
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -91,7 +91,7 @@ struct BlurPanel: View {
         else { return }
         if model.playing { Task { await model.pause() } }
         model.selection = [.blur(box.id)]
-        session.live.send(BlurEdits.upsert(box))
+        session.live.push(BlurEdits.upsert(box))
     }
 
     private func selected(_ box: Redaction) -> some View {
@@ -108,76 +108,19 @@ struct BlurPanel: View {
                 selected: box.style,
                 id: { "blur-style-\($0.rawValue)" }
             ) { style in
-                if let op = BlurEdits.setStyle(box, style) { session.live.send(op) }
+                if let op = BlurEdits.setStyle(box, style) { session.live.push(op) }
             }
-            if let span = model.doc.flatMap({ BlurEdits.firstSpan(box, doc: $0) }) {
-                SizeSwitch {
-                    HStack {
-                        Text("Shows")
-                        Spacer()
-                        times(span)
-                    }
-                } narrow: {
-                    VStack(alignment: .leading) {
-                        Text("Shows")
-                        times(span)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-            }
-            Text("Drag the box’s ends on the Blur lane to change when it shows.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if let span = model.doc.flatMap({ BlurEdits.firstSpan(box, doc: $0) }) { ShowsRow(span: span) }
+            PanelNote("Drag the box’s ends on the Blur lane to change when it shows.")
             Button(role: .destructive) {
                 model.selection = []
-                session.live.send(BlurEdits.delete(box.id))
+                session.live.push(BlurEdits.delete(box.id))
             } label: {
                 Label("Delete Box", systemImage: "trash").frame(maxWidth: .infinity, minHeight: 44)
                     .foregroundStyle(Color.destructiveLabel)
             }
             .buttonStyle(.bordered)
             .accessibilityIdentifier("blur-delete")
-        }
-    }
-
-    private func times(_ span: (Int64, Int64)) -> some View {
-        Text("\(TimelineMath.formatTime(span.0)) – \(TimelineMath.formatTime(span.1))")
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-    }
-
-    @ViewBuilder private var list: some View {
-        let boxes = (model.doc?.redactions ?? []).sorted { $0.start_rec_ns < $1.start_rec_ns }
-        if !boxes.isEmpty {
-            PanelHeading("On the Timeline")
-            ForEach(Array(boxes.enumerated()), id: \.element.id) { i, b in
-                let at = model.doc.flatMap { BlurEdits.firstSpan(b, doc: $0) }.map {
-                    TimelineMath.formatTime($0.0)
-                }
-                Button {
-                    model.selection = [.blur(b.id)]
-                } label: {
-                    HStack {
-                        Image(systemName: b.style == .black ? "rectangle.fill" : "mosaic")
-                            .accessibilityHidden(true)
-                        Text(BlurEdits.label(b.style))
-                        Spacer()
-                        Text(at ?? "Not on the timeline")
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(
-                    "\(BlurEdits.label(b.style)), \(at.map { "at \($0)" } ?? "not on the timeline")"
-                )
-                .accessibilityHint("Selects this box")
-                .accessibilityIdentifier("blur-row-\(i)")
-                Divider()
-            }
         }
     }
 }

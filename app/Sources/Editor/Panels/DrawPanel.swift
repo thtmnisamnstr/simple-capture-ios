@@ -74,7 +74,7 @@ struct DrawPanel: View {
         else { return }
         session.drawing = nil
         model.selection = [.draw(item.id)]
-        session.live.send(.upsertAnnotation(item: item))
+        session.live.push(.upsertAnnotation(item: item))
     }
 
     private func selected(_ item: Annotation) -> some View {
@@ -89,9 +89,9 @@ struct DrawPanel: View {
             Text("Color").accessibilityHidden(true)
             SwatchGrid(
                 title: "Color", colors: DrawEdits.colors.map(\.hex),
-                selectedHex: FrameEdits.rgbaToHex(item.color), idPrefix: "draw-color"
+                selectedHex: TextStyling.rgbaToHex(item.color), idPrefix: "draw-color"
             ) { hex in
-                change(item.id) { $0.color = FrameEdits.hexToRgba(hex) }
+                change(item.id) { $0.color = TextStyling.hexToRgba(hex) }
             }
             ColorWell(title: "Other color", color: item.color, id: "draw-color-other") { c in
                 change(item.id, "color") { $0.color = c }
@@ -109,7 +109,7 @@ struct DrawPanel: View {
             )
             Button(role: .destructive) {
                 model.selection = []
-                session.live.send(.deleteAnnotations(ids: [item.id]))
+                session.live.push(.deleteAnnotations(ids: [item.id]))
             } label: {
                 Label("Delete Drawing", systemImage: "trash").frame(maxWidth: .infinity, minHeight: 44)
                     .foregroundStyle(Color.destructiveLabel)
@@ -123,6 +123,6 @@ struct DrawPanel: View {
         guard var a = model.doc?.annotations.first(where: { $0.id == id }) else { return }
         f(&a)
         session.drawLooks[a.kind] = DrawEdits.Look(color: a.color, width: a.width_1080)
-        session.live.send(.upsertAnnotation(item: a), coalesce: control.map { "draw-\($0)-\(id)" })
+        session.live.push(.upsertAnnotation(item: a), coalesce: control.map { "draw-\($0)-\(id)" })
     }
 }

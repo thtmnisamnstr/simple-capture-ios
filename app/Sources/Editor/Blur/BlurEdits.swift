@@ -20,13 +20,9 @@ nonisolated enum BlurEdits {
 
     /// A box added at the playhead (desktop `addBlur`): nil past the end of the timeline.
     static func add(id: String, doc: Doc, playheadNs: Int64, rect: RectNorm = defaultRect) -> Redaction? {
-        let clips = EditorTimelineMapping.clips(doc.edl)
-        let st = TimelineMath.starts(clips)
-        let duration = st.last ?? 0
-        guard let at = TimelineMath.locate(clips, st, min(max(0, playheadNs), duration - 1)) else {
-            return nil
+        RecordingSpans.at(playheadNs, doc: doc).map {
+            newRedaction(id: id, rec: $0.rec, clipEnd: $0.clip.srcOutRecNs, rect: rect)
         }
-        return newRedaction(id: id, rec: at.recNs, clipEnd: clips[at.index].srcOutRecNs, rect: rect)
     }
 
     static func upsert(_ box: Redaction) -> EditOp { .upsertRedaction(item: box) }
@@ -79,13 +75,6 @@ nonisolated enum BlurEdits {
     /// Where a box first shows on the timeline.
     static func firstSpan(_ box: Redaction, doc: Doc) -> (Int64, Int64)? {
         RecordingSpans.first(box, doc: doc)
-    }
-
-    /// The recording time the preview shows at timeline time `tl` (desktop `recNs`).
-    static func recNs(doc: Doc, playheadNs: Int64) -> Int64? {
-        let clips = EditorTimelineMapping.clips(doc.edl)
-        let st = TimelineMath.starts(clips)
-        return TimelineMath.locate(clips, st, min(playheadNs, (st.last ?? 0) - 1))?.recNs
     }
 
     static func label(_ style: RedactStyle) -> String { style == .black ? "Black box" : "Blur box" }
