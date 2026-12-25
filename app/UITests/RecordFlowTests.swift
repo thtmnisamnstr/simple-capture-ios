@@ -125,6 +125,50 @@ final class RecordFlowTests: XCTestCase {
         app.terminate()
     }
 
+    /// ADR-102: write a script, record, and it scrolls by itself; the recording does not hold it.
+    @MainActor
+    func testTheScriptScrollsWhileRecording() throws {
+        let app = launch(["-script.size", "40", "-script.speed", "80"])
+        let toggle = app.buttons["record.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 30))
+        app.buttons["script.toggle"].tap()
+        let write = app.buttons["script.write"]
+        let edit = app.buttons["script.edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 10))
+        (write.exists ? write : edit).tap()
+        let field = app.descendants(matching: .any)["script.field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        if write.exists { field.tap() }
+        field.typeText((1...14).map { "Line \($0) of what I say. " }.joined())
+        app.buttons["script.done"].tap()
+
+        let text = app.staticTexts["script.text"]
+        XCTAssertTrue(text.waitForExistence(timeout: 10))
+        attach(app, "script-ready")
+        let before = text.frame.minY
+        toggle.tap()
+        XCTAssertTrue(waitForLabel(app.staticTexts["record.status"], "Recording"))
+        sleep(3)
+        XCTAssertLessThan(text.frame.minY, before - 20, "the script scrolls while recording")
+        XCTAssertFalse(edit.exists, "no editing during a take")
+        attach(app, "script-recording")
+        app.buttons["record.pause"].tap()
+        XCTAssertTrue(waitForLabel(app.staticTexts["record.status"], "Paused"))
+        sleep(1)
+        let paused = text.frame.minY
+        sleep(1)
+        XCTAssertEqual(text.frame.minY, paused, accuracy: 0.5, "it stops with the recording")
+        app.terminate()
+    }
+
+    @MainActor
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     @MainActor
     func testTheReadyScreenPassesTheAccessibilityAudit() throws {
         let app = launch()

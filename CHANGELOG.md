@@ -46,6 +46,8 @@ local network. No account, and the app never connects to the internet.
   crash-safe track; the next launch recovers a take that was cut short.
 - Pause and resume; orientation locks while recording; recording stops cleanly on low storage,
   overheating or a phone call.
+- Your script beside the camera while you record, at your size and speed. It scrolls by itself and is never
+  in the recording.
 
 ### Import and Add Yourself
 - Import a screen recording made with the iPhone's or iPad's built-in screen recorder, or any

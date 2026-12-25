@@ -165,11 +165,16 @@ struct RecordControls: View {
     let regular: Bool
     @Binding var chrome: ControlsChrome
     var source: Binding<RecordSource>?
+    @State private var script = Script()
 
     var body: some View {
         VStack(spacing: 12) {
             VStack(spacing: 12) {
-                RecordTopBar(model: model)
+                RecordTopBar(model: model, script: script)
+                if script.shown {
+                    ScriptPanel(
+                        script: script, rolling: model.phase == .recording, takeActive: model.isTakeActive)
+                }
                 if let source, !model.isTakeActive {
                     SourcePicker(source: source)
                 }
@@ -232,9 +237,22 @@ struct RecordControls: View {
 
 struct RecordTopBar: View {
     let model: RecordModel
+    let script: Script
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        // At accessibility text sizes the pill takes the button's room.
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .trailing, spacing: 8) {
+                bar
+                ScriptButton(script: script)
+            }
+        } else {
+            bar
+        }
+    }
+
+    private var bar: some View {
         HStack(alignment: .top, spacing: 8) {
             if model.isTakeActive {
                 TakeMenu(model: model)
@@ -255,11 +273,7 @@ struct RecordTopBar: View {
             }
             StatusPill(model: model)
                 .frame(maxWidth: .infinity)
-            // Balances the Close button so the pill is centred; at accessibility text sizes the
-            // pill takes the room instead.
-            if !dynamicTypeSize.isAccessibilitySize {
-                Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
-            }
+            if !dynamicTypeSize.isAccessibilitySize { ScriptButton(script: script) }
         }
     }
 }

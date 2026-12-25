@@ -609,6 +609,20 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 1. Copy the project to a Mac with 0.2.0. Expected: the same held frame, voice-over and switches. A Mac with
    0.1.1 opens it and leaves those parts of the project as they are.
 
+## Script (ADR-102)
+
+**TP1 Reading to the camera**
+1. Record, Camera, Front, tap the speech bubble, write a paragraph, Done, Record. Expected: it scrolls from
+   the start of the take, at a pace you can read aloud; your eyes look at the camera in the recording, and the
+   text is not in it. Pause: it stops. A tap stops it, a drag moves it, and it goes on from there.
+
+**TP2 Landscape, and on an iPad**
+1. The same with the device turned. Expected: script, buttons and camera bubble don't cover each other.
+
+**TP3 In the editor**
+1. Camera, Record Camera Take…, and Audio, Record Voice…: turn Script on in each. Expected: the same script,
+   scrolling while you record.
+
 ## Remote (ADR-069, desktop ADR-085)
 
 - **RM1:** on the phone, Your Devices › your Mac › Remote. Expected: "Not recording", the Mac's

@@ -257,11 +257,18 @@ final class TakeModel {
 struct TakeSheet: View {
     @State var model: TakeModel
     @State private var cameras = ExternalCameras()
+    @State private var script = Script()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                if script.shown {
+                    ScriptPanel(
+                        script: script, rolling: model.stage == .recording, takeActive: model.stage.busy
+                    )
+                    .padding(.horizontal)
+                }
                 ScrollView {
                     AdaptiveStack(spacing: 16) {
                         if model.kind == .camera { bubble }
@@ -300,10 +307,17 @@ struct TakeSheet: View {
                     .disabled(model.stage == .saving)
                     .accessibilityIdentifier("take-cancel")
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    Toggle(isOn: $script.shown) { Label("Script", systemImage: "text.bubble") }
+                        .accessibilityHint("Shows what you want to say while you record.")
+                        .accessibilityIdentifier("take-script")
+                }
             }
         }
-        .presentationDetents([.height(340), .medium])
-        .presentationBackgroundInteraction(.enabled(upThrough: .height(340)))
+        .presentationDetents(script.shown ? [.fraction(0.7)] : [.height(340), .medium])
+        .presentationBackgroundInteraction(
+            .enabled(upThrough: script.shown ? .fraction(0.7) : .height(340))
+        )
         .interactiveDismissDisabled(model.stage.busy)
         .onDisappear {
             Task {

@@ -3288,3 +3288,20 @@ replaces or fills in.
 - **Consequences:** `add_take`'s kept-take note has a third kind, `voice`; a version without it finds no
   usable take in the folder and clears it away, which matters only to somebody who goes back a version
   with a recording that was never added.
+
+## ADR-102: A script beside the camera
+
+- **Status:** Accepted (2026-12-24), asked for by the owner (a teleprompter).
+- **Context:** people who talk to the camera from notes look away from it. The Mac has speaker notes
+  (desktop ADR-108).
+- **Evidence:** `ScriptTests`, `RecordFlowTests.testTheScriptScrollsWhileRecording`.
+- **Decision:** a button on the camera screen shows the script right under the top bar, as near the lens as
+  the screen allows, and the same panel can be shown in the editor's camera take and voice-over recorder. It
+  scrolls steadily, by the Mac's rule (`rollTo`), while the recording runs, and stops when it pauses. A tap
+  stops it and a drag moves it. Size and speed are the person's own, so the text does not follow the system's
+  text size. One script, kept in a file on this device; it is not part of a project. The recording is made
+  from the camera's frames, so nothing on the screen can be in it.
+- **Alternatives:** scrolling that follows the voice (what other apps get the most complaints about, and it
+  needs speech recognition running during the recording); the text over the whole picture (hides it); one
+  script per project (there is no project before the recording).
+- **Consequences:** the script does not travel between devices.
