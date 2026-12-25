@@ -140,6 +140,11 @@ nonisolated enum EditorEdits {
         TimelineRange(startNs: range.map { min($0.startNs, playheadNs) } ?? 0, endNs: playheadNs)
     }
 
+    /// A marked range as the engine takes it; nil when it has no length.
+    static func span(_ r: TimelineRange) -> TimeSpanNs? {
+        r.startNs == r.endNs ? nil : TimeSpanNs(min(r.startNs, r.endNs), max(r.startNs, r.endNs))
+    }
+
     /// Selection after a tap on the timeline (desktop `onselect`; Command or Shift adds).
     static func select(_ ref: TimelineItemRef?, additive: Bool, in selection: Set<TimelineItemRef>)
         -> Set<TimelineItemRef>

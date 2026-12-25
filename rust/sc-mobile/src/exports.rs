@@ -10,7 +10,7 @@ use sc_export::store::{
 };
 use serde_json::{Value, json};
 
-use crate::engine::{Engine, Reply, arg, opt_arg};
+use crate::engine::{Engine, Reply, arg, lock, opt_arg};
 
 /// The formats the phone writes (docs/PLAN.md G.2): MP4 and MOV with H.264 or HEVC and AAC
 /// (or no sound), and GIF.
@@ -86,10 +86,27 @@ impl Engine {
                     &project,
                     &dir,
                     &settings,
+                    opt_arg(args, "range")?,
                     opt_arg::<PathBuf>(args, "out_path")?,
                     LocalDateTime::now(),
                     Some(&phone_format_ok),
                 )
+            }
+            "export_frame" => {
+                let at: i64 = arg(args, "tl_ns")?;
+                let dir = self
+                    .editor_dir()
+                    .ok_or("no project is open in the editor")?;
+                self.editor_save_now();
+                let _gpu = lock(&self.editor.gpu);
+                if !self.is_active() {
+                    return Err("The app is in the background.".into());
+                }
+                let out = self.tmp_dir().join("frames");
+                let _ = std::fs::remove_dir_all(&out);
+                let file =
+                    sc_export::poster::save_frame(&dir, self.decoder.clone(), at, Some(&out))?;
+                Ok(json!({ "path": file }))
             }
             "export_preset_save" => {
                 let name: String = arg(args, "name")?;

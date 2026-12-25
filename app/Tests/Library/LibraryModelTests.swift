@@ -43,6 +43,16 @@ actor FakeLibraryBackend: LibraryBackend {
         return items[i].dir
     }
 
+    func duplicate(name: String) async throws -> String {
+        calls.append("duplicate \(name)")
+        try maybeFail()
+        guard var copy = items.first(where: { $0.folderName == name }) else { throw TestError(text: "gone") }
+        copy.title += " copy"
+        copy.dir = "/p/2026-12-01 10.00.00 \(copy.title).sc"
+        items.append(copy)
+        return copy.dir
+    }
+
     func trash(name: String) async throws {
         calls.append("trash \(name)")
         try maybeFail()
@@ -278,6 +288,18 @@ enum LibrarySamples {
         #expect(model.items.map(\.title) == ["Walk"])
         let calls = await backend.calls
         #expect(calls == ["library", "rename 2026-12-01 Demo.sc -> Walk", "library"])
+    }
+
+    @Test func duplicateSendsTheFolderNameAndReloads() async {
+        let backend = FakeLibraryBackend(items: [LibrarySamples.item("Demo")])
+        let model = LibraryModel(backend: backend)
+        await model.load()
+        #expect(await model.duplicate(model.items[0]))
+        #expect(Set(model.items.map(\.title)) == ["Demo", "Demo copy"])
+        #expect(await backend.calls == ["library", "duplicate 2026-12-01 Demo.sc", "library"])
+        await backend.setFailNext("no room")
+        #expect(await model.duplicate(model.items[0]) == false)
+        #expect(model.error == "no room")
     }
 
     @Test func renameToTheSameTitleDoesNothing() async {

@@ -1,6 +1,10 @@
 {
   "can_redo": true,
   "can_undo": true,
+  "chapters": {
+    "text": "0:00 Setup",
+    "youtube": false
+  },
   "clipboard_ns": 500000000,
   "doc": {
     "annotations": [
@@ -120,6 +124,14 @@
         }
       ]
     },
+    "markers": [
+      {
+        "id": "marker-1",
+        "label": "Setup",
+        "source_device_id": "phone-1",
+        "t_rec_ns": 700000000
+      }
+    ],
     "output": {
       "canvas": {
         "aspect": "original",
@@ -147,6 +159,13 @@
           }
         }
       }
+    },
+    "pointer": {
+      "click": "none",
+      "hide_still": false,
+      "shown": true,
+      "size": 1.0,
+      "smooth": false
     },
     "redactions": [
       {
@@ -305,17 +324,26 @@
       }
     ]
   },
+  "finds_text": true,
   "first_frame_ms": 40,
   "fps": 30,
   "frames_presented": 12,
   "has_clicks": false,
-  "markers": [],
+  "knows_clicks": true,
+  "markers": [
+    {
+      "id": "marker-1",
+      "label": "Setup",
+      "tl_ns": 700000000
+    }
+  ],
   "newer": null,
   "playhead_tl_ns": 1000000000,
   "playing": false,
+  "pointer_apart": false,
   "project_dir": "/var/mobile/Containers/Data/Application/APP/Documents/2026-12-01 10.00.00 Synthetic.sc",
   "rec_len_ns": 3000000000,
-  "revision": 17,
+  "revision": 18,
   "segments": [
     {
       "end_rec_ns": 3000000000,

@@ -59,6 +59,14 @@ final class ExportSheetModel {
     let backend: any ExportBackend
     private let services: Services
 
+    /// The part of the timeline marked in the editor (desktop ADR-112); nil when none is.
+    let range: TimeSpanNs?
+    /// Exports only `range`.
+    var onlyRange = false {
+        didSet { if onlyRange != oldValue { settingsChanged() } }
+    }
+    private var part: TimeSpanNs? { onlyRange ? range : nil }
+
     /// The finished file when it was kept in Exports (so it can be shared at once).
     private(set) var keptURL: URL?
     /// The finished file while it can be shared: the kept one, or the copy behind a Photos save,
@@ -93,15 +101,26 @@ final class ExportSheetModel {
 
     private var estimateTask: Task<Void, Never>?
     private var estimateSerial = 0
-    private var estimatedFor: ExportSettings?
+    private var estimatedFor: Asked?
+
+    private struct Asked: Equatable {
+        var settings: ExportSettings
+        var part: TimeSpanNs?
+    }
+
+    private var asked: Asked { Asked(settings: settings, part: part) }
     private var writer: (any ExportWriting)?
     private var outputURL: URL?
     private var cancelRequested = false
     private var active = true
     private var startedAt: Date?
 
-    init(backend: any ExportBackend, services: Services, destination: ExportDestination = .photos) {
+    init(
+        backend: any ExportBackend, services: Services, destination: ExportDestination = .photos,
+        range: TimeSpanNs? = nil
+    ) {
         self.backend = backend
+        self.range = range
         self.services = services
         self.destination = destination
     }
@@ -121,7 +140,7 @@ final class ExportSheetModel {
     var isFinishing: Bool { phase == .exporting && fraction >= 1 }
 
     /// The estimate matches what is on screen.
-    var estimateIsCurrent: Bool { estimate != nil && estimatedFor == settings }
+    var estimateIsCurrent: Bool { estimate != nil && estimatedFor == asked }
 
     var blocker: String? {
         guard let estimate else { return nil }
@@ -187,14 +206,14 @@ final class ExportSheetModel {
     func refreshEstimate() async {
         estimateSerial += 1
         let serial = estimateSerial
-        let asked = settings
+        let asked = asked
         do {
-            let e = try await backend.estimate(asked)
+            let e = try await backend.estimate(asked.settings, range: asked.part)
             guard serial == estimateSerial else { return }
             estimate = e
             estimatedFor = asked
             estimateError = nil
-            if !ExportChoices.isCustomSize(asked.size) {
+            if !ExportChoices.isCustomSize(asked.settings.size) {
                 customWidth = e.canvas.w
                 customHeight = e.canvas.h
             }
@@ -328,7 +347,7 @@ final class ExportSheetModel {
         let chosen = settings
         let source: any ExportFrameSource
         do {
-            source = try await backend.startExport(chosen, outURL: url)
+            source = try await backend.startExport(chosen, range: part, outURL: url)
         } catch {
             services.setIdleTimerDisabled(false)
             phase = .failed("Export failed: \(Self.describe(error))")

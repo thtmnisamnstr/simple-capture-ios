@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use sc_core::project::{
     Anim, Annotation, AnnotationKind, Background, CameraBorder, CameraKey, CameraShadow,
     CameraShape, Canvas, Easing, Emphasis, EmphasisKind, Extra, Fit, FrameStyle, GradientStop,
-    RectNorm, RedactStyle, Redaction, Rgba, SegmentFraming, Speed, TextAlign, TextAnim,
+    Marker, RectNorm, RedactStyle, Redaction, Rgba, SegmentFraming, Speed, TextAlign, TextAnim,
     TextBackground, TextBackgroundKind, TextFill, TextGlow, TextItem, TextLinearFill, TextOutline,
     TextShadow, TextStyle, TextTransform, Zoom,
 };
@@ -151,6 +151,16 @@ pub fn annotation() -> Annotation {
     }
 }
 
+pub fn marker() -> Marker {
+    Marker {
+        id: "marker-1".into(),
+        t_rec_ns: 700_000_000,
+        label: Some("Setup".into()),
+        source_device_id: Some("phone-1".into()),
+        extra: none(),
+    }
+}
+
 pub fn redaction() -> Redaction {
     Redaction {
         id: "blur-1".into(),
@@ -228,6 +238,7 @@ pub fn canvas(background: Background) -> Canvas {
             shadow: 0.5,
             extra: none(),
         }),
+        screen_above: Some(0.4),
         extra: none(),
     }
 }

@@ -23,6 +23,7 @@ struct FramePanel: View {
             if let doc = model.doc {
                 let canvas = doc.output.canvas
                 shape(canvas)
+                if FrameEdits.isTall(canvas), model.hasCamera { above(canvas) }
                 section(doc)
                 background(canvas)
                 around(canvas)
@@ -62,6 +63,32 @@ struct FramePanel: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: The screen above the camera
+
+    @ViewBuilder private func above(_ canvas: ProjectCanvas) -> some View {
+        Toggle(
+            "Screen Above Camera",
+            isOn: Binding(
+                get: { FrameEdits.isStacked(canvas) },
+                set: { on in
+                    canvasEdit { FrameEdits.setScreenAbove($0, on ? FrameEdits.screenAboveStart : nil) }
+                })
+        )
+        .frame(minHeight: 44)
+        .accessibilityHint("The camera fills the space below the screen")
+        .accessibilityIdentifier("frame-screen-above")
+        if let share = canvas.screen_above {
+            EditSlider(
+                title: "Screen height", value: share, range: FrameEdits.screenAbove, step: 0.01,
+                format: CameraPanel.percent, id: "frame-screen-height",
+                onChange: { v in
+                    stream.push(coalesce: "screen-above") { [model] in
+                        model.doc.map { FrameEdits.setScreenAbove($0.output.canvas, v) }
+                    }
+                }, onEnd: stream.end)
+        }
     }
 
     // MARK: This section

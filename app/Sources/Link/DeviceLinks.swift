@@ -376,6 +376,8 @@ final class PeerSession {
     /// What the other device offers (`hello_ok.features`), e.g. `remote` on a Mac.
     var features: [String] = []
     private(set) var projects: [SCLinkProtocol.ProjectSummary] = []
+    /// How their copies compare with the ones here, by project id (desktop ADR-114).
+    private(set) var others: [String: OtherCopy] = [:]
     private(set) var exports: [ExportSummary] = []
     private(set) var activity: Activity = .idle {
         didSet { links?.sessionChanged(self) }
@@ -442,6 +444,7 @@ final class PeerSession {
         do {
             try await reconnect()
             projects = try await client.list().filter { $0.state == .ready }
+            await compare()
             exports = (try? await client.exports()) ?? []
             loaded = true
         } catch {
@@ -449,9 +452,17 @@ final class PeerSession {
         }
     }
 
-    /// Copies a project into this device's Library.
-    func get(_ p: SCLinkProtocol.ProjectSummary) async {
-        guard let service else { return }
+    private func compare() async {
+        let copies = projects.map { CopyElsewhere(id: $0.id, edited: $0.edited) }
+        guard let found = try? await service?.compare(copies) else { return }
+        others = Dictionary(
+            zip(copies, found).compactMap { c, o in o.map { (c.id, $0) } }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Copies a project into this device's Library, and returns its folder there.
+    @discardableResult
+    func get(_ p: SCLinkProtocol.ProjectSummary) async -> String? {
+        guard let service else { return nil }
         activity = .working("Copying \u{201C}\(p.title)\u{201D}…", 0)
         let part = service.incomingRoot.appendingPathComponent("from-peer/\(p.id).part", isDirectory: true)
         do {
@@ -468,8 +479,11 @@ final class PeerSession {
                 landed.already
                     ? "\u{201C}\(p.title)\u{201D} was already here."
                     : "\u{201C}\(p.title)\u{201D} is in your Library.")
+            await compare()
+            return landed.dir
         } catch {
             activity = .failed(canceled ?? PeerSession.describe(error))
+            return nil
         }
     }
 
@@ -541,6 +555,7 @@ final class PeerSession {
     private func send(_ kind: PushKind, _ url: URL, _ title: String, replaces: String? = nil) async {
         activity = .working("Sending \u{201C}\(title)\u{201D}…", 0)
         let copyID = replaces == nil ? nil : LibraryProjectProvider.projectID(url)
+        let edited = replaces == nil ? nil : await service?.edit(of: url)
         let report: @Sendable (PullProgress) -> Void = { progress in
             Task { @MainActor [weak self] in self?.progress("Sending \u{201C}\(title)\u{201D}…", progress) }
         }
@@ -568,7 +583,8 @@ final class PeerSession {
                 if r.replaced, let rev = r.rev {
                     for _ in 0..<2 {
                         do {
-                            try await service?.basedOn(url, id: copyID, projectID: replaces, rev: rev)
+                            try await service?.basedOn(
+                                url, id: copyID, projectID: replaces, rev: rev, editedAt: edited?.at)
                             break
                         } catch {
                             try? await Task.sleep(for: .milliseconds(300))

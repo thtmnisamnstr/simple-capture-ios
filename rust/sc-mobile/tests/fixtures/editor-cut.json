@@ -1,6 +1,10 @@
 {
   "can_redo": false,
   "can_undo": true,
+  "chapters": {
+    "text": "0:00 Setup",
+    "youtube": false
+  },
   "clipboard_ns": 500000000,
   "doc": {
     "annotations": [
@@ -120,6 +124,14 @@
         }
       ]
     },
+    "markers": [
+      {
+        "id": "marker-1",
+        "label": "Setup",
+        "source_device_id": "phone-1",
+        "t_rec_ns": 700000000
+      }
+    ],
     "output": {
       "canvas": {
         "aspect": "original",
@@ -147,6 +159,13 @@
           }
         }
       }
+    },
+    "pointer": {
+      "click": "none",
+      "hide_still": false,
+      "shown": true,
+      "size": 1.0,
+      "smooth": false
     },
     "redactions": [
       {
@@ -305,7 +324,13 @@
       }
     ]
   },
-  "markers": [],
+  "markers": [
+    {
+      "id": "marker-1",
+      "label": "Setup",
+      "tl_ns": 700000000
+    }
+  ],
   "playhead_tl_ns": 0,
-  "revision": 13
+  "revision": 14
 }

@@ -330,6 +330,9 @@ fn decode_fixtures_for_every_event_and_action() {
             item: full::redaction(),
         },
         EditOp::UpsertZoom { item: full::zoom() },
+        EditOp::UpsertMarker {
+            marker: full::marker(),
+        },
         EditOp::UpsertAnnotation {
             item: full::annotation(),
         },
@@ -860,6 +863,24 @@ fn edit_op_examples() {
             "delete_redactions",
             EditOp::DeleteRedactions {
                 ids: vec!["blur-1".into()],
+            },
+        ),
+        (
+            "add_redactions",
+            EditOp::AddRedactions {
+                items: vec![full::redaction()],
+            },
+        ),
+        (
+            "upsert_marker",
+            EditOp::UpsertMarker {
+                marker: full::marker(),
+            },
+        ),
+        (
+            "delete_markers",
+            EditOp::DeleteMarkers {
+                ids: vec!["marker-1".into()],
             },
         ),
         ("upsert_zoom", EditOp::UpsertZoom { item: full::zoom() }),

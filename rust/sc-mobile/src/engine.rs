@@ -289,6 +289,42 @@ impl Engine {
                 let to = self.rename_recording(&dir, title)?;
                 Ok(json!({ "dir": to }))
             }
+            "library_duplicate" => {
+                let dir = self.library_dir(args)?;
+                if self.editor_dir().as_deref() == Some(dir.as_path()) {
+                    self.editor_save_now();
+                }
+                let to = sc_core::library::duplicate(&self.projects_dir(), &dir)?;
+                self.emit("library-changed", json!({}));
+                Ok(json!({ "dir": to }))
+            }
+            "library_edits" => {
+                let edits: serde_json::Map<String, Value> =
+                    crate::library::list(&self.projects_dir())
+                        .iter()
+                        .filter_map(|p| {
+                            let name = p.dir.file_name()?.to_str()?.to_owned();
+                            Some((name, json!(sc_core::edited::read(&p.dir)?)))
+                        })
+                        .collect();
+                Ok(json!(edits))
+            }
+            "library_edit" => Ok(json!(sc_core::edited::read(&self.library_dir(args)?))),
+            // Other devices' copies next to the ones here, `[{id, edited}]` to `[other]`; with
+            // `name` next to that project alone.
+            "library_compare" => {
+                let copies = sc_core::edited::Copies::of(&self.projects_dir());
+                let items: Vec<Value> = arg(args, "items")?;
+                let other = |i: &Value| {
+                    let edited = serde_json::from_value(i["edited"].clone()).ok()?;
+                    if i["name"].is_string() {
+                        let here = sc_core::edited::read(&self.library_dir(i).ok()?)?;
+                        return Some(sc_core::edited::compare(here, edited));
+                    }
+                    copies.compare(i["id"].as_str()?, edited)
+                };
+                Ok(json!(items.iter().map(other).collect::<Vec<_>>()))
+            }
             "library_land" => {
                 // One landing rule with the Mac (desktop ADR-084): `imported_from`, already-here
                 // detection and folder naming all come from `sc_core::landing`.
@@ -331,7 +367,8 @@ impl Engine {
                 let dir = self.library_dir(args)?;
                 let id: String = arg(args, "project_id")?;
                 let rev: String = arg(args, "rev")?;
-                self.based_on(&dir, &id, &rev)?;
+                let edited_at = opt_arg(args, "edited_at")?;
+                self.based_on(&dir, &id, &rev, edited_at)?;
                 Ok(Value::Null)
             }
             "library_trash" => {
@@ -471,12 +508,18 @@ impl Engine {
 
     /// The copy in `dir` replaced its original on another device, whose `rev` is now `rev`, so
     /// the copy can be sent back again.
-    fn based_on(&self, dir: &Path, project_id: &str, rev: &str) -> Result<(), String> {
-        if self.editor_based_on(dir, project_id, rev) {
+    fn based_on(
+        &self,
+        dir: &Path,
+        project_id: &str,
+        rev: &str,
+        edited_at: Option<i64>,
+    ) -> Result<(), String> {
+        if self.editor_based_on(dir, project_id, rev, edited_at) {
             return Ok(());
         }
         let mut p = ProjectV1::load(dir).map_err(|e| e.to_string())?;
-        if sc_core::landing::based_on(&mut p, project_id, rev) {
+        if sc_core::landing::based_on(&mut p, project_id, rev, edited_at) {
             p.save(dir).map_err(|e| e.to_string())?;
         }
         Ok(())

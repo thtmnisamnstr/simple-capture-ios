@@ -17,7 +17,7 @@ struct ZoomPanel: View {
             } else {
                 PanelNote(
                     model.hasClicks
-                        ? "A zoom shows part of the screen larger for a while. Zoom to Clicks makes them from the clicks in this recording and keeps the ones you add or change."
+                        ? "A zoom shows part of the screen larger for a while. \(toWhat) makes them from \(model.knowsClicks ? "the clicks" : "where the pointer stops") in this recording and keeps the ones you add or change."
                         : "A zoom shows part of the screen larger for a while.")
                 RecordingSpanList(
                     model: model, items: zooms, kind: .zoom, label: ZoomEdits.label,
@@ -26,6 +26,9 @@ struct ZoomPanel: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    /// What the pointer log of the recording tells: its clicks, or only where it stopped.
+    private var toWhat: String { model.knowsClicks ? "Zoom to Clicks" : "Zoom to Pointer" }
 
     @ViewBuilder private var buttons: some View {
         Button {
@@ -42,8 +45,8 @@ struct ZoomPanel: View {
                 Task { await model.zoomToClicks() }
             } label: {
                 Label(
-                    zooms.contains(where: \.auto) ? "Redo Zoom to Clicks" : "Zoom to Clicks",
-                    systemImage: "cursorarrow.click"
+                    zooms.contains(where: \.auto) ? "Redo \(toWhat)" : toWhat,
+                    systemImage: model.knowsClicks ? "cursorarrow.click" : "cursorarrow"
                 )
                 .frame(maxWidth: .infinity, minHeight: 44)
             }

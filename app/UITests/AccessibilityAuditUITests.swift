@@ -357,6 +357,7 @@ extension EditorTests {
         selectClip(0)
         for tool in [
             "speed", "text", "draw", "zoom", "blur", "camera", "frame", "audio", "silences", "captions",
+            "markers", "versions",
         ] {
             tap("tool-\(tool)")
             let panel = tool == "speed" ? "clip" : tool
@@ -375,6 +376,13 @@ extension EditorTests {
                     XCTAssertTrue(app.buttons["\(tool)-all"].firstMatch.waitForExistence(timeout: 20))
                     try Audit.run(app, "Panel \(panel) with an item")
                 }
+            }
+            if tool == "markers" {
+                app.buttons["markers-add"].tap()
+                let name = app.textFields["marker-name-0"]
+                XCTAssertTrue(name.waitForExistence(timeout: 20))
+                name.typeText("Start\n")
+                try Audit.run(app, "Panel markers with a marker")
             }
             if app.buttons["panel-done"].exists { app.buttons["panel-done"].tap() }
             if tool == "speed" { selectClip(0) }

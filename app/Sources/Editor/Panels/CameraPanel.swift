@@ -71,6 +71,62 @@ struct CameraPanel: View {
             k.visible = on
             return k
         }
+        if stacked {
+            zoomSlider(k)
+            keep(k, "Keep, left to right", \.x, "Left", "Right", id: "camera-keep-x")
+            keep(k, "Keep, top to bottom", \.y, "Top", "Bottom", id: "camera-keep-y")
+            zoomReset(k)
+            mirror(k)
+            PanelNote(
+                "The camera fills the space below the screen. Turn that off under Frame to use a bubble.")
+        } else {
+            bubble(k)
+        }
+    }
+
+    /// The camera fills the space below the screen, so its shape, size and place don't apply
+    /// (desktop ADR-110).
+    private var stacked: Bool { model.doc.map { FrameEdits.isStacked($0.output.canvas) } ?? false }
+
+    private func keep(
+        _ k: CameraKey, _ title: String, _ axis: WritableKeyPath<PointF, Double> & Sendable,
+        _ from: String, _ to: String, id: String
+    ) -> some View {
+        EditSlider(
+            title: title, value: k.pan_norm[keyPath: axis], range: -1...1, step: 0.02,
+            format: { CameraPanel.percent(($0 + 1) / 2) }, minLabel: from, maxLabel: to, id: id,
+            onChange: { v in
+                edit(id) {
+                    var k = $0
+                    k.pan_norm[keyPath: axis] = v
+                    return k
+                }
+            }, onEnd: stream.end)
+    }
+
+    private func zoomSlider(_ k: CameraKey) -> some View {
+        EditSlider(
+            title: "Zoom", value: k.zoom, range: 1...Geo.cameraZoomMax, step: 0.01,
+            format: { String(format: "%.1f×", $0) }, id: "camera-zoom",
+            onChange: { v in edit("cam-zoom") { CameraEdits.zoomed($0, v) } }, onEnd: stream.end)
+    }
+
+    private func zoomReset(_ k: CameraKey) -> some View {
+        Button("Reset Zoom") { edit { CameraEdits.zoomReset($0) } }
+            .frame(minHeight: 44)
+            .disabled(k.zoom == 1 && k.pan_norm == PointF(x: 0, y: 0))
+            .accessibilityIdentifier("camera-zoom-reset")
+    }
+
+    private func mirror(_ k: CameraKey) -> some View {
+        toggle("Mirror", id: "camera-mirror", isOn: k.mirror) { k, on in
+            var k = k
+            k.mirror = on
+            return k
+        }
+    }
+
+    @ViewBuilder private func bubble(_ k: CameraKey) -> some View {
         Text("Shape").font(.subheadline.weight(.semibold))
         ChoiceGrid(
             items: CameraEdits.shapes.map(\.shape), minWidth: 100,
@@ -102,19 +158,9 @@ struct CameraPanel: View {
             onChange: { v in edit("cam-size") { CameraEdits.sized($0, v) } }, onEnd: stream.end)
         Text("Position").font(.subheadline.weight(.semibold))
         position
-        EditSlider(
-            title: "Zoom", value: k.zoom, range: 1...Geo.cameraZoomMax, step: 0.01,
-            format: { String(format: "%.1f×", $0) }, id: "camera-zoom",
-            onChange: { v in edit("cam-zoom") { CameraEdits.zoomed($0, v) } }, onEnd: stream.end)
-        Button("Reset Zoom") { edit { CameraEdits.zoomReset($0) } }
-            .frame(minHeight: 44)
-            .disabled(k.zoom == 1 && k.pan_norm == PointF(x: 0, y: 0))
-            .accessibilityIdentifier("camera-zoom-reset")
-        toggle("Mirror", id: "camera-mirror", isOn: k.mirror) { k, on in
-            var k = k
-            k.mirror = on
-            return k
-        }
+        zoomSlider(k)
+        zoomReset(k)
+        mirror(k)
         toggle("Border", id: "camera-border", isOn: k.border != nil) { CameraEdits.bordered($0, $1) }
         EditSlider(
             title: "Shadow", value: k.shadow?.strength ?? 0, range: 0...1, step: 0.05, format: Self.percent,

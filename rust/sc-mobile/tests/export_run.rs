@@ -103,6 +103,7 @@ fn start(f: &Fixture, settings: ExportSettings, events: &Arc<Events>) -> Arc<Exp
     ExportRun::start(ExportStart {
         project_dir: f.dir.clone(),
         settings,
+        range: None,
         out_path: f.dir.with_extension("out"),
         export_id: f.dir.to_string_lossy().into_owned(),
         decoder: f.decoder.clone(),
@@ -120,6 +121,7 @@ fn the_plan(f: &Fixture, settings: &ExportSettings) -> sc_export::plan::Plan {
             settings: settings.clone(),
             out_path: Some(f.dir.with_extension("out")),
             canvas: None,
+            range: None,
         },
         LocalDateTime::now(),
     )
@@ -213,6 +215,44 @@ fn the_click_reaches_the_export_audio_on_time() {
     }
     let k = first_loud(&pcm, 2, 0, 0.2).expect("click");
     assert!((k as i64 - 24_000).abs() < 48, "click at frame {k}");
+}
+
+/// The click is half a second in: a part from 0.25 s has it at 0.25 s.
+#[test]
+fn a_part_of_the_timeline_exports_only_that() {
+    let f = project("export-part", true);
+    let events = Arc::new(Events::default());
+    let run = ExportRun::start(ExportStart {
+        project_dir: f.dir.clone(),
+        settings: video_settings(Format::Mp4, VideoCodec::H264),
+        range: Some((250_000_000, 750_000_000)),
+        out_path: f.dir.with_extension("out"),
+        export_id: f.dir.to_string_lossy().into_owned(),
+        decoder: f.decoder.clone(),
+        events: events.clone(),
+    })
+    .expect("start");
+    assert_eq!(run.info().frames, 15);
+    for _ in 0..2 {
+        let mut pcm = Vec::new();
+        while let Some(b) = run.next_audio(4800).expect("audio") {
+            let samples = b.pcm_f32le.as_chunks::<4>().0.iter();
+            pcm.extend(samples.map(|c| f32::from_le_bytes(*c)));
+        }
+        assert_eq!(pcm.len(), 24_000 * 2);
+        let k = first_loud(&pcm, 2, 0, 0.2).expect("click");
+        assert!((k as i64 - 12_000).abs() < 48, "click at frame {k}");
+        run.restart();
+    }
+
+    let whole = start(&f, video_settings(Format::Mp4, VideoCodec::H264), &events);
+    let frame = |run: &ExportRun, n: usize| {
+        for _ in 0..n {
+            run.next_video().expect("frame");
+        }
+        run.next_video().expect("frame").expect("a frame").nv12
+    };
+    assert!(frame(&run, 0) == frame(&whole, 7), "the picture at 0.25 s");
 }
 
 #[test]
@@ -410,6 +450,7 @@ fn every_format_outside_the_whitelist_is_refused_before_planning() {
                 let r = ExportRun::start(ExportStart {
                     project_dir: missing.to_path_buf(),
                     settings: st,
+                    range: None,
                     out_path: PathBuf::from("/nonexistent/out"),
                     export_id: "x".into(),
                     decoder: Arc::new(sc_platform::synthetic::SctrkDecoder),

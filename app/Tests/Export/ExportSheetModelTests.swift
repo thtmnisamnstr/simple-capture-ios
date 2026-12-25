@@ -194,6 +194,22 @@ struct ExportSheetModelTests {
         #expect(!model.canStart)
     }
 
+    /// Desktop ADR-112: the whole video unless the marked part is chosen.
+    @Test func onlyTheMarkedPartIsEstimatedAndExportedWhenChosen() async throws {
+        let backend = FakeExportBackend()
+        let part = TimeSpanNs(1_000_000_000, 2_000_000_000)
+        let model = makeModel(backend, range: part)
+        await model.load()
+        #expect(backend.estimatedRange == nil)
+        model.onlyRange = true
+        #expect(!model.canStart, "the estimate is for the whole video")
+        await model.refreshEstimate()
+        #expect(model.canStart)
+        #expect(backend.estimatedRange == part)
+        await model.start()
+        #expect(backend.startedRange == part)
+    }
+
     @Test func h264OverFourKIsBlocked() throws {
         var e = try fixtureEstimate()
         e.canvas = SizePx(w: 5120, h: 2880)
@@ -551,7 +567,7 @@ struct ExportSheetModelTests {
         _ backend: FakeExportBackend, writers: FakeWriterFactory = FakeWriterFactory(),
         idle: IdleLog = IdleLog(),
         photos: URLLog = URLLog(), photosFail: Bool = false, free: Int64 = 50_000_000_000,
-        destination: ExportDestination = .photos
+        destination: ExportDestination = .photos, range: TimeSpanNs? = nil
     ) -> ExportSheetModel {
         var services = ExportSheetModel.Services(
             exportsDir: FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -567,7 +583,7 @@ struct ExportSheetModelTests {
         }
         services.setIdleTimerDisabled = { idle.values.append($0) }
         services.estimateDelay = .milliseconds(1)
-        return ExportSheetModel(backend: backend, services: services, destination: destination)
+        return ExportSheetModel(backend: backend, services: services, destination: destination, range: range)
     }
 
     private func fixtureEstimate() throws -> ExportEstimate {
@@ -615,6 +631,8 @@ final class FakeExportBackend: ExportBackend {
     var startError: String?
     var estimated: [ExportSettings] = []
     var started: [(settings: ExportSettings, url: URL)] = []
+    var estimatedRange: TimeSpanNs?
+    var startedRange: TimeSpanNs?
     var saved: [NamedSettings] = []
     var deleted: [String] = []
     var closed = 0
@@ -626,8 +644,9 @@ final class FakeExportBackend: ExportBackend {
 
     func loadOptions() async throws -> ExportOptions { options }
 
-    func estimate(_ settings: ExportSettings) async throws -> ExportEstimate {
+    func estimate(_ settings: ExportSettings, range: TimeSpanNs?) async throws -> ExportEstimate {
         estimated.append(settings)
+        estimatedRange = range
         if let estimateError { throw Failure(text: estimateError) }
         let ext = settings.format == .gif ? "gif" : settings.format.rawValue
         return ExportEstimate(
@@ -649,7 +668,10 @@ final class FakeExportBackend: ExportBackend {
         return options.store
     }
 
-    func startExport(_ settings: ExportSettings, outURL: URL) async throws -> any ExportFrameSource {
+    func startExport(_ settings: ExportSettings, range: TimeSpanNs?, outURL: URL) async throws
+        -> any ExportFrameSource
+    {
+        startedRange = range
         if let startError { throw Failure(text: startError) }
         started.append((settings, outURL))
         return SyntheticFrameSource.video(

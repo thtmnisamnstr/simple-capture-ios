@@ -17,6 +17,8 @@ nonisolated struct CloudItem: Codable, Equatable, Identifiable, Sendable {
     var in_library: Bool
     var problem: String?
     var usable: Bool
+    /// How it compares with the copy here (desktop ADR-114).
+    var other: OtherCopy? = nil
 
     var id: String { name }
 }

@@ -23,8 +23,24 @@ nonisolated protocol LibraryBackend: Sendable {
     /// `library_land_back` (desktop ADR-096): a project sent back takes its original's place, unless
     /// that is one of the `busy` folders.
     func landBack(staged: String, deviceID: String?, busy: [String]) async throws -> LibraryLandBackResult
-    /// `library_based_on`: the copy `name` replaced project `projectID` elsewhere, now at `rev`.
-    func basedOn(name: String, projectID: String, rev: String) async throws
+    /// `library_based_on`: the copy `name` replaced project `projectID` elsewhere, now at `rev`;
+    /// `editedAt` is when the version that was sent was last changed.
+    func basedOn(name: String, projectID: String, rev: String, editedAt: Int64?) async throws
+    /// `library_duplicate` (desktop ADR-115): returns the copy's folder.
+    func duplicate(name: String) async throws -> String
+    /// `library_edits`: when each project was last changed, by folder name (desktop ADR-114).
+    func edits() async throws -> [String: ProjectEdit]
+    /// `library_edit`: the same for one project; nil when the version that saved it doesn't say.
+    func edit(name: String) async throws -> ProjectEdit?
+    /// `library_compare`: other devices' copies next to the ones here; nil where that can't be told.
+    func compare(_ copies: [CopyElsewhere]) async throws -> [OtherCopy?]
+}
+
+/// Another device's copy, to compare with the nearest one here, or with the one in folder `name`.
+nonisolated struct CopyElsewhere: Encodable, Sendable {
+    var id: String
+    var name: String? = nil
+    var edited: ProjectEdit?
 }
 
 extension LibraryBackend {
@@ -34,9 +50,13 @@ extension LibraryBackend {
     func landBack(staged: String, deviceID: String?, busy: [String]) async throws -> LibraryLandBackResult {
         throw CocoaError(.featureUnsupported)
     }
-    func basedOn(name: String, projectID: String, rev: String) async throws {
+    func basedOn(name: String, projectID: String, rev: String, editedAt: Int64?) async throws {
         throw CocoaError(.featureUnsupported)
     }
+    func duplicate(name: String) async throws -> String { throw CocoaError(.featureUnsupported) }
+    func edits() async throws -> [String: ProjectEdit] { [:] }
+    func edit(name: String) async throws -> ProjectEdit? { nil }
+    func compare(_ copies: [CopyElsewhere]) async throws -> [OtherCopy?] { copies.map { _ in nil } }
     func deleted() async throws -> [DeletedProject] { [] }
     func restore(name: String) async throws { throw CocoaError(.featureUnsupported) }
     func purge(name: String?) async throws { throw CocoaError(.featureUnsupported) }
@@ -87,10 +107,33 @@ nonisolated struct EngineLibraryBackend: LibraryBackend {
         return try EngineJSON.decode(LibraryLandBackResult.self, from: data)
     }
 
-    func basedOn(name: String, projectID: String, rev: String) async throws {
+    func basedOn(name: String, projectID: String, rev: String, editedAt: Int64?) async throws {
         _ = try await client.app(
             "library_based_on",
-            argsJSON: EngineArgs.libraryBasedOn(name: name, projectID: projectID, rev: rev))
+            argsJSON: EngineArgs.libraryBasedOn(
+                name: name, projectID: projectID, rev: rev, editedAt: editedAt))
+    }
+
+    func duplicate(name: String) async throws -> String {
+        let data = try await client.app("library_duplicate", argsJSON: EngineArgs.libraryItem(name: name))
+        return try EngineJSON.decode(LibraryRenameResult.self, from: data).dir
+    }
+
+    func edits() async throws -> [String: ProjectEdit] {
+        try EngineJSON.decode(
+            [String: ProjectEdit].self, from: try await client.app("library_edits", argsJSON: EngineArgs.none)
+        )
+    }
+
+    func edit(name: String) async throws -> ProjectEdit? {
+        let data = try await client.app("library_edit", argsJSON: EngineArgs.libraryItem(name: name))
+        return try EngineJSON.decode(ProjectEdit?.self, from: data)
+    }
+
+    func compare(_ copies: [CopyElsewhere]) async throws -> [OtherCopy?] {
+        guard copies.contains(where: { $0.edited != nil }) else { return copies.map { _ in nil } }
+        let data = try await client.app("library_compare", argsJSON: EngineJSON.args(["items": copies]))
+        return try EngineJSON.decode([OtherCopy?].self, from: data)
     }
 
     func poster(name: String) async throws -> String {
@@ -433,6 +476,12 @@ final class LibraryModel {
     func rename(_ item: ProjectSummary, to draft: String) async -> Bool {
         guard let title = LibraryActions.renameTitle(draft, current: item.title) else { return true }
         return await run { try await self.backend.rename(name: item.folderName, title: title) }
+    }
+
+    /// Copies `item` as a project of its own (desktop ADR-115). Returns false when it failed.
+    @discardableResult
+    func duplicate(_ item: ProjectSummary) async -> Bool {
+        await run { try await self.backend.duplicate(name: item.folderName) }
     }
 
     /// Moves `item` to Recently Deleted (the screen asks first). Returns false when it failed.

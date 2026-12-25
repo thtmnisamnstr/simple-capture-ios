@@ -7,7 +7,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use sc_core::edit::{Clipboard, EditOp, History, Limits, copy_clips, copy_range};
+use sc_core::edit::{
+    Clipboard, Doc, EditOp, History, Limits, copy_clips, copy_range, markers_on_timeline,
+};
 use sc_core::project::MAX_BACKGROUND_BYTES;
 use sc_core::project::{ProjectState, ProjectV1, TrackKind};
 use sc_geometry::SizePx;
@@ -255,6 +257,16 @@ impl Engine {
             }
             "background_image" => self.editor_background_image(&arg::<String>(args, "path")?),
             "fonts" => Ok(editor_fonts()),
+            "sensitive_find" => self.sensitive_find(),
+            "sensitive_stop" => self.sensitive_stop(),
+            "versions" => {
+                self.editor_save_now();
+                let dir = self
+                    .editor_dir()
+                    .ok_or("no project is open in the editor")?;
+                Ok(json!(sc_core::versions::list(&dir)))
+            }
+            "restore_version" => self.editor_restore(&arg::<String>(args, "name")?),
             "captions_status" | "captions_audio" | "captions_apply" | "captions_remove" => {
                 self.editor_captions(action, args)
             }
@@ -362,8 +374,12 @@ impl Engine {
                     "id": g.id, "start_rec_ns": g.start_rec_ns, "end_rec_ns": g.end_rec_ns,
                 })).collect::<Vec<_>>(),
                 "doc": s.history.doc(),
-                "markers": timeline_markers(&s.project, s.history.doc()),
+                "markers": timeline_markers(s.history.doc()),
+                "chapters": chapters(s.history.doc()),
+                "finds_text": crate::sensitive::reader().is_some(),
                 "has_clicks": sc_core::pointer::has_log(&s.project, &s.dir),
+                "knows_clicks": sc_core::pointer::knows_clicks(&s.dir),
+                "pointer_apart": sc_core::pointer::is_apart(&s.project),
                 "newer": sc_core::uses::newer_notice(&s.project),
                 "revision": s.history.revision(),
                 "can_undo": s.history.can_undo(),
@@ -388,7 +404,8 @@ impl Engine {
         }
         let v = json!({
             "doc": s.history.doc(),
-            "markers": timeline_markers(&s.project, s.history.doc()),
+            "markers": timeline_markers(s.history.doc()),
+            "chapters": chapters(s.history.doc()),
             "revision": s.history.revision(),
             "can_undo": s.history.can_undo(),
             "can_redo": s.history.can_redo(),
@@ -430,6 +447,19 @@ impl Engine {
     fn editor_history(&self, f: impl FnOnce(&mut History) -> bool) -> Reply {
         self.with_session(|s| {
             Ok(if f(&mut s.history) {
+                self.doc_changed(s)
+            } else {
+                json!({ "revision": s.history.revision() })
+            })
+        })
+    }
+
+    fn editor_restore(&self, name: &str) -> Reply {
+        self.editor_save_now();
+        self.with_session(|s| {
+            let doc = sc_core::versions::doc(&s.dir, &s.project, name)?;
+            sc_core::versions::keep_saved(&s.dir)?;
+            Ok(if s.history.commit(doc, None) {
                 self.doc_changed(s)
             } else {
                 json!({ "revision": s.history.revision() })
@@ -587,13 +617,19 @@ impl Engine {
 
     /// `Engine::based_on` for the project open in the editor, whose session would otherwise write
     /// the earlier `rev` back. False when `dir` is not open.
-    pub(crate) fn editor_based_on(&self, dir: &Path, project_id: &str, rev: &str) -> bool {
+    pub(crate) fn editor_based_on(
+        &self,
+        dir: &Path,
+        project_id: &str,
+        rev: &str,
+        edited_at: Option<i64>,
+    ) -> bool {
         {
             let mut guard = lock(&self.editor.session);
             let Some(s) = guard.as_mut().filter(|s| s.dir == dir) else {
                 return false;
             };
-            sc_core::landing::based_on(Arc::make_mut(&mut s.project), project_id, rev);
+            sc_core::landing::based_on(Arc::make_mut(&mut s.project), project_id, rev, edited_at);
         }
         self.editor_save(true);
         true
@@ -1075,14 +1111,17 @@ impl EditorSession {
         }
     }
 
-    /// `settings_json` is an `ExportSettings`; the project is saved first.
+    /// `settings_json` is an `ExportSettings` and `range_json` `[from, to]` on the timeline or
+    /// `null` for all of it; the project is saved first.
     pub fn start_export(
         &self,
         settings_json: String,
+        range_json: String,
         out_path: String,
     ) -> ScResult<Arc<ExportRun>> {
         self.current().map_err(ScError::from)?;
         let settings: sc_export::settings::ExportSettings = serde_json::from_str(&settings_json)?;
+        let range: Option<(i64, i64)> = serde_json::from_str(&range_json)?;
         let settings = settings.normalized();
         crate::exports::phone_format_ok(&settings).map_err(ScError::from)?;
         let _ = self.engine.editor_pause();
@@ -1097,6 +1136,7 @@ impl EditorSession {
         let run = ExportRun::start(ExportStart {
             project_dir: dir.clone(),
             settings,
+            range,
             out_path: PathBuf::from(out_path),
             export_id: dir.to_string_lossy().into_owned(),
             decoder: self.engine.decoder.clone(),
@@ -1115,13 +1155,14 @@ impl EditorSession {
     }
 }
 
-/// The recording's markers where they show on `doc`'s timeline: `[{id, tl_ns, label?}]`
-/// (desktop `timeline_markers`, ADR-085).
-fn timeline_markers(p: &ProjectV1, doc: &sc_core::edit::Doc) -> Value {
-    json!(sc_core::edit::markers_on_timeline(
-        &doc.edl,
-        &p.recording.markers
-    ))
+/// The markers where they show on `doc`'s timeline: `[{id, tl_ns, label?}]`.
+fn timeline_markers(doc: &Doc) -> Value {
+    json!(markers_on_timeline(&doc.edl, &doc.markers))
+}
+
+fn chapters(doc: &Doc) -> Value {
+    let shown = markers_on_timeline(&doc.edl, &doc.markers);
+    json!(sc_core::markers::chapters(&shown, doc.duration()))
 }
 
 #[cfg(test)]

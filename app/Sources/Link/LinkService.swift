@@ -405,12 +405,20 @@ final class LinkService {
         }.value
     }
 
+    func compare(_ copies: [CopyElsewhere]) async throws -> [OtherCopy?] {
+        try await libraryBackend.compare(copies)
+    }
+
     /// Desktop ADR-096: the copy in `dir` replaced its original, which is now at `rev`.
     /// The copy (`id`) may have been renamed while it was being sent.
-    func basedOn(_ dir: URL, id: String?, projectID: String, rev: String) async throws {
+    func basedOn(_ dir: URL, id: String?, projectID: String, rev: String, editedAt: Int64?) async throws {
         let now = id == nil ? nil : await libraryProjects()?[id ?? ""]
         let name = now.map { URL(fileURLWithPath: $0).lastPathComponent } ?? dir.lastPathComponent
-        try await libraryBackend.basedOn(name: name, projectID: projectID, rev: rev)
+        try await libraryBackend.basedOn(name: name, projectID: projectID, rev: rev, editedAt: editedAt)
+    }
+
+    func edit(of dir: URL) async -> ProjectEdit? {
+        try? await libraryBackend.edit(name: dir.lastPathComponent)
     }
 
     /// Remembers a device paired both ways (either side showed the code).

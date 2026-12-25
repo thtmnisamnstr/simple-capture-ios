@@ -19,9 +19,9 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
     case frameBack, frameForward, secondBack, secondForward, previousCut, nextCut, previousMarker, nextMarker
     case start, end
     case split, hold, delete, markIn, markOut, clear
-    case addText, addBlur, addZoom, draw
+    case addText, addBlur, addZoom, draw, addMarker
     case zoomIn, zoomOut, snapping
-    case export
+    case saveFrame, export
 
     var id: String { rawValue }
 
@@ -58,9 +58,11 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
         case .addBlur: "Add Blur Box"
         case .addZoom: "Add Zoom"
         case .draw: "Draw on the Screen"
+        case .addMarker: "Add Marker"
         case .zoomIn: "Zoom In"
         case .zoomOut: "Zoom Out"
         case .snapping: "Snapping"
+        case .saveFrame: "Save Frame"
         case .export: "Export…"
         }
     }
@@ -95,9 +97,11 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
         case .addBlur: "b"
         case .addZoom: "z"
         case .draw: "d"
+        case .addMarker: "m"
         case .zoomIn: "="
         case .zoomOut: "-"
         case .snapping: "n"
+        case .saveFrame: "f"
         case .export: "e"
         }
     }
@@ -395,6 +399,9 @@ struct EditorKeyTarget {
             case .draw:
                 openTool(.draw)
                 PreviewEditSession.of(m).toggleDrawing(model: m)
+            case .addMarker:
+                if await m.addMarker() != nil { openTool(.markers) }
+            case .saveFrame: await m.saveFrame()
             case .zoomIn:
                 m.zoom(by: 1.4)
             case .zoomOut:
@@ -459,11 +466,13 @@ struct EditorCommands: Commands {
             item(.addBlur)
             item(.addZoom)
             item(.draw)
+            item(.addMarker)
             Divider()
             item(.zoomIn)
             item(.zoomOut)
             item(.snapping)
             Divider()
+            item(.saveFrame)
             item(.export)
         }
     }

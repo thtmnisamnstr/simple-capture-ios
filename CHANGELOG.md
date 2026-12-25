@@ -18,6 +18,8 @@ local network. No account, and the app never connects to the internet.
   one thing with AirDrop and the share sheet. Copies carry on where they stopped, show progress
   in the Dynamic Island, and land once (a project that is already here opens instead).
 - Handoff: an open project continues on another device, copied over first if needed.
+- Your Devices, iCloud and Handoff say when another device's copy of a project was changed later than the one
+  here, or when both were.
 - A name for this device in Your Devices, shown on your other devices.
 - Each pairing with a device of this version has its own key, so Forget locks that device out
   at once; devices paired before keep working until you pair them again. Your Devices, a banner
@@ -33,6 +35,7 @@ local network. No account, and the app never connects to the internet.
   wider screens, with search and the Mac's sorts. Rename, delete (to Recently Deleted for 30 days,
   as the Mac's Trash), export, share and Add Yourself from a project's menu; "Recovered" badges on
   takes saved after a crash.
+- Duplicate a project to try another cut.
 - Select several projects to share, send or delete at once.
 - Projects in Spotlight, Home Screen Quick Actions, and iPad drag and drop of videos and projects.
 - Exports: videos kept for your devices or received from them, with Play, Share, Save to Photos,
@@ -85,9 +88,16 @@ local network. No account, and the app never connects to the internet.
 - More camera takes recorded in the editor, each cut and placed on the camera lane with its own
   thumbnails and waveform; Restart or Discard during a take.
 - On iPad, a USB camera for camera takes and Add Yourself.
-- Markers recorded on the Mac shown as flags on the ruler, with Previous and Next Marker.
+- Markers, from a recording or added in the editor, with names and Previous and Next Marker. Copy Chapters
+  makes the list of times and names for a video's description.
+- Find Text to Hide looks through the recording, on this device, for email addresses, card numbers, access keys
+  and passwords, and hides the ones you choose.
+- Screen Above Camera: in a tall frame, the screen on top and the camera filling the rest.
+- Earlier versions of a project's edits, kept while you work, to go back to.
+- Save Frame: the picture at the playhead, to Photos or shared.
 
 ### Export
+- The whole video or only the marked part.
 - MP4 (H.264 or HEVC), MOV (H.264 or HEVC) and GIF, with quality, frame rate and size choices,
   Made-for settings (email, Slack and Teams, YouTube, TikTok, Reels and Shorts, GIF), named presets, the last settings per
   format, and a size and time estimate.

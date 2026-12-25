@@ -76,6 +76,8 @@ pub struct GifFrame {
 pub struct ExportStart {
     pub project_dir: PathBuf,
     pub settings: ExportSettings,
+    /// The part of the timeline to export; all of it without one.
+    pub range: Option<(i64, i64)>,
     pub out_path: PathBuf,
     /// The id used in `export-state` / `export-progress` events (the project dir as a string, as
     /// on the desktop).
@@ -244,6 +246,7 @@ pub struct ExportRun {
     id: String,
     out_path: PathBuf,
     info: ExportInfo,
+    start_ns: i64,
     audio_total: u64,
     events: Arc<dyn EngineEvents>,
     canceled: AtomicBool,
@@ -264,14 +267,17 @@ fn new_mix(
     project: &Arc<ProjectV1>,
     dir: &std::path::Path,
     decoder: &Arc<dyn Decoder>,
+    start_ns: i64,
 ) -> TimelineAudio {
-    TimelineAudio::new(
+    let mut mix = TimelineAudio::new(
         project.clone(),
         dir,
         decoder.clone(),
         sc_player::timeline_doc(project),
         MIX_RATE,
-    )
+    );
+    mix.seek(start_ns);
+    mix
 }
 
 impl ExportRun {
@@ -285,6 +291,7 @@ impl ExportRun {
             settings: start.settings.clone(),
             out_path: Some(start.out_path.clone()),
             canvas: None,
+            range: start.range,
         };
         let p: Plan = plan(&project, &req, LocalDateTime::now())
             .map_err(|e| ScError::msg(format!("export: {e}")))?;
@@ -336,7 +343,7 @@ impl ExportRun {
         let has_audio = p.audio && !gif;
         let audio = has_audio.then(|| {
             Mutex::new(AudioPull {
-                mix: new_mix(&project, &start.project_dir, &start.decoder),
+                mix: new_mix(&project, &start.project_dir, &start.decoder, p.start_ns),
                 pos: 0,
                 buf: Vec::new(),
             })
@@ -371,6 +378,7 @@ impl ExportRun {
                 0
             },
             info,
+            start_ns: p.start_ns,
             events: start.events,
             canceled: AtomicBool::new(false),
             ended: AtomicBool::new(false),
@@ -453,7 +461,7 @@ impl ExportRun {
         let t = frame_time_ns(index, self.info.fps);
         let data = v
             .renderer
-            .render(t)
+            .render(self.start_ns + t)
             .map_err(|e| ScError::msg(format!("export: render frame {index}: {e}")))?;
         v.next += 1;
         drop(v);
@@ -528,7 +536,12 @@ impl ExportRun {
         }
         if let Some(audio) = &self.audio {
             let mut a = locked(audio);
-            a.mix = new_mix(&self.project, &self.project_dir, &self.decoder);
+            a.mix = new_mix(
+                &self.project,
+                &self.project_dir,
+                &self.decoder,
+                self.start_ns,
+            );
             a.pos = 0;
         }
         let mut p = locked(&self.progress);

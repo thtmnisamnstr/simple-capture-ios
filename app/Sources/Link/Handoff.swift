@@ -1,5 +1,9 @@
 import Foundation
 import SCLink
+import SCLinkProtocol
+
+/// When a project was last changed, as the link and the engine both write it (desktop ADR-114).
+typealias ProjectEdit = SCLinkProtocol.ProjectEdit
 
 /// Handoff "Continue on Mac" and back (ADR-064; desktop's Handoff ADR is the shared contract).
 /// The editor advertises the open project; a device that continues it opens its own copy, or
@@ -13,29 +17,56 @@ nonisolated enum Handoff {
         var title: String
         var deviceID: String
         var deviceName: String
+        /// When the project was last changed; versions before 0.2 don't say (desktop ADR-114).
+        var edited: ProjectEdit?
 
         var userInfo: [String: String] {
-            [
+            var out = [
                 "project_id": projectID, "folder": folder, "title": title, "device_id": deviceID,
                 "device_name": deviceName,
             ]
+            if let edited {
+                out["edited_at"] = String(edited.at)
+                out["edited_base"] = edited.base.map { String($0) }
+            }
+            return out
         }
 
-        init(projectID: String, folder: String, title: String, deviceID: String, deviceName: String) {
+        init(
+            projectID: String, folder: String, title: String, deviceID: String, deviceName: String,
+            edited: ProjectEdit? = nil
+        ) {
             self.projectID = projectID
             self.folder = folder
             self.title = title
             self.deviceID = deviceID
             self.deviceName = deviceName
+            self.edited = edited
         }
 
         init?(userInfo: [AnyHashable: Any]?) {
             guard let u = userInfo, let id = u["project_id"] as? String, !id.isEmpty,
                 let device = u["device_id"] as? String
             else { return nil }
+            func number(_ key: String) -> Int64? { (u[key] as? String).flatMap { Int64($0) } }
             self.init(
                 projectID: id, folder: u["folder"] as? String ?? "", title: u["title"] as? String ?? "",
-                deviceID: device, deviceName: u["device_name"] as? String ?? "your other device")
+                deviceID: device, deviceName: u["device_name"] as? String ?? "your other device",
+                edited: number("edited_at").map { ProjectEdit(at: $0, base: number("edited_base")) })
+        }
+    }
+
+    /// The other device's copy of the open project, when it has changes this one lacks.
+    struct Offer: Equatable, Sendable {
+        /// The project here.
+        var dir: String
+        var info: Info
+        var other: OtherCopy
+
+        var text: String {
+            other == .both
+                ? "This project was changed here and on \(info.deviceName)."
+                : "This project was changed later on \(info.deviceName)."
         }
     }
 
@@ -58,18 +89,33 @@ nonisolated enum Handoff {
         return out
     }
 
+    struct Local: Sendable {
+        var dir: String
+        var projectIDs: [String]
+        var edited: ProjectEdit? = nil
+    }
+
     static func plan(_ info: Info, localDirs: [(dir: String, projectIDs: [String])], peers: [PairedMac])
         -> Plan
     {
-        // As the Mac's `find_local`: the project itself, else a copy made from it; among equals
-        // the folder with the advertised name, else the newest folder name.
+        plan(info, local: localDirs.map { Local(dir: $0.dir, projectIDs: $0.projectIDs) }, peers: peers)
+    }
+
+    static func plan(_ info: Info, local: [Local], peers: [PairedMac]) -> Plan {
+        // As the Mac's `find_local`: the copy with the same last change; else the project itself,
+        // else a copy made from it; among equals the folder with the advertised name, else the
+        // newest folder name.
         func rank(_ ids: [String]) -> Int? {
             if ids.first == info.projectID { return 0 }
             return ids.dropFirst().contains(info.projectID) ? 1 : nil
         }
         let best =
-            localDirs
-            .compactMap { d in rank(d.projectIDs).map { (d.dir, $0) } }
+            local
+            .compactMap { d in
+                rank(d.projectIDs).map { r in
+                    (d.dir, info.edited != nil && d.edited?.at == info.edited?.at ? -1 : r)
+                }
+            }
             .min { a, b in
                 let an = (a.0 as NSString).lastPathComponent
                 let bn = (b.0 as NSString).lastPathComponent

@@ -1,0 +1,9 @@
+{
+  "marker": {
+    "id": "marker-1",
+    "label": "Setup",
+    "source_device_id": "phone-1",
+    "t_rec_ns": 700000000
+  },
+  "op": "upsert_marker"
+}

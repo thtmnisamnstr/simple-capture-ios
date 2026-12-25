@@ -114,6 +114,12 @@ final class AppModel {
         if launch.demo { await ensureDemo() }
         #if DEBUG
             if launch.kept, case .ready(let dir) = demo { try? Self.keepTake(in: dir) }
+            if launch.offer, case .ready(let dir) = demo {
+                let mac = Handoff.Info(
+                    projectID: "demo", folder: "Demo.sc", title: "Demo", deviceID: "demo",
+                    deviceName: "Studio Mac")
+                handoffOffer = Handoff.Offer(dir: dir, info: mac, other: .newer)
+            }
             if launch.cloud == "other", let client, case .ready(let dir) = demo {
                 try? await CloudCopies.seedFromAnotherDevice(
                     dir, client: client, folder: Self.cloudStandIn(paths.data))
@@ -223,12 +229,50 @@ final class AppModel {
 
     /// Continues a project from another device (Handoff, ADR-064).
     func continueHandoff(_ info: Handoff.Info) async {
-        guard let link, let links = deviceLinks else { return }
+        guard let link else { return }
         let items = (try? await library().items) ?? []
-        let local = items.map { (dir: $0.dir, projectIDs: Handoff.ids(of: URL(fileURLWithPath: $0.dir))) }
-        switch Handoff.plan(info, localDirs: local, peers: link.macs) {
-        case .open(let dir):
+        let edits = info.edited == nil ? [:] : (try? await libraryBackend.edits()) ?? [:]
+        let local = items.map {
+            Handoff.Local(
+                dir: $0.dir, projectIDs: Handoff.ids(of: URL(fileURLWithPath: $0.dir)),
+                edited: edits[$0.folderName])
+        }
+        let plan = Handoff.plan(info, local: local, peers: link.macs)
+        if case .open(let dir) = plan {
+            handoffOffer = await offer(info, dir: dir)
             router.openEditor(dir)
+        } else {
+            await bring(info, plan)
+        }
+    }
+
+    /// The other device's version of the project open in the editor, waiting for an answer
+    /// (desktop ADR-114).
+    private(set) var handoffOffer: Handoff.Offer?
+
+    private func offer(_ info: Handoff.Info, dir: String) async -> Handoff.Offer? {
+        let copy = CopyElsewhere(
+            id: info.projectID, name: (dir as NSString).lastPathComponent, edited: info.edited)
+        guard let other = try? await libraryBackend.compare([copy]).first ?? nil,
+            other == .newer || other == .both
+        else { return nil }
+        return Handoff.Offer(dir: dir, info: info, other: other)
+    }
+
+    /// Copies the offered version here as another project and opens it.
+    func takeHandoffOffer() async {
+        guard let offer = handoffOffer, let link else { return }
+        handoffOffer = nil
+        await bring(offer.info, Handoff.plan(offer.info, local: [], peers: link.macs))
+    }
+
+    func dropHandoffOffer() { handoffOffer = nil }
+
+    private func bring(_ info: Handoff.Info, _ plan: Handoff.Plan) async {
+        guard let link, let links = deviceLinks else { return }
+        switch plan {
+        case .open:
+            break
         case .pairFirst(let name):
             openedMessage = "Pair \(name) in Your Devices to continue its projects here."
         case .copy(let peer):
@@ -248,13 +292,10 @@ final class AppModel {
                     links.release(session)
                     return
                 }
-                await session.get(p)
+                let landed = await session.get(p)
                 links.release(session)
-                let after = (try? await library().items) ?? []
-                if let landed = after.first(where: {
-                    LibraryProjectProvider.projectID(URL(fileURLWithPath: $0.dir)) == info.projectID
-                }) {
-                    router.openEditor(landed.dir)
+                if let landed {
+                    router.openEditor(landed)
                 } else if case .failed(let why) = session.activity {
                     openedMessage = why
                 }

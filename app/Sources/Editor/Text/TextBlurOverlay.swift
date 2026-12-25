@@ -46,6 +46,17 @@ struct TextBlurOverlay: View {
             ForEach(RecordingSpans.shown(doc.annotations, at: rec), id: \.id) { a in
                 DrawingView(model: model, session: session, item: a, geo: geo)
             }
+            if let p = session.looked, p.start_rec_ns <= rec, rec < p.end_rec_ns,
+                let r = geo.rect(p.rect_norm)
+            {
+                Rectangle()
+                    .strokeBorder(.yellow, lineWidth: 3)
+                    .overlay(Rectangle().strokeBorder(.black.opacity(0.6), lineWidth: 1).padding(-1))
+                    .frame(width: r.width, height: r.height)
+                    .position(x: r.midX, y: r.midY)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
         let quads = frame.text ?? []
         ForEach(quads.sorted { layer(of: $0.id, doc) < layer(of: $1.id, doc) }) { q in

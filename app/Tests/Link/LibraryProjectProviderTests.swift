@@ -71,6 +71,25 @@ struct LibraryProjectProviderTests {
         #expect(await cache.hashedFiles == hashed, "nothing hashed twice")
     }
 
+    /// Desktop ADR-114: only a project whose last save says so carries the time of its change.
+    @Test func theListSaysWhenAProjectWasLastChanged() async throws {
+        let edit = ProjectEdit(at: 9, base: 4)
+        backend.changed = ["2026-12-01 10.00.00 A.sc": edit]
+        let list = try await provider().0.projects()
+        #expect(list.map(\.edited) == [nil, edit])
+    }
+
+    /// The pointer and its pictures are parts of the project like any other (desktop ADR-116).
+    @Test func thePointersFilesAreSent() async throws {
+        try FileManager.default.createDirectory(
+            at: a.appendingPathComponent("pointers"), withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: a.appendingPathComponent("cursor.jsonl"))
+        try Data("png".utf8).write(to: a.appendingPathComponent("pointers/1.png"))
+        let paths = try await provider().0.files(of: "id-a").map(\.path)
+        #expect(paths.contains("cursor.jsonl") && paths.contains("pointers/1.png"))
+        #expect(paths.last == "project.json")
+    }
+
     @Test func theHashCacheSurvivesARelaunchAndNoticesChanges() async throws {
         let cacheURL = root.appendingPathComponent("data/link/hashes.json")
         let (first, firstCache) = provider(cacheURL: cacheURL)

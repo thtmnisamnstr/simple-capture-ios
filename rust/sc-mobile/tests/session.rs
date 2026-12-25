@@ -591,6 +591,7 @@ fn export_options_estimate_and_presets() {
     assert_eq!(st["presets"], json!([]));
     let bad = s.start_export(
         serde_json::to_string(&webm).expect("json"),
+        "null".into(),
         rig.tmp.path().join("x.webm").to_string_lossy().into(),
     );
     assert!(bad.is_err(), "WebM is refused before planning");
@@ -894,6 +895,89 @@ fn markers_show_where_they_are_on_the_timeline() {
     assert_eq!(m.len(), 1, "the cut-out marker is gone: {r}");
     assert_eq!(m[0]["id"], "m2");
     assert_eq!(m[0]["tl_ns"], 1_500_000_000i64);
+
+    let marker = json!({"id": "m3", "t_rec_ns": 1_200_000_000i64, "label": " Setup "});
+    let r = call(
+        &s,
+        "edit",
+        json!({"op": {"op": "upsert_marker", "marker": marker}}),
+    )
+    .expect("add");
+    assert_eq!(r["markers"][0]["label"], "Setup", "{r}");
+    assert_eq!(r["chapters"]["text"], "0:00 Setup", "{r}");
+    let r = call(
+        &s,
+        "edit",
+        json!({"op": {"op": "delete_markers", "ids": ["m2", "m3"]}}),
+    )
+    .expect("remove");
+    assert_eq!(r["markers"], json!([]));
+    call(&s, "close", json!({})).expect("close");
+}
+
+#[test]
+fn an_earlier_version_comes_back_as_an_edit() {
+    let rig = Rig::new("versions");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    assert_eq!(call(&s, "versions", json!({})).expect("none"), json!([]));
+    let cut = json!({"op": {"op": "delete_range", "a_tl_ns": 0, "b_tl_ns": 1_000_000_000i64}});
+    call(&s, "edit", cut).expect("cut");
+    let list = call(&s, "versions", json!({})).expect("versions");
+    assert_eq!(list.as_array().map(Vec::len), Some(1), "{list}");
+    assert_eq!(list[0]["duration_ns"], 3_000_000_000i64);
+    let r = call(&s, "restore_version", json!({"name": list[0]["name"]})).expect("restore");
+    assert_eq!(doc_of(&r).duration(), 3_000_000_000);
+    assert_eq!(r["can_undo"], true);
+    let back = call(&s, "versions", json!({})).expect("versions");
+    assert_eq!(
+        back[0]["duration_ns"], 2_000_000_000i64,
+        "what was there before is kept: {back}"
+    );
+    assert!(call(&s, "restore_version", json!({"name": "../x"})).is_err());
+    call(&s, "close", json!({})).expect("close");
+}
+
+#[test]
+fn finding_text_to_hide_looks_through_the_whole_recording() {
+    let rig = Rig::new("sensitive");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    assert_eq!(state(&s)["finds_text"], cfg!(target_os = "macos"));
+    if cfg!(target_os = "macos") {
+        let found = call(&s, "sensitive_find", json!({})).expect("search");
+        assert_eq!(found, json!([]), "a drawn pattern has no text");
+        let told = rig.events.named("sensitive-progress");
+        assert!(told.iter().all(|p| p["fraction"].is_f64()) && !told.is_empty());
+    }
+    call(&s, "close", json!({})).expect("close");
+}
+
+#[test]
+fn one_frame_is_saved_as_a_picture() {
+    let rig = Rig::new("frame");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    let r = call(&s, "export_frame", json!({"tl_ns": 1_200_000_000i64})).expect("frame");
+    let file = std::path::PathBuf::from(r["path"].as_str().expect("path"));
+    assert!(file.is_file());
+    let name = file.file_name().and_then(|n| n.to_str()).expect("name");
+    assert!(name.ends_with("Synthetic at 0.01.2.png"), "{name}");
+    rig.engine.set_active(false);
+    assert!(call(&s, "export_frame", json!({"tl_ns": 0})).is_err());
+    rig.engine.set_active(true);
     call(&s, "close", json!({})).expect("close");
 }
 

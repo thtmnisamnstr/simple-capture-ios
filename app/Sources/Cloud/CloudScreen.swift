@@ -135,6 +135,10 @@ struct CloudScreen: View {
                 }
                 Text(CloudCopies.detail(item)).font(.footnote).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let other = item.other?.text {
+                    Text(other).font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("cloud-item-\(item.title)")

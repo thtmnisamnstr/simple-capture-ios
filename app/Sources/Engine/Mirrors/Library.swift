@@ -102,6 +102,22 @@ nonisolated struct LibraryLandResult: Codable, Hashable, Sendable {
     var fresh_id: Bool? = nil
 }
 
+/// Another device's copy of a project next to the one here (sc_core::edited::Other, desktop
+/// ADR-114).
+nonisolated enum OtherCopy: String, Codable, Hashable, Sendable {
+    case same, newer, older, both
+
+    /// What a list of the other copies says, in the desktop's words; nil when there is nothing to say.
+    var text: String? {
+        switch self {
+        case .same: nil
+        case .newer: "Changed later than the copy in your Library"
+        case .older: "Older than the copy in your Library"
+        case .both: "This and the copy in your Library were each changed"
+        }
+    }
+}
+
 /// `library_land_back` (desktop ADR-096): where a project sent back to this device went. Only
 /// `in_use` is there when the original is open here.
 nonisolated struct LibraryLandBackResult: Codable, Hashable, Sendable {

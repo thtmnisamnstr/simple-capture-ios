@@ -609,6 +609,42 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 1. Copy the project to a Mac with 0.2.0. Expected: the same held frame, voice-over and switches. A Mac with
    0.1.1 opens it and leaves those parts of the project as they are.
 
+## Markers, versions, frames and copies (ADR-104 to ADR-107)
+
+**PO1 Markers and chapters**
+1. Markers, Add at Playhead three times, at least 10 seconds apart, naming each. Copy Chapters, and paste into Notes.
+   Expected: one line per marker with its time, starting at 0:00. The note about YouTube goes away.
+2. With a keyboard: M adds a marker, ; and ' go between them.
+
+**PO2 Save Frame**
+1. Put the playhead somewhere and tap Save Frame. Expected: that picture, with captions, text and blur boxes in it. Save
+   to Photos: it is in Photos at the project's full size.
+
+**PO3 Exporting a part**
+1. Mark In, Mark Out, Export. Expected: Whole Video is chosen. Choose the part: the estimate gets smaller, and the video
+   has only that part, with its sound.
+
+**PO4 Screen Above Camera**
+1. In a project with a camera, Frame, 9:16, Screen Above Camera. Expected: the screen on top and the camera filling the
+   rest; Screen height moves the line between them. Export: the same picture.
+
+**PO5 Find Text to Hide (on a device)**
+1. Record a screen that shows an email address for a few seconds, then Blur, Find Text to Hide…. Expected: it is listed;
+   the eye shows where. Hide All, then play: it is covered for as long as it shows. One Undo takes all the boxes away.
+2. Start it again on a long recording and close the panel. Expected: the editor works as before.
+
+**PO6 Earlier versions and Duplicate**
+1. Edit a project over more than ten minutes. Versions, Restore the first. Expected: the recording as it was made;
+   Undo brings your edits back.
+2. Library, touch and hold, Duplicate. Expected: a second project; changing it leaves the first as it was.
+
+**PO7 Which copy is newer (two devices with this version)**
+1. Copy a project to the Mac and change it there. Expected: Your Devices, the Mac: "Changed later than the copy in your
+   Library". Change it here too: "This and the copy in your Library were each changed".
+2. Open the project on the Mac and continue it here with Handoff. Expected: it opens, with "This project was changed later
+   on" the Mac's name. Copy It Here: the Mac's version opens as a project of its own.
+3. The same with a Mac on 0.1.1. Expected: copying works and nothing is said about which is newer.
+
 ## Script (ADR-102)
 
 **TP1 Reading to the camera**

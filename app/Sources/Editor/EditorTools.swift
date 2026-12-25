@@ -15,6 +15,8 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
     case audio
     case silences
     case captions
+    case markers
+    case versions
 
     var id: String { rawValue }
 
@@ -30,6 +32,8 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
         case .audio: "Audio"
         case .silences: "Remove Silences"
         case .captions: "Captions"
+        case .markers: "Markers and Chapters"
+        case .versions: "Earlier Versions"
         }
     }
 
@@ -37,7 +41,8 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
     var stripTitle: String {
         switch self {
         case .silences: "Silences"
-        case .clip: "Clip"
+        case .markers: "Markers"
+        case .versions: "Versions"
         default: title
         }
     }
@@ -54,12 +59,15 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
         case .audio: "speaker.wave.2"
         case .silences: "waveform.badge.minus"
         case .captions: "captions.bubble"
+        case .markers: "bookmark"
+        case .versions: "clock.arrow.circlepath"
         }
     }
 
     /// The tools on the strip after the clip edits; Clip opens from Speed.
     static let panels: [EditorTool] = [
-        .text, .draw, .zoom, .blur, .camera, .frame, .audio, .silences, .captions,
+        .text, .draw, .zoom, .blur, .camera, .frame, .audio, .silences, .captions, .markers,
+        .versions,
     ]
 
     /// The extra lane the compact timeline shows while the tool is open.
@@ -95,6 +103,8 @@ struct EditorPanel: View {
         case .audio: AudioPanel(model: model)
         case .silences: SilencesPanel(model: model)
         case .captions: CaptionsPanel(model: model)
+        case .markers: MarkersPanel(model: model)
+        case .versions: VersionsPanel(model: model)
         }
     }
 }
@@ -244,6 +254,8 @@ struct EditorToolStrip: View {
                 if model.range != nil {
                     item("Clear Range", "xmark.circle", id: "clear-range") { model.clearRange() }
                 }
+                item("Save Frame", "photo", id: "save-frame") { Task { await model.saveFrame() } }
+                    .accessibilityHint("Saves the picture at the playhead")
                 Divider().frame(height: 36).padding(.horizontal, 4)
                 ForEach(EditorTool.panels) { tool in
                     item(tool.stripTitle, tool.symbol, id: tool.rawValue, selected: activeTool == tool) {

@@ -50,6 +50,8 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
 
     /// `-scKept 1`: the demo project has a camera take that is not in the video yet (ADR-094).
     var kept = false
+    /// `-scOffer 1`: another device has a later version of the demo project.
+    var offer = false
 
     static func parse(_ args: [String]) -> LaunchArguments {
         var out = LaunchArguments()
@@ -81,6 +83,7 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
             out.select = value("-scSelect")
             out.cloud = value("-scCloud")
             out.kept = value("-scKept") == "1"
+            out.offer = value("-scOffer") == "1"
         #endif
         return out
     }

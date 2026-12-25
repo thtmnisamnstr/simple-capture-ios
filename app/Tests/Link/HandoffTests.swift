@@ -1,4 +1,5 @@
 import Foundation
+import SCLinkProtocol
 import Testing
 
 @testable import SimpleCapture
@@ -12,6 +13,37 @@ struct HandoffTests {
     @Test func userInfoRoundTrips() {
         #expect(Handoff.Info(userInfo: info.userInfo) == info)
         #expect(Handoff.Info(userInfo: ["title": "x"]) == nil)
+    }
+
+    /// Desktop ADR-114: numbers travel as text, and versions before 0.2 say nothing.
+    @Test func theTimeOfTheLastChangeTravels() {
+        var changed = info
+        changed.edited = ProjectEdit(at: 1_797_000_000_123, base: 1_796_000_000_000)
+        #expect(changed.userInfo["edited_at"] == "1797000000123")
+        #expect(changed.userInfo["edited_base"] == "1796000000000")
+        #expect(Handoff.Info(userInfo: changed.userInfo) == changed)
+        #expect(info.userInfo["edited_at"] == nil)
+        var odd: [String: Any] = info.userInfo
+        odd["edited_at"] = "soon"
+        #expect(Handoff.Info(userInfo: odd)?.edited == nil)
+    }
+
+    @Test func theCopyWithTheSameChangeOpensFirst() {
+        var changed = info
+        changed.edited = ProjectEdit(at: 7)
+        let local = [
+            Handoff.Local(dir: "/d/Own.sc", projectIDs: ["p-1"], edited: ProjectEdit(at: 5)),
+            Handoff.Local(dir: "/d/Copy.sc", projectIDs: ["x", "p-1"], edited: ProjectEdit(at: 7)),
+        ]
+        #expect(Handoff.plan(changed, local: local, peers: []) == .open(dir: "/d/Copy.sc"))
+        #expect(Handoff.plan(info, local: local, peers: []) == .open(dir: "/d/Own.sc"))
+    }
+
+    @Test func theOfferSaysWhereItChanged() {
+        let newer = Handoff.Offer(dir: "/d", info: info, other: .newer)
+        #expect(newer.text == "This project was changed later on MacBook.")
+        let both = Handoff.Offer(dir: "/d", info: info, other: .both)
+        #expect(both.text == "This project was changed here and on MacBook.")
     }
 
     @Test func aProjectAlreadyHereOpens() {

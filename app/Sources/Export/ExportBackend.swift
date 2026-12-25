@@ -6,13 +6,25 @@ import Foundation
 protocol ExportBackend: AnyObject {
     /// Opens the project in the editor session when it is not open, then `export_options`.
     func loadOptions() async throws -> ExportOptions
-    func estimate(_ settings: ExportSettings) async throws -> ExportEstimate
+    /// `range`: only this part of the timeline; nil is the whole video.
+    func estimate(_ settings: ExportSettings, range: TimeSpanNs?) async throws -> ExportEstimate
     func savePreset(name: String, settings: ExportSettings) async throws -> ExportStore
     func deletePreset(name: String) async throws -> ExportStore
     /// `EditorSession.start_export`; the run is wrapped for the writers.
-    func startExport(_ settings: ExportSettings, outURL: URL) async throws -> any ExportFrameSource
+    func startExport(_ settings: ExportSettings, range: TimeSpanNs?, outURL: URL) async throws
+        -> any ExportFrameSource
     /// Closes the editor session when the sheet opened it.
     func close() async
+}
+
+extension ExportBackend {
+    func estimate(_ settings: ExportSettings) async throws -> ExportEstimate {
+        try await estimate(settings, range: nil)
+    }
+
+    func startExport(_ settings: ExportSettings, outURL: URL) async throws -> any ExportFrameSource {
+        try await startExport(settings, range: nil, outURL: outURL)
+    }
 }
 
 /// The real engine, through the one `EngineClient` actor (docs/PLAN.md D.5).
@@ -39,9 +51,9 @@ final class EngineExportBackend: ExportBackend {
         return try EngineJSON.decode(ExportOptions.self, from: data)
     }
 
-    func estimate(_ settings: ExportSettings) async throws -> ExportEstimate {
+    func estimate(_ settings: ExportSettings, range: TimeSpanNs?) async throws -> ExportEstimate {
         try await ensureOpen()
-        let args = try EngineArgs.exportEstimate(settings)
+        let args = try EngineArgs.exportEstimate(settings, range: range)
         let data = try await client.editorRaw("export_estimate", argsJSON: args)
         return try EngineJSON.decode(ExportEstimate.self, from: data)
     }
@@ -58,10 +70,13 @@ final class EngineExportBackend: ExportBackend {
         return try EngineJSON.decode(ExportStore.self, from: data)
     }
 
-    func startExport(_ settings: ExportSettings, outURL: URL) async throws -> any ExportFrameSource {
+    func startExport(_ settings: ExportSettings, range: TimeSpanNs?, outURL: URL) async throws
+        -> any ExportFrameSource
+    {
         try await ensureOpen()
-        let json = try EngineJSON.encode(settings)
-        let run = try await client.startExport(settingsJSON: json, outPath: outURL.path)
+        let run = try await client.startExport(
+            settingsJSON: try EngineJSON.encode(settings), rangeJSON: try EngineJSON.encode(range),
+            outPath: outURL.path)
         return ExportRunSource(run)
     }
 

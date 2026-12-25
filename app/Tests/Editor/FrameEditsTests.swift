@@ -50,6 +50,18 @@ import UniformTypeIdentifiers
         )
     }
 
+    /// Desktop ADR-110.
+    @Test func theScreenAboveTheCameraNeedsATallFrame() throws {
+        var c = try Self.canvas()
+        guard case .setCanvas(let wide) = FrameEdits.setScreenAbove(c, 0.5) else { return }
+        #expect(!FrameEdits.isStacked(wide), "a wide frame keeps the bubble")
+        c.aspect = .r9x16
+        guard case .setCanvas(let tall) = FrameEdits.setScreenAbove(c, 0.5) else { return }
+        #expect(FrameEdits.isStacked(tall))
+        guard case .setCanvas(let off) = FrameEdits.setScreenAbove(tall, nil) else { return }
+        #expect(off == c)
+    }
+
     @Test func spaceCornersAndShadowAroundThePicture() throws {
         let c = try Self.canvas()
         guard case .setCanvas(let some) = FrameEdits.setFrame(c, \.padding_1080, 40) else { return }

@@ -111,7 +111,7 @@ struct PeerScreen: View {
                         row(
                             title: p.title,
                             detail: Self.duration(p.durationNs) + " · " + Self.bytes(p.bytes),
-                            symbol: "film", id: "peer-project"
+                            other: session.others[p.id]?.text, symbol: "film", id: "peer-project"
                         ) { Task { await session.get(p) } }
                     }
                 }
@@ -250,14 +250,18 @@ struct PeerScreen: View {
         }
     }
 
-    private func row(title: String, detail: String, symbol: String, id: String, get: @escaping () -> Void)
-        -> some View
-    {
+    private func row(
+        title: String, detail: String, other: String? = nil, symbol: String, id: String,
+        get: @escaping () -> Void
+    ) -> some View {
         HStack {
             Label {
                 VStack(alignment: .leading) {
                     Text(title)
                     Text(detail).font(.subheadline).foregroundStyle(Color(uiColor: .label).opacity(0.72))
+                    if let other {
+                        Text(other).font(.subheadline).foregroundStyle(Color(uiColor: .label).opacity(0.72))
+                    }
                 }
             } icon: {
                 Image(systemName: symbol)

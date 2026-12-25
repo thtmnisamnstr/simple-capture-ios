@@ -6,11 +6,20 @@ import SwiftUI
 /// (`TextBlurOverlay`) moves and resizes the box; its timing is on the Blur lane.
 struct BlurPanel: View {
     let model: EditorModel
+    @State private var finding = false
 
     private var session: PreviewEditSession { .of(model) }
     private var box: Redaction? { BlurEdits.selected(model.selection, in: model.doc) }
 
     var body: some View {
+        if finding {
+            SensitivePanel(model: model) { finding = false }
+        } else {
+            boxes
+        }
+    }
+
+    private var boxes: some View {
         VStack(alignment: .leading, spacing: 12) {
             addButtons
             if session.drawingBlur {
@@ -28,6 +37,18 @@ struct BlurPanel: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                if model.findsText {
+                    Button {
+                        finding = true
+                    } label: {
+                        Label("Find Text to Hide…", systemImage: "text.magnifyingglass")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(model.phase != .ready)
+                    .accessibilityHint("Looks for email addresses, card numbers, access keys and passwords")
+                    .accessibilityIdentifier("blur-find")
+                }
                 list
             }
         }

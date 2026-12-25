@@ -11,6 +11,8 @@ struct ExportSheet: View {
     /// Changes the project's frame shape in the open editor (the desktop's `onframe`); nil when
     /// the sheet was opened from the Library.
     var onFrame: ((Aspect) async -> Void)? = nil
+    /// The part of the timeline marked in the editor.
+    var range: TimeSpanNs? = nil
     var onDone: () -> Void
 
     @State private var model: ExportSheetModel?
@@ -44,7 +46,8 @@ struct ExportSheet: View {
                     exportsDir: app.paths.tmp.appendingPathComponent("exports", isDirectory: true),
                     keptExportsDir: ExportsFolder(projects: app.paths.projects).url,
                     setIdleTimerDisabled: { ScreenAwake.shared.set("export", $0) }),
-                destination: ExportLaunchOptions.current.destination(paths: app.paths) ?? .photos)
+                destination: ExportLaunchOptions.current.destination(paths: app.paths) ?? .photos,
+                range: range)
             model = m
             #if DEBUG
                 if let phase = ExportLaunchOptions.current.previewPhase {
@@ -272,6 +275,13 @@ private struct ExportForm: View {
 
     var body: some View {
         Form {
+            if let range = model.range {
+                Section {
+                    howMuch(
+                        "\(TimelineMath.formatTime(range.start_ns)) to \(TimelineMath.formatTime(range.end_ns))"
+                    )
+                }
+            }
             Section {
                 Picker("Made for", selection: madeForBinding) {
                     Text("Custom").tag("custom")
@@ -418,6 +428,20 @@ private struct ExportForm: View {
         }
         .onChange(of: model.settings) { _, _ in
             model.settingsChanged()
+        }
+    }
+
+    /// The whole video, or the part marked in the editor (desktop ADR-112).
+    @ViewBuilder private func howMuch(_ part: String) -> some View {
+        let picker = Picker("Export", selection: $model.onlyRange) {
+            Text("Whole Video").tag(false)
+            Text(part).tag(true)
+        }
+        .accessibilityIdentifier("export-range")
+        if typeSize.isAccessibilitySize {
+            picker.pickerStyle(.menu)
+        } else {
+            picker.pickerStyle(.segmented)
         }
     }
 

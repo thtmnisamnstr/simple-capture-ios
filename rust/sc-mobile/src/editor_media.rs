@@ -500,6 +500,7 @@ fn render_thumbs(
         });
         let job = FrameJob {
             text: &[],
+            pointer: None,
             canvas: size,
             background: &black,
             background_key: Some(1),

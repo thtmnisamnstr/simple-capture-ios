@@ -91,6 +91,7 @@ actor LibraryProjectProvider: ProjectProvider {
     func projects() async throws -> [SCLinkProtocol.ProjectSummary] {
         var out: [SCLinkProtocol.ProjectSummary] = []
         var markersChanged = false
+        let edits = (try? await backend.edits()) ?? [:]
         for f in try await folders() {
             let files = (try? scan(f.dir)) ?? []
             var rev: String?
@@ -112,7 +113,7 @@ actor LibraryProjectProvider: ProjectProvider {
                     id: f.id, name: f.dir.lastPathComponent, title: f.item.title,
                     createdAt: f.item.created_at,
                     durationNs: f.item.length_ns, bytes: files.reduce(0) { $0 + $1.key.size }, rev: rev,
-                    state: f.state, poster: poster))
+                    state: f.state, poster: poster, edited: edits[f.dir.lastPathComponent]))
         }
         if markersChanged { onActivity(.markersChanged) }
         return out

@@ -83,3 +83,12 @@ d6b3a32 (desktop ADR-103, ADR-104; iOS ADR-099, ADR-100): `newer` in `editor_sta
 vertical destination at 60 fps. The caption placement is `sc_core::captions`, used as it is.
 
 23be14f: `LinkClient.close` gives its goodbye one second. SCLink is used as it is; nothing to port.
+
+6c404af (desktop ADR-110 to ADR-117; iOS ADR-104 to ADR-107): `sc_core::{markers,edited,versions}` and the text
+search are used as they are. `app/src/editor.rs`'s `versions`, `restore_version`, `export_frame` and the part of
+an export are in `rust/sc-mobile/src/{editor,export_run,exports}.rs`, `app/src/sensitive.rs` is
+`rust/sc-mobile/src/sensitive.rs`, `library_duplicate` and the comparing of copies are in `engine.rs`.
+`SensitivePanel.svelte`, `MarkersPanel` and `VersionsPanel` are in `app/Sources/Editor/Panels/`; `find_local`, `Offer`
+and the `edited_at` and `edited_base` keys of `app/src/handoff.rs` are `app/Sources/Link/Handoff.swift`. The
+pointer (ADR-116) is drawn by the engine from `cursor.jsonl`. Not ported: switching the microphone and camera while
+recording (ADR-117) and recorded shortcuts, which belong to the Mac's recorder.

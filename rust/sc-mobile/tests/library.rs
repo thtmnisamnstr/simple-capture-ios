@@ -520,8 +520,52 @@ fn a_project_sent_back_replaces_its_original() {
     assert_ne!(from(&copy), "r1");
     rig.app(
         "library_based_on",
-        json!({"name": copy, "project_id": id, "rev": "r2"}),
+        json!({"name": copy, "project_id": id, "rev": "r2", "edited_at": 5}),
     )
     .expect("based on");
     assert_eq!(from(&copy), "r2");
+    let edit = rig
+        .app("library_edit", json!({ "name": copy }))
+        .expect("edit");
+    assert_eq!(edit["base"], 5, "{edit}");
+}
+
+#[test]
+fn a_duplicate_is_a_project_of_its_own_and_copies_compare_by_their_last_change() {
+    let rig = Rig::new("duplicate");
+    let a = make_project(&rig.projects(), &Spec::default());
+    let name = a.file_name().expect("name").to_string_lossy().into_owned();
+    let r = rig
+        .app("library_duplicate", json!({ "name": name }))
+        .expect("duplicate");
+    let copy = PathBuf::from(r["dir"].as_str().expect("dir"));
+    let (p, q) = (
+        ProjectV1::load(&a).expect("load"),
+        ProjectV1::load(&copy).expect("load"),
+    );
+    assert_ne!(p.id, q.id);
+    assert_eq!(q.title, "Synthetic copy");
+    assert!(q.missing_files(&copy).is_empty());
+
+    let edits = rig.app("library_edits", json!({})).expect("edits");
+    let at = edits[&name]["at"].as_i64().expect("when it was changed");
+    let items = json!([
+        { "id": p.id, "edited": { "at": at } },
+        { "id": p.id, "edited": { "at": at + 5, "base": at } },
+        { "id": p.id, "edited": { "at": at - 5 } },
+        { "id": p.id },
+        { "id": "someone else's", "edited": { "at": at } },
+        { "name": name, "edited": { "at": at + 5, "base": at } },
+        { "name": "Nowhere.sc", "edited": { "at": at } },
+    ]);
+    assert_eq!(
+        rig.app("library_compare", json!({ "items": items }))
+            .expect("compare"),
+        json!(["same", "newer", "older", null, null, "newer", null])
+    );
+    assert_eq!(
+        rig.app("library_edit", json!({ "name": name }))
+            .expect("one edit"),
+        edits[&name]
+    );
 }

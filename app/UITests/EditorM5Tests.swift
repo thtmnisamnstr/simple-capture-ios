@@ -14,9 +14,9 @@ class EditorM5TestCase: XCTestCase {
     // MARK: Helpers
 
     @MainActor
-    func launchEditor(_ extra: [String] = []) {
+    func launchEditor(_ extra: [String] = [], demo: String = "1") {
         let app = XCUIApplication()
-        app.launchArguments = ["-scScreen", "editor", "-scDemo", "1", "-scFresh", "1"] + extra
+        app.launchArguments = ["-scScreen", "editor", "-scDemo", demo, "-scFresh", "1"] + extra
         app.launch()
         self.app = app
         XCTAssertTrue(

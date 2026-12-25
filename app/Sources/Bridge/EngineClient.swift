@@ -91,9 +91,10 @@ actor EngineClient {
         return Data(try s.call(action: action, argsJson: argsJSON).utf8)
     }
 
-    func startExport(settingsJSON: String, outPath: String) throws -> ExportRun {
+    /// `rangeJSON`: `[from, to]` on the timeline, or `null` for all of it.
+    func startExport(settingsJSON: String, rangeJSON: String = "null", outPath: String) throws -> ExportRun {
         guard let s = session else { throw EngineClientError.noSession }
-        return try s.startExport(settingsJson: settingsJSON, outPath: outPath)
+        return try s.startExport(settingsJson: settingsJSON, rangeJson: rangeJSON, outPath: outPath)
     }
 
     func audioReset() {

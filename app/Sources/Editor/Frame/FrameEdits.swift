@@ -38,6 +38,27 @@ nonisolated enum FrameEdits {
         return .setCanvas(canvas: c)
     }
 
+    // MARK: The screen above the camera (desktop ADR-110)
+
+    static let screenAbove = 0.25...0.75
+    static let screenAboveStart = 0.5
+
+    static func isTall(_ canvas: ProjectCanvas) -> Bool {
+        switch canvas.aspect {
+        case .original: canvas.ratio.den > canvas.ratio.num
+        case .r16x9, .r4x3, .r1x1: false
+        case .r4x5, .r9x16: true
+        }
+    }
+
+    static func isStacked(_ canvas: ProjectCanvas) -> Bool { canvas.screen_above != nil && isTall(canvas) }
+
+    static func setScreenAbove(_ canvas: ProjectCanvas, _ share: Double?) -> EditOp {
+        var c = canvas
+        c.screen_above = share
+        return .setCanvas(canvas: c)
+    }
+
     static let maxPadding = 270.0
     static let maxRadius = 120.0
 

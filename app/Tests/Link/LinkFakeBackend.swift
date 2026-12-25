@@ -1,4 +1,5 @@
 import Foundation
+import SCLinkProtocol
 
 @testable import SimpleCapture
 
@@ -20,6 +21,9 @@ final class LinkFakeBackend: LibraryBackend, @unchecked Sendable {
         Library(root: "/tmp", free_bytes: nil, items: lock.withLock { items })
     }
 
+    var changed: [String: ProjectEdit] = [:]
+
+    func edits() async throws -> [String: ProjectEdit] { changed }
     func rename(name: String, title: String) async throws -> String { "" }
     func trash(name: String) async throws {}
 

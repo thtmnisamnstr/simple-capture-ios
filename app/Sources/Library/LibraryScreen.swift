@@ -336,6 +336,12 @@ struct LibraryScreen: View {
         }
         .disabled(!editable)
         Button {
+            Task { await model.duplicate(item) }
+        } label: {
+            Label("Duplicate", systemImage: "plus.square.on.square")
+        }
+        .disabled(!editable)
+        Button {
             router.present(.addYourself(projectDir: item.dir))
         } label: {
             Label("Add Yourself", systemImage: "person.crop.square.badge.camera")
@@ -353,6 +359,7 @@ struct LibraryScreen: View {
                 Button("Copy to iCloud") { router.present(.cloud(projectDir: item.dir)) }
             }
             Button("Rename") { startRename(item) }
+            Button("Duplicate") { Task { await model.duplicate(item) } }
             if LibraryActions.canAddYourself(item) {
                 Button("Add Yourself") { router.present(.addYourself(projectDir: item.dir)) }
             }

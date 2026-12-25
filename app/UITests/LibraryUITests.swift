@@ -137,6 +137,22 @@ final class LibraryUITests: XCTestCase {
         XCTAssertFalse(app.buttons["library.recently-deleted"].exists, "nothing left in Recently Deleted")
     }
 
+    /// Desktop ADR-115.
+    @MainActor
+    func testDuplicateMakesAnotherProject() throws {
+        let app = launch(["-scDemo", "1"])
+        let demo = item(app, "Demo")
+        XCTAssertTrue(demo.waitForExistence(timeout: 120))
+        let making = app.descendants(matching: .any)["library.demo.making"]
+        XCTAssertTrue(waitUntil(timeout: 60) { !making.exists })
+        XCTAssertTrue(
+            demo.descendants(matching: .image)["library.poster"].waitForExistence(timeout: 60))
+        openMenu(demo)
+        try menuButton(app, "Duplicate").tap()
+        XCTAssertTrue(item(app, "Demo copy").waitForExistence(timeout: 30))
+        XCTAssertTrue(demo.exists)
+    }
+
     /// ADR-082: Select mode picks projects by tapping, Select All toggles, and Delete in the
     /// bottom bar asks first and moves them to Recently Deleted.
     @MainActor

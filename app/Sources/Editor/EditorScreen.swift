@@ -15,6 +15,7 @@ struct EditorScreen: View {
     @State private var renaming = false
     @State private var recordingTake: TakeKind?
     @State private var titleDraft = ""
+    @State private var edited: ProjectEdit?
     /// The editor's frame in global coordinates, and the top of an open tool sheet: at compact
     /// width the layout moves up above the sheet's small detent so the timeline stays visible.
     @State private var editorFrame: CGRect = .zero
@@ -45,8 +46,17 @@ struct EditorScreen: View {
         let me = link.ownIdentity
         return Handoff.Info(
             projectID: id, folder: (projectDir as NSString).lastPathComponent, title: model.title,
-            deviceID: me.deviceID, deviceName: me.deviceName)
+            deviceID: me.deviceID, deviceName: me.deviceName, edited: edited)
     }
+
+    /// Read once a change has been saved, so another device can tell which copy is later.
+    private func readEdited() async {
+        guard model.phase == .ready, app.link != nil else { return }
+        if edited != nil { try? await Task.sleep(for: .seconds(1.5)) }
+        guard !Task.isCancelled else { return }
+        edited = try? await app.libraryBackend.edit(name: (projectDir as NSString).lastPathComponent)
+    }
+
     /// A phone in landscape: everything must fit in about 400 points of height.
     private var shortWindow: Bool { verticalSizeClass == .compact }
 
@@ -62,6 +72,9 @@ struct EditorScreen: View {
                 topBarHeight = $0
             }
             if let kept = model.kept, recordingTake == nil { KeptTakeBar(model: model, take: kept) }
+            if let offer = app.handoffOffer, offer.dir == projectDir {
+                HandoffOfferBar(app: app, offer: offer)
+            }
             switch model.phase {
             case .failed(let message):
                 failed(message)
@@ -80,6 +93,7 @@ struct EditorScreen: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .task { await model.open() }
+        .task(id: [model.phase == .ready ? 1 : 0, model.revision]) { await readEdited() }
         .userActivity(Handoff.activityType, isActive: handoffInfo != nil) { activity in
             guard let info = handoffInfo else { return }
             activity.title = info.title
@@ -140,8 +154,12 @@ struct EditorScreen: View {
                 onFrame: { [model] a in
                     guard let canvas = model.doc?.output.canvas else { return }
                     _ = await model.send(FrameEdits.setAspect(canvas, a))
-                }
+                },
+                range: model.range.flatMap(EditorEdits.span)
             ) { exporting = false }
+        }
+        .sheet(item: $model.savedFrame) { frame in
+            SavedFrameSheet(frame: frame).launchStyle(app.launch)
         }
         .alert("Rename Project", isPresented: $renaming) {
             TextField("Name", text: $titleDraft)
@@ -264,7 +282,7 @@ struct EditorScreen: View {
 
     /// The keyboard commands' editor, while nothing is presented over it.
     private var keyTarget: EditorKeyTarget? {
-        guard !exporting, !renaming, model.phase == .ready else { return nil }
+        guard !exporting, !renaming, model.savedFrame == nil, model.phase == .ready else { return nil }
         return EditorKeyTarget(model: model, openTool: openTool, export: { Task { await openExport() } })
     }
 

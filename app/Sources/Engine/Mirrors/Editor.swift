@@ -18,6 +18,7 @@ nonisolated struct Doc: Hashable, Sendable {
     var annotations: [Annotation] = []
     var sounds: [Sound] = []
     var sound_fix = SoundFix()
+    var markers: [Marker] = []
     var camera_layout: CameraLayout
     var audio_mix: [String: AudioMixEntry]
     var output: Output
@@ -31,9 +32,8 @@ nonisolated struct Doc: Hashable, Sendable {
 
 nonisolated extension Doc: Codable {
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case edl, camera_edl, text, redactions, zooms, annotations, sounds, sound_fix, camera_layout,
-            audio_mix
-        case output
+        case edl, camera_edl, text, redactions, zooms, annotations, sounds, sound_fix, markers
+        case camera_layout, audio_mix, output
     }
 
     init(from decoder: any Decoder) throws {
@@ -46,6 +46,7 @@ nonisolated extension Doc: Codable {
         annotations = try c.decodeIfPresent([Annotation].self, forKey: .annotations) ?? []
         sounds = try c.decodeIfPresent([Sound].self, forKey: .sounds) ?? []
         sound_fix = try c.decodeIfPresent(SoundFix.self, forKey: .sound_fix) ?? SoundFix()
+        markers = try c.decodeIfPresent([Marker].self, forKey: .markers) ?? []
         camera_layout = try c.decode(CameraLayout.self, forKey: .camera_layout)
         audio_mix = try c.decode([String: AudioMixEntry].self, forKey: .audio_mix)
         output = try c.decode(Output.self, forKey: .output)
@@ -61,9 +62,40 @@ nonisolated extension Doc: Codable {
         try c.encode(annotations, forKey: .annotations)
         try c.encode(sounds, forKey: .sounds)
         try c.encode(sound_fix, forKey: .sound_fix)
+        try c.encode(markers, forKey: .markers)
         try c.encode(camera_layout, forKey: .camera_layout)
         try c.encode(audio_mix, forKey: .audio_mix)
         try c.encode(output, forKey: .output)
+    }
+}
+
+/// A place in the recording worth finding again (sc_core::project::Marker, desktop ADR-111).
+nonisolated struct Marker: Hashable, Sendable, Identifiable {
+    var id: String
+    var t_rec_ns: Int64
+    var label: String? = nil
+    var extra: JSONObject = [:]
+}
+
+nonisolated extension Marker: Codable {
+    enum CodingKeys: String, CodingKey, CaseIterable { case id, t_rec_ns, label }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        t_rec_ns = try c.decode(Int64.self, forKey: .t_rec_ns)
+        label = try c.decodeIfPresent(String.self, forKey: .label)
+        for (key, value) in try JSONObject(from: decoder) where CodingKeys(rawValue: key) == nil {
+            extra[key] = value
+        }
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(t_rec_ns, forKey: .t_rec_ns)
+        try c.encodeIfPresent(label, forKey: .label)
+        try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }
 }
 
@@ -170,6 +202,10 @@ nonisolated enum EditOp: Hashable, Sendable {
     case splitSound(id: String, at_tl_ns: Int64)
     case upsertRedaction(item: Redaction)
     case deleteRedactions(ids: [String])
+    /// Several boxes as one undo step (desktop ADR-113).
+    case addRedactions(items: [Redaction])
+    case upsertMarker(marker: Marker)
+    case deleteMarkers(ids: [String])
     case upsertZoom(item: Zoom)
     case deleteZooms(ids: [String])
     case upsertAnnotation(item: Annotation)
@@ -212,6 +248,9 @@ nonisolated enum EditOp: Hashable, Sendable {
         case .splitSound: "split_sound"
         case .upsertRedaction: "upsert_redaction"
         case .deleteRedactions: "delete_redactions"
+        case .addRedactions: "add_redactions"
+        case .upsertMarker: "upsert_marker"
+        case .deleteMarkers: "delete_markers"
         case .upsertZoom: "upsert_zoom"
         case .deleteZooms: "delete_zooms"
         case .upsertAnnotation: "upsert_annotation"
@@ -229,7 +268,7 @@ nonisolated extension EditOp: Codable {
         case op, at_tl_ns, track, clip_id, edge, rec_ns, a_tl_ns, b_tl_ns, ranges, ids, clipboard
         case id, to_index, speed, muted, overlay_id, key, t_rec_ns, track_id, gain_db, canvas, item
         case linked, by_tl_ns, segment_id, framing, src_in_rec_ns, src_out_rec_ns, len_ns
-        case even_loudness, less_noise
+        case even_loudness, less_noise, items, marker
     }
 
     init(from decoder: any Decoder) throws {
@@ -266,6 +305,9 @@ nonisolated extension EditOp: Codable {
         case "delete_text": self = .deleteText(ids: try v(.ids))
         case "upsert_redaction": self = .upsertRedaction(item: try v(.item))
         case "delete_redactions": self = .deleteRedactions(ids: try v(.ids))
+        case "add_redactions": self = .addRedactions(items: try v(.items))
+        case "upsert_marker": self = .upsertMarker(marker: try v(.marker))
+        case "delete_markers": self = .deleteMarkers(ids: try v(.ids))
         case "upsert_zoom": self = .upsertZoom(item: try v(.item))
         case "delete_zooms": self = .deleteZooms(ids: try v(.ids))
         case "upsert_annotation": self = .upsertAnnotation(item: try v(.item))
@@ -304,7 +346,8 @@ nonisolated extension EditOp: Codable {
         case .deleteRanges(let ranges):
             try c.encode(ranges, forKey: .ranges)
         case .deleteClips(let ids), .duplicate(let ids), .deleteText(let ids), .deleteRedactions(let ids),
-            .deleteZooms(let ids), .deleteAnnotations(let ids), .deleteSounds(let ids):
+            .deleteZooms(let ids), .deleteAnnotations(let ids), .deleteSounds(let ids),
+            .deleteMarkers(let ids):
             try c.encode(ids, forKey: .ids)
         case .paste(let at, let clipboard):
             try c.encode(at, forKey: .at_tl_ns)
@@ -348,6 +391,10 @@ nonisolated extension EditOp: Codable {
             try c.encode(item, forKey: .item)
         case .upsertRedaction(let item):
             try c.encode(item, forKey: .item)
+        case .addRedactions(let items):
+            try c.encode(items, forKey: .items)
+        case .upsertMarker(let marker):
+            try c.encode(marker, forKey: .marker)
         case .upsertZoom(let item):
             try c.encode(item, forKey: .item)
         case .upsertAnnotation(let item):
@@ -414,6 +461,13 @@ nonisolated struct EditorState: Codable, Hashable, Sendable {
     var markers: [TimelineMarkerItem]? = nil
     /// The recording kept its clicks, so zooms can follow them (desktop ADR-099).
     var has_clicks: Bool? = nil
+    /// The recording tells clicks from rests; without them zooms go where the pointer rests
+    /// (desktop ADR-116).
+    var knows_clicks: Bool? = nil
+    /// The markers as video chapters (desktop ADR-111).
+    var chapters: Chapters? = nil
+    /// Text to hide can be looked for in this project (desktop ADR-113).
+    var finds_text: Bool? = nil
     /// What this version can't show in the project (desktop ADR-103).
     var newer: String? = nil
     var revision: Int64
@@ -432,6 +486,7 @@ nonisolated struct EditorState: Codable, Hashable, Sendable {
 nonisolated struct DocUpdate: Codable, Hashable, Sendable {
     var doc: Doc? = nil
     var markers: [TimelineMarkerItem]? = nil
+    var chapters: Chapters? = nil
     var revision: Int64? = nil
     var can_undo: Bool? = nil
     var can_redo: Bool? = nil
@@ -439,7 +494,37 @@ nonisolated struct DocUpdate: Codable, Hashable, Sendable {
     var clipboard_ns: Int64? = nil
 }
 
-/// Reply of `play` and `pause`.
+/// Chapter lines to paste into a video's description, and whether YouTube would show them.
+nonisolated struct Chapters: Codable, Hashable, Sendable {
+    var text = ""
+    var youtube = false
+}
+
+/// One entry of the `versions` reply (desktop ADR-115): an earlier save of the project's edits.
+nonisolated struct ProjectVersion: Codable, Hashable, Sendable, Identifiable {
+    var name: String
+    /// Milliseconds since 1970.
+    var at: Int64
+    var duration_ns: Int64
+
+    var id: String { name }
+    var date: Date { Date(timeIntervalSince1970: Double(at) / 1000) }
+}
+
+/// Text that `sensitive_find` suggests hiding (desktop ADR-113), with every place it shows.
+nonisolated struct SensitiveText: Codable, Hashable, Sendable {
+    struct Place: Codable, Hashable, Sendable {
+        var start_rec_ns: Int64
+        var end_rec_ns: Int64
+        var rect_norm: RectNorm
+    }
+
+    /// `email`, `card`, `key` or `password`; a later version may add more.
+    var kind: String
+    var text: String
+    var places: [Place]
+}
+
 /// A recording marker where it shows on the timeline (`sc_core::edit::TimelineMarker`).
 nonisolated struct TimelineMarkerItem: Codable, Hashable, Sendable {
     var id: String
@@ -447,6 +532,7 @@ nonisolated struct TimelineMarkerItem: Codable, Hashable, Sendable {
     var label: String? = nil
 }
 
+/// Reply of `play` and `pause`.
 nonisolated struct PlayState: Codable, Hashable, Sendable {
     var playhead_tl_ns: Int64
     var playing: Bool

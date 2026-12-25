@@ -16,6 +16,8 @@ final class PreviewEditSession {
     var drawingBlur = false {
         didSet { if drawingBlur { drawing = nil } }
     }
+    /// The suggested text to hide that is outlined on the preview.
+    var looked: SensitiveText.Place?
     /// The shape the next drag on the preview draws.
     var drawing: AnnotationKind? {
         didSet {

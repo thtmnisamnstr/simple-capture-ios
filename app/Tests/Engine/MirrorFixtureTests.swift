@@ -155,7 +155,8 @@ import Testing
         "set-camera-static", "delete-camera-key", "set-track-mix", "set-canvas", "upsert-text",
         "delete-text", "upsert-redaction", "delete-redactions", "upsert-zoom", "delete-zooms",
         "upsert-annotation", "delete-annotations", "set-segment-framing",
-        "set-segment-framing-default", "add-camera-take",
+        "set-segment-framing-default", "add-camera-take", "add-redactions", "upsert-marker",
+        "delete-markers",
     ]
 
     /// Fixtures whose Swift mirror lives in a file this stream does not own and is known to be

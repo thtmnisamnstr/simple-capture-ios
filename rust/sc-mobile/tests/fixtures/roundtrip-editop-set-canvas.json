@@ -34,7 +34,8 @@
     "ratio": {
       "den": 16,
       "num": 9
-    }
+    },
+    "screen_above": 0.4
   },
   "op": "set_canvas"
 }

@@ -3328,3 +3328,56 @@ replaces or fills in.
   (Apple has not said how long the old way lasts).
 - **Consequences:** `screen-capture` in `UIBackgroundModes` is a capability, so the owner adds it; without
   it the test says so and fails. Whether App Store Connect accepts it only an upload can tell.
+
+## ADR-104: Markers, earlier versions, saved frames and the screen above the camera on the phone
+
+- **Status:** Accepted (2026-12-24), asked for by the owner. The phone's side of desktop ADR-110 to ADR-112 and
+  ADR-115.
+- **Context:** the edits and the file format are the engine's. What the phone had to decide is where they go on a
+  small screen.
+- **Evidence:** `PolishUITests`, `PolishEngineTests`, `testEditorAndEveryPanelAudit` (with the two new panels).
+- **Decision:** Markers and Versions are tools at the end of the strip. Save Frame is a button beside Mark Out, and
+  shows the picture in a sheet with Save to Photos and Share, because a phone has no folder to put it in. A new
+  marker's name has the keyboard at once. "Screen Above Camera" is in Frame and shows only for a tall frame; Camera
+  then keeps the controls that still do something. The export sheet offers the marked part only when one is marked,
+  and starts on the whole video.
+- **Alternatives:** chapters in the export sheet (they are text to paste somewhere else, wanted after the export is
+  uploaded); saving the frame to Photos at once (asks for Photos access before the person sees what they saved).
+- **Consequences:** the strip has twelve tools and scrolls further. M and F are taken on a keyboard, as on the Mac.
+
+## ADR-105: Find Text to Hide runs on the phone
+
+- **Status:** Accepted (2026-12-24), asked for by the owner. The phone's side of desktop ADR-113.
+- **Context:** the search reads many frames of the recording with Apple's text recognition, which takes a while, and
+  the engine actor does one thing at a time.
+- **Evidence:** `SensitiveSearchTests`, `testAnEarlierVersionComesBackAndFindTextLooks`, the engine's own tests.
+- **Decision:** it is a button in Blur. It runs beside the actor, so the editor stays usable, and closing the panel
+  stops it. Nothing is hidden until the person says so, and hiding them all is one undo step. The panel always says
+  that something may be missing.
+- **Alternatives:** hiding what it finds at once (it can be wrong both ways); a tool of its own (it makes blur boxes).
+- **Consequences:** nothing leaves the device. What it found is not kept: leaving the panel means looking again.
+
+## ADR-106: Which copy is newer
+
+- **Status:** Accepted (2026-12-24), asked for by the owner. The phone's side of desktop ADR-114.
+- **Context:** with copies on several devices, nobody can tell from a title which one has the latest changes.
+- **Evidence:** `HandoffTests`, `anotherDevicesCopyIsComparedWithTheOneHere`,
+  `theListSaysWhenAProjectWasLastChanged`, `testANewerCopyOnTheOtherDeviceIsOffered`.
+- **Decision:** the phone sends when a project was last changed in its project list and in Handoff, both as optional
+  additions, and says what the difference is under each project on another device and in iCloud, in the Mac's words.
+  A project continued from a device with later changes opens here with a line offering to copy that version; it comes
+  as a project of its own, so nothing here is replaced. After a save, the phone reads the time again before it
+  advertises it.
+- **Alternatives:** a question before the editor opens (in the way when the person just wants to go on).
+- **Consequences:** with a device on an earlier version nothing is said, because it doesn't send the time. The Mac
+  and the phone each still have to be asked; nothing is copied by itself.
+
+## ADR-107: Duplicate a project
+
+- **Status:** Accepted (2026-12-24), asked for by the owner. The phone's side of desktop ADR-115.
+- **Context:** people try another cut without losing the first one.
+- **Evidence:** `aDuplicateIsAProjectOfItsOwn`, `testDuplicateMakesAnotherProject`.
+- **Decision:** Duplicate is after Rename in a project's menu and in its VoiceOver actions. The copy has its own id, so
+  it is a different project to every other device.
+- **Alternatives:** Duplicate in the editor (the editor would have to change projects under the person).
+- **Consequences:** none for older versions; it is an ordinary project.

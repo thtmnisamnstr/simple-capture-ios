@@ -195,6 +195,9 @@ final class EditorModel {
         doc = st.doc
         markers = st.markers ?? []
         hasClicks = st.has_clicks ?? false
+        knowsClicks = st.knows_clicks ?? true
+        findsText = st.finds_text ?? false
+        chapters = st.chapters ?? Chapters()
         revision = st.revision
         canUndo = st.can_undo
         canRedo = st.can_redo
@@ -264,6 +267,8 @@ final class EditorModel {
                 return false
             }
             if mine { title = t }
+        case .other(let name, .object(let o)) where name == "sensitive-progress":
+            findingFraction = o["fraction"]?.doubleValue ?? findingFraction
         default:
             break
         }
@@ -280,6 +285,7 @@ final class EditorModel {
                 selection = EditorEdits.prune(selection, doc: d)
             }
             if let m = u.markers { markers = m }
+            if let c = u.chapters { chapters = c }
             if let x = u.can_undo { canUndo = x }
             if let x = u.can_redo { canRedo = x }
         }
@@ -303,6 +309,26 @@ final class EditorModel {
 
     /// The recording kept its clicks (only those from a Mac or a PC do).
     private(set) var hasClicks = false
+
+    /// The pointer log tells clicks; without them zooms go where the pointer rests (desktop
+    /// ADR-116).
+    private(set) var knowsClicks = true
+
+    /// Text to hide can be looked for (desktop ADR-113).
+    private(set) var findsText = false
+
+    /// The named markers as video chapters (desktop ADR-111).
+    private(set) var chapters = Chapters()
+
+    /// How far the search for text to hide is, from 0 to 1.
+    private(set) var findingFraction = 0.0
+
+    /// The new marker whose name the Markers panel asks for.
+    var namingMarker: String?
+
+    /// A frame saved as a picture; the editor screen shows it.
+    var savedFrame: SavedFrame?
+    private(set) var savingFrame = false
 
     /// `;` and `'` (desktop `jumpMarker`): the previous or next marker from the playhead, more than
     /// half a frame away.
@@ -442,6 +468,76 @@ final class EditorModel {
 
     /// Zooms that follow the recording's clicks, in place of the ones made before.
     func zoomToClicks() async { await update("zoom_to_clicks") { EngineArgs.none } }
+
+    // MARK: Markers (desktop ADR-111)
+
+    /// Marks the playhead's place in the recording and returns the marker's id.
+    @discardableResult
+    func addMarker() async -> String? {
+        guard let doc, playheadNs < durationNs else { return nil }
+        guard let at = RecordingSpans.at(playheadNs, doc: doc), !at.clip.hidden else {
+            errorMessage = "A marker needs a place where the screen shows."
+            return nil
+        }
+        let id = TextEdits.newID()
+        guard await send(.upsertMarker(marker: Marker(id: id, t_rec_ns: at.rec))) else { return nil }
+        namingMarker = id
+        return id
+    }
+
+    func renameMarker(_ id: String, _ name: String) async {
+        guard var marker = doc?.markers.first(where: { $0.id == id }) else { return }
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name != marker.label ?? "" else { return }
+        marker.label = name
+        await send(.upsertMarker(marker: marker))
+    }
+
+    func deleteMarker(_ id: String) async { await send(.deleteMarkers(ids: [id])) }
+
+    // MARK: Text to hide (desktop ADR-113)
+
+    /// Looks through the recording for text that may be private; nil when it was stopped. It takes a
+    /// while, so it runs beside the `EngineClient` actor, which the editor keeps using.
+    func findSensitive() async throws -> [SensitiveText]? {
+        guard let session else { throw EngineClientError.noSession }
+        findingFraction = 0
+        return try await Task.detached(priority: .userInitiated) {
+            let reply = try session.call(action: "sensitive_find", argsJson: EngineArgs.none)
+            return try EngineJSON.decode([SensitiveText]?.self, from: reply)
+        }.value
+    }
+
+    func stopFindingSensitive() {
+        _ = try? session?.call(action: "sensitive_stop", argsJson: EngineArgs.none)
+    }
+
+    // MARK: Earlier versions and saved frames (desktop ADR-112, ADR-115)
+
+    func versions() async throws -> [ProjectVersion] {
+        try await request("versions", as: [ProjectVersion].self)
+    }
+
+    /// Brings back an earlier version's edits as one undo step. Returns false when it failed.
+    func restore(_ version: ProjectVersion) async -> Bool {
+        await update("restore_version") { try EngineJSON.args(["name": version.name]) } != nil
+    }
+
+    /// Saves the frame at the playhead as a picture at the project's full size.
+    func saveFrame() async {
+        guard doc != nil, !savingFrame else { return }
+        savingFrame = true
+        defer { savingFrame = false }
+        await pause()
+        do {
+            let reply = try await request(
+                "export_frame", argsJSON: try EngineArgs.exportFrame(at: playheadNs), as: PosterReply.self)
+            errorMessage = nil
+            savedFrame = SavedFrame(url: URL(fileURLWithPath: reply.path))
+        } catch {
+            errorMessage = engineErrorText(error)
+        }
+    }
 
     func undo() async { await update("undo") { EngineArgs.none } }
 

@@ -323,6 +323,7 @@ fn render_thread(shared: std::sync::Arc<RenderShared>, layer: usize) {
             clip: None,
         }];
         let job = FrameJob {
+            pointer: None,
             canvas,
             background: bg,
             background_key: Some(u64::from(canvas.w) << 32 | u64::from(canvas.h)),

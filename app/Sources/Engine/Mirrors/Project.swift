@@ -108,6 +108,9 @@ nonisolated struct ProjectCanvas: Hashable, Sendable {
     var fit: Fit
     var background: Background
     var frame: FrameStyle? = nil
+    /// In a tall frame, the share of the height the screen takes above the camera (desktop
+    /// ADR-110).
+    var screen_above: Double? = nil
     var extra: JSONObject = [:]
 }
 
@@ -141,7 +144,9 @@ nonisolated extension FrameStyle: Codable {
 }
 
 nonisolated extension ProjectCanvas: Codable {
-    enum CodingKeys: String, CodingKey, CaseIterable { case aspect, ratio, fit, background, frame }
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case aspect, ratio, fit, background, frame, screen_above
+    }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -150,6 +155,7 @@ nonisolated extension ProjectCanvas: Codable {
         fit = try c.decode(Fit.self, forKey: .fit)
         background = try c.decode(Background.self, forKey: .background)
         frame = try c.decodeIfPresent(FrameStyle.self, forKey: .frame)
+        screen_above = try c.decodeIfPresent(Double.self, forKey: .screen_above)
         extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "ProjectCanvas")
     }
 
@@ -160,6 +166,7 @@ nonisolated extension ProjectCanvas: Codable {
         try c.encode(fit, forKey: .fit)
         try c.encode(background, forKey: .background)
         try c.encodeIfPresent(frame, forKey: .frame)
+        try c.encodeIfPresent(screen_above, forKey: .screen_above)
         try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }
 }

@@ -26,8 +26,10 @@ nonisolated enum EngineArgs {
         try EngineJSON.args(["staged": staged, "device_id": deviceID, "busy": busy])
     }
 
-    static func libraryBasedOn(name: String, projectID: String, rev: String) throws -> String {
-        try EngineJSON.args(["name": name, "project_id": projectID, "rev": rev])
+    static func libraryBasedOn(name: String, projectID: String, rev: String, editedAt: Int64?) throws
+        -> String
+    {
+        try EngineJSON.args(["name": name, "project_id": projectID, "rev": rev, "edited_at": editedAt])
     }
 
     static func libraryTrash(name: String) throws -> String {
@@ -81,7 +83,12 @@ nonisolated enum EngineArgs {
         try EngineJSON.args(["path": path])
     }
 
-    static func exportEstimate(_ settings: ExportSettings) throws -> String {
-        try EngineJSON.args(["settings": settings])
+    /// `range`: only this part of the timeline (desktop ADR-112); nil is all of it.
+    static func exportEstimate(_ settings: ExportSettings, range: TimeSpanNs? = nil) throws -> String {
+        try EngineJSON.args(["settings": settings, "range": range])
+    }
+
+    static func exportFrame(at tl_ns: Int64) throws -> String {
+        try EngineJSON.args(["tl_ns": tl_ns])
     }
 }

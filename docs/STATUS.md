@@ -174,6 +174,11 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
   - 2026-12-05 (owner approved running it): signed `just archive` ARCHIVE SUCCEEDED (0.1.0 (1)) and `just export-ipa` EXPORT SUCCEEDED: `build/ipa/SimpleCapture.ipa` (22 MB), signed by Xcode's cloud-managed Apple Distribution certificate with automatic "iOS Team Store" profiles for the app, the broadcast extension and the widgets (app group present in all three). Not uploaded; upload stays the owner's.
 - [ ] M12 iCloud outbox (optional)
+- [x] SR.31 The phone's side of the desktop's 0.6 (ADR-104 to ADR-107, engine 6c404af): markers and chapters, Save Frame, exporting a
+  part, Screen Above Camera, Find Text to Hide, earlier versions, Duplicate, and which copy is newer in Your Devices, iCloud and
+  Handoff. Verified: `just check` exit 0: Rust 111 passed, app unit tests 705 passed, UI tests
+  95 passed, none failed, 5 skipped as before (four screenshot makers, one for iPad only).
+  By hand: PO1 to PO7. Not verified: Handoff between two real devices, and text recognition on a real iPhone
 - [x] SR.30 CI on 5eb9798 failed in `theSheetExportsThroughTheEngineAndPausesWhileInactive`: the estimate the sheet
   schedules overtook the one the test asked for, so the test looked while neither was in. It now waits until
   Export can start. `just check` on 2026-12-24 then failed in two of 92 UI tests: a run of
