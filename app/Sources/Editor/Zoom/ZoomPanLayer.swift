@@ -57,7 +57,7 @@ struct ZoomPanLayer: View {
                 var next = s
                 next.scale = min(
                     max(s.scale * v.magnification, ZoomEdits.scales.lowerBound), ZoomEdits.scales.upperBound)
-                session.live.push(ZoomEdits.upsert(next), coalesce: "zoom-scale-\(s.id)")
+                session.live.push(ZoomEdits.upsert(next), coalesce: "zoom-pinch-\(s.id)")
             }
             .onEnded { _ in
                 pinchStart = nil

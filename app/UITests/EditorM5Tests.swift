@@ -283,6 +283,29 @@ final class EditorM5Tests: EditorM5TestCase {
     }
 
     @MainActor
+    func testTheSizeSliderAndAPinchAreTwoSteps() {
+        launchEditor()
+        waitForFirstFrame()
+        openTool("zoom")
+        tapInPanel("zoom-add")
+        waitFor("zoom_scale") { $0 == "1.8×" }
+        let size = app.sliders["zoom-size"].firstMatch
+        XCTAssertTrue(size.waitForExistence(timeout: 20))
+        size.adjust(toNormalizedSliderPosition: 0.6)
+        waitFor("zoom_scale") { $0 != "1.8×" }
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        let slid = state(.m5)["zoom_scale"]
+        let picture = app.descendants(matching: .any)["preview-zoom"].firstMatch
+        XCTAssertTrue(picture.waitForExistence(timeout: 20))
+        picture.pinch(withScale: 0.6, velocity: -1)
+        waitFor("zoom_scale") { $0 != slid }
+        undo()
+        waitFor("zoom_scale") { $0 == slid }
+        undo()
+        waitFor("zoom_scale") { $0 == "1.8×" }
+    }
+
+    @MainActor
     func testDrawAnArrowRecolorMoveAndUndo() {
         launchEditor()
         waitForFirstFrame()
