@@ -25,6 +25,17 @@ final class LinkUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
+    /// Waits for a row, scrolling to it: a sheet on an iPad is shorter and builds rows as they show.
+    @MainActor
+    private func reach(_ app: XCUIApplication, _ id: String, timeout: Double = 15) -> Bool {
+        let row = element(app, id)
+        let end = Date().addingTimeInterval(timeout)
+        while !row.waitForExistence(timeout: 2), Date() < end {
+            element(app, "link-status").swipeUp(velocity: .slow)
+        }
+        return row.exists
+    }
+
     /// Retries `body` until it succeeds or `timeout` passes (the app's listener starts
     /// asynchronously after a tap).
     @MainActor
@@ -79,7 +90,7 @@ final class LinkUITests: XCTestCase {
         }
         XCTAssertEqual(toggle.value as? String, "1", "Copy to Mac is on")
         XCTAssertTrue(element(app, "link-status").waitForExistence(timeout: 10))
-        XCTAssertTrue(element(app, "link-no-macs").waitForExistence(timeout: 5))
+        XCTAssertTrue(reach(app, "link-no-macs"))
 
         // Pair by pasting the code, then play the Mac's half of the pairing.
         let field = element(app, "link-paste-code")
@@ -92,7 +103,7 @@ final class LinkUITests: XCTestCase {
         }
         XCTAssertEqual(paired.key.count, 32)
         let mac = element(app, "link-mac")
-        XCTAssertTrue(mac.waitForExistence(timeout: 10))
+        XCTAssertTrue(reach(app, "link-mac"))
         XCTAssertTrue(mac.label.contains("UI Test Mac"), mac.label)
         // Desktop ADR-091: a G.5 Mac pairs the earlier way; the row says Forget may not lock it out.
         XCTAssertTrue(mac.label.contains("Paired by an earlier version"), mac.label)
@@ -181,7 +192,7 @@ final class LinkUITests: XCTestCase {
         let credential = LinkCredential.pairKey(
             LinkPairKey(id: keyID, secret: paired.key, deviceID: paired.deviceID))
         let mac = element(app, "link-mac")
-        XCTAssertTrue(mac.waitForExistence(timeout: 10))
+        XCTAssertTrue(reach(app, "link-mac"))
         XCTAssertTrue(mac.label.contains("UI Test Mac"), mac.label)
         XCTAssertFalse(mac.label.contains("earlier version"), mac.label)
         let client = try await eventually("connect") {
@@ -193,7 +204,7 @@ final class LinkUITests: XCTestCase {
         let forget = app.buttons["Forget"]
         XCTAssertTrue(forget.waitForExistence(timeout: 5))
         forget.tap()
-        XCTAssertTrue(element(app, "link-no-macs").waitForExistence(timeout: 10))
+        XCTAssertTrue(reach(app, "link-no-macs"))
         var ended = false
         for _ in 0..<20 where !ended {
             do {

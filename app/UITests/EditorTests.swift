@@ -318,6 +318,21 @@ final class EditorTests: XCTestCase {
         waitFor("clips") { $0 == "2" }
     }
 
+    /// iOS tells of a drag only after some 10 points; the edge counts as grabbed where the finger went down.
+    @MainActor
+    func testTrimStartsWhereTheFingerWentDown() {
+        launchEditor()
+        selectClip(0)
+        app.buttons["editor-zoom-out"].firstMatch.tap()
+        let clip = clips()[0]
+        waitUntilSettled(clip)
+        let from = clip.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -15, dy: 0))
+        let to = from.withOffset(CGVector(dx: -clip.frame.width / 3, dy: 0))
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+        waitFor("duration_ns") { (Int64($0) ?? 0) < 5_500_000_000 }
+    }
+
     @MainActor
     func testTrimByDraggingAnEdgeAndUndo() {
         launchEditor()

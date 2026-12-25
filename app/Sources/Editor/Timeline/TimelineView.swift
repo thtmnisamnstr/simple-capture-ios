@@ -283,7 +283,12 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         guard case .item(let it, .body) = scene.hitTest(p, in: placedItems), it.look != .gap else {
             return false
         }
-        if case .scrub = beginDragKind(at: p) { return false }
+        if case .scrub = beginDragKind(at: p, touched: p) { return false }
+        return true
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if g is UIPanGestureRecognizer { touchDown = touch.location(in: self) }
         return true
     }
 
@@ -331,7 +336,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
                 return
             }
             let start = CGPoint(x: p.x - tr.x, y: p.y - tr.y)
-            drag = beginDrag(at: start)
+            drag = beginDrag(at: start, touched: touchDown ?? start)
             panChanged(to: p, translationX: Double(tr.x))
         case .changed:
             if pinchBase != nil, case .scroll? = drag { return }
@@ -349,14 +354,17 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
     }
 
     private var lastPanX: Double = 0
+    private var touchDown: CGPoint?
 
-    private func beginDrag(at start: CGPoint) -> Drag {
+    private func beginDrag(at start: CGPoint, touched: CGPoint) -> Drag {
         lastPanX = 0
-        return beginDragKind(at: start)
+        return beginDragKind(at: start, touched: touched)
     }
 
-    private func beginDragKind(at start: CGPoint) -> Drag {
-        let hit = scene.hitTest(start, in: placedItems)
+    /// A pan begins only once the finger has moved some 10 points, so what it took hold of is under
+    /// `touched`, not `start`.
+    private func beginDragKind(at start: CGPoint, touched: CGPoint) -> Drag {
+        let hit = scene.hitTest(touched, in: placedItems)
         switch hit {
         case .ruler:
             return .scrub
@@ -370,7 +378,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
             return .span(item: it, part: part, startX: Double(start.x), moved: false)
         default:
             let px = viewport.viewX(shownPlayhead)
-            if abs(Double(start.x) - px) <= 12, Double(start.x) >= viewport.trackX { return .scrub }
+            if abs(Double(touched.x) - px) <= 12, Double(touched.x) >= viewport.trackX { return .scrub }
             return .scroll
         }
     }

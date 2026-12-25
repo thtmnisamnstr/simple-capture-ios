@@ -54,9 +54,11 @@ final class LabUITests: XCTestCase {
         // The test pattern pushes the list down and SwiftUI builds rows lazily, so scroll to the
         // result while waiting for it, then back to the frame counter at the top.
         let deadline60 = Date().addingTimeInterval(60)
-        while !result.exists && Date() < deadline60 {
-            app.swipeUp()
-            RunLoop.current.run(until: Date().addingTimeInterval(1))
+        // The short sheet of an iPad can scroll past the row before the result is in, so go back too.
+        var swipes = 0
+        while !result.waitForExistence(timeout: 2) && Date() < deadline60 {
+            if swipes % 12 < 6 { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) }
+            swipes += 1
         }
         XCTAssertTrue(result.exists, "the Render item finished")
         XCTAssertTrue(["PASS", "FAIL"].contains(result.label), result.label)

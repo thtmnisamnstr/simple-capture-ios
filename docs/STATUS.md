@@ -174,6 +174,13 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
   - 2026-12-05 (owner approved running it): signed `just archive` ARCHIVE SUCCEEDED (0.1.0 (1)) and `just export-ipa` EXPORT SUCCEEDED: `build/ipa/SimpleCapture.ipa` (22 MB), signed by Xcode's cloud-managed Apple Distribution certificate with automatic "iOS Team Store" profiles for the app, the broadcast extension and the widgets (app group present in all three). Not uploaded; upload stays the owner's.
 - [ ] M12 iCloud outbox (optional)
+- [x] SR.33 A drag on the timeline takes hold of what the finger went down on. iOS tells of a drag 10 to 17 points
+  later, and the app looked there, so pulling a clip's edge inwards often scrolled instead of trimming, on iPhone and
+  iPad. Found by running every UI test on an iPad simulator for the first time: 92 passed, 4 skipped, 6 failed; the
+  others were one passing by itself again (`testExportSheetAudit`) and four tests that only suited a phone's sheet.
+  Verified: seven of seven drags trim (one or two before); the six pass on iPad and iPhone;
+  `testTrimStartsWhereTheFingerWentDown`; on iPhone `just lint`, 706 unit tests and the editor's UI suites (49
+  passed, 5 skipped). Not run again after the fix: the UI suites outside the editor, the link, the Lab and the audits
 - [x] SR.32 The review of the 0.6 work (ADR-108, engine 4b2627d): Handoff never opens over a recording or another
   screen, its offer lasts until the copy is here, typed marker names are kept, the text search survives the
   background and restarts at once, Save Frame waits for the tool sheet, the script is saved when the app is left,

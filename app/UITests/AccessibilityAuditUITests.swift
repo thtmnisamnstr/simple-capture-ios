@@ -216,7 +216,10 @@ final class AccessibilityAuditUITests: XCTestCase {
         let grown = large.buttons["editor-newer"].firstMatch
         XCTAssertTrue(grown.waitForExistence(timeout: 120), large.debugDescription)
         XCTAssertTrue(grown.isHittable)
-        XCTAssertGreaterThan(grown.frame.height, plain * 1.5, "\(plain) → \(grown.frame.height)")
+        // An iPad has room for the words on one line at the largest size too.
+        let wide = large.windows.firstMatch.frame.width > 700
+        XCTAssertGreaterThan(
+            grown.frame.height, wide ? plain : plain * 1.5, "\(plain) → \(grown.frame.height)")
         let export = launch(["-scScreen", "export", "-scDemo", "newer"])
         let row = export.descendants(matching: .any)["export-newer"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 120), export.debugDescription)
