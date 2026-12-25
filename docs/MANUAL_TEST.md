@@ -38,6 +38,8 @@ Hands-on checks the owner runs at ★ gates. Sections are added by the milestone
 10. Open the project on the Mac (Copy to Mac or Files). Expected: it opens as a screen recording; a Selection project's source reads as a region.
 11. While recording, come back to simple-capture and tap Stop. Expected: the Screen Broadcast sheet opens; Stop Broadcast saves the recording and the project opens.
 12. Choose Selection. Expected: the preview shows a Home Screen drawing with everything outside the box greyed; Adjust Selection shows the same.
+13. Record several minutes with Screen + Camera, come back, and lock the phone while it says "Saving your screen recording…". Unlock. Expected: no error; it is saved by itself, with the camera.
+14. Record several minutes, come back and leave the phone alone. Expected: the screen stays on until the recording is saved.
 
 ## Record (M2)
 

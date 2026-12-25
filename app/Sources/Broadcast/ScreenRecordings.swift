@@ -24,12 +24,15 @@ final class ScreenRecordings {
     /// Each recording's own camera, by broadcast id, until the recording is saved or deleted.
     private(set) var cameras: [String: LiveScreenCamera] = [:]
     private var importing = false
+    /// The app left the screen during the import that runs now.
+    private var leftMeanwhile = false
     /// Recordings whose import failed: when, and how many times in a row.
     private var failed: [String: (at: Date, times: Int)] = [:]
     /// Recordings whose files aren't a movie, for as long as the app runs.
     private var unreadable: Set<String> = []
     private var poll: Task<Void, Never>?
     private var activations: Task<Void, Never>?
+    private var departures: Task<Void, Never>?
     private var observing = false
 
     init(
@@ -84,7 +87,16 @@ final class ScreenRecordings {
                 await self?.becameActive()
             }
         }
+        departures = Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(
+                named: UIApplication.didEnterBackgroundNotification)
+            {
+                self?.leftScreen()
+            }
+        }
     }
+
+    func leftScreen() { leftMeanwhile = true }
 
     /// The user may have freed space meanwhile, so failed recordings don't wait for their turn.
     func becameActive() async {
@@ -164,6 +176,7 @@ final class ScreenRecordings {
     private func importRecording(_ entry: BroadcastInbox.Entry) async {
         guard let inbox, let backend else { return }
         importing = true
+        leftMeanwhile = false
         saving = 0
         ScreenAwake.shared.set("screen-recording", true)
         defer {
@@ -186,8 +199,9 @@ final class ScreenRecordings {
             await delete(entry)
             onImported(summary, entry.manifest.request, camera != nil)
         } catch {
-            // iOS stops the decoder and the encoder of an app that leaves the screen.
-            guard isActive() else { return }
+            // iOS stops the decoder and the encoder of an app that leaves the screen, and the error
+            // may come only when it is back.
+            guard isActive(), !leftMeanwhile else { return }
             failure = EngineErrorText.of(error)
             switch error as? ImportError {
             case .noVideo: await delete(entry)

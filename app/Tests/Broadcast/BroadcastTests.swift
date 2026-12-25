@@ -396,6 +396,12 @@ struct ScreenRecordingChoicesTests {
         await recordings.refresh()
         #expect(imported == 0 && recordings.failure == nil, "nothing failed as far as the person can tell")
         #expect(awake && !ScreenAwake.shared.holders.contains("screen-recording"))
+
+        // Back before the error is.
+        active = true
+        backend.onBegin = { recordings.leftScreen() }
+        await recordings.refresh()
+        #expect(imported == 0 && recordings.failure == nil)
         #expect(box.entries().count == 1)
 
         backend.failFinish = false
