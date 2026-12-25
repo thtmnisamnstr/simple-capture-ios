@@ -16,7 +16,6 @@ import Testing
         defer { d.removePersistentDomain(forName: name) }
         let r = RecordingDefaults.load(from: d)
         #expect(r == RecordingDefaults(mode: .both, microphone: true, fps: 30))
-        #expect(r.cameraOptions == CameraCaptureSource.Options(mode: .both, microphone: true, fps: 30))
     }
 
     @Test func recordingDefaultsRoundTripUnderTheDocumentedKeys() throws {
@@ -28,9 +27,6 @@ import Testing
         #expect(d.integer(forKey: "recording.fps") == 60)
         let r = RecordingDefaults.load(from: d)
         #expect(r == RecordingDefaults(mode: .front, microphone: false, fps: 60))
-        #expect(r.cameraOptions.mode == .front)
-        #expect(r.cameraOptions.microphone == false)
-        #expect(r.cameraOptions.fps == 60)
     }
 
     @Test func unknownStoredValuesReadAsDefaults() throws {
@@ -64,6 +60,9 @@ import Testing
     @Test func licenceListIsBundledWithFontsAndUniFFIButNoFFmpeg() throws {
         let catalog = try LicenseCatalog.load()
         #expect(catalog.crates.count > 50)
+        #expect(
+            Set(catalog.components.map(\.id)).count == catalog.components.count,
+            "a crate under two licences has a row for each")
         #expect(catalog.crates.contains { $0.name == "uniffi" && $0.license == "MPL-2.0" })
         #expect(catalog.crates.contains { $0.name == "serde" })
         let fonts = Set(catalog.fonts.map(\.name))

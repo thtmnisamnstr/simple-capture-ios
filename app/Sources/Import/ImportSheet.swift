@@ -69,6 +69,8 @@ struct ImportSheet: View {
         case .fetching(let fraction):
             ImportProgressView(
                 title: "Getting the clip from Photos…", fraction: fraction, onCancel: { model?.cancel() })
+        case .copying:
+            ImportProgressView(title: "Copying the video…", fraction: nil, onCancel: { model?.cancel() })
         case .preparing(let fraction):
             ImportProgressView(
                 title: "Preparing the clip…", fraction: fraction, onCancel: { model?.cancel() })

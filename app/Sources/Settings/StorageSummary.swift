@@ -44,7 +44,7 @@ final class StorageModel {
             summary = StorageSummary(items: library.items, freeBytes: app.paths.freeBytes())
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            self.error = EngineErrorText.of(error)
         }
     }
 }

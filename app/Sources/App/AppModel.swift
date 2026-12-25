@@ -77,12 +77,8 @@ final class AppModel {
             self.autoSend = autoSend
             let captions = AutoCaptions(backend: client)
             self.autoCaptions = captions
-            let isPaused = {
-                if case .export = router.sheet { return true }
-                return router.cover != nil
-            }
-            autoSend?.isPaused = isPaused
-            captions.isPaused = isPaused
+            autoSend?.isPaused = { router.isWorking }
+            captions.isPaused = { router.isWorking }
             autoSend?.isUnfinished = { router.awaitsCamera($0) || captions.awaits($0) }
             captions.awaitsCamera = { router.awaitsCamera($0) }
             captions.onSettled = { autoSend?.settle() }

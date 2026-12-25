@@ -11,13 +11,15 @@ final class ImportModel {
         case choose
         /// The picker is handing over the file (it may download from iCloud). 0...1, or nil.
         case fetching(Double?)
+        /// A file from the Files app is being copied.
+        case copying
         case preparing(Double)
         case finishing
         case failed(String)
 
         var isBusy: Bool {
             switch self {
-            case .fetching, .preparing, .finishing: true
+            case .fetching, .copying, .preparing, .finishing: true
             case .choose, .failed: false
             }
         }
@@ -25,109 +27,93 @@ final class ImportModel {
 
     private(set) var stage: Stage = .choose
     private let app: AppModel
-    private var task: Task<Void, Never>?
-    private var job: ImportJob?
-    private var loadProgress: Progress?
-    private var cancelled = false
+    private let copyFile: @Sendable (URL) throws -> PickedMovie
+    /// The import the sheet shows; one that was cancelled may still be winding down.
+    private var current: Run?
 
-    init(app: AppModel) {
+    private final class Run {
+        var cancelled = false
+        var job: ImportJob?
+        var loadProgress: Progress?
+
+        func cancel() {
+            cancelled = true
+            loadProgress?.cancel()
+            job?.cancel()
+        }
+    }
+
+    init(
+        app: AppModel, copyFile: @escaping @Sendable (URL) throws -> PickedMovie = PickedMovie.init(copying:)
+    ) {
         self.app = app
+        self.copyFile = copyFile
     }
 
     /// Starts importing the item the user picked after choosing `chosen`.
     func start(item: PhotosPickerItem, chosen: ImportKind, onDone: @escaping (String) -> Void) {
-        guard !stage.isBusy else { return }
-        guard let client = app.client else {
-            stage = .failed(app.startupError ?? "The engine did not start.")
-            return
-        }
-        cancelled = false
-        stage = .fetching(nil)
-        ScreenAwake.shared.set("import", true)
         let kind = ImportClassifier.kind(
             chosen: chosen,
             isScreenRecording: ImportClassifier.photosSaysScreenRecording(itemIdentifier: item.itemIdentifier)
         )
-        let projects = app.paths.projects
-        task = Task { [weak self] in
-            guard let self else { return }
-            var picked: PickedMovie?
-            defer {
-                picked?.remove()
-                ScreenAwake.shared.set("import", false)
-            }
-            do {
-                picked = try await self.fetch(item)
-                guard let picked else { throw ImportError.noVideo }
-                if self.cancelled { throw ImportError.cancelled }
-                let job = ImportJob(
-                    source: picked.url, kind: kind, backend: EngineRecordingBackend(client: client),
-                    projectsDir: projects)
-                self.job = job
-                let summary = try await job.run { phase in
-                    Task { @MainActor in self.show(phase) }
-                }
-                self.job = nil
-                self.stage = .finishing
-                onDone(summary.dir)
-            } catch {
-                self.job = nil
-                // cancel() and interrupt() already chose what the sheet shows.
-                if !self.cancelled { self.stage = .failed(Self.message(for: error)) }
-            }
+        start(.fetching(nil), kind: kind, onDone: onDone) { run in
+            try await self.fetch(item, for: run)
         }
     }
 
     /// Imports a video chosen in the Files app (or handed over by another app) as a new project
     /// (ADR-063, the Mac's "plain video → project" parity).
     func start(fileURL: URL, onDone: @escaping (String) -> Void) {
+        let copyFile = copyFile
+        start(.copying, kind: .video, onDone: onDone) { _ in
+            try await Task.detached { try copyFile(fileURL) }.value
+        }
+    }
+
+    private func start(
+        _ first: Stage, kind: ImportKind, onDone: @escaping (String) -> Void,
+        pick: @escaping (Run) async throws -> PickedMovie?
+    ) {
         guard !stage.isBusy else { return }
         guard let client = app.client else {
             stage = .failed(app.startupError ?? "The engine did not start.")
             return
         }
-        cancelled = false
-        stage = .fetching(nil)
+        let run = Run()
+        current = run
+        stage = first
         ScreenAwake.shared.set("import", true)
         let projects = app.paths.projects
-        let tmp = app.paths.tmp.appendingPathComponent("files-import-\(UUID().uuidString)", isDirectory: true)
-        task = Task { [weak self] in
-            guard let self else { return }
+        Task {
+            var picked: PickedMovie?
             defer {
-                try? FileManager.default.removeItem(at: tmp)
-                ScreenAwake.shared.set("import", false)
+                picked?.remove()
+                if self.current === run { ScreenAwake.shared.set("import", false) }
             }
             do {
-                let copy = try Self.copyIn(fileURL, to: tmp)
-                if self.cancelled { throw ImportError.cancelled }
+                picked = try await pick(run)
+                guard let picked else { throw ImportError.noVideo }
+                if run.cancelled { throw ImportError.cancelled }
                 let job = ImportJob(
-                    source: copy, kind: .video, backend: EngineRecordingBackend(client: client),
+                    source: picked.url, kind: kind, backend: EngineRecordingBackend(client: client),
                     projectsDir: projects)
-                self.job = job
+                run.job = job
                 let summary = try await job.run { phase in
-                    Task { @MainActor in self.show(phase) }
+                    Task { @MainActor in self.show(phase, of: run) }
                 }
-                self.job = nil
+                guard self.current === run else { return }
                 self.stage = .finishing
                 onDone(summary.dir)
             } catch {
-                self.job = nil
-                if !self.cancelled { self.stage = .failed(Self.message(for: error)) }
+                // cancel() and interrupt() already chose what the sheet shows.
+                guard !run.cancelled else { return }
+                self.stage = .failed(Self.message(for: error))
             }
         }
     }
 
-    nonisolated static func copyIn(_ url: URL, to dir: URL) throws -> URL {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let dest = dir.appendingPathComponent(url.lastPathComponent)
-        try FileManager.default.copyItem(at: url, to: dest)
-        return dest
-    }
-
-    private func show(_ phase: ImportJob.Phase) {
-        guard stage.isBusy, !cancelled else { return }
+    private func show(_ phase: ImportJob.Phase, of run: Run) {
+        guard current === run, stage.isBusy, !run.cancelled else { return }
         switch phase {
         case .checking: stage = .preparing(0)
         case .preparing(let p): stage = .preparing(p)
@@ -135,19 +121,21 @@ final class ImportModel {
         }
     }
 
-    private func fetch(_ item: PhotosPickerItem) async throws -> PickedMovie? {
+    private func fetch(_ item: PhotosPickerItem, for run: Run) async throws -> PickedMovie? {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<PickedMovie?, any Error>) in
             let progress = item.loadTransferable(type: PickedMovie.self) { result in
                 cont.resume(with: result)
             }
-            self.loadProgress = progress
-            self.watch(progress)
+            run.loadProgress = progress
+            self.watch(progress, of: run)
         }
     }
 
-    private func watch(_ progress: Progress) {
+    private func watch(_ progress: Progress, of run: Run) {
         Task { [weak self] in
-            while let self, case .fetching = self.stage, !progress.isFinished, !progress.isCancelled {
+            while let self, self.current === run, case .fetching = self.stage, !progress.isFinished,
+                !progress.isCancelled
+            {
                 let f = progress.totalUnitCount > 0 ? progress.fractionCompleted : nil
                 self.stage = .fetching(f)
                 try? await Task.sleep(for: .milliseconds(200))
@@ -156,21 +144,15 @@ final class ImportModel {
     }
 
     /// Cancels whatever is running; the sheet returns to the two choices.
-    func cancel() {
-        guard stage.isBusy else { return }
-        cancelled = true
-        loadProgress?.cancel()
-        job?.cancel()
-        stage = .choose
-    }
+    func cancel() { stop(.choose) }
 
     /// The app left the screen: the encoder cannot run in the background, so the import stops.
-    func interrupt() {
+    func interrupt() { stop(.failed(ImportError.interrupted.localizedDescription)) }
+
+    private func stop(_ then: Stage) {
         guard stage.isBusy else { return }
-        cancelled = true
-        loadProgress?.cancel()
-        job?.cancel()
-        stage = .failed(ImportError.interrupted.localizedDescription)
+        current?.cancel()
+        stage = then
     }
 
     func reset() {
@@ -180,6 +162,6 @@ final class ImportModel {
     static func message(for error: any Error) -> String {
         if let e = error as? ImportError { return e.localizedDescription }
         if error is CancellationError { return ImportError.cancelled.localizedDescription }
-        return ImportError.failed(error.localizedDescription).localizedDescription
+        return ImportError.failed(EngineErrorText.of(error)).localizedDescription
     }
 }

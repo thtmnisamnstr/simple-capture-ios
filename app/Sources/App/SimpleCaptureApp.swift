@@ -18,7 +18,7 @@ struct SimpleCaptureApp: App {
             CommandGroup(after: .newItem) {
                 Button("Library") { app.router.showLibrary() }
                     .keyboardShortcut("l", modifiers: .command)
-                    .disabled(app.router.cover != nil || app.router.sheet != nil)
+                    .disabled(app.router.isWorking || app.router.sheet != nil)
             }
         }
     }

@@ -52,8 +52,6 @@ nonisolated struct ProjectSummary: Codable, Hashable, Sendable, Identifiable {
     var length_ns: Int64 { edited_ns > 0 ? edited_ns : (duration_ns ?? 0) }
 }
 
-typealias LibraryItem = ProjectSummary
-
 /// Reply of `library`.
 nonisolated struct Library: Codable, Hashable, Sendable {
     var root: String

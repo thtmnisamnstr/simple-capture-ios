@@ -6,6 +6,7 @@ import Testing
 /// A Library backend that records calls and serves a list the test controls.
 actor FakeLibraryBackend: LibraryBackend {
     var items: [ProjectSummary]
+    var trashed: [DeletedProject] = []
     var failNext: String?
     private(set) var calls: [String] = []
 
@@ -56,7 +57,21 @@ actor FakeLibraryBackend: LibraryBackend {
     func trash(name: String) async throws {
         calls.append("trash \(name)")
         try maybeFail()
+        trashed += items.filter { $0.folderName == name }.map { DeletedProject(summary: $0, deleted_at_s: 0) }
         items.removeAll { $0.folderName == name }
+    }
+
+    func deleted() async throws -> [DeletedProject] { trashed }
+
+    func restore(name: String) async throws {
+        try maybeFail()
+        items += trashed.filter { $0.summary.folderName == name }.map(\.summary)
+        trashed.removeAll { $0.summary.folderName == name }
+    }
+
+    func purge(name: String?) async throws {
+        try maybeFail()
+        trashed.removeAll { name == nil || $0.summary.folderName == name }
     }
 
     func poster(name: String) async throws -> String {
@@ -318,6 +333,23 @@ enum LibrarySamples {
         #expect(await model.delete(demo))
         #expect(model.items.map(\.title) == ["Keep"])
         #expect(await backend.calls.contains("trash 2026-12-01 Demo.sc"))
+        #expect(model.deletedCount == 1)
+    }
+
+    @Test func whatWentWrongInRecentlyDeletedStaysOnScreen() async throws {
+        let backend = FakeLibraryBackend(items: [LibrarySamples.item("Demo")])
+        try await backend.trash(name: LibrarySamples.item("Demo").folderName)
+        let model = RecentlyDeletedModel(backend: backend)
+        await model.load()
+        let item = try #require(model.items.first)
+        await backend.setFailNext("no room")
+        await model.restore(item)
+        #expect(model.error == "no room" && model.items == [item])
+        await backend.setFailNext("in use")
+        await model.purge(item)
+        #expect(model.error == "in use" && model.items == [item])
+        await model.restore(item)
+        #expect(model.error == nil && model.items.isEmpty)
     }
 
     @Test func anUnreadableProjectIsListedAndDeleted() async {

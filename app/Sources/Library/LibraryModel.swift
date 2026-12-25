@@ -77,7 +77,7 @@ nonisolated struct EngineLibraryBackend: LibraryBackend {
     }
 
     func trash(name: String) async throws {
-        _ = try await client.app("library_trash", argsJSON: EngineArgs.libraryTrash(name: name))
+        _ = try await client.app("library_trash", argsJSON: EngineArgs.named(name))
     }
 
     func deleted() async throws -> [DeletedProject] {
@@ -86,11 +86,11 @@ nonisolated struct EngineLibraryBackend: LibraryBackend {
     }
 
     func restore(name: String) async throws {
-        _ = try await client.app("library_restore", argsJSON: try EngineJSON.args(["name": name]))
+        _ = try await client.app("library_restore", argsJSON: EngineArgs.named(name))
     }
 
     func purge(name: String?) async throws {
-        let args = try name.map { try EngineJSON.args(["name": $0]) } ?? EngineArgs.none
+        let args = try name.map(EngineArgs.named) ?? EngineArgs.none
         _ = try await client.app("library_purge", argsJSON: args)
     }
 
@@ -115,7 +115,7 @@ nonisolated struct EngineLibraryBackend: LibraryBackend {
     }
 
     func duplicate(name: String) async throws -> String {
-        let data = try await client.app("library_duplicate", argsJSON: EngineArgs.libraryItem(name: name))
+        let data = try await client.app("library_duplicate", argsJSON: EngineArgs.named(name))
         return try EngineJSON.decode(LibraryRenameResult.self, from: data).dir
     }
 
@@ -126,7 +126,7 @@ nonisolated struct EngineLibraryBackend: LibraryBackend {
     }
 
     func edit(name: String) async throws -> ProjectEdit? {
-        let data = try await client.app("library_edit", argsJSON: EngineArgs.libraryItem(name: name))
+        let data = try await client.app("library_edit", argsJSON: EngineArgs.named(name))
         return try EngineJSON.decode(ProjectEdit?.self, from: data)
     }
 
@@ -137,7 +137,7 @@ nonisolated struct EngineLibraryBackend: LibraryBackend {
     }
 
     func poster(name: String) async throws -> String {
-        let data = try await client.app("poster", argsJSON: EngineArgs.poster(name: name))
+        let data = try await client.app("poster", argsJSON: EngineArgs.named(name))
         return try EngineJSON.decode(PosterReply.self, from: data).path
     }
 }
@@ -196,18 +196,18 @@ nonisolated enum LibrarySort: String, CaseIterable, Sendable {
 nonisolated enum LibraryOrder {
     /// Newest `created_at` first; ties by folder path so the order is stable.
     static func newestFirst(_ items: [ProjectSummary]) -> [ProjectSummary] {
-        items.sorted { a, b in
-            let da = LibraryFormat.date(a.created_at)
-            let db = LibraryFormat.date(b.created_at)
-            switch (da, db) {
-            case (let x?, let y?) where x != y: return x > y
-            case (_?, nil): return true
-            case (nil, _?): return false
-            default:
-                if a.created_at != b.created_at { return a.created_at > b.created_at }
-                return a.dir < b.dir
+        items.map { (item: $0, date: LibraryFormat.date($0.created_at)) }
+            .sorted { a, b in
+                switch (a.date, b.date) {
+                case (let x?, let y?) where x != y: return x > y
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default:
+                    if a.item.created_at != b.item.created_at { return a.item.created_at > b.item.created_at }
+                    return a.item.dir < b.item.dir
+                }
             }
-        }
+            .map(\.item)
     }
 }
 
@@ -382,12 +382,19 @@ nonisolated enum LibraryFormat {
 
     /// RFC 3339 → Date (with or without fractional seconds).
     static func date(_ rfc3339: String) -> Date? {
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        if let d = plain.date(from: rfc3339) { return d }
-        let frac = ISO8601DateFormatter()
-        frac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return frac.date(from: rfc3339)
+        plainDate.date(from: rfc3339) ?? fractionalDate.date(from: rfc3339)
+    }
+
+    // ISO8601DateFormatter is documented as thread-safe.
+    nonisolated(unsafe) private static let plainDate = dateFormatter([.withInternetDateTime])
+    nonisolated(unsafe) private static let fractionalDate = dateFormatter([
+        .withInternetDateTime, .withFractionalSeconds,
+    ])
+
+    private static func dateFormatter(_ options: ISO8601DateFormatter.Options) -> ISO8601DateFormatter {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = options
+        return f
     }
 
     /// The card's second line, as the Mac's: "Today 10:00 · 48 MB" (desktop Library.svelte).
@@ -488,10 +495,7 @@ final class LibraryModel {
     @discardableResult
     func delete(_ item: ProjectSummary) async -> Bool {
         let ok = await run { try await self.backend.trash(name: item.folderName) }
-        if ok {
-            items.removeAll { $0.dir == item.dir }
-            deletedCount += 1
-        }
+        if ok { items.removeAll { $0.dir == item.dir } }
         return ok
     }
 

@@ -66,6 +66,16 @@ final class AppRouter {
     var sheet: Sheet?
     var cover: Cover? { didSet { onChange() } }
 
+    /// The Record screen is recording, or the editor's own take or Export sheet is up: nothing
+    /// opens over it (ADR-108). Those screens set it.
+    var occupied = false
+
+    /// Recording or exporting: work that would compete for the device waits.
+    var isWorking: Bool {
+        if case .export = sheet { return true }
+        return occupied || cover != nil
+    }
+
     /// A project that became ready while the user was busy elsewhere (an export, another
     /// project, a sheet): offered by a notice instead of taking the screen away.
     struct Arrival: Equatable {
@@ -80,11 +90,11 @@ final class AppRouter {
     /// still opens the editor on the recording (ADR-077). Nil for every other presentation.
     private(set) var addYourselfArrival: String?
 
-    /// True when jumping to another screen would interrupt the user: a sheet is up, Add
-    /// Yourself is running, or a project is open in the editor. The Record screen is not busy:
-    /// the editor opening after a recording is what it promises.
+    /// True when jumping to another screen would interrupt the user: a sheet is up, a recording
+    /// or Add Yourself is running, or a project is open in the editor. The Record screen alone is
+    /// not busy: the editor opening after a screen recording is what it promises.
     var isBusy: Bool {
-        if sheet != nil { return true }
+        if sheet != nil || occupied { return true }
         if case .addYourself = cover { return true }
         return cover == nil && !path.isEmpty
     }
@@ -109,7 +119,7 @@ final class AppRouter {
     /// the Library or, with `over`, in that project's editor. A recording is never interrupted.
     func arrive(dir: String, over editor: String?, message: String) {
         let asked: [Route] = editor.map { [.editor(projectDir: $0)] } ?? []
-        if sheet == nil, cover == nil, path == asked {
+        if sheet == nil, cover == nil, !occupied, path == asked {
             openEditor(dir)
         } else {
             pendingArrival = Arrival(message: message, dir: dir, camera: nil)

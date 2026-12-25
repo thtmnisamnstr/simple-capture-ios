@@ -232,6 +232,28 @@ final class CallCounter: @unchecked Sendable {
         #expect(r.path == [.editor(projectDir: "/p/renamed.sc")])
     }
 
+    /// ADR-108: nothing opens over a recording, a take in the editor or an export.
+    @Test func nothingOpensOverARecordingOrATake() {
+        let r = AppRouter()
+        r.present(.record)
+        #expect(!r.isBusy, "the Record screen alone waits for what it records")
+        r.occupied = true
+        #expect(r.isBusy && r.isWorking)
+        r.arrive(dir: "/p/new.sc", camera: nil, message: "Saved")
+        #expect(r.cover == .record && r.path.isEmpty && r.pendingArrival?.dir == "/p/new.sc")
+        r.dismissPendingArrival()
+
+        r.occupied = false
+        r.openEditor("/p/a.sc")
+        r.occupied = true
+        r.arrive(dir: "/p/copy.sc", over: "/p/a.sc", message: "Here")
+        #expect(r.path == [.editor(projectDir: "/p/a.sc")] && r.pendingArrival?.dir == "/p/copy.sc")
+        r.occupied = false
+        #expect(!r.isWorking)
+        r.present(.export(projectDir: "/p/a.sc"))
+        #expect(r.isWorking && r.isBusy)
+    }
+
     @Test func renamesFollowPresentationsButNotTheOpenEditor() {
         let r = AppRouter()
         r.openEditor("/p/a.sc")

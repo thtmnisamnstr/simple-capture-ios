@@ -91,12 +91,12 @@ import Testing
             "picked-\(UUID().uuidString).MOV")
         try Data("x".utf8).write(to: src)
         defer { try? FileManager.default.removeItem(at: src) }
-        let copy = try PickedMovie.copyIn(src)
+        let copy = try PickedMovie(copying: src)
         #expect(
-            copy.deletingLastPathComponent().standardizedFileURL.path
+            copy.url.deletingLastPathComponent().standardizedFileURL.path
                 == PickedMovie.incomingDir.standardizedFileURL.path)
-        #expect(copy.pathExtension == "MOV")
-        PickedMovie(url: copy).remove()
-        #expect(!FileManager.default.fileExists(atPath: copy.path))
+        #expect(copy.url.pathExtension == "MOV")
+        copy.remove()
+        #expect(!FileManager.default.fileExists(atPath: copy.url.path))
     }
 }

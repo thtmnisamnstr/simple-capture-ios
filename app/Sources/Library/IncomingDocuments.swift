@@ -71,7 +71,7 @@ nonisolated struct IncomingDocuments: Sendable {
                 return .video(name: kept.lastPathComponent)
             } catch {
                 try? fm.removeItem(at: tmp)
-                throw Failure.failed(error.localizedDescription)
+                throw Failure.failed(EngineErrorText.of(error))
             }
         }
         throw Failure.unsupported(url.lastPathComponent)

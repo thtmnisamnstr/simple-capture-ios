@@ -50,11 +50,6 @@ nonisolated struct RecordingDefaults: Equatable, Sendable {
         defaults.set(countdown, forKey: Keys.countdown)
     }
 
-    /// What the Record screen passes to `CameraCaptureSource`.
-    var cameraOptions: CameraCaptureSource.Options {
-        CameraCaptureSource.Options(mode: mode, microphone: microphone, fps: fps)
-    }
-
     static func modeTitle(_ mode: CameraCaptureSource.Mode) -> String {
         switch mode {
         case .both: "Both cameras"

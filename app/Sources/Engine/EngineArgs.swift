@@ -8,7 +8,7 @@ nonisolated enum EngineArgs {
 
     // MARK: app
 
-    static func libraryItem(name: String) throws -> String {
+    static func named(_ name: String) throws -> String {
         try EngineJSON.args(["name": name])
     }
 
@@ -32,20 +32,8 @@ nonisolated enum EngineArgs {
         try EngineJSON.args(["name": name, "project_id": projectID, "rev": rev, "edited_at": editedAt])
     }
 
-    static func libraryTrash(name: String) throws -> String {
-        try EngineJSON.args(["name": name])
-    }
-
-    static func poster(name: String) throws -> String {
-        try EngineJSON.args(["name": name])
-    }
-
     static func exportPresetSave(name: String, settings: ExportSettings) throws -> String {
         try EngineJSON.args(["name": name, "settings": settings])
-    }
-
-    static func exportPresetDelete(name: String) throws -> String {
-        try EngineJSON.args(["name": name])
     }
 
     // MARK: editor session

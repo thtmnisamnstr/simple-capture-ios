@@ -55,9 +55,9 @@ enum LinkFixtures {
     static func item(
         _ dir: URL, title: String, state: SimpleCapture.ProjectState = .finalized, created: String
     )
-        -> LibraryItem
+        -> SimpleCapture.ProjectSummary
     {
-        LibraryItem(
+        SimpleCapture.ProjectSummary(
             dir: dir.path, title: title, created_at: created, state: state, duration_ns: 6_000_000_000,
             edited_ns: 0, bytes: 1, has_camera: false, modified_s: 1)
     }

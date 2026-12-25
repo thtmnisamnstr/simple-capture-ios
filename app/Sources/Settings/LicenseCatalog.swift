@@ -17,7 +17,7 @@ nonisolated struct LicenseCatalog: Codable, Equatable, Sendable {
         /// Index into `texts`.
         var text: Int
 
-        var id: String { "\(kind.rawValue)/\(name)/\(version)" }
+        var id: String { "\(kind.rawValue)/\(name)/\(version)/\(license)" }
     }
 
     struct Text: Codable, Equatable, Sendable {

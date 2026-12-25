@@ -17,18 +17,20 @@ nonisolated struct PickedMovie: Transferable, Sendable {
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(importedContentType: .movie) { received in
-            try PickedMovie(url: copyIn(received.file))
+            try PickedMovie(copying: received.file)
         }
     }
 
-    /// Copies `file` (which the system deletes after the handler returns) into `incomingDir`.
-    static func copyIn(_ file: URL) throws -> URL {
+    /// Copies `file`, which the system may delete or lock again afterwards, into `incomingDir`.
+    init(copying file: URL) throws {
+        let scoped = file.startAccessingSecurityScopedResource()
+        defer { if scoped { file.stopAccessingSecurityScopedResource() } }
         let fm = FileManager.default
-        try fm.createDirectory(at: incomingDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: Self.incomingDir, withIntermediateDirectories: true)
         let ext = file.pathExtension.isEmpty ? "mov" : file.pathExtension
-        let dest = incomingDir.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
+        let dest = Self.incomingDir.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
         try fm.copyItem(at: file, to: dest)
-        return dest
+        url = dest
     }
 
     func remove() {

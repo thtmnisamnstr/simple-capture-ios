@@ -59,7 +59,12 @@ private struct RootNavigation: View {
         }
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             if let name = ProjectIndex.folderName(from: activity) {
-                router.openEditor(app.paths.projects.appendingPathComponent(name).path)
+                let dir = app.paths.projects.appendingPathComponent(name).path
+                if router.isWorking {
+                    router.arrive(dir: dir, camera: nil, message: "The project you chose is ready to open.")
+                } else {
+                    router.openEditor(dir)
+                }
             }
         }
         .onChange(of: QuickActions.shared.pending, initial: true) { _, _ in
@@ -116,6 +121,7 @@ private struct RootNavigation: View {
             }
             .presentationDetents([.large])
             .presentationSizing(.form)
+            .launchStyle(app.launch)
         case .cloud(let dir):
             if let cloud = app.cloud {
                 CloudScreen(cloud: cloud, projectDir: dir)

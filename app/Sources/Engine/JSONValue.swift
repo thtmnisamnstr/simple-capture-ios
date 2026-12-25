@@ -109,25 +109,12 @@ nonisolated extension JSONValue {
         self = try JSONDecoder().decode(JSONValue.self, from: data)
     }
 
-    /// Compact JSON text with sorted keys.
-    func jsonString() throws -> String {
-        try EngineJSON.encode(self)
-    }
-
     subscript(key: String) -> JSONValue? {
         if case .object(let o) = self { o[key] } else { nil }
     }
 
     var stringValue: String? {
         if case .string(let v) = self { v } else { nil }
-    }
-
-    var int64Value: Int64? {
-        switch self {
-        case .int(let v): v
-        case .double(let v) where v.rounded() == v && abs(v) < 9.2e18: Int64(v)
-        default: nil
-        }
     }
 
     var doubleValue: Double? {

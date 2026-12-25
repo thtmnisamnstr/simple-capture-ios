@@ -6,11 +6,11 @@ import SCLinkProtocol
 /// A Library over real folders in a temporary directory, without the engine.
 final class LinkFakeBackend: LibraryBackend, @unchecked Sendable {
     private let lock = NSLock()
-    private var items: [LibraryItem] = []
+    private var items: [SimpleCapture.ProjectSummary] = []
     private var calls = 0
     private var callsByName: [String: Int] = [:]
 
-    func set(_ items: [LibraryItem]) { lock.withLock { self.items = items } }
+    func set(_ items: [SimpleCapture.ProjectSummary]) { lock.withLock { self.items = items } }
 
     var posterCalls: Int { lock.withLock { calls } }
 

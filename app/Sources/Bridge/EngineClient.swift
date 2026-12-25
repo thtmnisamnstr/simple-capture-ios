@@ -91,6 +91,14 @@ actor EngineClient {
         return Data(try s.call(action: action, argsJson: argsJSON).utf8)
     }
 
+    /// Beside the actor, so the editor keeps going: only for long reads that don't hold the session.
+    func editorAside(_ action: String, argsJSON: String = EngineArgs.none) async throws -> Data {
+        guard let s = session else { throw EngineClientError.noSession }
+        return try await Task.detached(priority: .userInitiated) {
+            Data(try s.call(action: action, argsJson: argsJSON).utf8)
+        }.value
+    }
+
     /// `rangeJSON`: `[from, to]` on the timeline, or `null` for all of it.
     func startExport(settingsJSON: String, rangeJSON: String = "null", outPath: String) throws -> ExportRun {
         guard let s = session else { throw EngineClientError.noSession }

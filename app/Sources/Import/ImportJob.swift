@@ -67,7 +67,7 @@ nonisolated final class ImportJob: @unchecked Sendable {
             let json = try await backend.begin(specJSON: try RecordingJSON.encode(info.spec(kind: kind)))
             reply = try RecordingJSON.decode(RecordingBeginReply.self, from: json)
         } catch {
-            throw ImportError.failed(error.localizedDescription)
+            throw ImportError.failed(EngineErrorText.of(error))
         }
         do {
             let summary = try await transcodeAndFinish(info: info, reply: reply, onPhase: onPhase)
@@ -76,7 +76,7 @@ nonisolated final class ImportJob: @unchecked Sendable {
             try? await backend.discard(dir: reply.dir)
             if isCancelled { throw ImportError.cancelled }
             if let e = error as? ImportError { throw e }
-            throw ImportError.failed(error.localizedDescription)
+            throw ImportError.failed(EngineErrorText.of(error))
         }
     }
 
