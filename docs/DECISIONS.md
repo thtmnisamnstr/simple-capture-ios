@@ -2513,7 +2513,7 @@ replaces or fills in.
   video (more bandwidth and battery for a framing aid).
 - **Consequences:** Encoding a small JPEG five times a second costs little next to recording;
   the camera's orientation is fixed from the start of the mode, as during a take. Device checks:
-  MANUAL_TEST "Record for This Mac" and desktop CP12–CP15.
+  MANUAL_TEST "Record for This Mac" and desktop DC12–DC15.
 
 ## ADR-074: Forward Delete in the editor
 
@@ -3384,10 +3384,11 @@ replaces or fills in.
 
 ## ADR-108: A continued project never interrupts, and typed names are kept
 
-- **Status:** Accepted (2026-12-24). From the review of the 0.6 work; the phone's side of desktop ADR-118.
+- **Status:** Accepted (2026-12-24). From the review of ADR-104 to ADR-107; the phone's side of desktop ADR-118.
 - **Context:** a project copied through Handoff opened whenever the copy ended, even over a recording. The offer of a
   later copy went away when copying failed, and stayed after its editor closed.
-- **Evidence:** `aProjectThatTookAWhileOpensOnlyWhereItWasAskedFor`, `theCopyWithTheSameChangeOpensFirst`,
+- **Evidence:** `aProjectThatTookAWhileOpensOnlyWhereItWasAskedFor`,
+  `the_nearest_copy_opens_for_a_project_open_on_another_device`,
   `testAMarkersNameIsKeptWhenTheEditorCloses`; the engine's `it_goes_on_after_the_decoder_was_taken_away`.
 - **Decision:** a continued project opens only on the screen it was asked for on, with nothing over it; otherwise the
   usual notice offers it. The offer stays until the copy is here, and goes when its editor closes. After the copy with
@@ -3395,3 +3396,51 @@ replaces or fills in.
   saved when the panel or the editor closes. A new search for text ends the one before instead of refusing.
 - **Alternatives:** asking before each copy (the person already asked by continuing).
 - **Consequences:** someone who moved on while a project was copied opens it from the notice.
+
+## ADR-109: A recording is never lost, and nothing opens over work
+
+- **Status:** Accepted (2026-12-25). From a review of the whole app.
+- **Context:** a screen recording could be lost when a file couldn't be written or an import failed. Handoff, a
+  Spotlight result, an arriving file and ⌘L each decided for themselves whether they could take the screen, and some
+  took it from a recording, a take or an export.
+- **Evidence:** `BroadcastTests`, `AppRouterTests`, `ImportModelTests`, `RecordModelTests`; most of the fixes were
+  undone once to see their tests fail. Not among them: ending the broadcast when the picture can't be written, and
+  the camera without 1080p.
+- **Decision:**
+  - **One busy flag.** The router's `occupied` is set by the Record screen from the countdown on and by the editor
+    while a take or Export is up. While it is set, projects, Spotlight results and arrivals wait as a notice, ⌘L is
+    off, and new recordings are neither sent nor captioned by themselves.
+  - **A screen recording whose picture can't be written ends with a message.** What was written up to the last second is
+    in its manifest and is imported.
+  - **Screen recordings are copied into the Library, not moved.** The broadcast's own files go only when the project
+    is there. The screen stays on meanwhile.
+  - **Only a recording iOS can't open is unreadable.** Any other failure is tried again: the one that failed longest
+    ago first, after one minute, then two, four, eight and ten, and at once when the app comes back to the screen. An import
+    that stops because the app left the screen doesn't count as failed.
+  - **Each screen recording keeps its own camera** until it is imported or deleted, so a second try has it too.
+  - **A camera without 1080p** records with the best it has, at its real frame rate.
+- **Alternatives:** trying a failed import again at once (it would convert the same recording over and over).
+- **Consequences:** a screen recording needs its space twice while it is imported.
+
+## ADR-110: What the phone takes from the engine of desktop ADR-119
+
+- **Status:** Accepted (2026-12-25). The phone's side of desktop ADR-119.
+- **Context:** the engine's SCLink and `sc_core` now have what the phone had its own copies of, and a take can no
+  longer end up in a project that wasn't saved.
+- **Evidence:** `what_was_recorded_stays_where_it_is_when_the_project_cannot_be_saved`,
+  `the_nearest_copy_opens_for_a_project_open_on_another_device`, `library_land_back`'s tests,
+  `LibraryProjectProviderTests`, `PhoneLinkReceiverTests`, `DeviceLinksTests`, `LinkServiceLoopbackTests`.
+- **Decision:**
+  - **A camera take or voice-over is in the project or where it was recorded.** The project is saved with the
+    files, so a full disk leaves both as they were, and the take can be added again.
+  - **The hash cache, the file scan and the free-space check are SCLink's.** `hashes.json` keeps its format, so nothing
+    is hashed again after an update.
+  - **A project that arrives isn't read a second time:** the link says which version it checked.
+  - **The engine picks the copy Handoff opens,** the same way for the Mac and the phone.
+  - **The Library is listed once per copy, not once per file.** A project is looked up again when its `project.json`
+    changed or moved; whether it is in use is asked every time. A poster is read again when it is drawn again.
+  - **`cap_arm`'s title is ignored.** No Mac has sent one. A message that has it is still accepted.
+- **Alternatives:** `PeerStore.serverKeys(of:)` for the keys a Mac may connect with: the phone keeps its pair keys in the
+  Keychain and also knows Macs paired one way, which `Peer` can't say, so it would be more code.
+- **Consequences:** message bytes and the project format did not change; older Macs, iPhones and iPads see no
+  difference.

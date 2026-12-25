@@ -174,6 +174,21 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
   - 2026-12-05 (owner approved running it): signed `just archive` ARCHIVE SUCCEEDED (0.1.0 (1)) and `just export-ipa` EXPORT SUCCEEDED: `build/ipa/SimpleCapture.ipa` (22 MB), signed by Xcode's cloud-managed Apple Distribution certificate with automatic "iOS Team Store" profiles for the app, the broadcast extension and the widgets (app group present in all three). Not uploaded; upload stays the owner's.
 - [ ] M12 iCloud outbox (optional)
+- [x] SR.35 The engine of desktop ADR-119 (ADR-110, engine d25cc84): a camera take or voice-over is saved with its
+  files or stays where it was recorded, the phone's own hash cache, file scan and copy ranking are gone, a received
+  project isn't hashed a second time, and a copy lists the Library once instead of once per file. No link message
+  changed. Verified: `just lint`, `just netcheck`, `check-lock.sh` (253 shared crates), `just build`; Rust 110 passed,
+  1 ignored; 729 app unit tests passed; every UI test on iPhone: 99 passed, 6 skipped, none failed. Not verified: the
+  iPad simulator, and two real devices
+- [x] SR.34 A review of the whole app (ADR-109): screen recordings survive a failed write or import, each with its own
+  camera; nothing opens over a recording, a take or an export; a take after a failed Stop can be stopped; errors in
+  Recently Deleted stay; the zoom's Size slider and a pinch are two undo steps. Verified with SR.35, and most
+  fixes were undone once to see their tests fail. Not verified: locking a real phone while a recording is saved
+  (MANUAL_TEST, Screen recording 13 and 14), and a full disk during a screen recording.
+  About SR.26's preview that never drew: it happened once more, in `testPlaysTwoSecondsAndThePlayheadAdvances`, while
+  other work loaded the Mac, and passed in the next run. The app's log shows the first frame's decode failing in the
+  simulator (AVFoundation -11821) and the render thread's last lines inside AVFoundation's teardown of that reader,
+  so it probably hangs there. To be sure next time, `sample` the app while it hangs
 - [x] SR.33 A drag on the timeline takes hold of what the finger went down on. iOS tells of a drag 10 to 17 points
   later, and the app looked there, so pulling a clip's edge inwards often scrolled instead of trimming, on iPhone and
   iPad. Found by running every UI test on an iPad simulator: 92 passed, 4 skipped, 6 failed; the
@@ -181,7 +196,7 @@ Export (1.65×) and Decode (677 fps) all still PASS.
   Verified: seven of seven drags trim (one or two before); the six pass on iPad and iPhone;
   `testTrimStartsWhereTheFingerWentDown`; on iPhone `just lint`, 706 unit tests and the editor's UI suites (49
   passed, 5 skipped). Not run again after the fix: the UI suites outside the editor, the link, the Lab and the audits
-- [x] SR.32 The review of the 0.6 work (ADR-108, engine 4b2627d): Handoff never opens over a recording or another
+- [x] SR.32 The review of SR.31 (ADR-108, engine 4b2627d): Handoff never opens over a recording or another
   screen, its offer lasts until the copy is here, typed marker names are kept, the text search survives the
   background and restarts at once, Save Frame waits for the tool sheet, the script is saved when the app is left,
   Earlier Versions follows
@@ -189,7 +204,8 @@ Export (1.65×) and Decode (677 fps) all still PASS.
   Rust 111 passed, app unit tests 706 passed, UI tests 96 passed, none failed, 6 skipped (four screenshot makers, two
   for iPad only); `PolishUITests` 9 of 9 on an iPad simulator. Not verified: two real devices, and the text search
   coming back from the background on a real iPhone
-- [x] SR.31 The phone's side of the desktop's 0.6 (ADR-104 to ADR-107, engine 6c404af): markers and chapters, Save Frame, exporting a
+- [x] SR.31 The phone's side of desktop ADR-110 to ADR-116 (ADR-104 to ADR-107, engine 6c404af): markers and
+  chapters, Save Frame, exporting a
   part, Screen Above Camera, Find Text to Hide, earlier versions, Duplicate, and which copy is newer in Your Devices, iCloud and
   Handoff. Verified: `just check` exit 0: Rust 111 passed, app unit tests 705 passed, UI tests
   95 passed, none failed, 5 skipped as before (four screenshot makers, one for iPad only).

@@ -7,7 +7,7 @@ One row per file ported into `rust/sc-mobile` or the Swift mirrors (docs/PLAN.md
 | `app/src/editor.rs` | 8343675 | `rust/sc-mobile/src/editor.rs` (`Core` → `Engine`; `rect`, `pick_color`, `export`, window code removed; `EditorSession` handle, layer and active gate added; `missing_files_error` refuses missing track files) |
 | `app/src/editor_render.rs` | 8343675 | `rust/sc-mobile/src/editor_render.rs` (native surface only; layer handshake and active gate on the session Condvar) |
 | `app/src/editor_media.rs` | 8343675 | `rust/sc-mobile/src/editor_media.rs` (emit and decoder calls changed; thumbnail renders wait for the active gate; camera-take thumbnails and waveforms ported 2026-12-04, ADR-066) |
-| `app/src/editor_take.rs` | 8343675 | `rust/sc-mobile/src/editor.rs` `editor_add_take` and `rust/sc-mobile/src/assemble.rs` `new_take` (ADR-065: the take arrives as recorded files, not a running recorder) |
+| `app/src/editor_take.rs` | d25cc84 | `rust/sc-mobile/src/editor.rs` `join_recorded` (its `take_join`: the files, the project and the undo step at once, under the save lock) and `rust/sc-mobile/src/assemble.rs` `new_take` (ADR-065: the take arrives as recorded files, not a running recorder) |
 | `app/src/captions.rs` | a685c14 | Shared, nothing ported (desktop ADR-090): the track choice, cache, caption items, one-step apply and remove and `status` are `sc_core::captions`, the WAV is `sc_decode::speech::write_wav`. `rust/sc-mobile/src/captions.rs` keeps only the `captions_*` editor actions the phone's Speech-framework glue calls (and deleting the WAV once a transcript arrives) |
 | `crates/export/src/encode.rs` | a685c14 | Shared, nothing ported (desktop ADR-090): `rust/sc-mobile/src/export_run.rs` `video_bitrate` is `sc_export::target_kbps` × 1000 (whole kbps since then, under 0.5 kbps different); the phone's writers stay |
 | `app/src/library.rs` | a685c14 | Shared, nothing ported (desktop ADR-090): `sc_core::library` (unreadable folders listed, `.sc-incoming` skipped) and `sc_export::poster`. `rust/sc-mobile/src/library.rs` keeps the phone's `on_mac` (`ON_MAC_MARKER`, put in `ProjectSummary::extra`), `compose_still` (ADR-084) and `free_folder_name` for Recently Deleted |
@@ -96,3 +96,10 @@ recording (ADR-117) and recorded shortcuts, which belong to the Mac's recorder.
 4b2627d (desktop ADR-118; iOS ADR-108): `editor_state` reads the pointer's files outside the session's lock, as
 `app/src/editor.rs` does; the `WANTED` counter of `app/src/sensitive.rs` and the order of `find_local` are ported.
 Playback, the text search and SCLink are used as they are.
+
+d25cc84 (desktop ADR-119; iOS ADR-110): `editor_add_take` and `editor_add_voice` join through
+`sc_core::takes::{join_take, join_voice}` as the Mac's `take_join`; `move_file` is `sc_core::fsio`'s.
+The order of `find_local` is `sc_core::edited::Copies::nearest`, asked through `library_nearest`. The phone's
+`LinkHashCache`, file scan and free-space check are gone: SCLink's `LinkHashCache` (same file), `ProjectFiles` and
+`DiskSpace` do it. The desktop's `LinkServer` changes (which key a connection used, hashing beside requests) come
+with SCLink.
