@@ -43,6 +43,7 @@ final class RecordModel {
     let countdownSeconds: Int
     /// The countdown showing now; tapping Record again cancels it.
     private(set) var countdown: Int?
+    private var countdownRun = 0
     /// The microphone choice saved as the default: changed only by the microphone button, never
     /// by a refusal.
     private var microphoneWanted: Bool
@@ -250,8 +251,11 @@ final class RecordModel {
         }
         if countdownSeconds > 0 {
             countdown = countdownSeconds
+            countdownRun += 1
+            let run = countdownRun
             while let left = countdown, left > 0 {
                 try? await Task.sleep(for: .seconds(1))
+                guard run == countdownRun else { return }
                 guard countdown != nil, phase == .ready else {
                     countdown = nil
                     return
@@ -291,7 +295,7 @@ final class RecordModel {
             if case .failed(let text) = r.state {
                 phase = .failed(text)
             } else {
-                phase = .failed("Recording could not start: \(error.localizedDescription)")
+                phase = .failed("Recording could not start: \(EngineErrorText.of(error))")
             }
         }
     }
@@ -324,7 +328,7 @@ final class RecordModel {
         do {
             try await r.discard()
         } catch {
-            notice = "The take could not be deleted: \(error.localizedDescription)"
+            notice = "The take could not be deleted: \(EngineErrorText.of(error))"
         }
         recorder = nil
         elapsedNs = 0
@@ -373,6 +377,7 @@ final class RecordModel {
     func retry() async {
         guard case .failed = phase, services.backend != nil else { return }
         recorder = nil
+        finishTask = nil
         notice = nil
         await checkPermissions()
     }
@@ -433,8 +438,9 @@ final class RecordModel {
         } catch {
             endTakeChrome()
             var text: String
-            if case .failed(let t) = r.state { text = t } else { text = error.localizedDescription }
+            if case .failed(let t) = r.state { text = t } else { text = EngineErrorText.of(error) }
             if r.projectDir != nil {
+                if !text.hasSuffix(".") { text += "." }
                 text += " The take will be recovered the next time simple-capture opens."
             }
             phase = .failed(text)

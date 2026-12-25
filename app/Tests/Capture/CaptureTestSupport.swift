@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreMedia
+import EngineFFI
 import Foundation
 import Testing
 
@@ -117,6 +118,7 @@ enum CaptureTestSupport {
 final class FakeRecordingBackend: RecordingBackend, @unchecked Sendable {
     let root: URL
     var failBegin = false
+    var failFinish = false
     /// Like a `remove_dir_all` that reports NotFound: discarding a folder that is gone throws.
     var failDiscardOfMissingDir = false
     private let lock = NSLock()
@@ -153,6 +155,7 @@ final class FakeRecordingBackend: RecordingBackend, @unchecked Sendable {
             callsValue.append("finish")
             resultValue = result
         }
+        if failFinish { throw ScError.Message(text: "finish failed on purpose") }
         return try RecordingJSON.encode(RecordingSummary(id: "take", dir: dir, durationNs: 0, warnings: []))
     }
 

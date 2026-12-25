@@ -118,26 +118,6 @@ nonisolated struct RecordingSpec: Codable, Equatable, Sendable {
         case screen
     }
 
-    init(
-        title: String?, recordingCase: RecordingCase, tracks: [RecordingTrackSpec],
-        device: RecordingDevice?, screen: RecordingScreenSpec? = nil
-    ) {
-        self.title = title
-        self.recordingCase = recordingCase
-        self.tracks = tracks
-        self.device = device
-        self.screen = screen
-    }
-
-    init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        title = try c.decodeIfPresent(String.self, forKey: .title)
-        recordingCase = try c.decode(RecordingCase.self, forKey: .recordingCase)
-        tracks = try c.decode([RecordingTrackSpec].self, forKey: .tracks)
-        device = try c.decodeIfPresent(RecordingDevice.self, forKey: .device)
-        screen = try c.decodeIfPresent(RecordingScreenSpec.self, forKey: .screen)
-    }
-
     /// `title` is always written (null when absent), as in the contract.
     func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)

@@ -36,7 +36,6 @@ struct RecordScreen: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("record.screen")
-        .modifier(LargestTextForScreenshots(on: app.launch.largestText))
         .statusBarHidden(source == .camera)
         .persistentSystemOverlays(source == .camera ? .hidden : .automatic)
         .task(id: source) {
@@ -56,20 +55,14 @@ struct RecordScreen: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model?.sceneEnteredBackground() }
         }
+        .onChange(of: model.map { $0.isTakeActive || $0.countdown != nil } ?? false) { _, now in
+            app.router.occupied = now
+        }
         .onDisappear {
+            app.router.occupied = false
             let m = model
             Task { await m?.disappear() }
         }
-    }
-}
-
-/// `-scTextSize xxxl` (D.3) is applied by the root view, but a full-screen cover does not inherit
-/// a `dynamicTypeSize` override, so the screen applies it again.
-struct LargestTextForScreenshots: ViewModifier {
-    let on: Bool
-
-    func body(content: Content) -> some View {
-        if on { content.dynamicTypeSize(.accessibility5) } else { content }
     }
 }
 

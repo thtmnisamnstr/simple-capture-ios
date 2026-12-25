@@ -9,6 +9,7 @@ import UserNotifications
 /// runs. Everything is written by `BroadcastTake`; the app imports it afterwards.
 final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
     private var take: BroadcastTake?
+    private var ended = false
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         guard let container = BroadcastShared.containerURL() else {
@@ -35,6 +36,12 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
                     sampleBuffer, key: RPVideoSampleOrientationKey as CFString, attachmentModeOut: nil)
                 as? NSNumber
             take?.append(sampleBuffer, kind: .video, orientation: orientation?.uint32Value)
+            if take?.failure != nil {
+                end()
+                stop(
+                    "The screen recording stopped because it couldn't be saved any more. Open simple-capture for what was recorded until then."
+                )
+            }
         case .audioApp:
             take?.append(sampleBuffer, kind: .appAudio)
         case .audioMic:
@@ -52,7 +59,11 @@ final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
         take?.resume()
     }
 
-    override func broadcastFinished() {
+    override func broadcastFinished() { end() }
+
+    private func end() {
+        guard !ended else { return }
+        ended = true
         let manifest = take?.finish()
         take = nil
         if manifest?.state == .finished { Self.notifySaved() }

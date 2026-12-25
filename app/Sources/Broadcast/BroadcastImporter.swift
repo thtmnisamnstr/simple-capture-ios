@@ -26,8 +26,8 @@ nonisolated struct BroadcastCameraTake: Equatable, Sendable {
 
 /// Turns one finished screen recording into a project (ADR-058, the `screen` row of
 /// docs/FFI_RECORDING.md): `recording_begin`, the picture re-encoded upright, cropped to the
-/// selection and at a constant frame rate (the import transcoder), the sound files moved in as
-/// they are, `recording_finish`, then the recording's folder is removed. A failure discards
+/// selection and at a constant frame rate (the import transcoder), the sound files copied in
+/// as they are, `recording_finish`, then the recording's folder is removed. A failure discards
 /// the half-made project and leaves the recording in the inbox for another try.
 nonisolated final class BroadcastImporter: @unchecked Sendable {
     static let projectTitle = "Screen recording"
@@ -128,7 +128,7 @@ nonisolated final class BroadcastImporter: @unchecked Sendable {
             let json = try await backend.begin(specJSON: try RecordingJSON.encode(spec))
             reply = try RecordingJSON.decode(RecordingBeginReply.self, from: json)
         } catch {
-            throw ImportError.failed(error.localizedDescription)
+            throw ImportError.failed(EngineErrorText.of(error))
         }
         do {
             let summary = try await fill(
@@ -138,7 +138,7 @@ nonisolated final class BroadcastImporter: @unchecked Sendable {
         } catch {
             try? await backend.discard(dir: reply.dir)
             if let e = error as? ImportError { throw e }
-            throw ImportError.failed(error.localizedDescription)
+            throw ImportError.failed(EngineErrorText.of(error))
         }
     }
 
@@ -161,11 +161,11 @@ nonisolated final class BroadcastImporter: @unchecked Sendable {
                 dropped: video.dropped)
         ]
         let fm = FileManager.default
-        func moveIn(_ from: URL, id: String, first: Int64, frames: Int64, dropped: Int64) throws {
+        func copyIn(_ from: URL, id: String, first: Int64, frames: Int64, dropped: Int64) throws {
             guard let to = reply.files[id] else { return }
             let dest = URL(fileURLWithPath: to)
             try? fm.removeItem(at: dest)
-            try fm.moveItem(at: from, to: dest)
+            try fm.copyItem(at: from, to: dest)
             results[id] = RecordingTrackResult(firstSampleRecNs: first, frames: frames, dropped: dropped)
         }
         for (key, id) in [
@@ -173,12 +173,12 @@ nonisolated final class BroadcastImporter: @unchecked Sendable {
             (BroadcastManifest.appAudio, RecordingTrackID.deviceAudio),
         ] {
             guard let t = tracks[key] else { continue }
-            try moveIn(
+            try copyIn(
                 entry.dir.appendingPathComponent(t.file), id: id, first: t.firstSampleRecNs, frames: 0,
                 dropped: t.dropped)
         }
         if let camera {
-            try moveIn(
+            try copyIn(
                 camera.file, id: RecordingTrackID.camera, first: camera.firstSampleRecNs,
                 frames: camera.frames,
                 dropped: camera.dropped)

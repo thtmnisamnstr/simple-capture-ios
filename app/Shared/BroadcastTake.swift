@@ -64,6 +64,9 @@ nonisolated final class BroadcastTake: @unchecked Sendable {
 
     var currentManifest: BroadcastManifest { lock.withLock { manifest } }
 
+    /// Why the screen can no longer be written, or nil: the extension ends the broadcast.
+    var failure: String? { lock.withLock { manifest.error } }
+
     /// One ReplayKit buffer. `orientation` is the video buffer's `RPVideoSampleOrientationKey`.
     func append(_ sb: CMSampleBuffer, kind: Kind, orientation: UInt32? = nil) {
         lock.lock()
@@ -177,12 +180,14 @@ nonisolated final class BroadcastTake: @unchecked Sendable {
                 box.set(result)
                 sem.signal()
             }
-            guard sem.wait(timeout: .now() + timeoutS) == .success, case .success(let f)? = box.get(),
-                f.frames > 0
-            else { continue }
-            manifest.tracks[key] = .init(
-                file: f.url.lastPathComponent, firstSampleRecNs: max(f.firstSampleRecNs ?? 0, 0),
-                frames: f.frames, dropped: f.dropped)
+            if sem.wait(timeout: .now() + timeoutS) == .success, case .success(let f)? = box.get() {
+                guard f.frames > 0 else { continue }
+                manifest.tracks[key] = .init(
+                    file: f.url.lastPathComponent, firstSampleRecNs: max(f.firstSampleRecNs ?? 0, 0),
+                    frames: f.frames, dropped: f.dropped)
+            } else if let left = Self.unfinished(writer.url) {
+                manifest.tracks[key] = left
+            }
         }
         if manifest.tracks[BroadcastManifest.screen] == nil {
             manifest.state = .failed
@@ -194,6 +199,14 @@ nonisolated final class BroadcastTake: @unchecked Sendable {
         saveManifest()
         BroadcastShared.post(BroadcastShared.finishedNotification)
         return manifest
+    }
+
+    /// A track whose file was never finished, if it holds anything: a fragmented movie is
+    /// readable up to the last second written. Its frame count then comes from the file.
+    static func unfinished(_ url: URL) -> BroadcastManifest.Track? {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size > 0 else { return nil }
+        return .init(file: url.lastPathComponent, firstSampleRecNs: 0, frames: 0, dropped: 0)
     }
 
     /// Records why the take stopped; the lock is held.

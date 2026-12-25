@@ -286,6 +286,132 @@ struct ScreenRecordingChoicesTests {
         take.finish()
     }
 
+    /// A picture whose file could not be finished in time is still imported, up to its last
+    /// fragment.
+    @Test func aRecordingWhoseFilesWereNotFinishedInTimeIsKept() async throws {
+        let box = try Self.inbox()
+        let take = try Self.record(inbox: box.root, request: nil)
+        let m = take.finish(timeoutS: 0)
+        #expect(m.state == .finished && m.error == nil)
+        #expect(m.tracks[BroadcastManifest.screen]?.file == BroadcastTake.screenFile)
+        #expect(box.empty().isEmpty)
+        #expect(box.ready().map(\.manifest.id) == [m.id])
+    }
+
+    @Test func aPictureThatCannotBeWrittenEndsTheRecording() throws {
+        let box = try Self.inbox()
+        let take = try BroadcastTake.start(inbox: box.root, request: nil)
+        try FileManager.default.removeItem(at: take.dir)
+        #expect(take.failure == nil)
+        let pool = try SampleBuffers.pool420v(width: Self.w, height: Self.h)
+        take.append(
+            try Self.videoBuffer(pool: pool, hostNs: HostTime.nowNs()), kind: .video, orientation: 1)
+        #expect(take.failure != nil)
+    }
+
+    @Test func aFailedImportLosesNothingAndCanBeTriedAgain() async throws {
+        let box = try Self.inbox()
+        let take = try Self.record(inbox: box.root, request: nil)
+        take.finish()
+        let entry = try #require(box.ready().first)
+        let files = try FileManager.default.contentsOfDirectory(atPath: entry.dir.path).sorted()
+        let backend = FakeRecordingBackend(root: try CaptureTestSupport.tempDir())
+        defer { try? FileManager.default.removeItem(at: backend.root) }
+        let camera = backend.root.appendingPathComponent("camera.mov")
+        try FileManager.default.copyItem(
+            at: entry.dir.appendingPathComponent(BroadcastTake.screenFile), to: camera)
+        let importer = BroadcastImporter(
+            entry: entry, inbox: box, backend: backend, projectsDir: TestEngine.paths.projects,
+            screen: Self.screen,
+            camera: BroadcastCameraTake(
+                file: camera, firstSampleRecNs: 0, frames: 30, dropped: 0, width: Self.w, height: Self.h,
+                fps: 30, device: RecordingDevice(id: "front", name: "Front Camera"), mirror: true),
+            freeBytes: { _ in 50_000_000_000 })
+        backend.failFinish = true
+        let error = await #expect(throws: ImportError.self) { try await importer.run() }
+        #expect(error?.localizedDescription.contains("finish failed on purpose") == true)
+        #expect(error?.localizedDescription.contains("ScError") == false)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: entry.dir.path).sorted() == files)
+        #expect(FileManager.default.fileExists(atPath: camera.path))
+
+        backend.failFinish = false
+        _ = try await importer.run()
+        #expect(
+            backend.result?.tracks.keys.sorted()
+                == [
+                    RecordingTrackID.camera, RecordingTrackID.deviceAudio, RecordingTrackID.mic,
+                    RecordingTrackID.main,
+                ].sorted())
+        #expect(box.entries().isEmpty)
+    }
+
+    @Test func aSoundFileThatIsGoneIsLeftOut() throws {
+        let box = try Self.inbox()
+        let take = try Self.record(inbox: box.root, request: nil)
+        take.finish()
+        try FileManager.default.removeItem(at: take.dir.appendingPathComponent(BroadcastTake.micFile))
+        let tracks = BroadcastInbox.tracks(of: try #require(box.ready().first))
+        #expect(tracks.keys.sorted() == [BroadcastManifest.appAudio, BroadcastManifest.screen].sorted())
+    }
+
+    @Test @MainActor func aRecordingThatCannotBeReadDoesNotHoldUpTheNext() async throws {
+        let box = try Self.inbox()
+        let broken = try Self.record(inbox: box.root, request: nil)
+        broken.finish()
+        try Data("not a movie".utf8).write(to: broken.dir.appendingPathComponent(BroadcastTake.screenFile))
+        let good = try Self.record(inbox: box.root, request: nil)
+        good.finish()
+        let backend = FakeRecordingBackend(root: try CaptureTestSupport.tempDir())
+        defer { try? FileManager.default.removeItem(at: backend.root) }
+        var imported = 0
+        let recordings = ScreenRecordings(
+            inbox: box, backend: backend, projectsDir: TestEngine.paths.projects, isActive: { true }
+        ) { _, _, _ in imported += 1 }
+        await recordings.refresh()
+        #expect(imported == 0 && recordings.failure != nil)
+        await recordings.refresh()
+        #expect(imported == 1)
+        #expect(box.entries().map(\.manifest.id) == [broken.currentManifest.id], "kept, not thrown away")
+        await recordings.refresh()
+        #expect(imported == 1 && recordings.saving == nil)
+    }
+
+    @Test @MainActor func theLiveCameraIsKeptUntilItsRecordingIsSaved() async throws {
+        let box = try Self.inbox()
+        let backend = FakeRecordingBackend(root: try CaptureTestSupport.tempDir())
+        defer { try? FileManager.default.removeItem(at: backend.root) }
+        let camera = LiveScreenCamera(
+            camera: .front, workDir: backend.root.appendingPathComponent("live"),
+            makeSource: { AddYourselfSession.syntheticSource(microphone: false) }, requestAccess: { true })
+        try await camera.start()
+        var withCamera: [Bool] = []
+        let recordings = ScreenRecordings(
+            inbox: box, backend: backend, projectsDir: TestEngine.paths.projects, isActive: { true }
+        ) { _, _, camera in withCamera.append(camera) }
+        recordings.liveCamera = camera
+        let request = BroadcastRequest(
+            camera: .front, liveCamera: true, region: nil, fps: 30, requestedAt: Date())
+        let take = try BroadcastTake.start(inbox: box.root, request: request)
+        let pool = try SampleBuffers.pool420v(width: Self.w, height: Self.h)
+        for i in 0..<30 {
+            take.append(
+                try Self.videoBuffer(pool: pool, hostNs: HostTime.nowNs()), kind: .video, orientation: 1)
+            if i == 1 { await recordings.refresh() }
+            try await Task.sleep(for: .milliseconds(33))
+        }
+        #expect(camera.broadcastID == take.currentManifest.id)
+        take.finish()
+
+        backend.failFinish = true
+        await recordings.refresh()
+        #expect(recordings.failure != nil && recordings.liveCamera === camera)
+        backend.failFinish = false
+        await recordings.refresh()
+        #expect(withCamera == [true])
+        #expect(recordings.liveCamera == nil && box.entries().isEmpty)
+        #expect(backend.result?.tracks[RecordingTrackID.camera] != nil)
+    }
+
     @Test func aSelectionBecomesACroppedRegionProject() async throws {
         let box = try Self.inbox()
         let region = CGRect(x: 0, y: 0.5, width: 1, height: 0.5)

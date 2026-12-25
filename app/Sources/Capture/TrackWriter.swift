@@ -175,7 +175,6 @@ nonisolated final class TrackWriter: @unchecked Sendable {
     }
 
     var framesWritten: Int64 { samples }
-    var framesDropped: Int64 { droppedCount }
     var firstSampleRecNs: Int64? { firstRecNs }
     var failed: String? { failure }
     var isReadyForMoreMediaData: Bool { input.isReadyForMoreMediaData }

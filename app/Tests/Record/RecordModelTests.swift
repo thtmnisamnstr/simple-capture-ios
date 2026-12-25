@@ -49,6 +49,24 @@ import Testing
         await m.close()
     }
 
+    @Test func aCountdownStartedRightAfterACanceledOneIsWhole() async throws {
+        let rig = try RecordRig()
+        rig.defaults.countdown = 3
+        let m = rig.model()
+        await m.appear()
+        let first = Task { await m.record() }
+        try await Task.sleep(for: .milliseconds(500))
+        await m.record()
+        let second = Task { await m.record() }
+        // The canceled one wakes up now, half a second before the new one's first tick.
+        await first.value
+        #expect(m.countdown == 3)
+        await m.record()
+        await second.value
+        #expect(m.countdown == nil && m.phase == .ready)
+        await m.close()
+    }
+
     @Test func deniedCameraShowsTheDeniedStateAndOpensSettings() async throws {
         let rig = try RecordRig()
         rig.camera = .denied
@@ -329,6 +347,32 @@ import Testing
         #expect(m.phase == .ready)
         await m.close()
         #expect(rig.done == [nil])
+    }
+
+    @Test func aTakeThatCouldNotBeSavedDoesNotStopTheNextOne() async throws {
+        let rig = try RecordRig()
+        rig.backend.failFinish = true
+        let m = rig.model()
+        await m.appear()
+        await m.record()
+        try await Task.sleep(for: .milliseconds(400))
+        await m.stop()
+        guard case .failed(let text) = m.phase else {
+            Issue.record("phase \(m.phase)")
+            return
+        }
+        #expect(
+            text == "Recording could not be saved: finish failed on purpose. "
+                + "The take will be recovered the next time simple-capture opens.")
+        rig.backend.failFinish = false
+        await m.retry()
+        #expect(m.phase == .ready)
+        await m.record()
+        #expect(m.phase == .recording)
+        try await Task.sleep(for: .milliseconds(400))
+        await m.stop()
+        #expect(m.phase == .done)
+        #expect(rig.done.count == 1)
     }
 
     @Test func aMissingEngineFailsWithItsError() async throws {

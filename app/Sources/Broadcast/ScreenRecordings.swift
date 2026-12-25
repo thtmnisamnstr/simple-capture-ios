@@ -16,20 +16,27 @@ final class ScreenRecordings {
     let inbox: BroadcastInbox?
     private let backend: (any RecordingBackend)?
     private let projectsDir: URL
+    private let isActive: () -> Bool
     private let onImported: (RecordingSummary, BroadcastRequest?, _ cameraAdded: Bool) -> Void
     /// The camera the Record screen records live during a Screen + Camera recording.
     var liveCamera: LiveScreenCamera?
     private var importing = false
+    /// Recordings whose last import failed: the others go first.
+    private var failed: Set<String> = []
+    /// Recordings whose picture can't be read, for as long as the app runs.
+    private var unreadable: Set<String> = []
     private var poll: Task<Void, Never>?
     private var observing = false
 
     init(
         inbox: BroadcastInbox?, backend: (any RecordingBackend)?, projectsDir: URL,
+        isActive: @escaping () -> Bool = { UIApplication.shared.applicationState == .active },
         onImported: @escaping (RecordingSummary, BroadcastRequest?, Bool) -> Void
     ) {
         self.inbox = inbox
         self.backend = backend
         self.projectsDir = projectsDir
+        self.isActive = isActive
         self.onImported = onImported
     }
 
@@ -78,7 +85,7 @@ final class ScreenRecordings {
         live = inbox.live(now: now)
         if let started = live?.manifest.startedAt, !wasLive {
             LiveActivities.shared.recordingStarted(at: started)
-        } else if live == nil, wasLive || UIApplication.shared.applicationState == .active {
+        } else if live == nil, wasLive || isActive() {
             LiveActivities.shared.recordingEnded()
         }
         await followLiveCamera(inbox, now: now)
@@ -90,9 +97,11 @@ final class ScreenRecordings {
             if e.manifest.state == .failed, let why = e.manifest.error { failure = why }
             inbox.remove(e)
         }
-        guard !importing, UIApplication.shared.applicationState == .active,
-            let next = inbox.ready(now: now).first
-        else { return }
+        guard !importing, isActive() else { return }
+        let ready = inbox.ready(now: now).filter { !unreadable.contains($0.manifest.id) }
+        guard let next = ready.first(where: { !failed.contains($0.manifest.id) }) ?? ready.first else {
+            return
+        }
         await importRecording(next)
     }
 
@@ -125,11 +134,9 @@ final class ScreenRecordings {
             importing = false
             saving = nil
         }
-        var camera: BroadcastCameraTake?
-        if let live = liveCamera, live.broadcastID == entry.manifest.id {
-            camera = await live.finish()
-            liveCamera = nil
-        }
+        let id = entry.manifest.id
+        let live = liveCamera?.broadcastID == id ? liveCamera : nil
+        let camera = await live?.finish()
         let importer = BroadcastImporter(
             entry: entry, inbox: inbox, backend: backend, projectsDir: projectsDir, screen: Self.screenInfo(),
             camera: camera)
@@ -139,10 +146,19 @@ final class ScreenRecordings {
                     if case .preparing(let p) = phase { self?.saving = p }
                 }
             }
+            if let live {
+                if liveCamera === live { liveCamera = nil }
+                await live.cancel()
+            }
             onImported(summary, entry.manifest.request, camera != nil)
         } catch {
-            failure = error.localizedDescription
-            if (error as? ImportError) == .noVideo { inbox.remove(entry) }
+            failure = EngineErrorText.of(error)
+            failed.insert(id)
+            switch error as? ImportError {
+            case .noVideo: inbox.remove(entry)
+            case .unreadable: unreadable.insert(id)
+            default: break
+            }
         }
     }
 

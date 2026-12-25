@@ -37,12 +37,12 @@ nonisolated struct BroadcastInbox: Sendable {
     }
 
     static func isStale(_ m: BroadcastManifest, now: Date) -> Bool {
-        m.state == .recording && now.timeIntervalSince(m.touchedAt) > BroadcastShared.staleAfterS
+        m.state == .recording && !m.isLive(now)
     }
 
     /// The recording in progress, if any.
     func live(now: Date = Date()) -> Entry? {
-        entries().last { $0.manifest.state == .recording && !Self.isStale($0.manifest, now: now) }
+        entries().last { $0.manifest.isLive(now) }
     }
 
     /// Recordings to import: finished ones, and ones the system cut off (their files are
@@ -72,10 +72,15 @@ nonisolated struct BroadcastInbox: Sendable {
         try? FileManager.default.removeItem(at: e.dir)
     }
 
-    /// The track files of an entry: what the manifest lists, or, for a recording that was cut
-    /// off, whatever files are there (frame counts then come from the files).
+    /// The track files of an entry: what the manifest lists and is still there, or, for a
+    /// recording that was cut off, whatever files are there (frame counts then come from the
+    /// files).
     static func tracks(of e: Entry) -> [String: BroadcastManifest.Track] {
-        if !e.manifest.tracks.isEmpty { return e.manifest.tracks }
+        if !e.manifest.tracks.isEmpty {
+            return e.manifest.tracks.filter { _, t in
+                FileManager.default.fileExists(atPath: e.dir.appendingPathComponent(t.file).path)
+            }
+        }
         var out: [String: BroadcastManifest.Track] = [:]
         let files = [
             (BroadcastManifest.screen, BroadcastTake.screenFile),
@@ -83,9 +88,7 @@ nonisolated struct BroadcastInbox: Sendable {
             (BroadcastManifest.appAudio, BroadcastTake.appAudioFile),
         ]
         for (key, file) in files {
-            let url = e.dir.appendingPathComponent(file)
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            if size > 0 { out[key] = .init(file: file, firstSampleRecNs: 0, frames: 0, dropped: 0) }
+            out[key] = BroadcastTake.unfinished(e.dir.appendingPathComponent(file))
         }
         return out
     }

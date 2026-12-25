@@ -17,7 +17,7 @@ nonisolated enum AudioLevel {
         var pointer: UnsafeMutablePointer<CChar>?
         guard
             CMBlockBufferGetDataPointer(
-                block, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: &length,
+                block, atOffset: 0, lengthAtOffsetOut: &length, totalLengthOut: nil,
                 dataPointerOut: &pointer) == kCMBlockBufferNoErr, let pointer, length > 0
         else { return 0 }
         let raw = UnsafeRawBufferPointer(start: pointer, count: length)

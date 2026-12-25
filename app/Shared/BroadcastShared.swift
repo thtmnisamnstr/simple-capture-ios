@@ -121,6 +121,12 @@ nonisolated struct BroadcastManifest: Codable, Equatable, Sendable {
     var error: String?
 }
 
+nonisolated extension BroadcastManifest {
+    func isLive(_ now: Date) -> Bool {
+        state == .recording && now.timeIntervalSince(touchedAt) <= BroadcastShared.staleAfterS
+    }
+}
+
 extension BroadcastShared {
     /// A screen recording is running now (a manifest in `recording` touched recently). Used by
     /// the Control Center control, which has no `BroadcastInbox` (ADR-064).
@@ -133,7 +139,7 @@ extension BroadcastShared {
             guard
                 let m = try? read(BroadcastManifest.self, from: dir.appendingPathComponent(manifestName))
             else { return false }
-            return m.state == .recording && now.timeIntervalSince(m.touchedAt) <= staleAfterS
+            return m.isLive(now)
         }
     }
 }

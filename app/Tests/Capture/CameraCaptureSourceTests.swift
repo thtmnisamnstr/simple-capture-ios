@@ -48,6 +48,12 @@ struct CameraCaptureSourceTests {
         #expect(tracks[2].audio == RecordingAudioSpec(sampleRate: 48_000, channels: 1))
     }
 
+    @Test func aCameraWithout1080pUsesTheBestItHas() {
+        #expect(CameraCaptureSource.preset(exactFormat: true, offers1080p: true) == .inputPriority)
+        #expect(CameraCaptureSource.preset(exactFormat: false, offers1080p: true) == .hd1920x1080)
+        #expect(CameraCaptureSource.preset(exactFormat: false, offers1080p: false) == .high)
+    }
+
     @Test func oneCameraWithoutAMicrophone() {
         let tracks = CameraCaptureSource.trackSpecs(
             main: .init(width: 1920, height: 1080), mainAngle: 90, camera: nil, cameraAngle: 0, fps: 30,

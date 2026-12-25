@@ -25,6 +25,30 @@ import Testing
         #expect(peak == 0.5)
     }
 
+    @Test func aBufferInPiecesIsNotReadPastItsFirstPiece() throws {
+        let n = 480
+        let bytes = n * MemoryLayout<Float>.size
+        var samples = [Float](repeating: 0.25, count: n) + [Float](repeating: 1, count: n)
+        samples += [Float](repeating: 0.25, count: n)
+        let fmt = try SampleBuffers.floatFormat(sampleRate: 48_000, channels: 1)
+        try samples.withUnsafeMutableBytes { raw in
+            var made: CMBlockBuffer?
+            CMBlockBufferCreateWithMemoryBlock(
+                allocator: nil, memoryBlock: raw.baseAddress, blockLength: raw.count,
+                blockAllocator: kCFAllocatorNull, customBlockSource: nil, offsetToData: 0, dataLength: bytes,
+                flags: 0, blockBufferOut: &made)
+            let block = try #require(made)
+            CMBlockBufferAppendMemoryBlock(
+                block, memoryBlock: raw.baseAddress, length: raw.count, blockAllocator: kCFAllocatorNull,
+                customBlockSource: nil, offsetToData: 2 * bytes, dataLength: bytes, flags: 0)
+            var sample: CMSampleBuffer?
+            CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+                allocator: nil, dataBuffer: block, formatDescription: fmt, sampleCount: 2 * n,
+                presentationTimeStamp: .zero, packetDescriptions: nil, sampleBufferOut: &sample)
+            #expect(AudioLevel.peak(of: try #require(sample)) == 0.25)
+        }
+    }
+
     @Test func theLevelFallsAfterAPeak() throws {
         #expect(PreviewFeed.fallen(1, sinceNs: 0) == 1)
         #expect(abs(PreviewFeed.fallen(1, sinceNs: 200_000_000) - 0.7) < 1e-9)

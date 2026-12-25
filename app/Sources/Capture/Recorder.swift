@@ -227,7 +227,7 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
             }
             await source.stop()
             if let begun, (try? await backend.discard(dir: begun.dir)) != nil { await forgetTake() }
-            let text = "Recording could not start: \(error.localizedDescription)"
+            let text = "Recording could not start: \(EngineErrorText.of(error))"
             setState(.failed(text))
             throw error
         }
@@ -427,7 +427,7 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
             setState(.done(summary))
             return summary
         } catch {
-            throw fail("Recording could not be saved: \(error.localizedDescription)")
+            throw fail("Recording could not be saved: \(EngineErrorText.of(error))")
         }
     }
 
@@ -473,7 +473,7 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
             setState(.done(summary))
             return summary
         } catch {
-            throw fail("Recording could not be saved: \(error.localizedDescription)")
+            throw fail("Recording could not be saved: \(EngineErrorText.of(error))")
         }
     }
 
