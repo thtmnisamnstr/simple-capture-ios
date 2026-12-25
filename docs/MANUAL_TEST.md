@@ -623,6 +623,16 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 1. Camera, Record Camera Take…, and Audio, Record Voice…: turn Script on in each. Expected: the same script,
    scrolling while you record.
 
+## Trial of iOS 27 screen recording (ADR-103)
+
+**SK1 (owner)**
+1. In `app/project.yml`, add `- screen-capture` under `UIBackgroundModes`. Don't commit it.
+2. Connect an iPhone with iOS 27 and run `CONFIG=Debug just device`. Open Settings › Lab, turn quick mode off,
+   and run Screen (iOS 27). Choose the whole screen with the microphone on.
+3. For two minutes, use other apps, turn the phone, play a video with sound, lock and unlock it once.
+   Expected: PASS. Share the file from Files › simple-capture › Lab either way: its numbers decide whether
+   screen recording moves over.
+
 ## Remote (ADR-069, desktop ADR-085)
 
 - **RM1:** on the phone, Your Devices › your Mac › Remote. Expected: "Not recording", the Mac's

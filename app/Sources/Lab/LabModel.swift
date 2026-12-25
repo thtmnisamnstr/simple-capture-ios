@@ -53,7 +53,7 @@
         func runAll() async {
             guard !isBusy else { return }
             runningAll = true
-            await runAndLog(LabItemID.allCases)
+            await runAndLog(LabItemID.unattended)
             runningAll = false
         }
 
@@ -88,6 +88,7 @@
                     case .export: evaluation = try await LabRunners.export(ctx)
                     case .decode: evaluation = try await LabRunners.decode(ctx)
                     case .twoCameras: evaluation = try await LabRunners.twoCameras(ctx)
+                    case .screenCapture: evaluation = try await LabRunners.screenCapture(ctx)
                     }
                 } catch {
                     evaluation = .failed(error.localizedDescription)

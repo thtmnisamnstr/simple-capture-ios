@@ -166,6 +166,28 @@ import Testing
             thermalState: ProcessInfo.ThermalState.fair.rawValue, seconds: 60)
     }
 
+    @Test func screenCaptureCriteria() {
+        let good = LabCriteria.ScreenCapture(
+            backgroundMode: true, seconds: 120, frames: 4_000, awaySeconds: 60, framesAway: 2_000,
+            sizes: ["1206×2622"], orientations: [1], appSoundSeconds: 118, microphoneSeconds: 119,
+            largestSoundGapMs: 60, clockErrorMs: 12, peakMemoryMB: 90, stopped: nil)
+        #expect(LabCriteria.screenCapture(good).verdict == .pass)
+        func fails(_ change: (inout LabCriteria.ScreenCapture) -> Void) -> Bool {
+            var c = good
+            change(&c)
+            return LabCriteria.screenCapture(c).verdict == .fail
+        }
+        #expect(fails { $0.backgroundMode = false })
+        #expect(fails { $0.framesAway = 0 })
+        #expect(fails { $0.awaySeconds = 2 })
+        #expect(fails { $0.largestSoundGapMs = 3_000 })
+        #expect(fails { $0.clockErrorMs = 5_000 })
+        #expect(fails { $0.microphoneSeconds = 60 })
+        #expect(fails { $0.stopped = "Stopped by the system" })
+        #expect(!fails { $0.microphoneSeconds = nil })
+        #expect(!LabItemID.unattended.contains(.screenCapture))
+    }
+
     @Test func twoCamerasCriteria() {
         #expect(LabCriteria.twoCameras(goodCameras()).verdict == .pass)
         var c = goodCameras()

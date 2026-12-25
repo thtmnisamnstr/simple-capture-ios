@@ -3305,3 +3305,26 @@ replaces or fills in.
   needs speech recognition running during the recording); the text over the whole picture (hides it); one
   script per project (there is no project before the recording).
 - **Consequences:** the script does not travel between devices.
+
+## ADR-103: A trial of iOS 27's own screen recording, in the Lab
+
+- **Status:** Accepted (2026-12-24), asked for by the owner. The trial has not been run: it needs an iPhone
+  and the owner's background mode (below).
+- **Context:** the app records the screen with a ReplayKit broadcast extension, which the iOS 27 SDK marks
+  "No longer supported" (deprecated, still working). Its replacement is ScreenCaptureKit, new on iOS 27.
+  Changing over is only worth it if pictures and sound keep coming while the person uses other apps.
+- **Evidence:** the iOS 27.2 SDK headers and Apple's sample "Capturing screen content on iOS": the person
+  chooses in Apple's own picker, which has a microphone switch; the stream needs the background modes
+  `screen-capture` and `audio`; there is no camera overlay for a recording of the whole screen; the app is
+  handed the frames itself, so the extension's memory limit does not apply. The simulator's SDK has no
+  ScreenCaptureKit. `LabCriteriaTests.screenCaptureCriteria`; a debug build for a device compiles and links
+  the framework weakly, so iOS 26 still starts the app.
+- **Decision:** a debug Lab test, "Screen (iOS 27)", records for two minutes while the person uses other
+  apps and passes only if pictures of other apps arrive, the sound never stops for more than half a second,
+  the microphone is there throughout, and picture times are on the host clock, which the app's recordings
+  are lined up by. It writes numbers, never pictures. Recording keeps using the broadcast extension.
+- **Alternatives:** changing over now (nothing shows yet that it survives in the background, and there are
+  developers' reports that it stalls and that App Store Connect refuses the background mode); waiting
+  (Apple has not said how long the old way lasts).
+- **Consequences:** `screen-capture` in `UIBackgroundModes` is a capability, so the owner adds it; without
+  it the test says so and fails. Whether App Store Connect accepts it only an upload can tell.

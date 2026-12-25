@@ -9,6 +9,10 @@
         case export
         case decode
         case twoCameras = "two-cameras"
+        case screenCapture = "screen-capture"
+
+        /// "Run all" leaves out the one that needs somebody to use other apps meanwhile.
+        static let unattended = allCases.filter { $0 != .screenCapture }
 
         var id: String { rawValue }
 
@@ -20,6 +24,7 @@
             case .export: "Export"
             case .decode: "Decode"
             case .twoCameras: "Two cameras"
+            case .screenCapture: "Screen (iOS 27)"
             }
         }
 
@@ -31,6 +36,7 @@
             case .export: "M0.10"
             case .decode: "M0.11"
             case .twoCameras: "M0.12"
+            case .screenCapture: "ADR-103"
             }
         }
 
@@ -42,6 +48,7 @@
             case .export: "square.and.arrow.up"
             case .decode: "film"
             case .twoCameras: "camera.on.rectangle"
+            case .screenCapture: "rectangle.dashed.badge.record"
             }
         }
 
@@ -68,6 +75,10 @@
                 "Records the back and front cameras and the microphone for 60 s (10 s in quick mode). "
                     + "Passes with hardware cost under 1.0, under 1% dropped frames, tracks within 33 ms "
                     + "of each other and the device not hot."
+            case .screenCapture:
+                "Records the screen with iOS 27's own method for 2 minutes (20 s in quick mode) while you "
+                    + "use other apps. Passes when pictures and sound keep coming, timed on the device's "
+                    + "clock. Nothing is saved."
             }
         }
     }
