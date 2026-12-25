@@ -83,16 +83,6 @@ pub struct LabDecode {
     pub last_file_ns: i64,
 }
 
-impl LabDecode {
-    /// Decoded frames per second of wall-clock time.
-    pub fn fps(&self) -> f64 {
-        if self.elapsed_ns == 0 {
-            return 0.0;
-        }
-        self.frames as f64 * 1e9 / self.elapsed_ns as f64
-    }
-}
-
 /// Spike S6: opens `path` with the engine's AVFoundation decoder (`sc_av_apple::decoder()`, the
 /// one the preview and export use) and reads every frame as fast as it can.
 #[uniffi::export]
@@ -557,7 +547,7 @@ mod tests {
         assert_eq!((d.width, d.height), (64, 36));
         assert_eq!(d.first_file_ns, 0);
         assert_eq!(d.last_file_ns, 44 * 33_333_333);
-        assert!(d.fps() > 0.0);
+        assert!(d.elapsed_ns > 0);
     }
 
     #[test]

@@ -259,7 +259,7 @@ fn every_edit_op_undo_redo_autosave_and_reopen() {
             .is_ok_and(|p| Doc::of(&p) == last)),
         "autosave wrote project.json within the debounce"
     );
-    call(&s, "close", json!({})).expect("close");
+    s.close().expect("close");
     assert!(
         call(&s, "state", json!({})).is_err(),
         "a closed session refuses calls"
@@ -358,7 +358,7 @@ fn rename_in_the_editor_moves_the_folder_on_close() {
     assert!(call(&s, "rename", json!({ "title": " " })).is_err());
     let renamed = rig.events.named("project-renamed");
     assert_eq!(renamed.last().expect("event")["title"], "Team demo");
-    call(&s, "close", json!({})).expect("close");
+    s.close().expect("close");
     let moved = rig.projects().join("2026-12-01 10.00.00 Team demo.sc");
     assert!(moved.is_dir(), "the folder follows the title after closing");
     assert_eq!(ProjectV1::load(&moved).expect("load").title, "Team demo");
@@ -803,7 +803,7 @@ fn camera_takes_are_added_in_the_editor() {
             .any(|c| c.source.as_deref() == Some("camera-3")),
         "one undo step removes the second take's clip"
     );
-    call(&s, "close", json!({})).expect("close");
+    s.close().expect("close");
 }
 
 #[test]
@@ -858,7 +858,7 @@ fn a_voice_over_goes_on_its_own_lane_and_its_voice_can_be_evened_out() {
     call(&s, "undo", json!({})).expect("undo the switch");
     let undone = doc_of(&call(&s, "undo", json!({})).expect("undo the voice-over"));
     assert!(undone.sounds.is_empty() && !undone.sound_fix.even_loudness);
-    call(&s, "close", json!({})).expect("close");
+    s.close().expect("close");
 }
 
 /// Desktop ADR-085: the recording's markers come with the editor state, placed on the edited
@@ -912,7 +912,7 @@ fn markers_show_where_they_are_on_the_timeline() {
     )
     .expect("remove");
     assert_eq!(r["markers"], json!([]));
-    call(&s, "close", json!({})).expect("close");
+    s.close().expect("close");
 }
 
 #[test]
@@ -939,7 +939,7 @@ fn an_earlier_version_comes_back_as_an_edit() {
         "what was there before is kept: {back}"
     );
     assert!(call(&s, "restore_version", json!({"name": "../x"})).is_err());
-    call(&s, "close", json!({})).expect("close");
+    s.close().expect("close");
 }
 
 #[test]
@@ -958,7 +958,7 @@ fn finding_text_to_hide_looks_through_the_whole_recording() {
         let told = rig.events.named("sensitive-progress");
         assert!(told.iter().all(|p| p["fraction"].is_f64()) && !told.is_empty());
     }
-    call(&s, "close", json!({})).expect("close");
+    s.close().expect("close");
 }
 
 #[test]
@@ -978,7 +978,7 @@ fn one_frame_is_saved_as_a_picture() {
     rig.engine.set_active(false);
     assert!(call(&s, "export_frame", json!({"tl_ns": 0})).is_err());
     rig.engine.set_active(true);
-    call(&s, "close", json!({})).expect("close");
+    s.close().expect("close");
 }
 
 /// The Mac's `editor_zoom_to_clicks` for a project copied from it (desktop ADR-099).
@@ -996,7 +996,7 @@ fn zoom_to_clicks_uses_the_macs_pointer_log() {
     assert_eq!(state(&s)["has_clicks"], false);
     let e = call(&s, "zoom_to_clicks", json!({})).expect_err("no clicks");
     assert!(e.contains("No clicks were recorded"), "{e}");
-    call(&s, "close", json!({})).expect("close");
+    s.close().expect("close");
 
     let mut p = ProjectV1::load(&dir).expect("load");
     p.recording.screen.segments[0].extra.insert(
@@ -1017,7 +1017,7 @@ fn zoom_to_clicks_uses_the_macs_pointer_log() {
     assert_eq!(d.zooms.len(), 1, "{r}");
     assert!(d.zooms[0].auto);
     assert!((d.zooms[0].focus_norm.x - 0.25).abs() < 1e-9, "{r}");
-    call(&s, "close", json!({})).expect("close");
+    s.close().expect("close");
 }
 
 #[test]
@@ -1061,7 +1061,7 @@ fn a_title_given_during_a_save_is_kept() {
             "an autosave put back the old title: {lost:?}"
         );
     });
-    call(&s, "close", json!({})).expect("close");
+    s.close().expect("close");
 }
 
 /// Desktop ADR-103: the phone says what it leaves out of a later version's project, and keeps it.
@@ -1075,7 +1075,7 @@ fn a_project_from_a_later_version_says_what_is_left_out() {
     };
     let s = open();
     assert_eq!(state(&s)["newer"], json!(null));
-    call(&s, "close", json!({})).expect("close");
+    s.close().expect("close");
 
     let uses = json!([{ "id": "from-the-future", "name": "music", "more": 1 }]);
     let mut p = ProjectV1::load(&dir).expect("load");
@@ -1087,7 +1087,7 @@ fn a_project_from_a_later_version_says_what_is_left_out() {
     let o = call(&s, "export_options", json!({})).expect("options");
     assert_eq!(o["newer"], said);
     call(&s, "rename", json!({ "title": "Kept" })).expect("rename");
-    call(&s, "close", json!({})).expect("close");
+    s.close().expect("close");
     let saved = ProjectV1::load(&dir)
         .or_else(|_| {
             let moved = std::fs::read_dir(rig.projects()).expect("projects");

@@ -377,8 +377,10 @@ impl Engine {
                 if self.is_exporting(&dir) {
                     return Err("This recording is being exported.".into());
                 }
-                if self.editor_dir().as_deref() == Some(dir.as_path()) {
-                    self.editor_close_then(false)?;
+                if self.editor_dir().as_deref() == Some(dir.as_path())
+                    && let Some(id) = self.editor_id()
+                {
+                    self.editor_close_if(id, false);
                 }
                 let _lock = ProjectLock::acquire(&dir).map_err(|e| match e {
                     sc_core::Error::Locked(_) => "This recording is still in progress.".to_string(),
@@ -425,14 +427,14 @@ impl Engine {
             "compose_still" => {
                 let dir = self.library_dir(args)?;
                 let at = args.get("at_ns").and_then(Value::as_i64).unwrap_or(0);
-                let _gpu = lock(&self.editor.gpu);
+                let gpu = lock(&self.editor.gpu);
                 if !self.is_active() {
                     return Err("The app is in the background.".into());
                 }
                 let n = STILLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let out = self.tmp_dir().join(format!("compose-still-{n}.png"));
                 let (size, screen) =
-                    crate::library::compose_still(&dir, self.decoder.clone(), &out, 1280, at)?;
+                    crate::library::compose_still(&dir, self.decoder.clone(), &out, 1280, at, gpu)?;
                 Ok(json!({ "path": out, "canvas_px": size, "screen": screen }))
             }
             "new_captions_audio" => self.new_captions_audio(args),

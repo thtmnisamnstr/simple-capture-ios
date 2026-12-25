@@ -241,8 +241,6 @@ impl Engine {
             "paste" => self.editor_paste(arg(args, "at_tl_ns")?),
             "play" => self.editor_play(opt(args, "from_tl_ns")?),
             "pause" => self.editor_pause(),
-            "seek" => self.editor_seek(arg(args, "tl_ns")?),
-            "close" => self.editor_close(),
             "silences" => self.editor_silences(
                 opt(args, "threshold_db")?,
                 opt(args, "min_ms")?.unwrap_or(sc_core::silence::DEFAULT_MIN_MS),
@@ -286,7 +284,6 @@ impl Engine {
                 }
                 Ok(json!({ "muted": muted }))
             }
-            "export_start" => Err("start an export with EditorSession.start_export".into()),
             a if a.starts_with("export_") => self.export_action(a, args),
             other => Err(format!("unknown editor action {other:?}")),
         }
@@ -775,22 +772,10 @@ impl Engine {
         )
     }
 
-    pub fn editor_close(&self) -> Reply {
-        self.editor_close_then(true)
-    }
-
-    /// `settle`: move the folder to a changed title; skipped when it is about to be deleted.
-    pub fn editor_close_then(&self, settle: bool) -> Reply {
-        let Some(id) = self.editor_id() else {
-            return Ok(Value::Null);
-        };
-        self.editor_close_if(id, settle);
-        Ok(Value::Null)
-    }
-
     /// Closes session `id` and nothing else: a stale handle dropped while another project
     /// opens must not close the new one. The id is checked again under the session lock at
     /// the moment the session is taken.
+    /// `settle`: move the folder to a changed title; skipped when it is about to be deleted.
     pub fn editor_close_if(&self, id: u64, settle: bool) {
         let (s, playback) = {
             let mut g = lock(&self.editor.session);

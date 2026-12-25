@@ -492,11 +492,6 @@ fn decode_fixtures_for_every_event_and_action() {
     let mut paused = call(&s, "pause", json!({})).expect("pause");
     paused["playhead_tl_ns"] = json!(1_250_000_000);
     write("editor-pause", &root, &paused);
-    write(
-        "editor-seek",
-        &root,
-        &call(&s, "seek", json!({ "tl_ns": 1_000_000_000 })).expect("seek"),
-    );
 
     #[cfg(target_os = "macos")]
     {
@@ -555,11 +550,7 @@ fn decode_fixtures_for_every_event_and_action() {
         &root,
         &last(&rig, "library-changed"),
     );
-    write(
-        "editor-close",
-        &root,
-        &call(&s, "close", json!({})).expect("close"),
-    );
+    s.close().expect("close");
 
     let moved = rig.projects().join("2026-12-01 10.00.00 Fixture take.sc");
     assert!(moved.is_dir());

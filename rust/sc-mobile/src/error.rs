@@ -35,12 +35,6 @@ impl From<&str> for ScError {
     }
 }
 
-impl From<anyhow::Error> for ScError {
-    fn from(e: anyhow::Error) -> Self {
-        ScError::msg(format!("{e:#}"))
-    }
-}
-
 impl From<serde_json::Error> for ScError {
     fn from(e: serde_json::Error) -> Self {
         ScError::msg(format!("bad JSON: {e}"))

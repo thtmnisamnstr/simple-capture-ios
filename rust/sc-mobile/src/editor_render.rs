@@ -297,7 +297,7 @@ pub fn render_loop(core: Weak<Engine>) {
                     .collect();
                 let frame = json!({
                     "text": text,
-                    "native": sink.native(),
+                    "native": true,
                     "canvas_px": { "w": canvas.w, "h": canvas.h },
                     "rect": {
                         "x": f64::from(at.0), "y": f64::from(at.1),

@@ -41,6 +41,7 @@ pub fn compose_still(
     out: &Path,
     long_side: u32,
     at_ns: i64,
+    gpu: std::sync::MutexGuard<'_, ()>,
 ) -> Result<(sc_geometry::SizePx, Option<sc_geometry::RectPx>), String> {
     let project = ProjectV1::load(dir).map_err(|e| e.to_string())?;
     let (_, ratio) = sc_export::plan::reference(&project);
@@ -69,6 +70,8 @@ pub fn compose_still(
     let (frame, screen) = renderer
         .render(at_ns.clamp(0, len.max(0)))
         .map_err(|e| e.to_string())?;
+    drop(renderer);
+    drop(gpu);
     let png = sc_text::encode_png(&sc_core::image::RgbaImage {
         size: frame.size,
         stride: frame.size.w as usize * 4,

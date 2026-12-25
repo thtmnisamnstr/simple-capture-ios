@@ -26,10 +26,6 @@ impl Sink {
         Err("no native layer on this platform".into())
     }
 
-    pub fn native(&self) -> bool {
-        true
-    }
-
     /// Draws `job` with its canvas at `at` in the drawable over `clear`. `Ok(false)`: not on
     /// screen, nothing drawn.
     pub fn show(

@@ -77,8 +77,6 @@ import Testing
         }
         t["editor-play"] = decodes(PlayState.self)
         t["editor-pause"] = decodes(PlayState.self)
-        t["editor-seek"] = null
-        t["editor-close"] = null
         t["editor-silences"] = decodes(Silences.self)
         t["editor-rename"] = decodes(String.self)
         t["editor-background-image"] = roundTrips(Background.self)
