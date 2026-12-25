@@ -102,7 +102,7 @@ about real time (6 s by default), so call it from the `EngineClient` actor, neve
 | Method | Notes |
 |---|---|
 | `call(action, args_json) throws -> String` | The desktop editor dispatcher, actions below. |
-| `seek(tl_ns)` | Same as `call("seek")` without a reply; safe from the main thread. Ignored on a closed session. |
+| `seek(tl_ns)` | Moves the playhead; safe from the main thread. Ignored on a closed session. |
 | `attach_layer(layer, width_px, height_px) throws` | `layer` is `UInt64(UInt(bitPattern: Unmanaged.passUnretained(metalLayer).toOpaque()))`. Set `contentsScale` and `drawableSize` first; the size is in drawable pixels. Returns once the render thread has made the surface (or failed). A second attach replaces the first. **If it throws, the engine holds no reference to the layer** (a request the render thread did not pick up within 5 s is withdrawn, and any earlier attached layer is dropped too), so Swift may treat the view as not attached; calling `detach_layer()` afterwards is still safe and cheap. Keep the layer alive until attach returns either way. |
 | `resize(width_px, height_px)` | New drawable size; safe from the main thread. |
 | `detach_layer()` | Synchronous: the surface is dropped before it returns. Keep the layer alive until then. |
@@ -123,7 +123,6 @@ about real time (6 s by default), so call it from the `EngineClient` actor, neve
 | `paste` | `{at_tl_ns}` | `DocUpdate` | `editor-paste.json` |
 | `play` | `{from_tl_ns?}` | `{playhead_tl_ns, playing: true}` (from the start when at the end) | `editor-play.json` |
 | `pause` | `{}` | `{playhead_tl_ns, playing: false}` | `editor-pause.json` |
-| `seek` | `{tl_ns}` | `null` | `editor-seek.json` |
 | `add_take` | `{take: {camera: AddTrack, mic?: AddTrack, device?, t0_rec_ns, end_rec_ns, at_tl_ns}}` (`assemble::TakeSpec`; files in the take's own time) | The editor state, plus `warnings`. Desktop ADR-080 / iOS ADR-065: the files move into `tracks/` as `camera-N` / `mic-N` (marked `take`), the take's clip goes on the camera lane at `at_tl_ns` (overwriting) as one undo step, playback restarts with the new tracks, the project is saved. | — |
 | `add_voice` | `{voice: {mic: AddTrack, device?, at_tl_ns}}` (`assemble::VoiceSpec`; file time 0 is when the timeline started playing at `at_tl_ns`) | The editor state. Desktop ADR-106 / iOS ADR-101: one undo step |
 | `sound_fix` | `{even_loudness, less_noise}` | As `edit`. Desktop ADR-107: listens to each voice that was not measured before, so it can take a few seconds |
@@ -135,7 +134,7 @@ about real time (6 s by default), so call it from the `EngineClient` actor, neve
 | `sensitive_stop` | `{}` | null. Stops a running `sensitive_find` | |
 | `versions` | `{}` | `[{name, at, duration_ns}]`, newest first: earlier saves of the edits (desktop ADR-115) | |
 | `restore_version` | `{name}` | `DocUpdate`: that version's edits as one undo step | |
-| `rename` | `{title}` | the project folder (string). Emits `project-renamed`, `library-changed`; the folder moves at `close` | `editor-rename.json` |
+| `rename` | `{title}` | the project folder (string). Emits `project-renamed`, `library-changed`; the folder moves when the project closes | `editor-rename.json` |
 | `background_image` | `{path}` (PNG or JPEG, at most 64 MB) | `Background` `{kind:"image", asset, sha256, fit, focus_norm}`; the file is copied into `<dir>/assets/`. Apply with `edit` `set_canvas`. | `editor-background-image.json` |
 | `fonts` | `{}` | as `app("fonts")` | `editor-fonts.json` |
 | `export_options` | `{}` | as `app("export_options")` for this project | `editor-export-options.json` |
@@ -145,11 +144,10 @@ about real time (6 s by default), so call it from the `EngineClient` actor, neve
 | `captions_audio` | `{track?}` | `{path, track, sample_rate: 16000, duration_ns}`: writes `<dir>/thumbs/speech-<track>.wav` | `editor-captions-audio.json` |
 | `captions_apply` | `{transcript: {v: 1, locale, words: [{start_ns, end_ns, text}]}, track?}` or `{locale, track?}` | `DocUpdate` (or `{revision}` when nothing changed) plus `{count, locale, track}` | `editor-captions-apply.json` |
 | `captions_remove` | `{}` | `DocUpdate` (or `{revision}`) plus `{removed}` | `editor-captions-remove.json` |
-| `close` | `{}` | `null` | `editor-close.json` |
 
-Gone from the desktop list: `open` (use `Engine.open_editor`), `rect` (the layer is the whole
-preview), `pick_color`, `choose_folder`, `copy_file`, `open_file`, `export` and `export_start`
-(use `start_export`). They fail with "unknown editor action".
+Not here, unlike the desktop: `open` (use `Engine.open_editor`), `seek`, `close` and `export_start`
+(methods above), `rect` (the layer is the whole preview), `pick_color`, `choose_folder`, `copy_file`,
+`open_file` and `export`. They fail with "unknown editor action".
 
 Thumbnails and waveforms are files Swift reads directly (the desktop served them through its
 `sc://` protocol), named exactly as on the Mac:
