@@ -226,14 +226,9 @@ final class AppModel {
     func continueHandoff(_ info: Handoff.Info) async {
         guard let link else { return }
         handoffOffer = nil
-        let items = (try? await library().items) ?? []
-        let edits = info.edited == nil ? [:] : (try? await libraryBackend.edits()) ?? [:]
-        let local = items.map {
-            Handoff.Local(
-                dir: $0.dir, projectIDs: Handoff.ids(of: URL(fileURLWithPath: $0.dir)),
-                edited: edits[$0.folderName])
-        }
-        let plan = Handoff.plan(info, local: local, peers: link.macs)
+        let here = try? await libraryBackend.nearest(
+            projectID: info.projectID, edited: info.edited, folder: info.folder)
+        let plan = Handoff.plan(info, here: here, peers: link.macs)
         if case .open(let dir) = plan {
             handoffOffer = await offer(info, dir: dir)
             router.arrive(
@@ -263,7 +258,7 @@ final class AppModel {
         guard let offer = handoffOffer, let link, !takingOffer else { return }
         takingOffer = true
         defer { takingOffer = false }
-        let plan = Handoff.plan(offer.info, local: [], peers: link.macs)
+        let plan = Handoff.plan(offer.info, here: nil, peers: link.macs)
         if await bring(offer.info, plan, over: offer.dir), handoffOffer == offer { handoffOffer = nil }
     }
 

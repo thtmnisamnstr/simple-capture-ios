@@ -836,8 +836,8 @@ final class LinkService {
     nonisolated static func failureText(_ message: String) -> String {
         if message.contains("PolicyDenied") || message.contains("-65570") {
             return
-                "simple-capture cannot use the local network. Turn it on in Settings › Privacy & Security › "
-                + "Local Network."
+                "simple-capture can't use the local network. You can change this in Settings › Privacy & "
+                + "Security › Local Network."
         }
         return "Your Devices could not start. Turn Let Other Devices Copy off and on again."
     }

@@ -77,54 +77,9 @@ nonisolated enum Handoff {
         case pairFirst(deviceName: String)
     }
 
-    /// The ids a local project answers to: its own and, for a copy that got a fresh id, the id
-    /// of the project it was copied from (`imported_from.project_id`, as the Mac matches).
-    static func ids(of dir: URL) -> [String] {
-        guard let data = try? Data(contentsOf: dir.appendingPathComponent("project.json")),
-            let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else { return [] }
-        var out: [String] = []
-        if let id = o["id"] as? String { out.append(id) }
-        if let from = (o["imported_from"] as? [String: Any])?["project_id"] as? String { out.append(from) }
-        return out
-    }
-
-    struct Local: Sendable {
-        var dir: String
-        var projectIDs: [String]
-        var edited: ProjectEdit? = nil
-    }
-
-    static func plan(_ info: Info, localDirs: [(dir: String, projectIDs: [String])], peers: [PairedMac])
-        -> Plan
-    {
-        plan(info, local: localDirs.map { Local(dir: $0.dir, projectIDs: $0.projectIDs) }, peers: peers)
-    }
-
-    static func plan(_ info: Info, local: [Local], peers: [PairedMac]) -> Plan {
-        // As the Mac's `find_local`: the copy with the same last change, else one taken from it;
-        // else the project itself, else a copy made from it; among equals the folder with the
-        // advertised name, else the newest folder name.
-        func rank(_ ids: [String]) -> Int? {
-            if ids.first == info.projectID { return 0 }
-            return ids.dropFirst().contains(info.projectID) ? 1 : nil
-        }
-        let best =
-            local
-            .compactMap { d in
-                rank(d.projectIDs).map { r in
-                    guard let there = info.edited, let here = d.edited else { return (d.dir, r) }
-                    return (d.dir, here.at == there.at ? -2 : here.base == there.at ? -1 : r)
-                }
-            }
-            .min { a, b in
-                let an = (a.0 as NSString).lastPathComponent
-                let bn = (b.0 as NSString).lastPathComponent
-                let ka = (a.1, an == info.folder ? 0 : 1)
-                let kb = (b.1, bn == info.folder ? 0 : 1)
-                return ka != kb ? ka < kb : an > bn
-            }
-        if let best { return .open(dir: best.0) }
+    /// `here`: the copy on this device that is nearest to it.
+    static func plan(_ info: Info, here: String?, peers: [PairedMac]) -> Plan {
+        if let here { return .open(dir: here) }
         if let peer = peers.first(where: { $0.device_id == info.deviceID && $0.bothWays }) {
             return .copy(from: peer)
         }

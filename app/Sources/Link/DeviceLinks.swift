@@ -463,6 +463,10 @@ final class PeerSession {
     @discardableResult
     func get(_ p: SCLinkProtocol.ProjectSummary) async -> String? {
         guard let service else { return nil }
+        guard LinkPath.isPlainID(p.id) else {
+            activity = .failed(PeerSession.describe(LinkClientError.badPath(p.id)))
+            return nil
+        }
         activity = .working("Copying \u{201C}\(p.title)\u{201D}…", 0)
         let part = service.incomingRoot.appendingPathComponent("from-peer/\(p.id).part", isDirectory: true)
         do {

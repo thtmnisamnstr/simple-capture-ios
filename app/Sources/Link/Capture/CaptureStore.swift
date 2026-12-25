@@ -10,7 +10,6 @@ nonisolated struct CaptureRecordFile: Codable, Equatable, Sendable {
     var mac_device_id: String
     var mac_name: String?
     var mac_project_id: String?
-    var title: String?
     var created_at: Date
     /// When the Mac said `done`: the capture is merged and is deleted 7 days later.
     var merged_at: Date?

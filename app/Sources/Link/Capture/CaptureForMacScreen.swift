@@ -394,13 +394,11 @@ struct CaptureForMacScreen: View {
     }
 
     static func row(_ r: CaptureRecord) -> (title: String, detail: String) {
-        let title =
-            r.info?.title.flatMap { $0.isEmpty ? nil : $0 } ?? "Recording for \(r.info?.mac_name ?? "a Mac")"
         var parts: [String] = []
         if let at = r.createdAt { parts.append(at.formatted(date: .abbreviated, time: .shortened)) }
         parts.append(ByteCountFormatter.string(fromByteCount: r.bytes, countStyle: .file))
         if !r.complete { parts.append("incomplete") }
-        return (title, parts.joined(separator: " · "))
+        return ("Recording for \(r.info?.mac_name ?? "a Mac")", parts.joined(separator: " · "))
     }
 }
 
@@ -453,8 +451,7 @@ struct CaptureForMacScreen: View {
             let id = String(format: "%016llx", UInt64.random(in: 1...UInt64.max))
             guard
                 (try? await session.arm(
-                    CapArmRequest(
-                        id: 1, session: id, mic: roles.mic, camera: roles.camera, title: "Fake recording"),
+                    CapArmRequest(id: 1, session: id, mic: roles.mic, camera: roles.camera),
                     from: peer)) != nil
             else { return }
             let now = HostClock.nowNs()

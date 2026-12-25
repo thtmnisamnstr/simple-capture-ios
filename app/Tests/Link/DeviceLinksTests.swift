@@ -128,6 +128,16 @@ struct DeviceLinksTests {
             try await EngineLibraryBackend(client: envA.client).library().items.map(\.title) == [
                 "Export Proof"
             ])
+        // An id is part of a path here, so one that could leave the folder is refused.
+        var odd = try #require(session.projects.first)
+        odd.id = "../../\(odd.id)"
+        #expect(await session.get(odd) == nil)
+        #expect(session.activity == .failed(PeerSession.describe(LinkClientError.badPath(odd.id))))
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: envA.paths.projects.appendingPathComponent(
+                    ".sc-incoming/from-peer/\(odd.id).part"
+                ).standardizedFileURL.path))
         await session.get(try #require(session.exports.first))
         #expect(a.exportsFolder.items().map(\.name) == ["On B.mp4"])
         let fromA = envA.paths.tmp.appendingPathComponent("From A.mp4")
@@ -177,6 +187,14 @@ struct DeviceLinksTests {
         let session = try await linksA.connect(to: macB, endpoint: try endpoint(b))
         await session.reload()
         #expect(session.projects.map(\.title) == ["Export Proof"])
+        let theirs = try #require(session.projects.first)
+        let gotten = try #require(await session.get(theirs))
+        let edited = try await EngineLibraryBackend(client: envA.client).rename(
+            name: URL(fileURLWithPath: gotten).lastPathComponent, title: "Changed on the older one")
+        await session.send(project: URL(fileURLWithPath: edited), title: "Changed on the older one")
+        #expect(
+            try await EngineLibraryBackend(client: envB.client).library().items.map(\.title).sorted()
+                == ["Changed on the older one", "Export Proof"])
         await session.close()
         older.setEnabled(true)
         await older.settle()
@@ -194,7 +212,7 @@ struct DeviceLinksTests {
         await updated.settle()
         let again = try await DeviceLinks(service: updated).connect(to: macB, endpoint: try endpoint(b))
         await again.reload()
-        #expect(again.projects.map(\.title) == ["Export Proof"])
+        #expect(again.projects.map(\.title).sorted() == ["Changed on the older one", "Export Proof"])
         await again.close()
         let backAgain = try await DeviceLinks(service: b).connect(to: macA, endpoint: try endpoint(updated))
         await backAgain.reload()

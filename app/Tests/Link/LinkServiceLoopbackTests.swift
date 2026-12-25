@@ -452,6 +452,12 @@ struct LinkServiceLoopbackTests {
         try await LinkFixtures.waitUntil("project received") {
             if case .received(_, true, false) = service.status { true } else { false }
         }
+        // The copy says which version it is by the `rev` its files were checked with.
+        let sent = Rev.compute(try ProjectFiles.scan(edited, hashing: true).map(\.entry))
+        let landedJSON = try JSONSerialization.jsonObject(
+            with: Data(contentsOf: URL(fileURLWithPath: copy.dir).appendingPathComponent("project.json")))
+        let from = try #require((landedJSON as? [String: Any])?["imported_from"] as? [String: Any])
+        #expect(from["rev"] as? String == sent)
         #expect(LinkService.displayName("2026-12-01 09.30.00 Walk.sc") == "Walk")
         #expect(LinkService.displayName("Walk 2.sc") == "Walk 2")
         #expect(LinkService.displayName("clip.mp4") == "clip.mp4")

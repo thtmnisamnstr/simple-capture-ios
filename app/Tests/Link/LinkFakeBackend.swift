@@ -9,6 +9,8 @@ final class LinkFakeBackend: LibraryBackend, @unchecked Sendable {
     private var items: [SimpleCapture.ProjectSummary] = []
     private var calls = 0
     private var callsByName: [String: Int] = [:]
+    private var lists = 0
+    private var revs: [String?] = []
 
     func set(_ items: [SimpleCapture.ProjectSummary]) { lock.withLock { self.items = items } }
 
@@ -17,8 +19,30 @@ final class LinkFakeBackend: LibraryBackend, @unchecked Sendable {
     /// Poster draws asked for one folder (listing draws other folders' posters in the background).
     func posterCalls(for name: String) -> Int { lock.withLock { callsByName[name, default: 0] } }
 
+    var libraryCalls: Int { lock.withLock { lists } }
+
     func library() async throws -> Library {
-        Library(root: "/tmp", free_bytes: nil, items: lock.withLock { items })
+        let items = lock.withLock {
+            lists += 1
+            return self.items
+        }
+        return Library(root: "/tmp", free_bytes: nil, items: items)
+    }
+
+    /// The `rev` each project was landed with.
+    var landedRevs: [String?] { lock.withLock { revs } }
+
+    func land(staged: String, deviceID: String?, rev: String?) async throws -> LibraryLandResult {
+        lock.withLock { revs.append(rev) }
+        return LibraryLandResult(dir: staged, name: "Landed.sc", already: false, fresh_id: false)
+    }
+
+    func landBack(staged: String, deviceID: String?, rev: String, busy: [String]) async throws
+        -> LibraryLandBackResult
+    {
+        lock.withLock { revs.append(rev) }
+        return LibraryLandBackResult(
+            in_use: false, name: "Landed.sc", already: false, replaced: true, rev: rev)
     }
 
     var changed: [String: ProjectEdit] = [:]

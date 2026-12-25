@@ -55,19 +55,20 @@ actor LibraryProjectProvider: ProjectProvider {
     private let activity: any ProjectActivitySource
     private let cache: LinkHashCache
     private let onActivity: @Sendable (ProviderActivity) -> Void
-    /// Whether `projects()` may ask the engine to draw a missing poster (in the background).
-    private let renderPosters: Bool
     /// Folders whose poster the engine is drawing for a later list.
     private var postersDrawing: Set<String> = []
+    /// What the last list read, by the state of the file it was read from.
+    private var folders: [String: Folder] = [:]
+    private var ids: [LinkHashCache.Key: String] = [:]
+    private var posters: [String: (drawn: LinkHashCache.Key, info: PosterInfo)] = [:]
 
     init(
         backend: any LibraryBackend, activity: any ProjectActivitySource, cache: LinkHashCache,
-        renderPosters: Bool = true, onActivity: @escaping @Sendable (ProviderActivity) -> Void = { _ in }
+        onActivity: @escaping @Sendable (ProviderActivity) -> Void = { _ in }
     ) {
         self.backend = backend
         self.activity = activity
         self.cache = cache
-        self.renderPosters = renderPosters
         self.onActivity = onActivity
     }
 
@@ -77,13 +78,8 @@ actor LibraryProjectProvider: ProjectProvider {
         var dir: URL
         var item: ProjectSummary
         var state: SCLinkProtocol.ProjectState
-    }
-
-    /// One file the link would send.
-    struct Scanned: Sendable {
-        var path: String
-        var url: URL
-        var key: LinkHashCache.Key
+        /// Its `project.json` when it was listed.
+        var file: LinkHashCache.Key
     }
 
     // MARK: ProjectProvider
@@ -92,27 +88,25 @@ actor LibraryProjectProvider: ProjectProvider {
         var out: [SCLinkProtocol.ProjectSummary] = []
         var markersChanged = false
         let edits = (try? await backend.edits()) ?? [:]
-        for f in try await folders() {
-            let files = (try? scan(f.dir)) ?? []
+        for f in try await list() {
+            let files = try? ProjectFiles.scan(f.dir)
             var rev: String?
-            if f.state == .ready, let entries = await cachedEntries(files) {
+            if f.state == .ready, let files, let entries = await cache.known(files) {
                 let r = Rev.compute(entries)
                 rev = r
                 markersChanged = clearStaleMarker(f.dir, rev: r) || markersChanged
             }
             // A missing poster is drawn in the background, never while the device waits for the
             // list: drawing several on a slow device ran past the 30 s request limit.
-            var poster: PosterInfo?
-            if f.state != .recording, let jpeg = await posterJPEG(f, render: false) {
-                poster = PosterInfo(bytes: Int64(jpeg.count), sha256: FileHash.sha256(of: jpeg))
-            } else if f.state == .ready, renderPosters {
+            let poster = f.state == .recording ? nil : posterInfo(f)
+            if poster == nil, f.state == .ready {
                 drawPosterLater(f.dir.lastPathComponent)
             }
             out.append(
                 SCLinkProtocol.ProjectSummary(
                     id: f.id, name: f.dir.lastPathComponent, title: f.item.title,
                     createdAt: f.item.created_at,
-                    durationNs: f.item.length_ns, bytes: files.reduce(0) { $0 + $1.key.size }, rev: rev,
+                    durationNs: f.item.length_ns, bytes: files?.reduce(0) { $0 + $1.key.size } ?? 0, rev: rev,
                     state: f.state, poster: poster, edited: edits[f.dir.lastPathComponent]))
         }
         if markersChanged { onActivity(.markersChanged) }
@@ -123,10 +117,10 @@ actor LibraryProjectProvider: ProjectProvider {
         let f = try await folder(project)
         guard f.state == .ready else { throw ProviderError.notReady }
         onActivity(.preparing(title: f.item.title))
-        let entries = try await hashAll(try scan(f.dir))
+        let entries = try await cache.hashed(ProjectFiles.scan(f.dir))
         await cache.save()
         if clearStaleMarker(f.dir, rev: Rev.compute(entries)) { onActivity(.markersChanged) }
-        return LinkPath.transferOrder(entries)
+        return entries
     }
 
     func localFolder(of project: String) async -> URL? { try? await folder(project).dir }
@@ -150,7 +144,13 @@ actor LibraryProjectProvider: ProjectProvider {
     func poster(of project: String) async throws -> Data? {
         let f = try await folder(project)
         guard f.state != .recording else { return nil }
-        return await posterJPEG(f, render: f.state == .ready)
+        let png = Self.posterPNG(f)
+        if !FileManager.default.fileExists(atPath: png.path) {
+            guard f.state == .ready, (try? await backend.poster(name: f.dir.lastPathComponent)) != nil else {
+                return nil
+            }
+        }
+        return LinkPoster.jpeg(fromPNG: png, projectDir: f.dir)
     }
 
     func markDone(project: String, rev: String) async throws {
@@ -171,14 +171,14 @@ actor LibraryProjectProvider: ProjectProvider {
     /// files that are gone, and saves the cache. Returns how many projects now have a `rev`.
     @discardableResult
     func warm() async -> Int {
-        guard let all = try? await folders() else { return 0 }
+        guard let all = try? await list() else { return 0 }
         var keep = Set<LinkHashCache.Key>()
         var hashed = 0
         var markersChanged = false
         for f in all {
-            guard let files = try? scan(f.dir) else { continue }
+            guard let files = try? ProjectFiles.scan(f.dir) else { continue }
             keep.formUnion(files.map(\.key))
-            guard f.state == .ready, let entries = try? await hashAll(files) else { continue }
+            guard f.state == .ready, let entries = try? await cache.hashed(files) else { continue }
             hashed += 1
             markersChanged = clearStaleMarker(f.dir, rev: Rev.compute(entries)) || markersChanged
         }
@@ -191,7 +191,7 @@ actor LibraryProjectProvider: ProjectProvider {
     // MARK: Folders
 
     /// The Library's projects whose `project.json` loads and has an id, newest first.
-    func folders() async throws -> [Folder] {
+    private func list() async throws -> [Folder] {
         let items: [ProjectSummary]
         do {
             items = try await backend.library().items
@@ -199,21 +199,43 @@ actor LibraryProjectProvider: ProjectProvider {
             throw ProviderError.io(EngineErrorText.of(error))
         }
         let busy = await activity.busyDirs()
-        return LibraryOrder.newestFirst(items).compactMap { item in
+        let out = LibraryOrder.newestFirst(items).compactMap { item -> Folder? in
             let dir = URL(fileURLWithPath: item.dir)
-            guard item.unreadable == nil, let id = Self.projectID(dir) else { return nil }
-            return Folder(id: id, dir: dir, item: item, state: Self.state(item, dir: dir, busy: busy))
+            guard item.unreadable == nil, let file = Self.projectFile(dir),
+                let id = ids[file] ?? Self.projectID(dir)
+            else { return nil }
+            return Folder(
+                id: id, dir: dir, item: item, state: Self.state(item, dir: dir, busy: busy), file: file)
         }
+        folders = Dictionary(out.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        ids = Dictionary(out.map { ($0.file, $0.id) }, uniquingKeysWith: { first, _ in first })
+        return out
     }
 
     /// The Library title of the project `id`, for "… is copying “<title>”" (desktop ADR-091).
-    func title(of id: String) async -> String? {
-        try? await folders().first { $0.id == id }?.item.title
+    func title(of id: String) async -> String? { try? await folder(id).item.title }
+
+    /// A Mac asks for every file by itself, so the Library is read again only when this project's
+    /// `project.json` is not the one last listed.
+    private func folder(_ id: String) async throws -> Folder {
+        if var f = folders[id], f.item.state != .recording, Self.projectFile(f.dir) == f.file {
+            f.state = Self.state(f.item, dir: f.dir, busy: await activity.busyDirs())
+            return f
+        }
+        guard let f = try await list().first(where: { $0.id == id }) else { throw ProviderError.notFound }
+        return f
     }
 
-    private func folder(_ id: String) async throws -> Folder {
-        guard let f = try await folders().first(where: { $0.id == id }) else { throw ProviderError.notFound }
-        return f
+    private nonisolated static func projectFile(_ dir: URL) -> LinkHashCache.Key? {
+        key(dir.appendingPathComponent(LinkPath.projectFile))
+    }
+
+    private nonisolated static func key(_ file: URL) -> LinkHashCache.Key? {
+        guard let v = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+            let size = v.fileSize
+        else { return nil }
+        return .init(
+            path: file.path, size: Int64(size), mtime_ns: LinkHashCache.mtimeNs(v.contentModificationDate))
     }
 
     nonisolated static func state(_ item: ProjectSummary, dir: URL, busy: Set<String>)
@@ -234,60 +256,6 @@ actor LibraryProjectProvider: ProjectProvider {
             let p = try? JSONDecoder().decode(IDOnly.self, from: data), !p.id.isEmpty
         else { return nil }
         return p.id
-    }
-
-    /// Every file the link sends from `dir`: no `.lock`, no `thumbs/**`, no dot paths, no
-    /// symbolic links, no path `LinkPath` rejects. In transfer order.
-    nonisolated func scan(_ dir: URL) throws -> [Scanned] {
-        let base = dir.standardizedFileURL.resolvingSymlinksInPath()
-        let folderName = base.lastPathComponent
-        let keys: [URLResourceKey] = [
-            .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey,
-        ]
-        guard let walker = FileManager.default.enumerator(at: base, includingPropertiesForKeys: keys) else {
-            throw ProviderError.io("cannot read \(folderName)")
-        }
-        var out: [Scanned] = []
-        for case let url as URL in walker {
-            guard let values = try? url.resourceValues(forKeys: Set(keys)),
-                values.isRegularFile == true, values.isSymbolicLink != true
-            else { continue }
-            let full = url.standardizedFileURL.resolvingSymlinksInPath().path
-            guard full.hasPrefix(base.path + "/") else { continue }
-            let rel = String(full.dropFirst(base.path.count + 1))
-            guard LinkPath.isSent(rel), LinkPath.isValid(rel) else { continue }
-            let key = LinkHashCache.Key(
-                path: "\(folderName)/\(rel)", size: Int64(values.fileSize ?? 0),
-                mtime_ns: LinkHashCache.mtimeNs(values.contentModificationDate))
-            out.append(Scanned(path: rel, url: url, key: key))
-        }
-        let order = LinkPath.transferOrder(out.map { FileEntry(path: $0.path, bytes: 0, sha256: "") }).map(
-            \.path)
-        let byPath = Dictionary(uniqueKeysWithValues: out.map { ($0.path, $0) })
-        return order.compactMap { byPath[$0] }
-    }
-
-    /// The entries when every file's hash is cached, else nil ("`rev` is null until hashed").
-    private func cachedEntries(_ files: [Scanned]) async -> [FileEntry]? {
-        var out: [FileEntry] = []
-        for f in files {
-            guard let sha = await cache.cached(f.key) else { return nil }
-            out.append(FileEntry(path: f.path, bytes: f.key.size, sha256: sha))
-        }
-        return out
-    }
-
-    private func hashAll(_ files: [Scanned]) async throws -> [FileEntry] {
-        var out: [FileEntry] = []
-        for f in files {
-            do {
-                let sha = try await cache.hash(f.key, file: f.url)
-                out.append(FileEntry(path: f.path, bytes: f.key.size, sha256: sha))
-            } catch {
-                throw ProviderError.io("cannot hash \(f.path)")
-            }
-        }
-        return out
     }
 
     /// Removes the marker when the project no longer matches the `rev` the Mac copied. Returns
@@ -311,14 +279,18 @@ actor LibraryProjectProvider: ProjectProvider {
         postersDrawing.remove(name)
     }
 
-    /// The poster JPEG. `render` false uses only a poster the engine already drew.
-    private func posterJPEG(_ f: Folder, render: Bool) async -> Data? {
-        let png = f.dir.appendingPathComponent("thumbs/poster-v1.png")
-        if !FileManager.default.fileExists(atPath: png.path) {
-            guard render, (try? await backend.poster(name: f.dir.lastPathComponent)) != nil else {
-                return nil
-            }
-        }
-        return LinkPoster.jpeg(fromPNG: png, projectDir: f.dir)
+    private nonisolated static func posterPNG(_ f: Folder) -> URL {
+        f.dir.appendingPathComponent("thumbs/poster-v1.png")
+    }
+
+    /// Of a poster the engine already drew.
+    private func posterInfo(_ f: Folder) -> PosterInfo? {
+        let png = Self.posterPNG(f)
+        guard let drawn = Self.key(png) else { return nil }
+        if let known = posters[drawn.path], known.drawn == drawn { return known.info }
+        guard let jpeg = LinkPoster.jpeg(fromPNG: png, projectDir: f.dir) else { return nil }
+        let info = PosterInfo(bytes: Int64(jpeg.count), sha256: FileHash.sha256(of: jpeg))
+        posters[drawn.path] = (drawn, info)
+        return info
     }
 }

@@ -13,16 +13,17 @@ nonisolated struct PhoneLinkReceiver: LinkReceiver {
     let activity: any ProjectActivitySource
 
     func land(kind: PushKind, name: String, staged: URL) async throws -> LandResult {
-        try await land(kind: kind, name: name, staged: staged, from: nil)
+        try await land(kind: kind, name: name, staged: staged, rev: "", from: nil)
     }
 
-    func land(kind: PushKind, name: String, staged: URL, from sender: ConnectedPeer?) async throws
+    func land(kind: PushKind, name: String, staged: URL, rev: String, from sender: ConnectedPeer?)
+        async throws
         -> LandResult
     {
         switch kind {
         case .project:
             do {
-                let r = try await backend.land(staged: staged.path, deviceID: sender?.deviceID, rev: nil)
+                let r = try await backend.land(staged: staged.path, deviceID: sender?.deviceID, rev: rev)
                 return LandResult(name: r.name, already: r.already)
             } catch {
                 throw ReceiverError.badRequest(EngineErrorText.of(error))
@@ -47,13 +48,14 @@ nonisolated struct PhoneLinkReceiver: LinkReceiver {
 
     /// Desktop ADR-096: an edited copy comes back from another device; the original it replaces
     /// goes to Recently Deleted.
-    func land(back staged: URL, name: String, replaces: String, from sender: ConnectedPeer?) async throws
-        -> LandResult
+    func land(back staged: URL, name: String, replaces: String, rev: String, from sender: ConnectedPeer?)
+        async throws -> LandResult
     {
         let r: LibraryLandBackResult
         do {
             r = try await backend.landBack(
-                staged: staged.path, deviceID: sender?.deviceID, busy: activity.busyDirs().sorted())
+                staged: staged.path, deviceID: sender?.deviceID, rev: rev,
+                busy: activity.busyDirs().sorted())
         } catch {
             throw ReceiverError.badRequest(EngineErrorText.of(error))
         }
@@ -65,23 +67,22 @@ nonisolated struct PhoneLinkReceiver: LinkReceiver {
             kept: r.kept)
     }
 
-    func freeBytes() -> Int64? {
-        let v = try? projects.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        return v?.volumeAvailableCapacityForImportantUsage
-    }
+    func freeBytes() -> Int64? { DiskSpace.free(at: projects) }
 
     /// An export already in the folder with the same bytes: `name` or one of its " 2", " 3" …
     /// copies.
     static func twin(of file: URL, named name: String, in folder: ExportsFolder) -> String? {
         let ext = (name as NSString).pathExtension
-        let base = (name as NSString).deletingPathExtension
-        let fm = FileManager.default
-        let candidates = [name] + (2...20).map { ext.isEmpty ? "\(base) \($0)" : "\(base) \($0).\(ext)" }
-        for c in candidates {
-            let url = folder.url.appendingPathComponent(c)
-            guard fm.fileExists(atPath: url.path) else { continue }
-            if fm.contentsEqual(atPath: url.path, andPath: file.path) { return c }
+        let stem = (name as NSString).deletingPathExtension + " "
+        func isCopy(_ other: String) -> Bool {
+            let base = (other as NSString).deletingPathExtension
+            return (other as NSString).pathExtension == ext && base.hasPrefix(stem)
+                && Int(base.dropFirst(stem.count)) != nil
         }
-        return nil
+        let fm = FileManager.default
+        return (try? fm.contentsOfDirectory(atPath: folder.url.path))?.sorted().first {
+            ($0 == name || isCopy($0))
+                && fm.contentsEqual(atPath: folder.url.appendingPathComponent($0).path, andPath: file.path)
+        }
     }
 }

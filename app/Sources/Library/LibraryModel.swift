@@ -22,7 +22,8 @@ nonisolated protocol LibraryBackend: Sendable {
     func land(staged: String, deviceID: String?, rev: String?) async throws -> LibraryLandResult
     /// `library_land_back` (desktop ADR-096): a project sent back takes its original's place, unless
     /// that is one of the `busy` folders.
-    func landBack(staged: String, deviceID: String?, busy: [String]) async throws -> LibraryLandBackResult
+    func landBack(staged: String, deviceID: String?, rev: String, busy: [String]) async throws
+        -> LibraryLandBackResult
     /// `library_based_on`: the copy `name` replaced project `projectID` elsewhere, now at `rev`;
     /// `editedAt` is when the version that was sent was last changed.
     func basedOn(name: String, projectID: String, rev: String, editedAt: Int64?) async throws
@@ -34,6 +35,8 @@ nonisolated protocol LibraryBackend: Sendable {
     func edit(name: String) async throws -> ProjectEdit?
     /// `library_compare`: other devices' copies next to the ones here; nil where that can't be told.
     func compare(_ copies: [CopyElsewhere]) async throws -> [OtherCopy?]
+    /// `library_nearest`: the folder of the copy here to open for a project another device has open.
+    func nearest(projectID: String, edited: ProjectEdit?, folder: String) async throws -> String?
 }
 
 /// Another device's copy, to compare with the nearest one here, or with the one in folder `name`.
@@ -47,7 +50,9 @@ extension LibraryBackend {
     func land(staged: String, deviceID: String?, rev: String?) async throws -> LibraryLandResult {
         throw CocoaError(.featureUnsupported)
     }
-    func landBack(staged: String, deviceID: String?, busy: [String]) async throws -> LibraryLandBackResult {
+    func landBack(staged: String, deviceID: String?, rev: String, busy: [String]) async throws
+        -> LibraryLandBackResult
+    {
         throw CocoaError(.featureUnsupported)
     }
     func basedOn(name: String, projectID: String, rev: String, editedAt: Int64?) async throws {
@@ -57,6 +62,7 @@ extension LibraryBackend {
     func edits() async throws -> [String: ProjectEdit] { [:] }
     func edit(name: String) async throws -> ProjectEdit? { nil }
     func compare(_ copies: [CopyElsewhere]) async throws -> [OtherCopy?] { copies.map { _ in nil } }
+    func nearest(projectID: String, edited: ProjectEdit?, folder: String) async throws -> String? { nil }
     func deleted() async throws -> [DeletedProject] { [] }
     func restore(name: String) async throws { throw CocoaError(.featureUnsupported) }
     func purge(name: String?) async throws { throw CocoaError(.featureUnsupported) }
@@ -100,10 +106,12 @@ nonisolated struct EngineLibraryBackend: LibraryBackend {
         return try EngineJSON.decode(LibraryLandResult.self, from: data)
     }
 
-    func landBack(staged: String, deviceID: String?, busy: [String]) async throws -> LibraryLandBackResult {
+    func landBack(staged: String, deviceID: String?, rev: String, busy: [String]) async throws
+        -> LibraryLandBackResult
+    {
         let data = try await client.app(
             "library_land_back",
-            argsJSON: EngineArgs.libraryLandBack(staged: staged, deviceID: deviceID, busy: busy))
+            argsJSON: EngineArgs.libraryLandBack(staged: staged, deviceID: deviceID, rev: rev, busy: busy))
         return try EngineJSON.decode(LibraryLandBackResult.self, from: data)
     }
 
@@ -134,6 +142,13 @@ nonisolated struct EngineLibraryBackend: LibraryBackend {
         guard copies.contains(where: { $0.edited != nil }) else { return copies.map { _ in nil } }
         let data = try await client.app("library_compare", argsJSON: EngineJSON.args(["items": copies]))
         return try EngineJSON.decode([OtherCopy?].self, from: data)
+    }
+
+    func nearest(projectID: String, edited: ProjectEdit?, folder: String) async throws -> String? {
+        let data = try await client.app(
+            "library_nearest",
+            argsJSON: EngineArgs.libraryNearest(projectID: projectID, edited: edited, folder: folder))
+        return try EngineJSON.decode(String?.self, from: data)
     }
 
     func poster(name: String) async throws -> String {

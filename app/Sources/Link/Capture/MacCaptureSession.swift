@@ -408,7 +408,7 @@ final class MacCaptureSession {
         try? store.write(
             CaptureRecordFile(
                 session: r.session, mac_device_id: who, mac_name: peer.deviceName ?? targetName,
-                mac_project_id: r.macProjectID, title: r.title, created_at: env.now()))
+                mac_project_id: r.macProjectID, created_at: env.now()))
         recorder = rec
         session = r.session
         armedTracks = tracks

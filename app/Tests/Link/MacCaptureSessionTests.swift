@@ -481,6 +481,10 @@ struct MacCaptureSessionTests {
         _ = try await w.stop()
         #expect(w.awake.last == true)
         #expect(w.session.uncollected.isEmpty, "the capture on screen is not listed twice")
+        let capture = try #require(w.session.captures.first)
+        #expect(
+            CaptureForMacScreen.row(capture).title == "Recording for Mac A",
+            "`arm` sends a title, as a later Mac may; it is accepted and not shown")
         w.session.delete(Self.s1)
         #expect(w.session.captures.isEmpty)
         await w.session.leave()

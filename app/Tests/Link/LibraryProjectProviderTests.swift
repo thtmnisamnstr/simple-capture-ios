@@ -168,6 +168,51 @@ struct LibraryProjectProviderTests {
         #expect(backend.posterCalls(for: folder) == calls, "the PNG and the JPEG are cached")
     }
 
+    /// A Mac asks for each file by itself; every request used to list the whole Library.
+    @Test func theLibraryIsListedOnceForAWholeCopy() async throws {
+        let (p, _) = provider()
+        _ = try await p.projects()
+        for file in try await p.files(of: "id-a") {
+            await try p.openFile(project: "id-a", path: file.path, offset: 0).close()
+        }
+        _ = try await p.poster(of: "id-a")
+        #expect(await p.title(of: "id-a") == "A")
+        try await p.markDone(project: "id-a", rev: "r")
+        #expect(backend.libraryCalls == 1)
+
+        // Its state is asked each time, and a project saved or moved since is looked up again.
+        let lock = a.appendingPathComponent(".lock")
+        try Data("1 t".utf8).write(to: lock)
+        await #expect(throws: ProviderError.notReady) { try await p.files(of: "id-a") }
+        try FileManager.default.removeItem(at: lock)
+        #expect(backend.libraryCalls == 1)
+        let moved = root.appendingPathComponent("2026-12-01 10.00.00 Renamed.sc")
+        try FileManager.default.moveItem(at: a, to: moved)
+        backend.set([LinkFixtures.item(moved, title: "Renamed", created: "2026-12-01T10:00:00+00:00")])
+        #expect(await p.title(of: "id-a") == "Renamed")
+        #expect(backend.libraryCalls == 2)
+        try Data(#"{"schema_version":1,"id":"id-new","title":"Renamed"}"#.utf8)
+            .write(to: moved.appendingPathComponent("project.json"))
+        await #expect(throws: ProviderError.notFound) { try await p.files(of: "id-a") }
+        #expect(try await p.files(of: "id-new").count == 4)
+    }
+
+    @Test func aListReadsAPosterOnlyWhenItChanged() async throws {
+        let (p, _) = provider()
+        _ = try await p.poster(of: "id-a")
+        let first = try #require(try await p.projects().first { $0.id == "id-a" }?.poster)
+        let jpeg = a.appendingPathComponent(LinkPoster.cacheName)
+        try FileManager.default.removeItem(at: jpeg)
+        #expect(try await p.projects().first { $0.id == "id-a" }?.poster == first)
+        #expect(!FileManager.default.fileExists(atPath: jpeg.path), "the poster was not read again")
+
+        try LinkFixtures.png(width: 640, height: 640, to: a.appendingPathComponent("thumbs/poster-v1.png"))
+        let next = try #require(try await p.projects().first { $0.id == "id-a" }?.poster)
+        #expect(next != first)
+        let served = try #require(try await p.poster(of: "id-a"))
+        #expect(next.sha256 == FileHash.sha256(of: served))
+    }
+
     /// A list never waits for a poster to be drawn (it ran past the request limit on a slow
     /// device); the poster is drawn in the background and the next list has it.
     @Test func aMissingPosterIsDrawnAfterTheListNotDuringIt() async throws {
