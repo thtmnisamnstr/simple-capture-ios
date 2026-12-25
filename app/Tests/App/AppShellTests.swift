@@ -117,6 +117,22 @@ final class CallCounter: @unchecked Sendable {
         #expect(r.path.isEmpty)
     }
 
+    @Test func aProjectThatTookAWhileOpensOnlyWhereItWasAskedFor() {
+        let r = AppRouter()
+        r.arrive(dir: "/p/new.sc", over: nil, message: "Here")
+        #expect(r.path == [.editor(projectDir: "/p/new.sc")])
+        r.arrive(dir: "/p/copy.sc", over: "/p/new.sc", message: "Here")
+        #expect(r.path == [.editor(projectDir: "/p/copy.sc")])
+
+        r.arrive(dir: "/p/other.sc", over: "/p/new.sc", message: "Here")
+        #expect(r.path == [.editor(projectDir: "/p/copy.sc")] && r.pendingArrival?.dir == "/p/other.sc")
+        r.dismissPendingArrival()
+        r.showLibrary()
+        r.present(.record)
+        r.arrive(dir: "/p/other.sc", over: nil, message: "Here")
+        #expect(r.cover == .record && r.pendingArrival?.dir == "/p/other.sc")
+    }
+
     @Test func finishingWithAProjectOpensTheEditorAndNilJustCloses() {
         let r = AppRouter()
         r.present(.record)

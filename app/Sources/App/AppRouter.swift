@@ -99,6 +99,23 @@ final class AppRouter {
         }
     }
 
+    /// The project open in the editor.
+    var editing: String? {
+        guard case .editor(let dir) = path.last else { return nil }
+        return dir
+    }
+
+    /// The same for a project that took a while to come: it opens only where it was asked for, in
+    /// the Library or, with `over`, in that project's editor. A recording is never interrupted.
+    func arrive(dir: String, over editor: String?, message: String) {
+        let asked: [Route] = editor.map { [.editor(projectDir: $0)] } ?? []
+        if sheet == nil, cover == nil, path == asked {
+            openEditor(dir)
+        } else {
+            pendingArrival = Arrival(message: message, dir: dir, camera: nil)
+        }
+    }
+
     func openPendingArrival() {
         guard let a = pendingArrival else { return }
         pendingArrival = nil
@@ -170,11 +187,6 @@ final class AppRouter {
     }
 
     func dismissSheet() { sheet = nil }
-
-    func dismissCover() {
-        cover = nil
-        addYourselfArrival = nil
-    }
 
     /// A project folder followed a rename (`project-renamed`). The editor's route is left alone:
     /// while a project is open its folder moves only when the editor closes.

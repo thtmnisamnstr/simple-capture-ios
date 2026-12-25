@@ -70,6 +70,7 @@ struct ScriptPanel: View {
     @State private var seen = Double.zero
     @State private var end = Double.zero
     @State private var touched = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         HStack(alignment: .top, spacing: 4) {
@@ -89,6 +90,9 @@ struct ScriptPanel: View {
             if !active { position.scrollTo(edge: .top) }
         }
         .task(id: playing) { await roll() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active, editing { script.save() }
+        }
         .sheet(isPresented: $editing, onDismiss: script.save) { ScriptEditor(script: script) }
     }
 

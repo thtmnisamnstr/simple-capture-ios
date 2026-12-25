@@ -102,9 +102,9 @@ nonisolated enum Handoff {
     }
 
     static func plan(_ info: Info, local: [Local], peers: [PairedMac]) -> Plan {
-        // As the Mac's `find_local`: the copy with the same last change; else the project itself,
-        // else a copy made from it; among equals the folder with the advertised name, else the
-        // newest folder name.
+        // As the Mac's `find_local`: the copy with the same last change, else one taken from it;
+        // else the project itself, else a copy made from it; among equals the folder with the
+        // advertised name, else the newest folder name.
         func rank(_ ids: [String]) -> Int? {
             if ids.first == info.projectID { return 0 }
             return ids.dropFirst().contains(info.projectID) ? 1 : nil
@@ -113,7 +113,8 @@ nonisolated enum Handoff {
             local
             .compactMap { d in
                 rank(d.projectIDs).map { r in
-                    (d.dir, info.edited != nil && d.edited?.at == info.edited?.at ? -1 : r)
+                    guard let there = info.edited, let here = d.edited else { return (d.dir, r) }
+                    return (d.dir, here.at == there.at ? -2 : here.base == there.at ? -1 : r)
                 }
             }
             .min { a, b in

@@ -174,6 +174,14 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
   - 2026-12-05 (owner approved running it): signed `just archive` ARCHIVE SUCCEEDED (0.1.0 (1)) and `just export-ipa` EXPORT SUCCEEDED: `build/ipa/SimpleCapture.ipa` (22 MB), signed by Xcode's cloud-managed Apple Distribution certificate with automatic "iOS Team Store" profiles for the app, the broadcast extension and the widgets (app group present in all three). Not uploaded; upload stays the owner's.
 - [ ] M12 iCloud outbox (optional)
+- [x] SR.32 The review of the 0.6 work (ADR-108, engine 4b2627d): Handoff never opens over a recording or another
+  screen, its offer lasts until the copy is here, typed marker names are kept, the text search survives the
+  background and restarts at once, Save Frame waits for the tool sheet, the script is saved when the app is left,
+  Earlier Versions follows
+  the edits on an iPad, the Photos text names pictures, code nothing used is gone, crates as in the engine. Verified: `just check` exit 0:
+  Rust 111 passed, app unit tests 706 passed, UI tests 96 passed, none failed, 6 skipped (four screenshot makers, two
+  for iPad only); `PolishUITests` 9 of 9 on an iPad simulator. Not verified: two real devices, and the text search
+  coming back from the background on a real iPhone
 - [x] SR.31 The phone's side of the desktop's 0.6 (ADR-104 to ADR-107, engine 6c404af): markers and chapters, Save Frame, exporting a
   part, Screen Above Camera, Find Text to Hide, earlier versions, Duplicate, and which copy is newer in Your Devices, iCloud and
   Handoff. Verified: `just check` exit 0: Rust 111 passed, app unit tests 705 passed, UI tests

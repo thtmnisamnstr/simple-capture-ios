@@ -16,6 +16,8 @@ struct EditorScreen: View {
     @State private var recordingTake: TakeKind?
     @State private var titleDraft = ""
     @State private var edited: ProjectEdit?
+    @State private var projectID: String?
+    @State private var shownFrame: SavedFrame?
     /// The editor's frame in global coordinates, and the top of an open tool sheet: at compact
     /// width the layout moves up above the sheet's small detent so the timeline stays visible.
     @State private var editorFrame: CGRect = .zero
@@ -40,9 +42,7 @@ struct EditorScreen: View {
 
     /// The open project for Handoff (ADR-064).
     private var handoffInfo: Handoff.Info? {
-        guard model.phase == .ready, let link = app.link,
-            let id = LibraryProjectProvider.projectID(URL(fileURLWithPath: projectDir))
-        else { return nil }
+        guard model.phase == .ready, let link = app.link, let id = projectID else { return nil }
         let me = link.ownIdentity
         return Handoff.Info(
             projectID: id, folder: (projectDir as NSString).lastPathComponent, title: model.title,
@@ -52,6 +52,7 @@ struct EditorScreen: View {
     /// Read once a change has been saved, so another device can tell which copy is later.
     private func readEdited() async {
         guard model.phase == .ready, app.link != nil else { return }
+        if projectID == nil { projectID = LibraryProjectProvider.projectID(URL(fileURLWithPath: projectDir)) }
         if edited != nil { try? await Task.sleep(for: .seconds(1.5)) }
         guard !Task.isCancelled else { return }
         edited = try? await app.libraryBackend.edit(name: (projectDir as NSString).lastPathComponent)
@@ -102,16 +103,17 @@ struct EditorScreen: View {
             activity.isEligibleForSearch = false
             activity.isEligibleForPublicIndexing = false
         }
-        .onDisappear { Task { await model.close() } }
+        .onDisappear {
+            app.editorClosed(projectDir)
+            Task { await model.close() }
+        }
         .onChange(of: model.takeRequested) { _, asked in
             guard let asked else { return }
-            let hadSheet = sheetTool != nil
-            sheetTool = nil
-            Task {
-                // One sheet at a time: let the tool sheet go first.
-                if hadSheet { try? await Task.sleep(for: .milliseconds(450)) }
-                recordingTake = asked
-            }
+            afterToolSheet { recordingTake = asked }
+        }
+        .onChange(of: model.savedFrame) { _, frame in
+            guard let frame else { return }
+            afterToolSheet { shownFrame = frame }
         }
         .sheet(item: $recordingTake, onDismiss: { model.takeRequested = nil }) { kind in
             TakeSheet(model: TakeModel(editor: model, kind: kind))
@@ -158,7 +160,7 @@ struct EditorScreen: View {
                 range: model.range.flatMap(EditorEdits.span)
             ) { exporting = false }
         }
-        .sheet(item: $model.savedFrame) { frame in
+        .sheet(item: $shownFrame, onDismiss: { model.savedFrame = nil }) { frame in
             SavedFrameSheet(frame: frame).launchStyle(app.launch)
         }
         .alert("Rename Project", isPresented: $renaming) {
@@ -284,6 +286,16 @@ struct EditorScreen: View {
     private var keyTarget: EditorKeyTarget? {
         guard !exporting, !renaming, model.savedFrame == nil, model.phase == .ready else { return nil }
         return EditorKeyTarget(model: model, openTool: openTool, export: { Task { await openExport() } })
+    }
+
+    /// One sheet at a time: lets the tool sheet go first.
+    private func afterToolSheet(_ show: @escaping () -> Void) {
+        let hadSheet = sheetTool != nil
+        sheetTool = nil
+        Task {
+            if hadSheet { try? await Task.sleep(for: .milliseconds(450)) }
+            show()
+        }
     }
 
     private func openTool(_ tool: EditorTool) {

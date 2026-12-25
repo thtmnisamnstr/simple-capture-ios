@@ -92,3 +92,7 @@ an export are in `rust/sc-mobile/src/{editor,export_run,exports}.rs`, `app/src/s
 and the `edited_at` and `edited_base` keys of `app/src/handoff.rs` are `app/Sources/Link/Handoff.swift`. The
 pointer (ADR-116) is drawn by the engine from `cursor.jsonl`. Not ported: switching the microphone and camera while
 recording (ADR-117) and recorded shortcuts, which belong to the Mac's recorder.
+
+4b2627d (desktop ADR-118; iOS ADR-108): `editor_state` reads the pointer's files outside the session's lock, as
+`app/src/editor.rs` does; the `WANTED` counter of `app/src/sensitive.rs` and the order of `find_local` are ported.
+Playback, the text search and SCLink are used as they are.

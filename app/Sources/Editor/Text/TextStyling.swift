@@ -289,8 +289,6 @@ nonisolated enum TextStyling {
 
     // MARK: Colour
 
-    static func fillColor(_ f: TextFill) -> Rgba { f.color }
-
     /// The fill colour, or the gradient's first stop (desktop `setColor`).
     static func setColor(_ style: TextStyle, _ c: Rgba) -> TextStyle {
         var s = style

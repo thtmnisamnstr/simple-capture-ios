@@ -37,6 +37,12 @@ struct HandoffTests {
         ]
         #expect(Handoff.plan(changed, local: local, peers: []) == .open(dir: "/d/Copy.sc"))
         #expect(Handoff.plan(info, local: local, peers: []) == .open(dir: "/d/Own.sc"))
+        // One taken from that very version and changed here since comes next, before the project itself.
+        let since = [
+            Handoff.Local(dir: "/d/Own.sc", projectIDs: ["p-1"], edited: ProjectEdit(at: 5)),
+            Handoff.Local(dir: "/d/Copy.sc", projectIDs: ["x", "p-1"], edited: ProjectEdit(at: 9, base: 7)),
+        ]
+        #expect(Handoff.plan(changed, local: since, peers: []) == .open(dir: "/d/Copy.sc"))
     }
 
     @Test func theOfferSaysWhereItChanged() {

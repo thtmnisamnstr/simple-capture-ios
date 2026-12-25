@@ -8,21 +8,14 @@ nonisolated final class EngineEventSink: EngineEvents, @unchecked Sendable {
     typealias Handler = @Sendable (_ name: String, _ json: String) -> Void
 
     private let lock = NSLock()
-    private var handlers: [UUID: Handler] = [:]
+    private var handlers: [Handler] = []
 
-    @discardableResult
-    func subscribe(_ handler: @escaping Handler) -> UUID {
-        let id = UUID()
-        lock.withLock { handlers[id] = handler }
-        return id
-    }
-
-    func unsubscribe(_ id: UUID) {
-        lock.withLock { _ = handlers.removeValue(forKey: id) }
+    func subscribe(_ handler: @escaping Handler) {
+        lock.withLock { handlers.append(handler) }
     }
 
     func onEvent(name: String, json: String) {
-        let hs = lock.withLock { Array(handlers.values) }
+        let hs = lock.withLock { handlers }
         for h in hs { h(name, json) }
     }
 }

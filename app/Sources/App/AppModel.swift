@@ -29,7 +29,6 @@ final class AppModel {
     /// The last thing another device sent, shown until dismissed (the link's own status moves
     /// on as soon as the next connection starts).
     private(set) var receivedNotice: ReceivedNotice?
-    var receivedNoticeVisible: Bool { receivedNotice != nil }
     private var lastReceivedStatus: LinkService.Status?
 
     /// The `-scDemo 1` demo project while it is being made (debug builds).
@@ -230,6 +229,7 @@ final class AppModel {
     /// Continues a project from another device (Handoff, ADR-064).
     func continueHandoff(_ info: Handoff.Info) async {
         guard let link else { return }
+        handoffOffer = nil
         let items = (try? await library().items) ?? []
         let edits = info.edited == nil ? [:] : (try? await libraryBackend.edits()) ?? [:]
         let local = items.map {
@@ -240,15 +240,18 @@ final class AppModel {
         let plan = Handoff.plan(info, local: local, peers: link.macs)
         if case .open(let dir) = plan {
             handoffOffer = await offer(info, dir: dir)
-            router.openEditor(dir)
+            router.arrive(
+                dir: dir, over: router.editing, message: "\u{201C}\(info.title)\u{201D} is ready to continue."
+            )
         } else {
-            await bring(info, plan)
+            await bring(info, plan, over: router.editing)
         }
     }
 
     /// The other device's version of the project open in the editor, waiting for an answer
     /// (desktop ADR-114).
     private(set) var handoffOffer: Handoff.Offer?
+    private(set) var takingOffer = false
 
     private func offer(_ info: Handoff.Info, dir: String) async -> Handoff.Offer? {
         let copy = CopyElsewhere(
@@ -261,15 +264,24 @@ final class AppModel {
 
     /// Copies the offered version here as another project and opens it.
     func takeHandoffOffer() async {
-        guard let offer = handoffOffer, let link else { return }
-        handoffOffer = nil
-        await bring(offer.info, Handoff.plan(offer.info, local: [], peers: link.macs))
+        guard let offer = handoffOffer, let link, !takingOffer else { return }
+        takingOffer = true
+        defer { takingOffer = false }
+        let plan = Handoff.plan(offer.info, local: [], peers: link.macs)
+        if await bring(offer.info, plan, over: offer.dir), handoffOffer == offer { handoffOffer = nil }
     }
 
     func dropHandoffOffer() { handoffOffer = nil }
 
-    private func bring(_ info: Handoff.Info, _ plan: Handoff.Plan) async {
-        guard let link, let links = deviceLinks else { return }
+    /// The editor on `dir` closed.
+    func editorClosed(_ dir: String) {
+        if handoffOffer?.dir == dir, !takingOffer { handoffOffer = nil }
+    }
+
+    /// Returns whether the project is here now. `over` is the project whose editor asked for it.
+    @discardableResult
+    private func bring(_ info: Handoff.Info, _ plan: Handoff.Plan, over: String? = nil) async -> Bool {
+        guard let link, let links = deviceLinks else { return false }
         switch plan {
         case .open:
             break
@@ -279,7 +291,7 @@ final class AppModel {
             guard link.enabled else {
                 openedMessage =
                     "Turn on copying in Your Devices to copy \u{201C}\(info.title)\u{201D} from \(peer.mac_name)."
-                return
+                return false
             }
             links.startBrowsing()
             defer { links.stopBrowsing() }
@@ -290,12 +302,14 @@ final class AppModel {
                 guard let p = session.projects.first(where: { $0.id == info.projectID }) else {
                     openedMessage = "\u{201C}\(info.title)\u{201D} isn't on \(info.deviceName) any more."
                     links.release(session)
-                    return
+                    return false
                 }
                 let landed = await session.get(p)
                 links.release(session)
                 if let landed {
-                    router.openEditor(landed)
+                    router.arrive(
+                        dir: landed, over: over, message: "\u{201C}\(info.title)\u{201D} is in your Library.")
+                    return true
                 } else if case .failed(let why) = session.activity {
                     openedMessage = why
                 }
@@ -303,6 +317,7 @@ final class AppModel {
                 openedMessage = PeerSession.describe(error)
             }
         }
+        return false
     }
 
     /// A pairing code AirDropped from another device (ADR-063). Pairing lets that device copy

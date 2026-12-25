@@ -23,8 +23,6 @@ nonisolated enum RecordSource: String, CaseIterable, Sendable {
         case .screenCamera: "rectangle.inset.bottomtrailing.filled"
         }
     }
-
-    var recordsScreen: Bool { self != .camera }
 }
 
 /// The part of the screen a screen recording keeps.

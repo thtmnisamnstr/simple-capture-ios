@@ -3381,3 +3381,17 @@ replaces or fills in.
   it is a different project to every other device.
 - **Alternatives:** Duplicate in the editor (the editor would have to change projects under the person).
 - **Consequences:** none for older versions; it is an ordinary project.
+
+## ADR-108: A continued project never interrupts, and typed names are kept
+
+- **Status:** Accepted (2026-12-24). From the review of the 0.6 work; the phone's side of desktop ADR-118.
+- **Context:** a project copied through Handoff opened whenever the copy ended, even over a recording. The offer of a
+  later copy went away when copying failed, and stayed after its editor closed.
+- **Evidence:** `aProjectThatTookAWhileOpensOnlyWhereItWasAskedFor`, `theCopyWithTheSameChangeOpensFirst`,
+  `testAMarkersNameIsKeptWhenTheEditorCloses`; the engine's `it_goes_on_after_the_decoder_was_taken_away`.
+- **Decision:** a continued project opens only on the screen it was asked for on, with nothing over it; otherwise the
+  usual notice offers it. The offer stays until the copy is here, and goes when its editor closes. After the copy with
+  the same last change, Handoff picks one taken from that version, as the Mac does. A marker's name being typed is
+  saved when the panel or the editor closes. A new search for text ends the one before instead of refusing.
+- **Alternatives:** asking before each copy (the person already asked by continuing).
+- **Consequences:** someone who moved on while a project was copied opens it from the notice.

@@ -131,7 +131,6 @@ final class EditorModel {
     var hasCamera: Bool { !(doc?.camera_layout.overlays.isEmpty ?? true) }
     var selectedClipIDs: [String] { EditorEdits.clipIDs(selection) }
     var selectedClips: [Clip] { doc.map { EditorEdits.selectedClips(doc: $0, selection: selection) } ?? [] }
-    var hasClipTarget: Bool { EditorEdits.target(selection: selection, range: range) != nil }
     /// The screen scale of the preview layer, for converting `frame` pixels to points.
     var previewScale: CGFloat { layerView?.metalLayer.contentsScale ?? 1 }
 
@@ -176,6 +175,8 @@ final class EditorModel {
     /// Leaves the editor: pauses, detaches the preview layer, then closes the session (which
     /// writes unsaved edits and moves the folder to a changed title).
     func close() async {
+        guard phase != .closed else { return }
+        if phase == .ready, let typed = typedMarker { await renameMarker(typed.id, typed.name) }
         guard phase != .closed else { return }
         phase = .closed
         stopShuttle()
@@ -325,6 +326,8 @@ final class EditorModel {
 
     /// The new marker whose name the Markers panel asks for.
     var namingMarker: String?
+    /// A marker's name as typed so far; the editor closing keeps it.
+    @ObservationIgnored var typedMarker: (id: String, name: String)?
 
     /// A frame saved as a picture; the editor screen shows it.
     var savedFrame: SavedFrame?

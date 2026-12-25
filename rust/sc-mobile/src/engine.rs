@@ -313,7 +313,8 @@ impl Engine {
             // Other devices' copies next to the ones here, `[{id, edited}]` to `[other]`; with
             // `name` next to that project alone.
             "library_compare" => {
-                let copies = sc_core::edited::Copies::of(&self.projects_dir());
+                let copies =
+                    std::cell::LazyCell::new(|| sc_core::edited::Copies::of(&self.projects_dir()));
                 let items: Vec<Value> = arg(args, "items")?;
                 let other = |i: &Value| {
                     let edited = serde_json::from_value(i["edited"].clone()).ok()?;

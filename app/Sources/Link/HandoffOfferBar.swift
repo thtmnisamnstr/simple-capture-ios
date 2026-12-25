@@ -16,8 +16,9 @@ struct HandoffOfferBar: View {
                 Button {
                     Task { await app.takeHandoffOffer() }
                 } label: {
-                    Text("Copy It Here").frame(minHeight: 30)
+                    Text(app.takingOffer ? "Copying…" : "Copy It Here").frame(minHeight: 30)
                 }
+                .disabled(app.takingOffer)
                 .buttonStyle(.borderedProminent).tint(.accentFill)
                 .accessibilityHint("Adds the other copy to your Library and opens it. This one stays.")
                 .accessibilityIdentifier("handoff-offer-copy")
@@ -26,6 +27,7 @@ struct HandoffOfferBar: View {
                 } label: {
                     Text("Dismiss").frame(minHeight: 30)
                 }
+                .disabled(app.takingOffer)
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("handoff-offer-dismiss")
             }

@@ -43,6 +43,41 @@ final class PolishUITests: EditorM5TestCase {
     }
 
     @MainActor
+    func testAMarkersNameIsKeptWhenThePanelCloses() {
+        launchEditor()
+        waitForFirstFrame()
+        openTool("markers")
+        tapInPanel("markers-add")
+        let name = app.textFields["marker-name-0"]
+        XCTAssertTrue(name.waitForExistence(timeout: 20))
+        name.tap()
+        name.typeText("Never sent")
+        if app.buttons["panel-done"].exists { done() } else { openTool("captions") }
+        waitFor("chapters", in: .summary) { $0 == "1" }
+    }
+
+    @MainActor
+    func testAMarkersNameIsKeptWhenTheEditorCloses() throws {
+        launchEditor()
+        waitForFirstFrame()
+        openTool("markers")
+        tapInPanel("markers-add")
+        let name = app.textFields["marker-name-0"]
+        XCTAssertTrue(name.waitForExistence(timeout: 20))
+        name.tap()
+        name.typeText("Never sent")
+        guard !app.buttons["panel-done"].exists else {
+            throw XCTSkip("the sheet covers Back while typing at compact width; run on sc-editor-ipad")
+        }
+        app.buttons["editor-back"].tap()
+        let demo = element("library.item.Demo")
+        XCTAssertTrue(demo.waitForExistence(timeout: 30))
+        demo.tap()
+        waitFor("phase", in: .summary, timeout: 60) { $0 == "ready" }
+        waitFor("chapters", in: .summary) { $0 == "1" }
+    }
+
+    @MainActor
     func testTheFrameUnderThePlayheadIsSaved() {
         launchEditor()
         waitForFirstFrame()

@@ -130,7 +130,7 @@ about real time (6 s by default), so call it from the `EngineClient` actor, neve
 | `set_muted` | `{muted}` | `{muted}`. Mutes playback while a camera take records (the microphone would hear it); set back to false after. | — |
 | `silences` | `{threshold_db?, min_ms? = 1000, pad_ms? = 150}` | `{ranges: [[a_tl_ns, b_tl_ns]], removed_ns, duration_ns, threshold_db, suggested_db}`; apply with `edit` `delete_ranges` | `editor-silences.json` |
 | `zoom_to_clicks` | `{}` | `DocUpdate`: zooms from the recording's clicks in place of the `auto` ones (desktop ADR-099); fails when it kept none (`state.has_clicks` false) | |
-| `export_frame` | `{tl_ns}` | `{path}`: the composed picture at that time at the project's full size, a PNG in the app's exports folder (desktop ADR-112) | |
+| `export_frame` | `{tl_ns}` | `{path}`: the composed picture at that time at the project's full size, a PNG in the app's `tmp/frames`, which the next one empties (desktop ADR-112) | |
 | `sensitive_find` | `{}` | `[{kind, text, places: [{start_rec_ns, end_rec_ns, rect_norm}]}]`, or null when stopped (desktop ADR-113). Takes a while: call it beside the actor. Emits `sensitive-progress`. Hide them with `edit` `add_redactions` | |
 | `sensitive_stop` | `{}` | null. Stops a running `sensitive_find` | |
 | `versions` | `{}` | `[{name, at, duration_ns}]`, newest first: earlier saves of the edits (desktop ADR-115) | |

@@ -1,8 +1,8 @@
 //! "Find Text to Hide" (desktop engine/app/src/sensitive.rs, ADR-113); the search is
 //! `sc_decode::sensitive`.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use sc_platform::TextReader;
@@ -10,8 +10,9 @@ use serde_json::{Value, json};
 
 use crate::engine::{Engine, Reply};
 
-static BUSY: AtomicBool = AtomicBool::new(false);
-static STOP: AtomicBool = AtomicBool::new(false);
+/// The number of the search that is wanted: a new one, or Cancel, ends the one before.
+static WANTED: AtomicU64 = AtomicU64::new(0);
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 const TELL_EVERY: Duration = Duration::from_millis(200);
 
 pub fn reader() -> Option<Arc<dyn TextReader>> {
@@ -21,14 +22,6 @@ pub fn reader() -> Option<Arc<dyn TextReader>> {
     None
 }
 
-struct Busy;
-
-impl Drop for Busy {
-    fn drop(&mut self) {
-        BUSY.store(false, Ordering::SeqCst);
-    }
-}
-
 impl Engine {
     pub(crate) fn sensitive_find(&self) -> Reply {
         let reader = reader().ok_or("This device can't read the text in a picture.")?;
@@ -36,11 +29,8 @@ impl Engine {
             let doc = s.history.doc().clone();
             Ok((s.id, s.dir.clone(), s.project.clone(), doc))
         })?;
-        if BUSY.swap(true, Ordering::SeqCst) {
-            return Err("Already looking. Wait for it to finish.".into());
-        }
-        let _busy = Busy;
-        STOP.store(false, Ordering::SeqCst);
+        let mine = WANTED.fetch_add(1, Ordering::SeqCst) + 1;
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         let mut told: Option<Instant> = None;
         let found = sc_decode::sensitive::scan(
             &project,
@@ -53,7 +43,8 @@ impl Engine {
                     told = Some(Instant::now());
                     self.emit("sensitive-progress", json!({ "fraction": fraction }));
                 }
-                let going = || !STOP.load(Ordering::SeqCst) && self.editor_id() == Some(id);
+                let going =
+                    || WANTED.load(Ordering::SeqCst) == mine && self.editor_id() == Some(id);
                 // iOS takes the video decoder away from an app in the background.
                 while going() && !self.is_active() {
                     std::thread::sleep(TELL_EVERY);
@@ -65,7 +56,7 @@ impl Engine {
     }
 
     pub(crate) fn sensitive_stop(&self) -> Reply {
-        STOP.store(true, Ordering::SeqCst);
+        WANTED.fetch_add(1, Ordering::SeqCst);
         Ok(Value::Null)
     }
 }

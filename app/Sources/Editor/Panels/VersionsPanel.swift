@@ -34,7 +34,7 @@ struct VersionsPanel: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .task(id: model.phase == .ready) { await load() }
+        .task(id: [model.phase == .ready ? 1 : 0, model.revision]) { await load() }
     }
 
     private func row(_ v: ProjectVersion, _ i: Int) -> some View {
@@ -62,6 +62,8 @@ struct VersionsPanel: View {
 
     private func load() async {
         guard model.phase == .ready else { return }
+        if versions != nil { try? await Task.sleep(for: .milliseconds(700)) }
+        guard !Task.isCancelled else { return }
         do {
             versions = try await model.versions()
             error = nil
@@ -79,6 +81,5 @@ struct VersionsPanel: View {
         }
         model.show(notice: "Restored")
         Announce.say("Restored.")
-        await load()
     }
 }

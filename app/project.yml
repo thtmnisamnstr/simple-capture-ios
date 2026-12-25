@@ -226,7 +226,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: simple-capture uses the camera to record video for your projects, and to record for your Mac when you choose Record for This Mac.
         NSMicrophoneUsageDescription: simple-capture uses the microphone to record sound with your video, and to record for your Mac when you choose Record for This Mac.
-        NSPhotoLibraryAddUsageDescription: simple-capture saves the videos you export to your photo library.
+        NSPhotoLibraryAddUsageDescription: simple-capture saves the videos and pictures you export to your photo library.
         NSLocalNetworkUsageDescription: simple-capture uses the local network only to connect to your own iPhones, iPads and Macs, to copy projects and videos, control your Mac's recorder and record for your Mac.
         # SpeechAnalyzer on a file has shown no prompt so far; the string is here so a prompt can never
         # crash Captions (ADR-075, replacing ADR-055).

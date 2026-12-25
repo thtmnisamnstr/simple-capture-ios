@@ -363,6 +363,9 @@ impl Engine {
     }
 
     pub fn editor_state(&self) -> Reply {
+        let (dir, project) = self.with_session(|s| Ok((s.dir.clone(), s.project.clone())))?;
+        let has_clicks = sc_core::pointer::has_log(&project, &dir);
+        let knows_clicks = sc_core::pointer::knows_clicks(&dir);
         self.with_session(|s| {
             Ok(json!({
                 "project_dir": s.dir,
@@ -377,9 +380,8 @@ impl Engine {
                 "markers": timeline_markers(s.history.doc()),
                 "chapters": chapters(s.history.doc()),
                 "finds_text": crate::sensitive::reader().is_some(),
-                "has_clicks": sc_core::pointer::has_log(&s.project, &s.dir),
-                "knows_clicks": sc_core::pointer::knows_clicks(&s.dir),
-                "pointer_apart": sc_core::pointer::is_apart(&s.project),
+                "has_clicks": has_clicks,
+                "knows_clicks": knows_clicks,
                 "newer": sc_core::uses::newer_notice(&s.project),
                 "revision": s.history.revision(),
                 "can_undo": s.history.can_undo(),

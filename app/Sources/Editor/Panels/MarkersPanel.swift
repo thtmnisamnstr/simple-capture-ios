@@ -15,8 +15,9 @@ struct MarkersPanel: View {
                 PanelNote("No markers yet. Add one at the playhead to name that place or find it again.")
                     .accessibilityIdentifier("markers-empty")
             } else {
-                ForEach(Array(model.markers.enumerated()), id: \.offset) { i, m in
-                    MarkerRow(model: model, marker: m, index: i, naming: $naming)
+                ForEach(Self.rows(model.markers), id: \.key) { row in
+                    MarkerRow(
+                        model: model, marker: row.marker, key: row.key, index: row.index, naming: $naming)
                     Divider()
                 }
             }
@@ -25,8 +26,26 @@ struct MarkersPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: model.namingMarker) {
             guard let id = model.namingMarker else { return }
-            naming = id
+            naming = Self.key(id, 0)
             model.namingMarker = nil
+        }
+    }
+
+    struct Row {
+        var key: String
+        var index: Int
+        var marker: TimelineMarkerItem
+    }
+
+    nonisolated static func key(_ id: String, _ nth: Int) -> String { "\(id)#\(nth)" }
+
+    /// A marker shows once for every clip that plays its place, so its id alone is no identity.
+    static func rows(_ markers: [TimelineMarkerItem]) -> [Row] {
+        var seen: [String: Int] = [:]
+        return markers.enumerated().map { i, m in
+            let nth = seen[m.id, default: 0]
+            seen[m.id] = nth + 1
+            return Row(key: key(m.id, nth), index: i, marker: m)
         }
     }
 
@@ -70,6 +89,7 @@ struct MarkersPanel: View {
 private struct MarkerRow: View {
     let model: EditorModel
     let marker: TimelineMarkerItem
+    let key: String
     let index: Int
     var naming: FocusState<String?>.Binding
     @State private var name = ""
@@ -88,10 +108,13 @@ private struct MarkerRow: View {
             TextField("Name", text: $name)
                 .textFieldStyle(.roundedBorder)
                 .submitLabel(.done)
-                .focused(naming, equals: marker.id)
+                .focused(naming, equals: key)
                 .onSubmit(rename)
-                .onChange(of: naming.wrappedValue) { was, _ in if was == marker.id { rename() } }
-                .onChange(of: name) { _, n in if n.count > 100 { name = String(n.prefix(100)) } }
+                .onChange(of: naming.wrappedValue) { was, _ in if was == key { rename() } }
+                .onChange(of: name) { _, n in
+                    if n.count > 100 { name = String(n.prefix(100)) }
+                    if naming.wrappedValue == key { model.typedMarker = (marker.id, name) }
+                }
                 .frame(minHeight: 44)
                 .accessibilityLabel("Name of the marker at \(time)")
                 .accessibilityIdentifier("marker-name-\(index)")
@@ -106,10 +129,12 @@ private struct MarkerRow: View {
             .accessibilityIdentifier("marker-delete-\(index)")
         }
         .onAppear { name = marker.label ?? "" }
+        .onDisappear { if name != marker.label ?? "" { rename() } }
         .onChange(of: marker.label) { _, label in name = label ?? "" }
     }
 
     private func rename() {
+        model.typedMarker = nil
         Task { await model.renameMarker(marker.id, name) }
     }
 }
