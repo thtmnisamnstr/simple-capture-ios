@@ -81,3 +81,5 @@ cefbfb0 (desktop ADR-101; iOS ADR-098): `sc_core::cloud` and `sc_av_apple::iclou
 
 d6b3a32 (desktop ADR-103, ADR-104; iOS ADR-099, ADR-100): `newer` in `editor_state` and `export_options`, and the
 vertical destination at 60 fps. The caption placement is `sc_core::captions`, used as it is.
+
+23be14f: `LinkClient.close` gives its goodbye one second. SCLink is used as it is; nothing to port.

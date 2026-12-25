@@ -49,6 +49,18 @@ struct AutoSendTests {
             return dir
         }
 
+        /// A way to B on which a copy stops partway until the relay lets go.
+        func heldWayToB() async throws -> (HeldRelay, LinkEndpoint) {
+            let relay = try HeldRelay(to: #require(b.port), holdingAfter: 200 << 20)
+            return (relay, try await relay.start())
+        }
+
+        /// Lets the rest through once A has stopped `copy`: anything still sent would arrive.
+        func letGo(_ relay: HeldRelay, afterStopping copy: PeerSession) async throws {
+            try await LinkFixtures.waitUntil("the copy stops", timeout: .seconds(20)) { !copy.isBusy }
+            relay.letGo()
+        }
+
         func waitForCopy() async throws {
             try await LinkFixtures.waitUntil("copying", timeout: .seconds(60)) {
                 (self.links.busySessions.first?.workingFraction ?? 0) > 0.05
@@ -78,16 +90,19 @@ struct AutoSendTests {
         defer { done(r) }
         let dir = try await r.recording(megabytes: 1000)
         let auto = r.auto()
-        let there = try base.endpoint(r.b)
+        let (relay, there) = try await r.heldWayToB()
+        defer { relay.stop() }
         auto.endpoint = { _ in there }
         auto.choose(r.macB.device_id)
         auto.recorded(dir)
         try await r.waitForCopy()
-        #expect(r.links.busySessions.first?.mayContinueInBackground == false, "nobody started it")
+        let copy = try #require(r.links.busySessions.first)
+        #expect(!copy.mayContinueInBackground, "nobody started it")
         auto.choose(nil)
         try await LinkFixtures.waitUntil("the copy ends", timeout: .seconds(5)) {
             r.links.busySessions.isEmpty
         }
+        try await r.letGo(relay, afterStopping: copy)
         try await Task.sleep(for: .seconds(1))
         #expect(try await r.libraryB.library().items.isEmpty)
         #expect(auto.waiting == 0 && auto.problem == nil)
@@ -105,13 +120,17 @@ struct AutoSendTests {
         let (_, macC, _) = try await base.pair(r.a, c)
         let dir = try await r.recording(megabytes: 1000)
         let auto = r.auto()
-        let (toB, toC, idC) = (try base.endpoint(r.b), try base.endpoint(c), macC.device_id)
+        let (relay, toB) = try await r.heldWayToB()
+        defer { relay.stop() }
+        let (toC, idC) = (try base.endpoint(c), macC.device_id)
         auto.endpoint = { $0.device_id == idC ? toC : toB }
         auto.choose(r.macB.device_id)
         auto.recorded(dir)
         try await r.waitForCopy()
+        let copy = try #require(r.links.busySessions.first)
         auto.choose(idC)
         #expect(auto.waiting == 1)
+        try await r.letGo(relay, afterStopping: copy)
         try await LinkFixtures.waitUntil("sent", timeout: .seconds(60)) { auto.waiting == 0 }
         #expect(try await r.libraryB.library().items.isEmpty)
         #expect(try await EngineLibraryBackend(client: envC.client).library().items.count == 1)
@@ -122,17 +141,20 @@ struct AutoSendTests {
         defer { done(r) }
         let dir = try await r.recording(megabytes: 1000)
         let auto = r.auto()
-        let there = try base.endpoint(r.b)
+        let (relay, there) = try await r.heldWayToB()
+        defer { relay.stop() }
         auto.endpoint = { _ in there }
         auto.choose(r.macB.device_id)
         auto.recorded(dir)
         try await r.waitForCopy()
+        let copy = try #require(r.links.busySessions.first)
         try r.a.forget(r.macB)
         #expect(auto.targetID == nil && auto.waiting == 0)
         #expect(!FileManager.default.fileExists(atPath: r.outbox.path))
         try await LinkFixtures.waitUntil("the copy ends", timeout: .seconds(5)) {
             r.links.busySessions.isEmpty
         }
+        try await r.letGo(relay, afterStopping: copy)
         try await Task.sleep(for: .seconds(1))
         #expect(try await r.libraryB.library().items.isEmpty)
         _ = try await base.pair(r.a, r.b)
