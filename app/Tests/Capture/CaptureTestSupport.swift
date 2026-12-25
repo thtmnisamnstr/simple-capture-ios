@@ -119,6 +119,8 @@ final class FakeRecordingBackend: RecordingBackend, @unchecked Sendable {
     let root: URL
     var failBegin = false
     var failFinish = false
+    /// Runs between a probe of the source and the work on it.
+    var onBegin: (@MainActor @Sendable () -> Void)?
     /// Like a `remove_dir_all` that reports NotFound: discarding a folder that is gone throws.
     var failDiscardOfMissingDir = false
     private let lock = NSLock()
@@ -138,6 +140,7 @@ final class FakeRecordingBackend: RecordingBackend, @unchecked Sendable {
 
     func begin(specJSON: String) async throws -> String {
         lock.withLock { callsValue.append("begin") }
+        await onBegin?()
         if failBegin { throw CaptureError.message("begin failed on purpose") }
         let spec = try RecordingJSON.decode(RecordingSpec.self, from: specJSON)
         lock.withLock { specValue = spec }

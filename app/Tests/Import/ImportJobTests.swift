@@ -70,6 +70,40 @@ import Testing
         #expect(!item.has_camera)
     }
 
+    /// iOS stops a reader when the app leaves the screen, so its error says nothing about the clip.
+    @Test func aReaderThatFailsDoesNotMakeTheClipUnreadable() async throws {
+        nonisolated final class Stopped: AVAssetReader, @unchecked Sendable {
+            static let why = NSError(
+                domain: "test", code: -11847, userInfo: [NSLocalizedDescriptionKey: "Operation Interrupted"])
+            override var error: (any Error)? { Self.why }
+            override func startReading() -> Bool { false }
+        }
+        nonisolated final class StoppedMidway: AVAssetReader, @unchecked Sendable {
+            private var started = false
+            override func startReading() -> Bool {
+                started = super.startReading()
+                return started
+            }
+            override var status: AVAssetReader.Status { started ? .failed : super.status }
+            override var error: (any Error)? { Stopped.why }
+        }
+        let src = Self.clipURL()
+        defer { try? FileManager.default.removeItem(at: src) }
+        _ = try await TestClips.make(src, TestClips.Options())
+        let info = try await ImportClipInfo.probe(src)
+        let readers: [@Sendable (AVAsset) throws -> AVAssetReader] = [
+            { _ in throw Stopped.why }, { try Stopped(asset: $0) }, { try StoppedMidway(asset: $0) },
+        ]
+        for makeReader in readers {
+            let out = Self.clipURL()
+            defer { try? FileManager.default.removeItem(at: out) }
+            await #expect(throws: ImportError.failed("Operation Interrupted")) {
+                _ = try await ImportTranscoder(source: src, info: info, makeReader: makeReader)
+                    .run(videoURL: out, audioURL: nil, progress: { _ in })
+            }
+        }
+    }
+
     @Test func screenRecordingAt60FpsWithoutSoundHasOnlyTheVideoTrack() async throws {
         let src = Self.clipURL()
         defer { try? FileManager.default.removeItem(at: src) }

@@ -115,7 +115,8 @@ struct ScreenRecordPanel: View {
         .accessibilityIdentifier("record.screen-panel")
     }
 
-    private var cameraKey: String { "\(source.rawValue)-\(defaults.camera.rawValue)" }
+    private var cameraKey: String { "\(source.rawValue)-\(defaults.camera.rawValue)-\(cameraWaits)" }
+    private var cameraWaits: Bool { busy || recordings?.cameraInUse == true }
 
     // MARK: Parts
 
@@ -279,11 +280,15 @@ struct ScreenRecordPanel: View {
     /// Screen + Camera on a device that keeps the camera running in other apps: the camera
     /// starts here, so the bubble is live.
     private func syncLiveCamera() async {
-        let wanted = withCamera && liveCameraSupported && live == nil
-        if let cam = liveCamera, cam.broadcastID == nil, !wanted || cam.camera != defaults.camera {
-            await cam.cancel()
-            if recordings?.liveCamera === cam { recordings?.liveCamera = nil }
+        guard !cameraWaits else { return }
+        let wanted = withCamera && liveCameraSupported
+        if let cam = liveCamera, !wanted || !cam.running || cam.camera != defaults.camera {
             liveCamera = nil
+            // A camera that recorded belongs to its recording now.
+            if cam.broadcastID == nil {
+                if recordings?.liveCamera === cam { recordings?.liveCamera = nil }
+                await cam.cancel()
+            }
         }
         guard wanted, liveCamera == nil else { return }
         let cam = LiveScreenCamera(

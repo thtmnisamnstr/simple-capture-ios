@@ -376,40 +376,144 @@ struct ScreenRecordingChoicesTests {
         #expect(imported == 1 && recordings.saving == nil)
     }
 
-    @Test @MainActor func theLiveCameraIsKeptUntilItsRecordingIsSaved() async throws {
+    /// iOS stops the decoder of an app that leaves the screen or is locked.
+    @Test @MainActor func anImportStoppedByLeavingGoesOnWhenTheAppIsBack() async throws {
+        let box = try Self.inbox()
+        try Self.record(inbox: box.root, request: nil).finish()
+        let backend = FakeRecordingBackend(root: try CaptureTestSupport.tempDir())
+        defer { try? FileManager.default.removeItem(at: backend.root) }
+        var active = true
+        var awake = false
+        var imported = 0
+        let recordings = ScreenRecordings(
+            inbox: box, backend: backend, projectsDir: TestEngine.paths.projects, isActive: { active }
+        ) { _, _, _ in imported += 1 }
+        backend.failFinish = true
+        backend.onBegin = {
+            awake = ScreenAwake.shared.holders.contains("screen-recording")
+            active = false
+        }
+        await recordings.refresh()
+        #expect(imported == 0 && recordings.failure == nil, "nothing failed as far as the person can tell")
+        #expect(awake && !ScreenAwake.shared.holders.contains("screen-recording"))
+        #expect(box.entries().count == 1)
+
+        backend.failFinish = false
+        backend.onBegin = nil
+        active = true
+        await recordings.refresh()
+        #expect(imported == 1 && box.entries().isEmpty)
+    }
+
+    @Test @MainActor func aPictureThatCannotBeReadHalfwayDoesNotDeleteTheRecording() async throws {
+        let box = try Self.inbox()
+        let take = try Self.record(inbox: box.root, request: nil)
+        take.finish()
+        let screen = take.dir.appendingPathComponent(BroadcastTake.screenFile)
+        let whole = try Data(contentsOf: screen)
+        let backend = FakeRecordingBackend(root: try CaptureTestSupport.tempDir())
+        defer { try? FileManager.default.removeItem(at: backend.root) }
+        var imported = 0
+        let recordings = ScreenRecordings(
+            inbox: box, backend: backend, projectsDir: TestEngine.paths.projects, isActive: { true }
+        ) { _, _, _ in imported += 1 }
+        backend.onBegin = {
+            try? Data(contentsOf: take.dir.appendingPathComponent(BroadcastTake.micFile)).write(to: screen)
+        }
+        await recordings.refresh()
+        #expect(imported == 0 && recordings.failure != nil && box.entries().count == 1)
+
+        backend.onBegin = nil
+        try whole.write(to: screen)
+        await recordings.refresh()
+        #expect(imported == 1 && recordings.failure == nil && box.entries().isEmpty)
+    }
+
+    @Test @MainActor func failedRecordingsTakeTurnsAndWaitLongerEachTime() async throws {
+        let box = try Self.inbox()
+        for fps in [24, 30] {
+            let request = BroadcastRequest(
+                camera: nil, liveCamera: false, region: nil, fps: fps, requestedAt: Date())
+            try Self.record(inbox: box.root, request: request).finish()
+        }
+        let backend = FakeRecordingBackend(root: try CaptureTestSupport.tempDir())
+        defer { try? FileManager.default.removeItem(at: backend.root) }
+        backend.failFinish = true
+        var now = Date()
+        let recordings = ScreenRecordings(
+            inbox: box, backend: backend, projectsDir: TestEngine.paths.projects, isActive: { true },
+            now: { now }
+        ) { _, _, _ in }
+        var tried: [Int?] = []
+        func turn(after s: TimeInterval = 3) async {
+            now += s
+            let before = backend.calls.count
+            await recordings.refresh()
+            tried.append(backend.calls.count > before ? backend.spec?.tracks.first?.video?.fps : nil)
+        }
+        for _ in 0..<5 { await turn() }
+        #expect(tried == [24, 30, 24, 30, nil])
+        await turn(after: 60)
+        #expect(tried.last == 24)
+        await recordings.becameActive()
+        await turn()
+        #expect(tried.last == 24, "becoming active tried the other one at once")
+    }
+
+    @Test @MainActor func eachRecordingKeepsItsOwnCamera() async throws {
         let box = try Self.inbox()
         let backend = FakeRecordingBackend(root: try CaptureTestSupport.tempDir())
         defer { try? FileManager.default.removeItem(at: backend.root) }
-        let camera = LiveScreenCamera(
-            camera: .front, workDir: backend.root.appendingPathComponent("live"),
-            makeSource: { AddYourselfSession.syntheticSource(microphone: false) }, requestAccess: { true })
-        try await camera.start()
         var withCamera: [Bool] = []
         let recordings = ScreenRecordings(
             inbox: box, backend: backend, projectsDir: TestEngine.paths.projects, isActive: { true }
         ) { _, _, camera in withCamera.append(camera) }
-        recordings.liveCamera = camera
-        let request = BroadcastRequest(
-            camera: .front, liveCamera: true, region: nil, fps: 30, requestedAt: Date())
-        let take = try BroadcastTake.start(inbox: box.root, request: request)
-        let pool = try SampleBuffers.pool420v(width: Self.w, height: Self.h)
-        for i in 0..<30 {
-            take.append(
-                try Self.videoBuffer(pool: pool, hostNs: HostTime.nowNs()), kind: .video, orientation: 1)
-            if i == 1 { await recordings.refresh() }
-            try await Task.sleep(for: .milliseconds(33))
+        func folder(_ name: String) -> URL { backend.root.appendingPathComponent(name) }
+        func startCamera(_ name: String) async throws -> LiveScreenCamera {
+            let camera = LiveScreenCamera(
+                camera: .front, workDir: folder(name),
+                makeSource: { AddYourselfSession.syntheticSource(microphone: false) },
+                requestAccess: { true })
+            try await camera.start()
+            recordings.liveCamera = camera
+            return camera
         }
-        #expect(camera.broadcastID == take.currentManifest.id)
+        func record() async throws -> BroadcastTake {
+            let request = BroadcastRequest(
+                camera: .front, liveCamera: true, region: nil, fps: 30, requestedAt: Date())
+            let take = try BroadcastTake.start(inbox: box.root, request: request)
+            let pool = try SampleBuffers.pool420v(width: Self.w, height: Self.h)
+            for i in 0..<30 {
+                take.append(
+                    try Self.videoBuffer(pool: pool, hostNs: HostTime.nowNs()), kind: .video, orientation: 1)
+                if i == 1 { await recordings.refresh() }
+                try await Task.sleep(for: .milliseconds(33))
+            }
+            return take
+        }
+        let first = try await startCamera("first")
+        let take = try await record()
+        #expect(first.broadcastID == take.currentManifest.id && recordings.cameraInUse)
         take.finish()
-
         backend.failFinish = true
         await recordings.refresh()
-        #expect(recordings.failure != nil && recordings.liveCamera === camera)
+        #expect(recordings.failure != nil && !recordings.cameraInUse && !first.running)
+
+        // The Record screen is closed and opened again.
+        let second = try await startCamera("second")
         backend.failFinish = false
         await recordings.refresh()
-        #expect(withCamera == [true])
-        #expect(recordings.liveCamera == nil && box.entries().isEmpty)
+        #expect(withCamera == [true] && box.entries().isEmpty)
         #expect(backend.result?.tracks[RecordingTrackID.camera] != nil)
+        #expect(recordings.cameras.isEmpty && !FileManager.default.fileExists(atPath: folder("first").path))
+        #expect(recordings.liveCamera === second && second.running)
+
+        let empty = try await record()
+        empty.finish()
+        try FileManager.default.removeItem(at: empty.dir.appendingPathComponent(BroadcastTake.screenFile))
+        await recordings.refresh()
+        #expect(withCamera == [true] && box.entries().isEmpty && recordings.cameras.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: folder("second").path))
     }
 
     @Test func aSelectionBecomesACroppedRegionProject() async throws {

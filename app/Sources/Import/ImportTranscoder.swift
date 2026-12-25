@@ -29,10 +29,15 @@ nonisolated final class ImportTranscoder: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.simplecapture.import", qos: .userInitiated)
     private let lock = NSLock()
     private var cancelledValue = false
+    private let makeReader: @Sendable (AVAsset) throws -> AVAssetReader
 
-    init(source: URL, info: ImportClipInfo) {
+    init(
+        source: URL, info: ImportClipInfo,
+        makeReader: @escaping @Sendable (AVAsset) throws -> AVAssetReader = { try AVAssetReader(asset: $0) }
+    ) {
         self.source = source
         self.info = info
+        self.makeReader = makeReader
     }
 
     var isCancelled: Bool { lock.withLock { cancelledValue } }
@@ -60,9 +65,9 @@ nonisolated final class ImportTranscoder: @unchecked Sendable {
 
         let reader: AVAssetReader
         do {
-            reader = try AVAssetReader(asset: asset)
+            reader = try makeReader(asset)
         } catch {
-            throw ImportError.unreadable(error.localizedDescription)
+            throw ImportError.failed(error.localizedDescription)
         }
         reader.timeRange = CMTimeRange(start: .zero, end: end)
         let videoOut = AVAssetReaderVideoCompositionOutput(
@@ -103,7 +108,7 @@ nonisolated final class ImportTranscoder: @unchecked Sendable {
             videoWriter.cancel()
             audioWriter?.cancel()
             if isCancelled { throw ImportError.cancelled }
-            throw ImportError.unreadable(reader.error?.localizedDescription ?? "Reading did not start.")
+            throw ImportError.failed(reader.error?.localizedDescription ?? "Reading did not start.")
         }
         let pump = Pump(
             reader: reader, videoOut: videoOut, audioOut: audioOut, videoWriter: videoWriter,
@@ -226,7 +231,7 @@ private nonisolated final class Pump: @unchecked Sendable {
 
     private func readError(_ fallback: ImportError) -> ImportError {
         if isCancelled() { return .cancelled }
-        if let e = reader.error { return .unreadable(e.localizedDescription) }
+        if let e = reader.error { return .failed(e.localizedDescription) }
         return fallback
     }
 

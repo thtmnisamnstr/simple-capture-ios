@@ -137,7 +137,8 @@ nonisolated final class BroadcastImporter: @unchecked Sendable {
             return summary
         } catch {
             try? await backend.discard(dir: reply.dir)
-            if let e = error as? ImportError { throw e }
+            // It had a picture a moment ago, and a recording without one is deleted.
+            if let e = error as? ImportError, e != .noVideo { throw e }
             throw ImportError.failed(EngineErrorText.of(error))
         }
     }

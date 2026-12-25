@@ -28,6 +28,8 @@ nonisolated enum ImportKind: String, Sendable, CaseIterable, Equatable {
 nonisolated enum ImportError: LocalizedError, Equatable {
     case cancelled
     case noVideo
+    /// The file isn't a movie AVFoundation opens. Reading that stops midway is `failed`: iOS also
+    /// stops it when the app leaves the screen.
     case unreadable(String)
     case notEnoughSpace(neededBytes: Int64)
     case interrupted

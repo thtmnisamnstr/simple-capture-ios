@@ -17,30 +17,41 @@ final class ScreenRecordings {
     private let backend: (any RecordingBackend)?
     private let projectsDir: URL
     private let isActive: () -> Bool
+    private let now: () -> Date
     private let onImported: (RecordingSummary, BroadcastRequest?, _ cameraAdded: Bool) -> Void
-    /// The camera the Record screen records live during a Screen + Camera recording.
+    /// The Record screen's camera, until a screen recording starts with it.
     var liveCamera: LiveScreenCamera?
+    /// Each recording's own camera, by broadcast id, until the recording is saved or deleted.
+    private(set) var cameras: [String: LiveScreenCamera] = [:]
     private var importing = false
-    /// Recordings whose last import failed: the others go first.
-    private var failed: Set<String> = []
-    /// Recordings whose picture can't be read, for as long as the app runs.
+    /// Recordings whose import failed: when, and how many times in a row.
+    private var failed: [String: (at: Date, times: Int)] = [:]
+    /// Recordings whose files aren't a movie, for as long as the app runs.
     private var unreadable: Set<String> = []
     private var poll: Task<Void, Never>?
+    private var activations: Task<Void, Never>?
     private var observing = false
 
     init(
         inbox: BroadcastInbox?, backend: (any RecordingBackend)?, projectsDir: URL,
         isActive: @escaping () -> Bool = { UIApplication.shared.applicationState == .active },
+        now: @escaping () -> Date = { Date() },
         onImported: @escaping (RecordingSummary, BroadcastRequest?, Bool) -> Void
     ) {
         self.inbox = inbox
         self.backend = backend
         self.projectsDir = projectsDir
         self.isActive = isActive
+        self.now = now
         self.onImported = onImported
     }
 
     var isAvailable: Bool { inbox != nil && backend != nil }
+
+    /// A recording with a live camera is running, or its first import is still to come.
+    var cameraInUse: Bool {
+        cameras.keys.contains { failed[$0] == nil && !unreadable.contains($0) }
+    }
 
     /// Starts watching: Darwin notifications from the extension, and a slow poll while the app
     /// is active (a notification can arrive while the app is suspended).
@@ -66,6 +77,24 @@ final class ScreenRecordings {
                 try? await Task.sleep(for: .seconds(fast ? 1 : 3))
             }
         }
+        activations = Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(
+                named: UIApplication.didBecomeActiveNotification)
+            {
+                await self?.becameActive()
+            }
+        }
+    }
+
+    /// The user may have freed space meanwhile, so failed recordings don't wait for their turn.
+    func becameActive() async {
+        for id in failed.keys { failed[id]?.times = 1 }
+        await refresh()
+    }
+
+    /// How long a recording that failed `times` in a row waits: each try reads all of it again.
+    static func pause(afterFailures times: Int) -> TimeInterval {
+        times < 2 ? 0 : min(15 * pow(2, Double(times)), 600)
     }
 
     /// Writes what the next recording should be; the extension reads it when it starts.
@@ -80,7 +109,7 @@ final class ScreenRecordings {
     /// the recording ended, and imports finished recordings while the app is in front.
     func refresh() async {
         guard let inbox else { return }
-        let now = Date()
+        let now = self.now()
         let wasLive = live != nil
         live = inbox.live(now: now)
         if let started = live?.manifest.startedAt, !wasLive {
@@ -90,53 +119,60 @@ final class ScreenRecordings {
         }
         await followLiveCamera(inbox, now: now)
         for e in inbox.empty(now: now) {
-            if let cam = liveCamera, cam.broadcastID == e.manifest.id {
-                liveCamera = nil
-                await cam.cancel()
-            }
             if e.manifest.state == .failed, let why = e.manifest.error { failure = why }
-            inbox.remove(e)
+            await delete(e)
         }
         guard !importing, isActive() else { return }
-        let ready = inbox.ready(now: now).filter { !unreadable.contains($0.manifest.id) }
-        guard let next = ready.first(where: { !failed.contains($0.manifest.id) }) ?? ready.first else {
-            return
+        let ready = inbox.ready(now: now).filter { e in
+            if unreadable.contains(e.manifest.id) { return false }
+            guard let f = failed[e.manifest.id] else { return true }
+            return now.timeIntervalSince(f.at) >= Self.pause(afterFailures: f.times)
         }
+        func lastFailure(_ e: BroadcastInbox.Entry) -> Date { failed[e.manifest.id]?.at ?? .distantPast }
+        guard let next = ready.min(by: { lastFailure($0) < lastFailure($1) }) else { return }
         await importRecording(next)
+    }
+
+    private func delete(_ entry: BroadcastInbox.Entry) async {
+        inbox?.remove(entry)
+        failed[entry.manifest.id] = nil
+        await cameras.removeValue(forKey: entry.manifest.id)?.cancel()
     }
 
     /// Ties the camera to the screen recording it was started for, and turns it off as soon as
     /// that recording ends, whichever app is in front.
     private func followLiveCamera(_ inbox: BroadcastInbox, now: Date) async {
-        guard let cam = liveCamera else { return }
-        if cam.broadcastID == nil {
-            guard let live, let t0 = live.manifest.t0HostNs else { return }
+        if let cam = liveCamera, let live, let t0 = live.manifest.t0HostNs {
+            liveCamera = nil
             if live.manifest.request?.liveCamera == false {
-                liveCamera = nil
                 await cam.cancel()
             } else {
                 cam.attach(broadcastID: live.manifest.id, t0HostNs: t0)
+                cameras[live.manifest.id] = cam
             }
-            return
         }
-        guard inbox.ready(now: now).contains(where: { $0.manifest.id == cam.broadcastID }) else { return }
-        // Without the camera's Picture in Picture iOS may suspend the app before its file is closed.
-        let hold = BackgroundTask()
-        _ = await cam.finish()
-        hold.end()
+        guard cameras.values.contains(where: \.running) else { return }
+        for e in inbox.ready(now: now) {
+            guard let cam = cameras[e.manifest.id], cam.running else { continue }
+            // Without the camera's Picture in Picture iOS may suspend the app before its file is closed.
+            let hold = BackgroundTask()
+            _ = await cam.finish()
+            hold.end()
+        }
     }
 
     private func importRecording(_ entry: BroadcastInbox.Entry) async {
         guard let inbox, let backend else { return }
         importing = true
         saving = 0
+        ScreenAwake.shared.set("screen-recording", true)
         defer {
             importing = false
             saving = nil
+            ScreenAwake.shared.set("screen-recording", false)
         }
         let id = entry.manifest.id
-        let live = liveCamera?.broadcastID == id ? liveCamera : nil
-        let camera = await live?.finish()
+        let camera = await cameras[id]?.finish()
         let importer = BroadcastImporter(
             entry: entry, inbox: inbox, backend: backend, projectsDir: projectsDir, screen: Self.screenInfo(),
             camera: camera)
@@ -146,18 +182,17 @@ final class ScreenRecordings {
                     if case .preparing(let p) = phase { self?.saving = p }
                 }
             }
-            if let live {
-                if liveCamera === live { liveCamera = nil }
-                await live.cancel()
-            }
+            if failed[id] != nil { failure = nil }
+            await delete(entry)
             onImported(summary, entry.manifest.request, camera != nil)
         } catch {
+            // iOS stops the decoder and the encoder of an app that leaves the screen.
+            guard isActive() else { return }
             failure = EngineErrorText.of(error)
-            failed.insert(id)
             switch error as? ImportError {
-            case .noVideo: inbox.remove(entry)
+            case .noVideo: await delete(entry)
             case .unreadable: unreadable.insert(id)
-            default: break
+            default: failed[id] = (now(), (failed[id]?.times ?? 0) + 1)
             }
         }
     }
