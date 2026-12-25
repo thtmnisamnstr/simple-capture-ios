@@ -13,6 +13,8 @@ nonisolated struct EditorMediaState: Equatable, Sendable {
     var cameraThumbs: TimelineThumbs?
     /// `peaks-take-<id>-v1.bin`: each camera take's microphone, by its camera track id.
     var takePeaks: [String: [UInt8]] = [:]
+    /// The same files for voice-overs, by their track id.
+    var voicePeaks: [String: [UInt8]] = [:]
     /// Each camera take's decoded thumbnails, by its camera track id.
     var takeThumbs: [String: TimelineThumbs] = [:]
 }
@@ -61,6 +63,13 @@ nonisolated enum EditorTimelineMapping {
                 id: $0.id, startRecNs: $0.start_rec_ns, endRecNs: $0.end_rec_ns,
                 label: DrawEdits.label($0.kind), style: .draw, clips: main)
         }
+        m.voices = doc.sounds.map { s in
+            TimelineSpanItem(
+                id: s.id, ownerID: s.id, startTlNs: s.start_tl_ns, endTlNs: s.endTlNs,
+                label: VoiceEdits.name(tracks, s.track_id), style: .voice, track: s.track_id,
+                srcInNs: s.src_in_ns)
+        }
+        m.voicePeaks = media.voicePeaks
         if let overlay {
             let cam = camera ?? main
             let st = TimelineMath.starts(cam)

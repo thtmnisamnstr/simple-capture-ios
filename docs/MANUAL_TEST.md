@@ -583,6 +583,32 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 - **MK2:** cut out the part with the first marker. Expected: its flag goes; the other moves with
   the edit.
 
+## Hold a frame and voice-over (ADR-101, desktop ADR-105 to ADR-107)
+
+**HV1 Hold**
+1. Put the playhead in a moving part and tap Hold. Expected: a clip marked Held, 2 seconds long and
+   selected; the picture stands still there without sound, then goes on where it stopped.
+2. Drag its right edge, then change Length in Clip. Expected: only its length changes.
+
+**HV2 Voice-over (on a device: the simulator has a synthetic microphone)**
+1. Audio, Record Voice…, with the speaker on. Expected: only the microphone is asked for; the video plays
+   without its sound while you talk; the voice lands where you started, on a lane of its own.
+2. Say a word exactly when something happens in the picture and play it back. Expected: they match.
+3. Again with AirPods. Expected: the same, with no more than a small delay.
+
+**HV3 Editing a voice-over**
+1. Drag it, trim both ends, split it at the playhead, delete a part, undo. Expected: trimming never moves
+   what is said; the recording's own clips do not change.
+
+**HV4 Even Loudness and Less Noise**
+1. In a recording with quiet and loud speech and a fan, turn on each. Expected: "Listening…" for a moment
+   the first time; the quiet part is as loud as the loud one; the fan is lower and the voice still sounds
+   like you. Export: it sounds the same as the editor.
+
+**HV5 With the Mac**
+1. Copy the project to a Mac with 0.2.0. Expected: the same held frame, voice-over and switches. A Mac with
+   0.1.1 opens it and leaves those parts of the project as they are.
+
 ## Remote (ADR-069, desktop ADR-085)
 
 - **RM1:** on the phone, Your Devices › your Mac › Remote. Expected: "Not recording", the Mac's

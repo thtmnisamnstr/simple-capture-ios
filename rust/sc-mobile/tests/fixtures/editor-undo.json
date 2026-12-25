@@ -138,6 +138,11 @@
         "style": "black"
       }
     ],
+    "sound_fix": {
+      "even_loudness": false,
+      "less_noise": false
+    },
+    "sounds": [],
     "text": [
       {
         "anim": {

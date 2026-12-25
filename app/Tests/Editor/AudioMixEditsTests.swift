@@ -18,6 +18,18 @@ import Testing
             ])
     }
 
+    /// A voice-over deleted from the timeline has no volume row, though its file stays for undo.
+    @Test func voiceOversOnTheTimelineAreListedAndNumbered() {
+        let tracks = [
+            EditorTrack(id: "mic", kind: .mic), EditorTrack(id: "voice-1", kind: .voiceOver),
+            EditorTrack(id: "voice-2", kind: .voiceOver),
+        ]
+        let sound = Sound(id: "s", track_id: "voice-2", start_tl_ns: 0, src_in_ns: 0, src_out_ns: 1)
+        #expect(AudioMixEdits.tracks(tracks, sounds: [sound]).map(\.id) == ["mic", "voice-2"])
+        #expect(VoiceEdits.name(tracks, "voice-2") == "Voice-over 2")
+        #expect(VoiceEdits.name(Array(tracks.prefix(2)), "voice-1") == "Voice-over")
+    }
+
     @Test func mixDefaultsToZeroAndOn() throws {
         let d = try EditorEditsTests.doc()
         #expect(AudioMixEdits.mix(d, "mic") == AudioMixEntry(gain_db: -3, muted: false))

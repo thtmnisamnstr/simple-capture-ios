@@ -461,4 +461,42 @@ final class EditorM4UITests: XCTestCase {
             waitFor("takes", timeout: 30) { $0.contains("camera-\(n)") }
         }
     }
+
+    /// Desktop ADR-105 to ADR-107: hold a frame, record a voice-over (the synthetic microphone in the
+    /// simulator) and even out the sound.
+    @MainActor
+    func testHoldAFrameAndRecordAVoiceOver() throws {
+        launch(camera: true)
+        waitForFrame()
+        tapTool("tool-hold")
+        waitFor("held", in: "editor-summary", timeout: 30) { $0 == "1" }
+
+        openPanel("audio", large: false)
+        let ask = element("audio-record-voice")
+        reveal(ask)
+        ask.tap()
+        let record = app.buttons["take-record"]
+        XCTAssertTrue(record.waitForExistence(timeout: 20), "the voice recorder opens")
+        XCTAssertFalse(element("take-camera").exists, "a voice-over has no camera")
+        record.tap()
+        XCTAssertTrue(element("take-recording").waitForExistence(timeout: 30), "recording")
+        sleep(2)
+        app.buttons["take-stop"].tap()
+        XCTAssertTrue(record.waitForExistence(timeout: 60))
+        let enabled = NSPredicate(format: "isEnabled == true")
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [expectation(for: enabled, evaluatedWith: record)], timeout: 60),
+            .completed)
+        app.buttons["take-cancel"].tap()
+        waitFor("voices", in: "editor-summary", timeout: 30) { $0 == "1" }
+
+        // The new voice-over is selected, which opens Sound.
+        XCTAssertTrue(element("panel-audio").waitForExistence(timeout: 30))
+        attach("voice-over-selected")
+        let even = element("audio-even-loudness")
+        reveal(even)
+        attach("voice-over-and-sound")
+        even.switches.firstMatch.exists ? even.switches.firstMatch.tap() : even.tap()
+        waitFor("fix", in: "editor-summary", timeout: 60) { $0 == "10" }
+    }
 }

@@ -146,6 +146,32 @@ import UIKit
         #expect(KeptTake.first(in: dir) == nil)
     }
 
+    /// Desktop ADR-106: a voice-over is the microphone alone, and one cut off by a crash is offered.
+    @Test @MainActor func aVoiceOverRecordsOnlyTheMicrophone() async throws {
+        let dir = try await Self.makeDemo(title: "Voice-over")
+        let folder = KeptTake.newFolder(in: dir)
+        let r = AddYourselfRecorder(
+            source: AddYourselfSession.syntheticSource(), workDir: folder, voiceOnly: true)
+        try await r.start()
+        r.arm(t0HostNs: HostTime.nowNs() + 200_000_000, durationNs: 1_000_000_000)
+        try await Task.sleep(for: .milliseconds(1_500))
+        let spec = try await r.finish(stopHostNs: HostTime.nowNs())
+        #expect(spec.tracks.map(\.kind) == [.mic])
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: folder.appendingPathComponent(AddYourselfRecorder.cameraFileName).path))
+
+        let mic = try #require(spec.tracks.first)
+        try KeptTake(
+            folder: folder, note: .init(voice: VoiceSpec(mic: mic, atTlNs: 5), finished: false)
+        ).save()
+        let kept = try #require(KeptTake.first(in: dir))
+        let ready = try #require(try await kept.ready().voice)
+        #expect(ready.mic.frames > 0 && ready.atTlNs == 5)
+        #expect(kept.message.contains("voice-over"))
+        kept.delete()
+    }
+
     @Test @MainActor func aTakeThatNeverStartedLeavesNothing() async throws {
         let dir = try await Self.makeDemo(title: "Take countdown")
         let folder = KeptTake.newFolder(in: dir)

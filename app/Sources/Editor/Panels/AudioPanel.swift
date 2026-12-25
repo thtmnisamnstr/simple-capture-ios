@@ -6,6 +6,9 @@ import SwiftUI
 struct AudioPanel: View {
     let model: EditorModel
     @State private var stream: EditStream
+    @State private var fixing: Fix?
+
+    private enum Fix { case evenLoudness, lessNoise }
 
     init(model: EditorModel) {
         self.model = model
@@ -13,8 +16,18 @@ struct AudioPanel: View {
     }
 
     var body: some View {
-        let tracks = AudioMixEdits.tracks(model.state?.tracks ?? [])
+        let tracks = AudioMixEdits.tracks(model.state?.tracks ?? [], sounds: model.doc?.sounds ?? [])
         VStack(alignment: .leading, spacing: 16) {
+            Button {
+                model.takeRequested = .voice
+            } label: {
+                Label("Record Voice\u{2026}", systemImage: "mic.badge.plus")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityHint("Records your voice from the playhead while the video plays.")
+            .accessibilityIdentifier("audio-record-voice")
+            if let voice = model.selectedVoice { selected(voice) }
             if tracks.isEmpty {
                 Text("This recording has no audio.")
                     .foregroundStyle(.secondary)
@@ -23,6 +36,7 @@ struct AudioPanel: View {
                 ForEach(tracks) { track in
                     row(track, AudioMixEdits.mix(model.doc, track.id))
                 }
+                fixes
                 Text("Cuts get short fades so they never click.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -33,8 +47,71 @@ struct AudioPanel: View {
         .launchStyle(model.app.launch)
     }
 
+    private func selected(_ voice: Sound) -> some View {
+        AdaptiveStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(VoiceEdits.name(model.state?.tracks ?? [], voice.track_id)).font(.headline)
+                Text(
+                    "\(TimelineMath.formatTime(voice.start_tl_ns)) to \(TimelineMath.formatTime(voice.endTlNs))"
+                )
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            Button(role: .destructive) {
+                Task { await model.deleteKey() }
+            } label: {
+                Text("Delete Voice-Over").foregroundStyle(Color.destructiveLabel).frame(minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("audio-delete-voice")
+        }
+    }
+
+    @ViewBuilder private var fixes: some View {
+        let fix = model.doc?.sound_fix ?? SoundFix()
+        fixRow(
+            .evenLoudness, "Even Loudness", "Quiet and loud speech play equally loud.", on: fix.even_loudness
+        ) { await model.setSoundFix(evenLoudness: $0, lessNoise: fix.less_noise) }
+        fixRow(.lessNoise, "Less Noise", "Turns down a steady hum, hiss or fan.", on: fix.less_noise) {
+            await model.setSoundFix(evenLoudness: fix.even_loudness, lessNoise: $0)
+        }
+    }
+
+    private func fixRow(
+        _ which: Fix, _ title: String, _ what: String, on: Bool, set: @escaping (Bool) async -> Void
+    ) -> some View {
+        Toggle(
+            isOn: Binding(
+                get: { fixing == which ? !on : on },
+                set: { want in
+                    fixing = which
+                    Task {
+                        await set(want)
+                        fixing = nil
+                    }
+                })
+        ) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.headline)
+                Text(fixing == which ? "Listening…" : what)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(minHeight: 44)
+        .disabled(fixing != nil)
+        .accessibilityLabel(title)
+        .accessibilityHint(what)
+        .accessibilityIdentifier(which == .evenLoudness ? "audio-even-loudness" : "audio-less-noise")
+    }
+
     private func row(_ track: EditorTrack, _ m: AudioMixEntry) -> some View {
-        let name = AudioMixEdits.trackName(track.kind)
+        let name =
+            track.kind == .voiceOver
+            ? VoiceEdits.name(model.state?.tracks ?? [], track.id) : AudioMixEdits.trackName(track.kind)
         return VStack(alignment: .leading, spacing: 4) {
             Toggle(
                 isOn: Binding(
@@ -78,7 +155,11 @@ nonisolated enum AudioMixEdits {
     static let range: ClosedRange<Double> = -30...12
 
     /// The tracks with sound, in the session's order.
-    static func tracks(_ tracks: [EditorTrack]) -> [EditorTrack] { tracks.filter { $0.kind.isAudio } }
+    static func tracks(_ tracks: [EditorTrack], sounds: [Sound] = []) -> [EditorTrack] {
+        tracks.filter { t in
+            t.kind.isAudio || t.kind == .voiceOver && sounds.contains { $0.track_id == t.id }
+        }
+    }
 
     /// A track's mix, or the default (0 dB, on).
     static func mix(_ doc: Doc?, _ id: String) -> AudioMixEntry {
@@ -101,6 +182,7 @@ nonisolated enum AudioMixEdits {
         case .mic: "Microphone"
         case .systemAudio: "System audio"
         case .deviceAudio: "Device sound"
+        case .voiceOver: "Voice-over"
         }
     }
 

@@ -213,6 +213,27 @@ final class AddYourselfSession {
         #endif
     }
 
+    nonisolated static func makeVoiceSource() -> any CaptureSource {
+        #if targetEnvironment(simulator)
+            syntheticSource()
+        #else
+            MicCaptureSource()
+        #endif
+    }
+
+    /// Microphone access for a voice-over; returns a message to show when it is refused.
+    static func requestVoiceAccess() async -> String? {
+        #if targetEnvironment(simulator)
+            return nil
+        #else
+            guard await AVCaptureDevice.requestAccess(for: .audio) else {
+                return
+                    "simple-capture can't use the microphone, which a voice-over needs. You can change this in Settings."
+            }
+            return nil
+        #endif
+    }
+
     /// A small portrait picture (the simulator encodes HEVC in software) and the click track.
     nonisolated static func syntheticSource(microphone: Bool = true) -> SyntheticCaptureSource {
         SyntheticCaptureSource(

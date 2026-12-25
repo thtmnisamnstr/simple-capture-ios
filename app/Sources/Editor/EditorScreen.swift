@@ -13,7 +13,7 @@ struct EditorScreen: View {
     @State private var inspectorTool: EditorTool = .clip
     @State private var exporting = false
     @State private var renaming = false
-    @State private var showingTake = false
+    @State private var recordingTake: TakeKind?
     @State private var titleDraft = ""
     /// The editor's frame in global coordinates, and the top of an open tool sheet: at compact
     /// width the layout moves up above the sheet's small detent so the timeline stays visible.
@@ -61,7 +61,7 @@ struct EditorScreen: View {
             } action: {
                 topBarHeight = $0
             }
-            if let kept = model.kept, !showingTake { KeptTakeBar(model: model, take: kept) }
+            if let kept = model.kept, recordingTake == nil { KeptTakeBar(model: model, take: kept) }
             switch model.phase {
             case .failed(let message):
                 failed(message)
@@ -90,17 +90,17 @@ struct EditorScreen: View {
         }
         .onDisappear { Task { await model.close() } }
         .onChange(of: model.takeRequested) { _, asked in
-            guard asked else { return }
+            guard let asked else { return }
             let hadSheet = sheetTool != nil
             sheetTool = nil
             Task {
                 // One sheet at a time: let the tool sheet go first.
                 if hadSheet { try? await Task.sleep(for: .milliseconds(450)) }
-                showingTake = true
+                recordingTake = asked
             }
         }
-        .sheet(isPresented: $showingTake, onDismiss: { model.takeRequested = false }) {
-            CameraTakeSheet(model: CameraTakeModel(editor: model))
+        .sheet(item: $recordingTake, onDismiss: { model.takeRequested = nil }) { kind in
+            TakeSheet(model: TakeModel(editor: model, kind: kind))
                 .launchStyle(app.launch)
         }
         .onChange(of: model.selection) { _, selection in openToolForSelection(selection) }
@@ -287,6 +287,7 @@ struct EditorScreen: View {
         case .blur: tool = .blur
         case .zoom: tool = .zoom
         case .draw: tool = .draw
+        case .voice: tool = .audio
         default: return
         }
         let current = regular ? inspectorTool : sheetTool

@@ -18,7 +18,7 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
     case playPause, shuttleBack, shuttleStop, shuttleForward
     case frameBack, frameForward, secondBack, secondForward, previousCut, nextCut, previousMarker, nextMarker
     case start, end
-    case split, delete, markIn, markOut, clear
+    case split, hold, delete, markIn, markOut, clear
     case addText, addBlur, addZoom, draw
     case zoomIn, zoomOut, snapping
     case export
@@ -49,6 +49,7 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
         case .start: "Go to Start"
         case .end: "Go to End"
         case .split: "Split at Playhead"
+        case .hold: "Hold Frame"
         case .delete: "Delete"
         case .markIn: "Mark In"
         case .markOut: "Mark Out"
@@ -85,6 +86,7 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
         case .start: .home
         case .end: .end
         case .split: "s"
+        case .hold: "h"
         case .delete: .delete
         case .markIn: "i"
         case .markOut: "o"
@@ -192,7 +194,7 @@ nonisolated enum EditorKeys {
 
     static func deleteTarget(selection: Set<TimelineItemRef>, range: TimelineRange?) -> DeleteTarget {
         let noClips = EditorEdits.clipIDs(selection).isEmpty && (range.map { $0.startNs == $0.endNs } ?? true)
-        for kind in [TimelineItemKind.blur, .zoom, .draw, .text] {
+        for kind in [TimelineItemKind.blur, .zoom, .draw, .voice, .text] {
             if noClips, let i = selection.first(where: { $0.kind == kind }) { return .item(i) }
         }
         return .selection
@@ -373,6 +375,7 @@ struct EditorKeyTarget {
             case .previousMarker: m.jumpMarker(-1)
             case .nextMarker: m.jumpMarker(1)
             case .split: await m.split()
+            case .hold: await m.hold()
             case .delete: await m.deleteKey()
             case .markIn: m.markIn()
             case .markOut: m.markOut()

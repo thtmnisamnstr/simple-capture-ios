@@ -88,6 +88,22 @@ private func scene(
         #expect(placed.map { TimelineAccessibility.label(for: $0, model: m) } == "Arrow, 0:00 to 0:01")
     }
 
+    @Test func theVoiceLaneIsThereOnlyWithAVoiceOver() {
+        var m = model(clipSeconds: [10])
+        func lanes(_ style: TimelineLayoutStyle, _ focus: TimelineLaneKind?) -> [TimelineLaneKind] {
+            m.focusLane = focus
+            return TimelineGeometry(model: m, metrics: TimelineMetrics(scale: 1, style: style)).lanes.map(
+                \.kind)
+        }
+        #expect(!lanes(.tall, nil).contains(.voice))
+        m.voices = [
+            TimelineSpanItem(id: "v", ownerID: "v", startTlNs: 0, endTlNs: 1, label: "", style: .voice)
+        ]
+        #expect(lanes(.tall, nil).contains(.voice))
+        #expect(lanes(.compact, .voice).contains(.voice))
+        #expect(!lanes(.compact, .text).contains(.voice))
+    }
+
     @Test func dynamicTypeGrowsTextLanes() {
         var m = model(clipSeconds: [4])
         m.text = [

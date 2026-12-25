@@ -273,6 +273,19 @@ nonisolated enum RecordingJSON {
     }
 }
 
+/// `add_voice` (desktop ADR-106): a voice-over recorded in the editor; file time 0 is when the
+/// timeline started playing at `at_tl_ns`.
+nonisolated struct VoiceSpec: Codable, Equatable, Sendable {
+    var mic: AddTracksTrack
+    var device: RecordingDevice?
+    var atTlNs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case mic, device
+        case atTlNs = "at_tl_ns"
+    }
+}
+
 /// `add_take` (desktop ADR-080, iOS ADR-065): a camera take recorded in the editor while the
 /// timeline played from `at_tl_ns`; file time 0 is when it started playing.
 nonisolated struct TakeSpec: Codable, Equatable, Sendable {

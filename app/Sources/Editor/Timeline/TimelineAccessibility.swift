@@ -11,6 +11,9 @@ nonisolated enum TimelineAccessibility {
         case .clip, .audio:
             let name = it.ref.kind == .cameraClip ? "Camera clip" : "Clip"
             let clips = model.clips(for: it.ref.kind)
+            if clips.indices.contains(it.index), clips[it.index].isHold {
+                return "Held frame, \(name.lowercased()) \(it.index + 1), \(span)"
+            }
             if it.ref.kind == .cameraClip, clips.indices.contains(it.index),
                 let take = model.takeLabel(clips[it.index].take)
             {
@@ -25,7 +28,7 @@ nonisolated enum TimelineAccessibility {
             return "Blur box, \(span)"
         case .span(.black):
             return "Black box, \(span)"
-        case .span(.zoom), .span(.draw):
+        case .span(.zoom), .span(.draw), .span(.voice):
             let items = model.spans(it.ref.kind)
             return "\(items.indices.contains(it.index) ? items[it.index].label : "Item"), \(span)"
         }
@@ -37,6 +40,7 @@ nonisolated enum TimelineAccessibility {
         let clips = model.clips(for: it.ref.kind)
         guard clips.indices.contains(it.index) else { return nil }
         let c = clips[it.index]
+        if c.isHold { return nil }
         var parts: [String] = []
         if !TimelineMath.sameSpeed(c.speed, .normal) {
             parts.append("Speed \(TimelineMath.speedLabel(c.speed))")
@@ -93,6 +97,7 @@ final class TimelineItemElement: UIAccessibilityElement {
         }
         let clips = model.clips(for: ref.kind)
         let st = TimelineMath.starts(clips)
+        if clips[index].isHold { return out }
         if let loc = TimelineMath.locate(clips, st, model.playheadNs), loc.index == index,
             model.playheadNs > st[index]
         {

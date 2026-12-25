@@ -48,7 +48,7 @@ struct TimelineRenderer {
         for lane in geometry.lanes {
             let r = CGRect(x: track.minX, y: lane.y, width: track.width, height: lane.height)
             switch lane.kind {
-            case .text, .blur, .zoom, .draw:
+            case .text, .blur, .zoom, .draw, .voice:
                 UIColor.tertiarySystemFill.setFill()
                 UIBezierPath(roundedRect: r, cornerRadius: 6).fill()
             case .audio:
@@ -203,6 +203,10 @@ struct TimelineRenderer {
         var x = Double(it.frame.minX) + 6
         let y = Double(it.frame.minY) + 4
         if let take { x += chip(take, symbol: "person.crop.square", at: x, y: y, max: it.frame.maxX) + 4 }
+        if c.isHold {
+            _ = chip("Held", symbol: "pause.fill", at: x, y: y, max: it.frame.maxX)
+            return
+        }
         if !TimelineMath.sameSpeed(c.speed, .normal) {
             x +=
                 chip(
@@ -311,13 +315,19 @@ struct TimelineRenderer {
             // The desktop lanes' purple and orange.
             case .zoom: UIColor(red: 0.54, green: 0.31, blue: 0.71, alpha: 1)
             case .draw: UIColor(red: 0.70, green: 0.33, blue: 0.12, alpha: 1)
+            // Deep enough for the white label over the waveform.
+            case .voice: UIColor(red: 0.13, green: 0.40, blue: 0.62, alpha: 1)
             }
         fill.setFill()
         path.fill()
         let items = scene.model.spans(it.ref.kind)
+        if style == .voice, items.indices.contains(it.index) {
+            drawVoiceWave(ctx, it, item: items[it.index], path: path)
+        }
         let label: String =
             switch style {
-            case .text, .zoom, .draw: items.indices.contains(it.index) ? firstLine(items[it.index].label) : ""
+            case .text, .zoom, .draw, .voice:
+                items.indices.contains(it.index) ? firstLine(items[it.index].label) : ""
             case .blur: "Blur"
             case .black: "Black"
             }
@@ -327,6 +337,7 @@ struct TimelineRenderer {
             case .blur: "mosaic"
             case .zoom: "plus.magnifyingglass"
             case .draw: "arrow.up.right"
+            case .voice: "mic"
             case .black: "rectangle.fill"
             }
         let textColor: UIColor = style == .black ? .systemBackground : .white
@@ -372,7 +383,7 @@ struct TimelineRenderer {
             .setFill()
         path.fill()
         let peaks = lane.peaks(take: clips[it.index].take)
-        guard !peaks.isEmpty else { return }
+        guard !peaks.isEmpty, !clips[it.index].isHold else { return }
         (muted ? UIColor.systemGray : UIColor.white.withAlphaComponent(0.9)).setFill()
         let x0 = Double(it.frame.minX)
         let from = max(x0, Double(track.minX))
@@ -390,6 +401,34 @@ struct TimelineRenderer {
             }
             px += 2
         }
+    }
+
+    private func drawVoiceWave(
+        _ ctx: CGContext, _ it: TimelinePlacedItem, item: TimelineSpanItem, path: UIBezierPath
+    ) {
+        guard let track = item.track, let peaks = scene.model.voicePeaks[track], !peaks.isEmpty else {
+            return
+        }
+        ctx.saveGState()
+        path.addClip()
+        UIColor.white.withAlphaComponent(0.35).setFill()
+        let perPoint = Double(TimelineMath.ns) / viewport.pxPerSec
+        // While its start is dragged the rest stays where it was said.
+        let src = item.srcInNs + (it.endNs == item.endTlNs ? it.startNs - item.startTlNs : 0)
+        let half = Double(it.frame.height) / 2 - 2
+        var x = max(Double(it.frame.minX), viewport.trackX)
+        let to = min(Double(it.frame.maxX), viewport.trackX + viewport.trackWidth)
+        while x < to {
+            let at = src + Int64((x - Double(it.frame.minX)) * perPoint)
+            let bin = Int(max(at, 0) / TimelineMath.peakBinNs)
+            let span = max(1, Int((2 * perPoint / Double(TimelineMath.peakBinNs)).rounded(.up)))
+            if bin < peaks.count, let m = peaks[bin..<min(bin + span, peaks.count)].max() {
+                let h = max(0.5, Double(m) / 255 * half)
+                ctx.fill(CGRect(x: x, y: Double(it.frame.midY) - h, width: 1.5, height: h * 2))
+            }
+            x += 2
+        }
+        ctx.restoreGState()
     }
 
     private func drawSelection(_ ctx: CGContext, _ it: TimelinePlacedItem, path: UIBezierPath) {

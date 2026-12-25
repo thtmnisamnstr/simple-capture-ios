@@ -6,6 +6,9 @@ struct ClipPanel: View {
     let model: EditorModel
 
     private var chosen: [Clip] { model.selectedClips.filter { !$0.hidden } }
+    private var held: Clip? {
+        chosen.count == 1 ? chosen.first.flatMap { EditorTimelineMapping.clip($0).isHold ? $0 : nil } : nil
+    }
     private var gaps: Int { model.selectedClips.filter(\.hidden).count }
 
     var body: some View {
@@ -33,6 +36,15 @@ struct ClipPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
                 row("Clips", "\(model.doc?.edl.clips.count ?? 0)")
                 row("Length", TimelineMath.formatTime(model.durationNs))
+            } else if let held {
+                Text("Held frame")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                holdLength(held)
+                Text("The picture stays still here with no sound. You can also drag its right edge.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(heading)
                     .font(.headline)
@@ -59,6 +71,25 @@ struct ClipPanel: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func holdLength(_ c: Clip) -> some View {
+        let len = TimelineMath.tlLen(EditorTimelineMapping.clip(c))
+        let seconds = Double(len) / Double(TimelineMath.ns)
+        return Stepper(
+            value: Binding(
+                get: { seconds },
+                set: { s in
+                    let range = TimelineMath.holdRangeNs
+                    let ns = min(max(Int64((s * 1e9).rounded()), range.lowerBound), range.upperBound)
+                    Task { await model.send(.setHoldLength(id: c.id, len_ns: ns), coalesce: "hold-\(c.id)") }
+                }),
+            in: 0.1...600, step: 0.5
+        ) {
+            Text("Length: \(TimelineMath.formatTime(len))").monospacedDigit()
+        }
+        .frame(minHeight: 44)
+        .accessibilityIdentifier("clip-hold-length")
     }
 
     private var heading: String {

@@ -10,6 +10,9 @@ import Testing
     static let item = MirrorRoundTripTests.textItem
     static let canvas = MirrorRoundTripTests.canvas(MirrorRoundTripTests.backgrounds[1])
 
+    static let sound =
+        #"{"id":"v1","track_id":"voice-1","start_tl_ns":500000000,"src_in_ns":0,"src_out_ns":2000000000}"#
+
     /// Every variant, as Rust writes it.
     static let all: [String] = [
         #"{"op":"split","at_tl_ns":5000000000,"track":"camera"}"#,
@@ -26,6 +29,12 @@ import Testing
         #"{"op":"move_clip","id":"c3","to_index":4}"#,
         #"{"op":"set_speed","ids":["c1"],"speed":{"num":4,"den":1}}"#,
         #"{"op":"set_muted","ids":["c1","c4"],"muted":true}"#,
+        #"{"op":"hold","at_tl_ns":1500000000,"len_ns":2000000000}"#,
+        #"{"op":"set_hold_length","id":"c1","len_ns":3000000000}"#,
+        #"{"op":"set_sound_fix","even_loudness":true,"less_noise":false}"#,
+        #"{"op":"upsert_sound","item":\#(sound)}"#,
+        #"{"op":"delete_sounds","ids":["v1"]}"#,
+        #"{"op":"split_sound","id":"v1","at_tl_ns":1500000000}"#,
         #"{"op":"set_camera_key","overlay_id":"cam0","key":\#(key)}"#,
         #"{"op":"delete_camera_key","overlay_id":"cam0","t_rec_ns":2500000000}"#,
         #"{"op":"set_camera_static","overlay_id":"cam0","key":\#(key)}"#,
@@ -53,7 +62,7 @@ import Testing
 
     @Test func everyVariantIsCovered() throws {
         let tags = Set(try Self.all.map { try EngineJSON.decode(EditOp.self, from: $0).op })
-        #expect(tags.count == 26)
+        #expect(tags.count == 32)
     }
 
     @Test func encodesTheRustShape() throws {

@@ -805,6 +805,61 @@ fn camera_takes_are_added_in_the_editor() {
     call(&s, "close", json!({})).expect("close");
 }
 
+#[test]
+fn a_voice_over_goes_on_its_own_lane_and_its_voice_can_be_evened_out() {
+    let rig = Rig::new("voice-over");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    let scratch = rig.projects().join(".takes-test");
+    std::fs::create_dir_all(&scratch).expect("scratch");
+    write_audio(&scratch, "mic.sctrk", &vec![0.1f32; 48_000]);
+    let file = scratch.join("mic.sctrk");
+    let voice = json!({
+        "mic": {"kind": "mic", "file": file, "first_sample_rec_ns": 0, "frames": 0, "dropped": 0},
+        "device": {"id": "mic-uid", "name": "iPhone Microphone"},
+        "at_tl_ns": 500_000_000
+    });
+    let st = call(&s, "add_voice", json!({ "voice": voice })).expect("add voice");
+    let track = st["tracks"]
+        .as_array()
+        .and_then(|t| t.iter().find(|t| t["kind"] == "voice_over"))
+        .expect("the voice-over is listed")
+        .clone();
+    assert_eq!(track["duration_ns"], 1_000_000_000, "{track}");
+    let d = doc_of(&st);
+    assert_eq!(d.sounds.len(), 1);
+    assert_eq!(
+        (d.sounds[0].start_tl_ns, d.sounds[0].len()),
+        (500_000_000, 1_000_000_000)
+    );
+    assert!(!file.exists() && dir.join("tracks/voice-1.sctrk").exists());
+    rig.events
+        .wait_for("editor-media", Duration::from_secs(20), |v| {
+            v["peaks"] == true && dir.join("thumbs/peaks-take-voice-1-v1.bin").exists()
+        })
+        .expect("its waveform");
+
+    let on = call(
+        &s,
+        "sound_fix",
+        json!({ "even_loudness": true, "less_noise": false }),
+    )
+    .expect("even loudness");
+    assert!(doc_of(&on).sound_fix.even_loudness);
+    assert!(
+        dir.join("thumbs/voice-voice-1-v1.bin").exists(),
+        "listened to before the switch changed anything"
+    );
+    call(&s, "undo", json!({})).expect("undo the switch");
+    let undone = doc_of(&call(&s, "undo", json!({})).expect("undo the voice-over"));
+    assert!(undone.sounds.is_empty() && !undone.sound_fix.even_loudness);
+    call(&s, "close", json!({})).expect("close");
+}
+
 /// Desktop ADR-085: the recording's markers come with the editor state, placed on the edited
 /// timeline (a marker in a cut-out part is not shown).
 #[test]

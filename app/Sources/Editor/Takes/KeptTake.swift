@@ -11,8 +11,14 @@ nonisolated struct KeptTake: Equatable, Sendable {
         var take: TakeSpec?
         /// "Add yourself afterward".
         var tracks: AddTracksSpec?
+        var voice: VoiceSpec?
         /// False until the files are closed; lengths are then measured from the files.
         var finished: Bool
+
+        /// The file without which there is nothing to add.
+        var mainFile: String {
+            voice == nil ? AddYourselfRecorder.cameraFileName : AddYourselfRecorder.micFileName
+        }
     }
 
     static let folderName = ".takes"
@@ -35,8 +41,8 @@ nonisolated struct KeptTake: Equatable, Sendable {
     private init?(folder: URL) {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent(Self.noteName)),
             let note = try? JSONDecoder().decode(Note.self, from: data),
-            note.take != nil || note.tracks != nil,
-            Self.size(folder.appendingPathComponent(AddYourselfRecorder.cameraFileName)) > 0
+            note.take != nil || note.tracks != nil || note.voice != nil,
+            Self.size(folder.appendingPathComponent(note.mainFile)) > 0
         else { return nil }
         self.init(folder: folder, note: note)
     }
@@ -75,10 +81,10 @@ nonisolated struct KeptTake: Equatable, Sendable {
     /// the lengths its files have.
     func ready() async throws -> Note {
         var n = KeptTake(folder: folder)?.note ?? note
-        let video = folder.appendingPathComponent(AddYourselfRecorder.cameraFileName)
+        let main = folder.appendingPathComponent(n.mainFile)
         var recordedNs: Int64?
         if !n.finished {
-            guard let d = try? await AVURLAsset(url: video).load(.duration), d.seconds > 0 else {
+            guard let d = try? await AVURLAsset(url: main).load(.duration), d.seconds > 0 else {
                 throw CaptureError.message("Nothing was recorded.")
             }
             recordedNs = Int64(d.seconds * 1e9)
@@ -98,6 +104,11 @@ nonisolated struct KeptTake: Equatable, Sendable {
             if let recordedNs { take.endRecNs = min(take.endRecNs, recordedNs) }
             n.take = take
         }
+        if var voice = n.voice {
+            guard let mic = here(voice.mic) else { throw CaptureError.message("Nothing was recorded.") }
+            voice.mic = mic
+            n.voice = voice
+        }
         if var spec = n.tracks {
             spec.tracks = spec.tracks.compactMap(here)
             n.tracks = spec
@@ -109,6 +120,9 @@ nonisolated struct KeptTake: Equatable, Sendable {
     var message: String {
         if let take = note.take {
             return "A camera take recorded at \(TimelineMath.formatTime(take.atTlNs)) isn’t in the video yet."
+        }
+        if let voice = note.voice {
+            return "A voice-over recorded at \(TimelineMath.formatTime(voice.atTlNs)) isn’t in the video yet."
         }
         return "A recording of you isn’t in the video yet."
     }

@@ -179,6 +179,11 @@ fn track_json(p: &ProjectV1) -> Value {
             .tracks
             .iter()
             .map(|t| json!({ "id": t.id, "kind": kind(t.kind), "take": t.take }))
+            .chain(
+                p.sound_tracks.iter().map(
+                    |t| json!({ "id": t.id, "kind": "voice_over", "duration_ns": t.duration_ns }),
+                ),
+            )
             .collect(),
     )
 }
@@ -254,6 +259,12 @@ impl Engine {
                 self.editor_captions(action, args)
             }
             "add_take" => self.editor_add_take(&arg::<crate::assemble::TakeSpec>(args, "take")?),
+            "add_voice" => {
+                self.editor_add_voice(&arg::<crate::assemble::VoiceSpec>(args, "voice")?)
+            }
+            "sound_fix" => {
+                self.editor_sound_fix(arg(args, "even_loudness")?, arg(args, "less_noise")?)
+            }
             "set_muted" => {
                 // While a camera take records, the timeline plays silently unless asked (the
                 // microphone would pick it up; desktop ADR-080). Reset to false afterwards.
@@ -632,33 +643,9 @@ impl Engine {
             let imported =
                 sc_core::takes::import_take(&mut p, &dir, &take).map_err(|e| e.to_string())?;
             let project = Arc::new(p);
-            s.project = project.clone();
-            s.unsaved = true;
             s.limits.takes = Limits::of(&project, s.limits.rec_len_ns).takes;
-            s.history.seal();
-            let applied = s.history.apply(
-                &sc_core::takes::take_op(&imported, &take, spec.at_tl_ns, None),
-                &s.limits,
-                None,
-            );
-            s.history.seal();
-            if let Some(old) = lock(&self.editor.playback).take() {
-                old.pause();
-            }
-            *lock(&self.editor.playback) = Some(sc_player::output::Playback::start(
-                project.clone(),
-                &dir,
-                self.decoder.clone(),
-                s.history.doc().clone(),
-            ));
-            if let Err(e) = applied {
-                s.changed_at = Some(Instant::now());
-                return Err(format!(
-                    "The take was kept in the project but could not be placed: {e}"
-                ));
-            }
-            s.playhead = spec.at_tl_ns;
-            self.doc_changed(s);
+            let op = sc_core::takes::take_op(&imported, &take, spec.at_tl_ns, None);
+            self.recorded_joined(s, project.clone(), &op, spec.at_tl_ns)?;
             (s.id, dir, project)
         };
         crate::editor_media::spawn(self, id, dir, project);
@@ -666,6 +653,88 @@ impl Engine {
         let mut v = self.editor_state()?;
         v["warnings"] = json!(warnings);
         Ok(v)
+    }
+
+    /// The open project now has another file, put on the timeline by `op` as one undo step; the
+    /// player starts over with it.
+    fn recorded_joined(
+        &self,
+        s: &mut Session,
+        project: Arc<ProjectV1>,
+        op: &EditOp,
+        at_tl_ns: i64,
+    ) -> Result<(), String> {
+        s.project = project.clone();
+        s.unsaved = true;
+        s.history.seal();
+        let applied = s.history.apply(op, &s.limits, None);
+        s.history.seal();
+        if let Some(old) = lock(&self.editor.playback).take() {
+            old.pause();
+        }
+        *lock(&self.editor.playback) = Some(sc_player::output::Playback::start(
+            project,
+            &s.dir,
+            self.decoder.clone(),
+            s.history.doc().clone(),
+        ));
+        if let Err(e) = applied {
+            s.changed_at = Some(Instant::now());
+            return Err(format!(
+                "What you recorded was kept in the project but could not be placed: {e}"
+            ));
+        }
+        s.playhead = at_tl_ns;
+        self.doc_changed(s);
+        Ok(())
+    }
+
+    /// A voice-over recorded while the timeline played from `at_tl_ns` (desktop ADR-106).
+    fn editor_add_voice(self: &Arc<Self>, spec: &crate::assemble::VoiceSpec) -> Reply {
+        let (voice, from) =
+            crate::assemble::new_voice(spec, &*self.decoder).map_err(|e| e.to_string())?;
+        let (id, dir, project) = {
+            let mut g = lock(&self.editor.session);
+            let s = g.as_mut().ok_or("no project is open in the editor")?;
+            let dir = s.dir.clone();
+            let mut p = (*s.project).clone();
+            s.history.doc().apply_to(&mut p);
+            let track = sc_core::sounds::import_voice(&mut p, &dir, &voice, &from)
+                .map_err(|e| e.to_string())?;
+            let item = sc_core::sounds::placed(&p, &track, spec.at_tl_ns, 0)
+                .ok_or("nothing was recorded")?;
+            let project = Arc::new(p);
+            s.limits.sounds = Limits::of(&project, s.limits.rec_len_ns).sounds;
+            let op = EditOp::UpsertSound { item };
+            self.recorded_joined(s, project.clone(), &op, spec.at_tl_ns)?;
+            (s.id, dir, project)
+        };
+        crate::editor_media::spawn(self, id, dir, project);
+        self.editor_save_now();
+        self.editor_state()
+    }
+
+    /// Even loudness and less noise (desktop ADR-107): each voice is listened to once, before the
+    /// switch changes anything.
+    fn editor_sound_fix(&self, even_loudness: bool, less_noise: bool) -> Reply {
+        let (id, dir, project, doc) = self.with_session(|s| {
+            let mut doc = s.history.doc().clone();
+            doc.sound_fix.even_loudness = even_loudness;
+            doc.sound_fix.less_noise = less_noise;
+            Ok((s.id, s.dir.clone(), s.project.clone(), doc))
+        })?;
+        sc_player::voice::prepare(&project, &dir, &self.decoder, &doc)
+            .map_err(|e| e.to_string())?;
+        if self.editor_id() != Some(id) {
+            return Err("The project was closed first.".into());
+        }
+        self.editor_edit(
+            &EditOp::SetSoundFix {
+                even_loudness,
+                less_noise,
+            },
+            None,
+        )
     }
 
     pub fn editor_close(&self) -> Reply {

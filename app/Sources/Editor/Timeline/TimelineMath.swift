@@ -21,6 +21,10 @@ nonisolated struct TimelineClip: Hashable, Sendable, Identifiable {
     /// recording's own camera.
     var take: String? = nil
 
+    /// A held frame (desktop ADR-105): a moment of the recording played very slowly.
+    var isHold: Bool {
+        !hidden && srcOutRecNs - srcInRecNs == TimelineMath.holdSrcNs && speed.num == 1 && speed.den > 1
+    }
 }
 
 /// A clip found at a timeline time: its index, timeline span and the recording time shown.
@@ -92,6 +96,10 @@ nonisolated enum TimelineMath {
 
     // MARK: Clips on the timeline (editor.ts)
 
+    static let holdSrcNs: Int64 = 10_000
+    static let holdDefaultNs: Int64 = 2 * ns
+    static let holdRangeNs: ClosedRange<Int64> = 100_000_000...600 * ns
+
     static func tlLen(_ c: TimelineClip) -> Int64 {
         floorDiv((c.srcOutRecNs - c.srcInRecNs) * c.speed.den, c.speed.num)
     }
@@ -126,12 +134,15 @@ nonisolated enum TimelineMath {
     static func recToTl(_ clips: [TimelineClip], _ st: [Int64], _ rec: Int64) -> [Int64] {
         var out: [Int64] = []
         for (i, c) in clips.enumerated() where rec >= c.srcInRecNs && rec < c.srcOutRecNs {
+            // Splitting a held frame leaves two clips at one moment; it is marked once.
+            if i > 0, clips[i - 1].isHold, clips[i - 1].srcInRecNs == rec, c.srcInRecNs == rec { continue }
             out.append(st[i] + floorDiv((rec - c.srcInRecNs) * c.speed.den, c.speed.num))
         }
         return out
     }
 
-    /// Where a blur box's recording span shows on the timeline: once per clip that plays it.
+    /// Where a blur box's recording span shows on the timeline: once per clip that plays it, with a
+    /// held frame joined to what is played around it.
     static func onTimeline(_ clips: [TimelineClip], startRecNs: Int64, endRecNs: Int64) -> [(Int64, Int64)] {
         let st = starts(clips)
         var out: [(Int64, Int64)] = []
@@ -140,20 +151,58 @@ nonisolated enum TimelineMath {
             let hi = min(endRecNs, c.srcOutRecNs)
             if hi <= lo { continue }
             func tl(_ r: Int64) -> Int64 { st[i] + floorDiv((r - c.srcInRecNs) * c.speed.den, c.speed.num) }
-            out.append((tl(lo), tl(hi)))
+            let joins = i > 0 && (c.isHold || clips[i - 1].isHold)
+            if joins, let last = out.last, last.1 == st[i], lo == c.srcInRecNs {
+                out[out.count - 1].1 = tl(hi)
+            } else {
+                out.append((tl(lo), tl(hi)))
+            }
         }
         return out
     }
 
     /// A box's recording span after its timeline appearance was moved or trimmed to `[s, e)`:
-    /// measured in the clip under `s`, and kept inside it.
+    /// measured in the clip under `s`, across held frames, and kept inside it.
     static func recSpan(_ clips: [TimelineClip], _ s: Int64, _ e: Int64) -> (Int64, Int64)? {
         let st = starts(clips)
         guard let at = locate(clips, st, s) else { return nil }
-        let c = clips[at.index]
         let start = at.recNs
-        let len = roundDiv((e - s) * c.speed.num, c.speed.den)
-        return (start, min(c.srcOutRecNs, start + max(len, 100_000_000)))
+        var i = at.index
+        var rec = start
+        var from = s
+        while i + 1 < clips.count, e > st[i + 1] {
+            let next = clips[i + 1]
+            guard clips[i].isHold || next.isHold, !next.hidden,
+                abs(next.srcInRecNs - clips[i].srcOutRecNs) <= holdSrcNs
+            else { break }
+            i += 1
+            rec = next.srcInRecNs
+            from = st[i]
+        }
+        let c = clips[i]
+        let end =
+            c.isHold
+            ? c.srcOutRecNs : min(c.srcOutRecNs, rec + roundDiv((e - from) * c.speed.num, c.speed.den))
+        return (start, max(end, min(start + 100_000_000, playedAround(clips, at.index, start))))
+    }
+
+    /// Where the recording that plays around clip `index` ends; for a held frame, that of the clip
+    /// it was held in.
+    private static func playedAround(_ clips: [TimelineClip], _ index: Int, _ rec: Int64) -> Int64 {
+        guard clips[index].isHold else { return clips[index].srcOutRecNs }
+        let around = Array(clips[(index + 1)...]) + clips[..<index].reversed()
+        let clip = around.first {
+            !$0.hidden && $0.take == nil && !$0.isHold && $0.srcInRecNs <= rec && rec < $0.srcOutRecNs
+        }
+        return clip?.srcOutRecNs ?? rec + 3 * ns
+    }
+
+    /// A held frame's length after dragging its end edge `dxPx` points.
+    static func heldLength(
+        index: Int, starts st: [Int64], dxPx: Double, pxPerSec: Double, snap: (Int64) -> Int64
+    ) -> Int64 {
+        let end = snap(st[index + 1] + Int64((dxPx / pxPerSec * Double(ns)).rounded()))
+        return min(max(end - st[index], holdRangeNs.lowerBound), holdRangeNs.upperBound)
     }
 
     /// Index of the camera key in effect at `rec`: the last at or before it, else the first.

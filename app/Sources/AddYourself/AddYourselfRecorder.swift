@@ -17,6 +17,8 @@ nonisolated final class AddYourselfRecorder: CaptureSink, @unchecked Sendable {
 
     let source: any CaptureSource
     let workDir: URL
+    /// Records the microphone alone, for a voice-over.
+    let voiceOnly: Bool
     let queue = DispatchQueue(label: "com.simplecapture.addyourself", qos: .userInitiated)
 
     private let lock = NSLock()
@@ -32,7 +34,8 @@ nonisolated final class AddYourselfRecorder: CaptureSink, @unchecked Sendable {
     private var accepting = false
     private var sourceDropped: [String: Int64] = [:]
 
-    init(source: any CaptureSource, workDir: URL) {
+    init(source: any CaptureSource, workDir: URL, voiceOnly: Bool = false) {
+        self.voiceOnly = voiceOnly
         self.source = source
         self.workDir = workDir
     }
@@ -52,13 +55,15 @@ nonisolated final class AddYourselfRecorder: CaptureSink, @unchecked Sendable {
     func start() async throws {
         let config = try await source.prepare()
         try await stopIfCancelled()
-        guard let main = config.tracks.first(where: { $0.id == RecordingTrackID.main }), let v = main.video
-        else { throw CaptureError.message("The camera delivers no video.") }
+        let main = voiceOnly ? nil : config.tracks.first { $0.id == RecordingTrackID.main }?.video
+        if main == nil, !voiceOnly { throw CaptureError.message("The camera delivers no video.") }
         lock.withLock { configurationValue = config }
         try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
-        let camera = try TrackWriter(
-            url: workDir.appendingPathComponent(Self.cameraFileName),
-            media: .video(width: v.width, height: v.height, fps: v.fps))
+        let camera = try main.map { v in
+            try TrackWriter(
+                url: workDir.appendingPathComponent(Self.cameraFileName),
+                media: .video(width: v.width, height: v.height, fps: v.fps))
+        }
         var mic: TrackWriter?
         if let a = config.tracks.first(where: { $0.id == RecordingTrackID.mic })?.audio {
             do {
@@ -66,10 +71,11 @@ nonisolated final class AddYourselfRecorder: CaptureSink, @unchecked Sendable {
                     url: workDir.appendingPathComponent(Self.micFileName),
                     media: .audio(sampleRate: a.sampleRate, channels: a.channels))
             } catch {
-                camera.cancel()
+                camera?.cancel()
                 throw error
             }
         }
+        if voiceOnly, mic == nil { throw CaptureError.message("The microphone delivers no sound.") }
         let micWriter = mic
         await onQueue {
             self.cameraWriter = camera
@@ -108,7 +114,7 @@ nonisolated final class AddYourselfRecorder: CaptureSink, @unchecked Sendable {
                 kind: kind, file: workDir.appendingPathComponent(name).path, firstSampleRecNs: 0, frames: 0,
                 dropped: 0)
         }
-        var tracks = [track(.camera, Self.cameraFileName)]
+        var tracks = voiceOnly ? [] : [track(.camera, Self.cameraFileName)]
         if config?.tracks.contains(where: { $0.id == RecordingTrackID.mic }) == true {
             tracks.append(track(.mic, Self.micFileName))
         }
@@ -132,27 +138,33 @@ nonisolated final class AddYourselfRecorder: CaptureSink, @unchecked Sendable {
             self.accepting = false
             return (self.cameraWriter, self.micWriter, self.sourceDropped)
         }
-        guard let t0, let camera else {
+        guard let t0, camera != nil || voiceOnly else {
             await cancel()
             throw CaptureError.message("The recording never started.")
         }
-        let cam = try await finishOnQueue(camera)
+        var tracks: [AddTracksTrack] = []
+        if let camera {
+            let cam = try await finishOnQueue(camera)
+            guard cam.frames > 0, let camFirst = cam.firstSampleRecNs else {
+                await cancel()
+                throw CaptureError.message("No video arrived from the camera.")
+            }
+            tracks.append(
+                AddTracksTrack(
+                    kind: .camera, file: cam.url.path, firstSampleRecNs: max(camFirst, 0),
+                    frames: cam.frames, dropped: cam.dropped + (dropped[RecordingTrackID.main] ?? 0)))
+        }
         var micDone: TrackWriter.Finished?
         if let mic { micDone = try? await finishOnQueue(mic) }
-        guard cam.frames > 0, let camFirst = cam.firstSampleRecNs else {
-            await cancel()
-            throw CaptureError.message("No video arrived from the camera.")
-        }
-        var tracks = [
-            AddTracksTrack(
-                kind: .camera, file: cam.url.path, firstSampleRecNs: max(camFirst, 0), frames: cam.frames,
-                dropped: cam.dropped + (dropped[RecordingTrackID.main] ?? 0))
-        ]
         if let m = micDone, m.frames > 0, let first = m.firstSampleRecNs {
             tracks.append(
                 AddTracksTrack(
                     kind: .mic, file: m.url.path, firstSampleRecNs: max(first, 0), frames: m.frames,
                     dropped: m.dropped + (dropped[RecordingTrackID.mic] ?? 0)))
+        }
+        if tracks.isEmpty {
+            await cancel()
+            throw CaptureError.message("No sound arrived from the microphone.")
         }
         return AddTracksSpec(t0HostNs: t0, device: Self.device(config), tracks: tracks)
     }

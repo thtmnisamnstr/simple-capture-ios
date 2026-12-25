@@ -66,8 +66,8 @@ final class EditorModel {
 
     // Playback
     private(set) var playheadNs: Int64 = 0
-    /// The Camera panel asked to record a camera take; the editor screen shows the recorder.
-    var takeRequested = false
+    /// A panel asked to record a camera take or a voice-over; the editor screen shows the recorder.
+    var takeRequested: TakeKind?
     private(set) var playing = false
     private(set) var scrubbing = false
 
@@ -323,7 +323,8 @@ final class EditorModel {
     }
 
     private func reloadPeaks() {
-        loader.loadPeaks(takes: takeIDs) { [weak self] p in self?.setPeaks(p) }
+        let voices = (state?.tracks ?? []).filter { $0.kind == .voiceOver }.map(\.id)
+        loader.loadPeaks(takes: takeIDs, voices: voices) { [weak self] p in self?.setPeaks(p) }
     }
 
     private func setPeaks(_ p: EditorMediaLoader.Peaks) {
@@ -331,6 +332,7 @@ final class EditorModel {
         media.peaksMic = p.mic
         media.peaksSystem = p.system
         media.takePeaks = p.takes
+        media.voicePeaks = p.voices
         rebuildTimeline()
     }
 
@@ -452,6 +454,16 @@ final class EditorModel {
         reloadPeaks()
     }
 
+    /// Adds a voice-over recorded while the timeline played (desktop ADR-106) and selects it.
+    func addVoice(_ spec: VoiceSpec) async throws {
+        let had = Set(doc?.sounds.map(\.id) ?? [])
+        let json = "{\"voice\":" + (try RecordingJSON.encode(spec)) + "}"
+        let st = try EngineJSON.decode(EditorState.self, from: try await call("add_voice", argsJSON: json))
+        apply(state: st)
+        reloadPeaks()
+        if let new = st.doc.sounds.first(where: { !had.contains($0.id) }) { selection = [.voice(new.id)] }
+    }
+
     /// Adds a take from its folder and deletes that.
     func add(_ take: KeptTake) async throws {
         let note = try await take.ready()
@@ -459,6 +471,9 @@ final class EditorModel {
             // The timeline may have been cut since.
             if spec.atTlNs >= durationNs { spec.atTlNs = playheadNs }
             try await addTake(spec)
+        } else if var spec = note.voice {
+            if spec.atTlNs >= durationNs { spec.atTlNs = playheadNs }
+            try await addVoice(spec)
         } else if let spec = note.tracks, let client {
             await close()
             do {
@@ -500,6 +515,14 @@ final class EditorModel {
         _ = try? await call("set_muted", argsJSON: "{\"muted\":\(muted)}")
     }
 
+    /// Even loudness and less noise (desktop ADR-107). Each voice is listened to the first time, so
+    /// this can take a few seconds.
+    func setSoundFix(evenLoudness: Bool, lessNoise: Bool) async {
+        await update("sound_fix") {
+            "{\"even_loudness\":\(evenLoudness),\"less_noise\":\(lessNoise)}"
+        }
+    }
+
     func redo() async { await update("redo") { EngineArgs.none } }
 
     // MARK: Clip edits (desktop Editor.svelte)
@@ -507,6 +530,25 @@ final class EditorModel {
     func split() async {
         guard let doc else { return }
         await send(EditorEdits.split(doc: doc, selection: selection, playheadNs: playheadNs))
+    }
+
+    /// Keeps the picture still at the playhead (desktop `hold`, key H) and selects the held frame.
+    func hold() async {
+        guard doc != nil else { return }
+        if playing { await pause() }
+        let at = min(max(playheadNs, 0), durationNs)
+        guard await send(.hold(at_tl_ns: at, len_ns: TimelineMath.holdDefaultNs)), let doc else { return }
+        let clips = EditorTimelineMapping.clips(doc.edl)
+        let st = TimelineMath.starts(clips)
+        if let held = TimelineMath.locate(clips, st, min(at, durationNs - 1)), clips[held.index].isHold {
+            selection = [.clip(clips[held.index].id)]
+        }
+    }
+
+    /// The voice-over that is selected by itself.
+    var selectedVoice: Sound? {
+        guard selection.count == 1, let v = selection.first, v.kind == .voice else { return nil }
+        return doc?.sounds.first { $0.id == v.id }
     }
 
     func deleteSelection() async {
@@ -640,6 +682,9 @@ final class EditorModel {
         }
         a.trim = { [weak self] ref, edge, rec in
             Task { await self?.send(EditorEdits.trim(clip: ref, edge: edge, recNs: rec)) }
+        }
+        a.holdLength = { [weak self] ref, len in
+            Task { await self?.send(.setHoldLength(id: ref.id, len_ns: len)) }
         }
         a.move = { [weak self] ref, to in
             Task { await self?.send(EditorEdits.move(clip: ref, toIndex: to)) }

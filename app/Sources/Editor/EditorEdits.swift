@@ -19,8 +19,11 @@ nonisolated enum EditorEdits {
     }
 
     /// Split at the playhead (desktop `split`): every track while linked; once unlinked, only the
-    /// track of the selected clips when they are all on one track.
+    /// track of the selected clips when they are all on one track. A selected voice-over is split alone.
     static func split(doc: Doc, selection: Set<TimelineItemRef>, playheadNs: Int64) -> EditOp {
+        if selection.count == 1, let v = selection.first, v.kind == .voice {
+            return .splitSound(id: v.id, at_tl_ns: playheadNs)
+        }
         let tracks = Set(clipIDs(selection).map { Self.track(of: $0, in: doc) })
         let track: Track? = !doc.linked && tracks.count == 1 ? tracks.first : nil
         return .split(at_tl_ns: playheadNs, track: track)
@@ -98,6 +101,7 @@ nonisolated enum EditorEdits {
             retimed(doc.zooms, doc: doc, id: ref.id, startNs, endNs).map(ZoomEdits.upsert)
         case .draw:
             retimed(doc.annotations, doc: doc, id: ref.id, startNs, endNs).map { .upsertAnnotation(item: $0) }
+        case .voice: VoiceEdits.retimed(doc, ref.id, startNs, endNs).map { .upsertSound(item: $0) }
         case .clip, .cameraClip: nil
         }
     }
@@ -120,6 +124,7 @@ nonisolated enum EditorEdits {
         case .blur: .deleteRedactions(ids: [ref.id])
         case .zoom: .deleteZooms(ids: [ref.id])
         case .draw: .deleteAnnotations(ids: [ref.id])
+        case .voice: .deleteSounds(ids: [ref.id])
         case .clip, .cameraClip: nil
         }
     }
@@ -153,6 +158,7 @@ nonisolated enum EditorEdits {
         let boxes = Set(doc.redactions.map(\.id))
         let zooms = Set(doc.zooms.map(\.id))
         let drawings = Set(doc.annotations.map(\.id))
+        let voices = Set(doc.sounds.map(\.id))
         return selection.filter {
             switch $0.kind {
             case .clip, .cameraClip: clips.contains($0.id)
@@ -160,6 +166,7 @@ nonisolated enum EditorEdits {
             case .blur: boxes.contains($0.id)
             case .zoom: zooms.contains($0.id)
             case .draw: drawings.contains($0.id)
+            case .voice: voices.contains($0.id)
             }
         }
     }

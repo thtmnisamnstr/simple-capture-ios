@@ -63,7 +63,10 @@ local network. No account, and the app never connects to the internet.
   screen tracks that can be unlinked and slid apart.
 - Frame: six output shapes from 16:9 to 9:16 with a solid, gradient or picture background, and
   Fit or Fill for the whole video or per section.
-- Audio: on or off and volume per track.
+- Audio: on or off and volume per track. Even Loudness makes quiet and loud speech play equally loud, and
+  Less Noise turns down a steady hum, hiss or fan.
+- Hold a frame: the picture stands still for as long as you choose while you explain it.
+- Voice-over: talk while the video plays; it gets a lane of its own to move, trim and split.
 - Text with the desktop's styles and presets: fonts, outlines, shadows, glow, boxes, gradients
   and in, out and loop animations, moved, resized and rotated on the preview.
 - Blur and black boxes drawn on the preview with their own timing.

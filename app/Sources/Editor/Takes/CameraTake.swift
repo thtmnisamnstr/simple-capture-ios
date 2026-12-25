@@ -2,12 +2,20 @@ import AVFoundation
 import Observation
 import SwiftUI
 
+nonisolated enum TakeKind: String, Identifiable, Sendable {
+    case camera
+    case voice
+
+    var id: String { rawValue }
+}
+
 /// Records a camera take in the editor (desktop ADR-080, iOS ADR-065): the camera and microphone
 /// record while the timeline plays from the playhead (silent unless asked, so the microphone
 /// hears only you); on Stop, or at the end of the timeline, the take goes on the camera lane at
 /// that playhead as one undo step. Any number of takes; each can then be cut, moved and placed.
+/// A voice-over (desktop ADR-106) is the same with the microphone alone and a lane of its own.
 @Observable
-final class CameraTakeModel {
+final class TakeModel {
     enum Stage: Equatable {
         case ready
         case starting
@@ -24,6 +32,7 @@ final class CameraTakeModel {
     }
 
     let editor: EditorModel
+    let kind: TakeKind
     var camera: CameraChoice = .front
     var microphone = RecordingDefaults.load().microphone
     var playSound = AudioRoute.headphonesConnected
@@ -39,8 +48,9 @@ final class CameraTakeModel {
     /// Counts takes and cancels, so a start that was cancelled meanwhile knows to stop.
     private var attempt = 0
 
-    init(editor: EditorModel) {
+    init(editor: EditorModel, kind: TakeKind = .camera) {
         self.editor = editor
+        self.kind = kind
     }
 
     /// The capture session to preview (the real camera only).
@@ -58,14 +68,21 @@ final class CameraTakeModel {
     }
 
     private func start(_ mine: Int) async {
-        let denied = await AddYourselfSession.requestAccess(microphone: microphone)
+        let denied =
+            kind == .voice
+            ? await AddYourselfSession.requestVoiceAccess()
+            : await AddYourselfSession.requestAccess(microphone: microphone)
         guard mine == attempt else { return }
         if let denied {
             stage = .failed(denied)
             return
         }
-        let source = AddYourselfSession.makeSource(camera: camera, microphone: microphone)
-        let r = AddYourselfRecorder(source: source, workDir: KeptTake.newFolder(in: editor.projectDir))
+        let source =
+            kind == .voice
+            ? AddYourselfSession.makeVoiceSource()
+            : AddYourselfSession.makeSource(camera: camera, microphone: microphone)
+        let r = AddYourselfRecorder(
+            source: source, workDir: KeptTake.newFolder(in: editor.projectDir), voiceOnly: kind == .voice)
         r.setInterruptionHandler { [weak self] _ in
             Task { @MainActor in await self?.interrupted() }
         }
@@ -80,7 +97,9 @@ final class CameraTakeModel {
             try await r.start()
         } catch {
             guard mine == attempt else { return }
-            await fail("The camera could not start: \(error.localizedDescription)")
+            await fail(
+                "The \(kind == .voice ? "microphone" : "camera") could not start: \(error.localizedDescription)"
+            )
             return
         }
         guard mine == attempt else { return }
@@ -104,7 +123,7 @@ final class CameraTakeModel {
         r.arm(t0HostNs: t0, durationNs: left)
         keep(r.draft(), endRecNs: left, finished: false)
         stage = .recording
-        Announce.say("Recording your camera.")
+        Announce.say(kind == .voice ? "Recording your voice." : "Recording your camera.")
         watcher = Task { [weak self] in
             // The end of the timeline stops the take.
             while let self, self.stage == .recording {
@@ -138,11 +157,23 @@ final class CameraTakeModel {
     }
 
     private func keep(_ spec: AddTracksSpec, endRecNs: Int64, finished: Bool) {
-        guard let recorder, let camera = spec.tracks.first(where: { $0.kind == .camera }) else { return }
-        let take = TakeSpec(
-            camera: camera, mic: spec.tracks.first { $0.kind == .mic }, device: spec.device, t0RecNs: 0,
-            endRecNs: endRecNs, atTlNs: startPlayhead)
-        let kept = KeptTake(folder: recorder.workDir, note: .init(take: take, finished: finished))
+        guard let recorder else { return }
+        let mic = spec.tracks.first { $0.kind == .mic }
+        let note: KeptTake.Note
+        if kind == .voice {
+            guard let mic else { return }
+            let voice = VoiceSpec(
+                mic: mic, device: recorder.configuration?.tracks.first { $0.kind == .mic }?.device,
+                atTlNs: startPlayhead)
+            note = .init(voice: voice, finished: finished)
+        } else {
+            guard let camera = spec.tracks.first(where: { $0.kind == .camera }) else { return }
+            let take = TakeSpec(
+                camera: camera, mic: mic, device: spec.device, t0RecNs: 0, endRecNs: endRecNs,
+                atTlNs: startPlayhead)
+            note = .init(take: take, finished: finished)
+        }
+        let kept = KeptTake(folder: recorder.workDir, note: note)
         try? kept.save()
         pending = kept
     }
@@ -166,7 +197,7 @@ final class CameraTakeModel {
             pending = nil
             recorder = nil
             stage = .ready
-            Announce.say("The camera take was added.")
+            Announce.say(kind == .voice ? "The voice-over was added." : "The camera take was added.")
         } catch {
             recorder = nil
             stage = .failed("The take could not be added. \(EngineErrorText.of(error))")
@@ -223,8 +254,8 @@ final class CameraTakeModel {
 
 /// The controls for recording a take, in a short sheet over the editor so its preview stays in
 /// view while the timeline plays.
-struct CameraTakeSheet: View {
-    @State var model: CameraTakeModel
+struct TakeSheet: View {
+    @State var model: TakeModel
     @State private var cameras = ExternalCameras()
     @Environment(\.dismiss) private var dismiss
 
@@ -233,14 +264,16 @@ struct CameraTakeSheet: View {
             VStack(spacing: 0) {
                 ScrollView {
                     AdaptiveStack(spacing: 16) {
-                        bubble
+                        if model.kind == .camera { bubble }
                         VStack(alignment: .leading, spacing: 8) {
                             status
                             if !model.stage.busy {
-                                CameraChoicePicker(choice: $model.camera, options: cameras.options)
-                                    .accessibilityIdentifier("take-camera")
-                                Toggle("Microphone", isOn: $model.microphone)
-                                    .accessibilityIdentifier("take-microphone")
+                                if model.kind == .camera {
+                                    CameraChoicePicker(choice: $model.camera, options: cameras.options)
+                                        .accessibilityIdentifier("take-camera")
+                                    Toggle("Microphone", isOn: $model.microphone)
+                                        .accessibilityIdentifier("take-microphone")
+                                }
                                 Toggle("Play the video's sound", isOn: $model.playSound)
                                     .accessibilityHint("Use headphones, or the microphone records it too.")
                                     .accessibilityIdentifier("take-sound")
@@ -254,7 +287,7 @@ struct CameraTakeSheet: View {
                 .scrollBounceBehavior(.basedOnSize)
                 button.padding()
             }
-            .navigationTitle("Record Camera")
+            .navigationTitle(model.kind == .voice ? "Record Voice" : "Record Camera")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -308,9 +341,13 @@ struct CameraTakeSheet: View {
                 .font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)
             noSound
-        case .starting: Text("Starting the camera…")
+        case .starting: Text(model.kind == .voice ? "Starting the microphone…" : "Starting the camera…")
         case .countdown:
-            Text("Get ready…")
+            if case .countdown(let n) = model.stage, model.kind == .voice {
+                Text("Starts in \(n)…").font(.headline.monospacedDigit())
+            } else {
+                Text("Get ready…")
+            }
             noSound
         case .recording:
             SwiftUI.TimelineView(.periodic(from: .now, by: 0.5)) { _ in
@@ -320,7 +357,10 @@ struct CameraTakeSheet: View {
             }
             .accessibilityIdentifier("take-recording")
             noSound
-        case .saving: Label("Adding the take…", systemImage: "hourglass")
+        case .saving:
+            Label(
+                model.kind == .voice ? "Adding the voice-over…" : "Adding the take…", systemImage: "hourglass"
+            )
         case .failed(let message):
             Label(message, systemImage: "exclamationmark.triangle")
                 .font(.footnote)
@@ -336,7 +376,8 @@ struct CameraTakeSheet: View {
     }
 
     @ViewBuilder private var noSound: some View {
-        if let notice = AddYourselfSession.noSoundNotice(microphone: model.microphone) {
+        if model.kind == .camera, let notice = AddYourselfSession.noSoundNotice(microphone: model.microphone)
+        {
             Label(notice, systemImage: "mic.slash")
                 .font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)

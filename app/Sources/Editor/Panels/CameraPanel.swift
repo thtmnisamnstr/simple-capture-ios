@@ -19,7 +19,7 @@ struct CameraPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button {
-                model.takeRequested = true
+                model.takeRequested = .camera
             } label: {
                 // The Mac's "Record Camera…" (desktop Editor.svelte), for a first take or another.
                 Label("Record Camera\u{2026}", systemImage: "video.badge.plus")

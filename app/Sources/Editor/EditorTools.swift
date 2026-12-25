@@ -70,6 +70,7 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
         case .zoom: .zoom
         case .blur: .blur
         case .camera: .camera
+        case .audio: .voice
         default: nil
         }
     }
@@ -212,9 +213,10 @@ struct EditorToolStrip: View {
         ScrollView(.horizontal) {
             HStack(spacing: 2) {
                 item("Split", "scissors", id: "split") { Task { await model.split() } }
-                if hasClip || hasRange {
+                item("Hold", "pause.rectangle", id: "hold") { Task { await model.hold() } }
+                if hasClip || hasRange || model.selectedVoice != nil {
                     item("Delete", "trash", id: "delete", role: .destructive) {
-                        Task { await model.deleteSelection() }
+                        Task { await model.deleteKey() }
                     }
                 }
                 if hasClip {

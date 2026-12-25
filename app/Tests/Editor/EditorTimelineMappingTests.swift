@@ -138,15 +138,38 @@ import UIKit
         try Data([1, 2, 3]).write(to: thumbs.appendingPathComponent("peaks-v1.bin"))
         try Data([4]).write(to: thumbs.appendingPathComponent("peaks-mic-v1.bin"))
         try Data([7, 8]).write(to: thumbs.appendingPathComponent("peaks-take-camera-2-v1.bin"))
+        try Data([5]).write(to: thumbs.appendingPathComponent("peaks-take-voice-1-v1.bin"))
         let loader = EditorMediaLoader(projectDir: dir.path)
         let got: EditorMediaLoader.Peaks = await withCheckedContinuation { c in
-            loader.loadPeaks(takes: ["camera-2", "camera-3"]) { c.resume(returning: $0) }
+            loader.loadPeaks(takes: ["camera-2", "camera-3"], voices: ["voice-1"]) { c.resume(returning: $0) }
         }
         #expect(got.all == [1, 2, 3])
         #expect(got.mic == [4])
         #expect(got.system == [])
         // camera-3 has no waveform yet.
         #expect(got.takes == ["camera-2": [7, 8]])
+        #expect(got.voices == ["voice-1": [5]])
+    }
+
+    /// Desktop ADR-106: voice-overs have a lane of their own and are not one of the recording's sounds.
+    @Test func voiceOversHaveTheirOwnLane() throws {
+        let st = try Self.fixture()
+        var doc = st.doc
+        doc.sounds = [
+            Sound(
+                id: "v1", track_id: "voice-1", start_tl_ns: 500_000_000, src_in_ns: 100_000_000,
+                src_out_ns: 1_100_000_000)
+        ]
+        let tracks = st.tracks + [EditorTrack(id: "voice-1", kind: .voiceOver)]
+        let m = EditorTimelineMapping.timeline(
+            doc: doc, tracks: tracks, media: EditorMediaState(peaksMic: [3], voicePeaks: ["voice-1": [5]]))
+        let v = try #require(m.voices.first)
+        #expect(m.voices.count == 1)
+        #expect(v.startTlNs == 500_000_000 && v.endTlNs == 1_500_000_000)
+        #expect(v.track == "voice-1" && v.srcInNs == 100_000_000)
+        #expect(v.label == "Voice-over")
+        #expect(m.voicePeaks == ["voice-1": [5]])
+        #expect(m.audio.map(\.id) == ["mic"])
     }
 
     /// Desktop ADR-080: a take's clips show the take's own pictures and microphone, and the

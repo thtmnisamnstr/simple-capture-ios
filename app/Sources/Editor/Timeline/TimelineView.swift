@@ -13,6 +13,8 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         var select: (_ item: TimelineItemRef?, _ additive: Bool) -> Void = { _, _ in }
         /// Trim a clip edge to a recording time (the desktop `trim` op's `rec_ns`).
         var trim: (_ clip: TimelineItemRef, _ edge: TimelineEdge, _ recNs: Int64) -> Void = { _, _, _ in }
+        /// Give a held frame a new length (the `set_hold_length` op).
+        var holdLength: (_ clip: TimelineItemRef, _ lenNs: Int64) -> Void = { _, _ in }
         /// Move a clip to a new index (the `move_clip` op).
         var move: (_ clip: TimelineItemRef, _ toIndex: Int) -> Void = { _, _ in }
         /// Slide a clip in time while the screen and camera are separate (the `slide_clip` op).
@@ -247,7 +249,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
     private func snapTargets(excluding key: String?, playhead: Bool = true) -> [Int64] {
         var out = scene.starts + scene.cameraStarts
         if playhead { out.append(model.playheadNs) }
-        for kind in [TimelineItemKind.text, .draw, .zoom, .blur] {
+        for kind in [TimelineItemKind.text, .draw, .zoom, .blur, .voice] {
             for it in model.spans(kind) where "\(kind.rawValue):\(it.id)" != key {
                 out.append(it.startTlNs)
                 out.append(it.endTlNs)
@@ -358,6 +360,8 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         switch hit {
         case .ruler:
             return .scrub
+        case .item(let it, .start) where isHold(it):
+            return .scroll
         case .item(let it, .start) where it.ref.kind == .clip || it.ref.kind == .cameraClip:
             return .trim(item: it, edge: .start, startX: Double(start.x))
         case .item(let it, .end) where it.ref.kind == .clip || it.ref.kind == .cameraClip:
@@ -368,6 +372,19 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
             let px = viewport.viewX(shownPlayhead)
             if abs(Double(start.x) - px) <= 12, Double(start.x) >= viewport.trackX { return .scrub }
             return .scroll
+        }
+    }
+
+    private func isHold(_ it: TimelinePlacedItem) -> Bool {
+        let clips = model.clips(for: it.ref.kind)
+        return clips.indices.contains(it.index) && clips[it.index].isHold
+    }
+
+    private func heldLength(_ it: TimelinePlacedItem, dx: Double) -> Int64 {
+        let st = it.ref.kind == .cameraClip ? scene.cameraStarts : scene.starts
+        let targets = snapTargets(excluding: nil).filter { $0 != st[it.index + 1] }
+        return TimelineMath.heldLength(index: it.index, starts: st, dxPx: dx, pxPerSec: pxPerSec) {
+            self.snapped($0, targets: targets)
         }
     }
 
@@ -382,6 +399,10 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
             invalidate()
         case .scrub:
             scrubChanged(toViewX: x)
+        case .trim(let it, _, let startX) where isHold(it):
+            let len = heldLength(it, dx: x - startX)
+            ghosts = [it.key: TimelineRange(startNs: it.startNs, endNs: it.startNs + len)]
+            invalidate()
         case .trim(let it, let edge, let startX):
             let rec = trimRec(it, edge: edge, dx: x - startX)
             let clips = model.clips(for: it.ref.kind)
@@ -430,7 +451,11 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
             actions.seek(t, true)
         case .trim(let it, let edge, let startX):
             let dx = x - startX
-            if commit, abs(dx) >= 1 { actions.trim(it.ref, edge, trimRec(it, edge: edge, dx: dx)) }
+            if commit, abs(dx) >= 1, isHold(it) {
+                actions.holdLength(it.ref, heldLength(it, dx: dx))
+            } else if commit, abs(dx) >= 1 {
+                actions.trim(it.ref, edge, trimRec(it, edge: edge, dx: dx))
+            }
         case .span(let it, let part, let startX, let moved):
             if commit, moved {
                 let span = retimed(it, part: part, dx: x - startX)
@@ -487,7 +512,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         case .clip, .cameraClip:
             drag = .move(item: it, startX: x)
             moveChanged(it, startX: x, x: x)
-        case .text, .blur, .zoom, .draw:
+        case .text, .blur, .zoom, .draw, .voice:
             drag = .span(item: it, part: .body, startX: x, moved: false)
         }
     }

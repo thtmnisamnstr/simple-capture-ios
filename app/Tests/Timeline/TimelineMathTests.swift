@@ -99,6 +99,43 @@ private func clip(_ a: Int64, _ b: Int64, _ num: Int64 = 1, _ den: Int64 = 1) ->
         #expect(TimelineMath.recSpan(clips, 6 * NS, 7 * NS) == nil)
     }
 
+    private func held(_ at: Int64, _ len: Int64) -> TimelineClip {
+        TimelineClip(
+            id: "h", srcInRecNs: at, srcOutRecNs: at + TimelineMath.holdSrcNs,
+            speed: TimelineSpeed(num: 1, den: Int64(len / TimelineMath.holdSrcNs)))
+    }
+
+    /// The same cases as the desktop's editor.test.ts (ADR-105).
+    @Test func aBoxOverAHeldFrameIsOneBarAndKeepsItsRecordingSpan() {
+        let h = held(4 * NS, 2 * NS)
+        #expect(h.isHold)
+        #expect(TimelineMath.tlLen(h) == 2 * NS)
+        #expect(!clip(0, 1, 1, 2).isHold)
+        let clips = [clip(0, 4), h, clip(4, 10)]
+        func shown(_ a: Int64, _ b: Int64) -> [[Int64]] {
+            TimelineMath.onTimeline(clips, startRecNs: a, endRecNs: b).map { [$0.0, $0.1] }
+        }
+        func span(_ a: Int64, _ b: Int64) -> [Int64]? {
+            TimelineMath.recSpan(clips, a, b).map { [$0.0, $0.1] }
+        }
+        #expect(shown(3 * NS, 8 * NS) == [[3 * NS, 10 * NS]])
+        #expect(shown(NS, 4 * NS) == [[NS, 4 * NS]])
+        #expect(span(3 * NS, 10 * NS) == [3 * NS, 8 * NS])
+        #expect(span(4 * NS, 9 * NS) == [4 * NS, 7 * NS])
+        #expect(span(4 * NS, 5 * NS) == [4 * NS, 4 * NS + 100_000_000])
+        #expect(TimelineMath.recToTl(clips, TimelineMath.starts(clips), 4 * NS) == [4 * NS])
+    }
+
+    @Test func aHeldFrameIsStretchedByItsEndWithinLimits() {
+        let st = TimelineMath.starts([clip(0, 4), held(4 * NS, 2 * NS), clip(4, 10)])
+        func len(_ dx: Double) -> Int64 {
+            TimelineMath.heldLength(index: 1, starts: st, dxPx: dx, pxPerSec: 40) { $0 }
+        }
+        #expect(len(40) == 3 * NS)
+        #expect(len(-400) == 100_000_000)
+        #expect(len(1_000_000) == 600 * NS)
+    }
+
     @Test func pixelsAndTimeAreInverse() {
         #expect(TimelineMath.contentX(0, pxPerSec: 40) == 16)
         #expect(TimelineMath.contentX(2 * NS, pxPerSec: 40) == 96)

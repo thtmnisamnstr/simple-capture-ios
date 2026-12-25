@@ -68,6 +68,7 @@ nonisolated struct TimelineGeometry: Equatable, Sendable {
             kinds.append(.video)
             if model.cameraClips != nil { kinds.append(.camera) }
             kinds += model.audio.map { .audio($0.id) }
+            if !model.voices.isEmpty { kinds.append(.voice) }
         case .compact:
             let focus = model.focusLane ?? Self.selectionLane(model)
             if focus == .text { kinds.append(.text) }
@@ -79,6 +80,7 @@ nonisolated struct TimelineGeometry: Equatable, Sendable {
             } else if let main = model.audio.first(where: { $0.follows == .main }) ?? model.audio.first {
                 kinds.append(.audio(main.id))
             }
+            if focus == .voice, !model.voices.isEmpty { kinds.append(.voice) }
         }
         var y = metrics.rulerHeight + metrics.gap
         var lanes: [TimelineLane] = []
@@ -104,6 +106,8 @@ nonisolated struct TimelineGeometry: Equatable, Sendable {
                 lane = recordingLane(kind, "Zoom", model.zooms, y: y)
             case .draw:
                 lane = recordingLane(kind, "Draw", model.drawings, y: y)
+            case .voice:
+                lane = recordingLane(kind, "Voice", model.voices, y: y)
             case .video:
                 lane = TimelineLane(
                     kind: kind, title: model.cameraClips == nil ? "Video" : "Screen", y: y,
@@ -131,6 +135,7 @@ nonisolated struct TimelineGeometry: Equatable, Sendable {
         if kinds.contains(.blur) { return .blur }
         if kinds.contains(.zoom) { return .zoom }
         if kinds.contains(.draw) { return .draw }
+        if kinds.contains(.voice) { return .voice }
         if kinds.contains(.cameraClip) { return .camera }
         return nil
     }
@@ -238,6 +243,8 @@ nonisolated struct TimelineScene: Sendable {
                 placeSpans(model.zooms, kind: .zoom, lane: lane, lo: lo, hi: hi, into: &out)
             case .draw:
                 placeSpans(model.drawings, kind: .draw, lane: lane, lo: lo, hi: hi, into: &out)
+            case .voice:
+                placeSpans(model.voices, kind: .voice, lane: lane, lo: lo, hi: hi, into: &out)
             case .audio(let id):
                 guard let a = model.audio.first(where: { $0.id == id }) else { continue }
                 let camera = a.follows == .camera && model.cameraClips != nil

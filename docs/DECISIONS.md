@@ -3267,3 +3267,24 @@ replaces or fills in.
 - **Alternatives:** the sentence with a line limit (hides which feature is missing); an alert each time the
   project opens (in the way of somebody who already knows).
 - **Consequences:** which feature it is takes a tap in the editor.
+
+## ADR-101: Hold a frame, voice-over, and even loudness and less noise on the phone
+
+- **Status:** Accepted (2026-12-24), asked for by the owner. The phone's side of desktop ADR-105 to
+  ADR-107.
+- **Context:** the edits, the sound treatment and the file format are the engine's. What the phone had
+  to decide is where they go on a small screen and how it records a voice.
+- **Evidence:** `testHoldAFrameAndRecordAVoiceOver`, `aVoiceOverRecordsOnlyTheMicrophone`,
+  `aBoxOverAHeldFrameIsOneBarAndKeepsItsRecordingSpan`, `voiceOversMoveTrimSplitAndDelete`, and
+  `a_voice_over_goes_on_its_own_lane_and_its_voice_can_be_evened_out` in `session.rs`.
+- **Decision:** Hold is in the tool strip (H on a keyboard); the held clip is selected, its right edge
+  sets its length, and Clip has a stepper. Record Voice… is in Audio and uses the camera take's recorder
+  with the microphone alone, so the countdown, Restart, Discard and the recording kept after a crash
+  (ADR-094) are the same code. Its file starts when the timeline starts, so nothing has to be lined up
+  afterwards. The voice lane shows in the tall timeline when there is a voice-over, and in the compact one
+  while Audio or a voice-over is selected. The two switches are at the end of Audio.
+- **Alternatives:** a recorder of its own for the voice (the same states twice); a Voice tool in the strip
+  (a tool that is empty until something is recorded).
+- **Consequences:** `add_take`'s kept-take note has a third kind, `voice`; a version without it finds no
+  usable take in the folder and clears it away, which matters only to somebody who goes back a version
+  with a recording that was never added.

@@ -86,10 +86,12 @@ nonisolated final class EditorMediaLoader: @unchecked Sendable {
         var mic: [UInt8] = []
         var system: [UInt8] = []
         var takes: [String: [UInt8]] = [:]
+        var voices: [String: [UInt8]] = [:]
     }
 
-    /// Reads the peak files off the main thread; `takes` are the camera takes' track ids.
-    func loadPeaks(takes: [String], done: @escaping @MainActor @Sendable (Peaks) -> Void) {
+    /// Reads the peak files off the main thread; `takes` and `voices` are
+    /// the camera takes' and voice-overs' track ids.
+    func loadPeaks(takes: [String], voices: [String], done: @escaping @MainActor @Sendable (Peaks) -> Void) {
         queue.async { [dir] in
             func read(_ name: String) -> [UInt8] {
                 (try? Data(contentsOf: dir.appendingPathComponent(name))).map { [UInt8]($0) } ?? []
@@ -99,6 +101,10 @@ nonisolated final class EditorMediaLoader: @unchecked Sendable {
             for id in takes {
                 let v = read("peaks-take-\(id)-v1.bin")
                 if !v.isEmpty { p.takes[id] = v }
+            }
+            for id in voices {
+                let v = read("peaks-take-\(id)-v1.bin")
+                if !v.isEmpty { p.voices[id] = v }
             }
             let peaks = p
             DispatchQueue.main.async { MainActor.assumeIsolated { done(peaks) } }

@@ -36,7 +36,7 @@ pub fn plain_id(id: &str) -> bool {
 }
 
 /// `kind` is `v1` for every audio track, `mic` or `system` for one kind, `take-<camera track>`
-/// for a camera take's microphone (in the take's time).
+/// for a camera take's microphone (in the take's time) or a voice-over (in its file's).
 pub fn peaks_path(dir: &Path, kind: &str) -> PathBuf {
     match kind {
         "mic" | "system" => thumbs_dir(dir).join(format!("peaks-{kind}-v1.bin")),
@@ -126,6 +126,12 @@ pub fn spawn(core: &Arc<Engine>, session: u64, dir: PathBuf, project: Arc<Projec
                 tracing::warn!("thumbs folder: {e}");
                 return;
             }
+            if let Some(c) = current(&weak, session) {
+                let doc = sc_player::timeline_doc(&project);
+                if let Err(e) = sc_player::voice::prepare(&project, &dir, &c.decoder, &doc) {
+                    tracing::warn!("measuring the voices: {e}");
+                }
+            }
             peaks(&weak, session, &dir, &project);
             thumbs(&weak, session, &dir, &project);
         });
@@ -164,6 +170,22 @@ fn peaks(core: &Weak<Engine>, session: u64, dir: &Path, project: &ProjectV1) {
         });
         if let Err(e) = r {
             tracing::warn!("take peaks {}: {e}", cam.id);
+        }
+    }
+    for t in &project.sound_tracks {
+        let path = peaks_path(dir, &format!("take-{}", t.id));
+        if path.exists() {
+            continue;
+        }
+        let Some(c) = current(core, session) else {
+            return;
+        };
+        let ids = std::slice::from_ref(&t.id);
+        let r = window_peaks(&c, dir, project, ids, t.duration_ns.unwrap_or(0)).and_then(|v| {
+            sc_core::fsio::atomic_write(&path, &peak_bytes(&v)).map_err(|e| e.to_string())
+        });
+        if let Err(e) = r {
+            tracing::warn!("voice-over peaks {}: {e}", t.id);
         }
     }
     if let Some(c) = current(core, session) {

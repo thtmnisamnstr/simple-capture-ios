@@ -23,6 +23,7 @@ private let NS: Int64 = 1_000_000_000
         d.redactions = []
         d.zooms = []
         d.annotations = []
+        d.sounds = []
         return d
     }
 
@@ -44,6 +45,30 @@ private let NS: Int64 = 1_000_000_000
         try Self.expectEdit(
             EditorEdits.split(doc: d, selection: [.clip("b")], playheadNs: 3 * NS),
             #"{"op":"split","at_tl_ns":3000000000,"track":null}"#)
+    }
+
+    /// Desktop ADR-106: `dragSound`, delete and split of a voice-over.
+    @Test func voiceOversMoveTrimSplitAndDelete() throws {
+        var d = try Self.doc()
+        d.sounds = [
+            Sound(id: "v", track_id: "voice-1", start_tl_ns: NS, src_in_ns: NS / 2, src_out_ns: 2 * NS)
+        ]
+        let end = NS + 3 * NS / 2
+        func item(_ start: Int64, _ srcIn: Int64, _ srcOut: Int64) -> String {
+            #"{"op":"upsert_sound","item":{"id":"v","track_id":"voice-1","start_tl_ns":\#(start),"src_in_ns":\#(srcIn),"src_out_ns":\#(srcOut)}}"#
+        }
+        func drag(_ a: Int64, _ b: Int64) -> EditOp? {
+            EditorEdits.retime(doc: d, ref: .voice("v"), startNs: a, endNs: b)
+        }
+        try Self.expectEdit(drag(2 * NS, end + NS), item(2 * NS, NS / 2, 2 * NS))
+        // The start edge stops where the file starts, and what is said stays in place.
+        try Self.expectEdit(drag(NS + NS / 4, end), item(NS + NS / 4, 3 * NS / 4, 2 * NS))
+        try Self.expectEdit(drag(0, end), item(NS / 2, 0, 2 * NS))
+        try Self.expectEdit(drag(NS, end - NS / 4), item(NS, NS / 2, 2 * NS - NS / 4))
+        try Self.expectEdit(EditorEdits.delete(.voice("v")), #"{"op":"delete_sounds","ids":["v"]}"#)
+        try Self.expectEdit(
+            EditorEdits.split(doc: d, selection: [.voice("v")], playheadNs: 2 * NS),
+            #"{"op":"split_sound","id":"v","at_tl_ns":2000000000}"#)
     }
 
     @Test func splitWhenUnlinkedSplitsOnlyTheSelectedTrack() throws {

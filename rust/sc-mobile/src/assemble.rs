@@ -1153,6 +1153,48 @@ pub struct TakeSpec {
     pub at_tl_ns: i64,
 }
 
+/// `add_voice`: a voice-over recorded in the editor (desktop ADR-106). Its file's time 0 is the
+/// moment the timeline started playing at `at_tl_ns`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceSpec {
+    pub mic: AddTrack,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceSpec>,
+    pub at_tl_ns: i64,
+}
+
+pub fn new_voice(
+    spec: &VoiceSpec,
+    decoder: &dyn Decoder,
+) -> ScResult<(sc_core::sounds::VoiceFile, PathBuf)> {
+    if spec.mic.kind != PhoneTrackKind::Mic {
+        return Err(ScError::msg("a voice-over must be a microphone track"));
+    }
+    let from = PathBuf::from(&spec.mic.file);
+    let (sample_rate, channels) = spec
+        .mic
+        .audio
+        .map_or((48_000, 1), |a| (a.sample_rate, a.channels));
+    let probed = probe_track(decoder, &from, false, Some((sample_rate, channels)))
+        .map_err(|e| ScError::msg(format!("the voice-over is unreadable: {e}")))?;
+    let file = from
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default()
+        .to_string();
+    Ok((
+        sc_core::sounds::VoiceFile {
+            file,
+            first_host_ns: 0,
+            sample_rate,
+            channels,
+            duration_ns: probed.probe.duration_ns,
+            device: spec.device.as_ref().map(device_info),
+        },
+        from,
+    ))
+}
+
 /// The engine's `NewTake` for `spec`: each file probed like `add_tracks`'s (offset, length,
 /// health); an unreadable microphone is left out with a warning, an unreadable camera refuses.
 pub fn new_take(

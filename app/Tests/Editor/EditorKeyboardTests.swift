@@ -19,6 +19,8 @@ private let NS: Int64 = 1_000_000_000
             ";", "'",
             // Zooms and drawings (desktop ADR-099, ADR-100).
             "Z", "D",
+            // Hold a frame (desktop ADR-105).
+            "H",
         ]
         for key in desktop { #expect(bound.contains(key), "\(key) is not bound") }
         #expect(bound.count == desktop.count)

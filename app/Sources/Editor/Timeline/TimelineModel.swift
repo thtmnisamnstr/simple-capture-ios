@@ -16,6 +16,10 @@ nonisolated struct TimelineModel: Equatable, Sendable {
     var blurs: [TimelineSpanItem] = []
     var zooms: [TimelineSpanItem] = []
     var drawings: [TimelineSpanItem] = []
+    /// Voice-overs, on a lane of their own (desktop ADR-106).
+    var voices: [TimelineSpanItem] = []
+    /// Each voice-over's waveform in the time of its file, by its track id.
+    var voicePeaks: [String: [UInt8]] = [:]
 
     /// The items of a lane whose items have a span of their own; empty for clips.
     func spans(_ kind: TimelineItemKind) -> [TimelineSpanItem] {
@@ -24,6 +28,7 @@ nonisolated struct TimelineModel: Equatable, Sendable {
         case .blur: blurs
         case .zoom: zooms
         case .draw: drawings
+        case .voice: voices
         case .clip, .cameraClip: []
         }
     }
@@ -98,6 +103,7 @@ nonisolated enum TimelineItemKind: String, Hashable, Sendable {
     case blur
     case zoom
     case draw
+    case voice
 
     var isSpan: Bool { self != .clip && self != .cameraClip }
 }
@@ -113,6 +119,7 @@ nonisolated struct TimelineItemRef: Hashable, Sendable {
     static func blur(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .blur, id: id) }
     static func zoom(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .zoom, id: id) }
     static func draw(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .draw, id: id) }
+    static func voice(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .voice, id: id) }
 }
 
 /// A text item or one appearance of a blur box, in timeline time.
@@ -123,6 +130,7 @@ nonisolated struct TimelineSpanItem: Hashable, Sendable, Identifiable {
         case black
         case zoom
         case draw
+        case voice
     }
 
     /// Unique among the lane's items (a blur box shown twice has ids `box#0` and `box#1`).
@@ -134,6 +142,9 @@ nonisolated struct TimelineSpanItem: Hashable, Sendable, Identifiable {
     /// Text content (first line is shown); empty for blur boxes.
     var label: String = ""
     var style: Style = .text
+    /// A voice-over's track and where in its file it starts.
+    var track: String?
+    var srcInNs: Int64 = 0
 
     /// Items for each place blur box `id` shows on the timeline, as the desktop lane does.
     static func blurItems(
@@ -192,6 +203,7 @@ nonisolated struct TimelineAudioLane: Hashable, Sendable, Identifiable {
 
 nonisolated enum TimelineLaneKind: Hashable, Sendable {
     case text
+    case voice
     case draw
     case zoom
     case blur
