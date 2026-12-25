@@ -174,6 +174,11 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
   - 2026-12-05 (owner approved running it): signed `just archive` ARCHIVE SUCCEEDED (0.1.0 (1)) and `just export-ipa` EXPORT SUCCEEDED: `build/ipa/SimpleCapture.ipa` (22 MB), signed by Xcode's cloud-managed Apple Distribution certificate with automatic "iOS Team Store" profiles for the app, the broadcast extension and the widgets (app group present in all three). Not uploaded; upload stays the owner's.
 - [ ] M12 iCloud outbox (optional)
+- [x] SR.30 CI on 5eb9798 failed in `theSheetExportsThroughTheEngineAndPausesWhileInactive`: the estimate the sheet
+  schedules overtook the one the test asked for, so the test looked while neither was in. It now waits until
+  Export can start. `just check` on 2026-12-24 then failed in two of 92 UI tests: a run of
+  `testTheScriptScrollsWhileRecording` left the script showing for the next one. Both now start with it hidden.
+  Verified: `just test-unit` 689 passed, and the two UI tests on their own
 - [ ] ★ SR.29 The trial of iOS 27 screen recording on a real iPhone (owner, MANUAL_TEST SK1). Moving screen recording over waits for it
 - [x] SR.29a The trial itself (ADR-103). Verified: `screenCaptureCriteria`; an unsigned debug build for a device succeeds and links ScreenCaptureKit weakly. Not verified: that it records, which needs an iPhone
 - [x] SR.28 A script beside the camera (ADR-102). Verified: `ScriptTests`, `testTheScriptScrollsWhileRecording` (iPhone simulator; its pictures looked at). By hand: TP1 to TP3

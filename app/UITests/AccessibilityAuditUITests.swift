@@ -180,7 +180,7 @@ final class AccessibilityAuditUITests: XCTestCase {
     func testRecordReadyAudit() throws {
         let app = launch([
             "-scScreen", "record", "-scSyntheticCamera", "1", "-scRecordSource", "camera",
-            "-recording.countdown", "0",
+            "-recording.countdown", "0", "-script.shown", "0",
         ])
         XCTAssertTrue(app.buttons["record.toggle"].waitForExistence(timeout: 60))
         let enabled = NSPredicate(format: "isEnabled == true")

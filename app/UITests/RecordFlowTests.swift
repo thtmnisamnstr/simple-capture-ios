@@ -16,7 +16,7 @@ final class RecordFlowTests: XCTestCase {
         app.launchArguments =
             [
                 "-scScreen", "record", "-scSyntheticCamera", "1", "-scRecordSource", "camera",
-                "-recording.countdown", "0",
+                "-recording.countdown", "0", "-script.shown", "0",
             ]
             + extra
         app.launch()
@@ -138,7 +138,7 @@ final class RecordFlowTests: XCTestCase {
         (write.exists ? write : edit).tap()
         let field = app.descendants(matching: .any)["script.field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
-        if write.exists { field.tap() }
+        field.tap()
         field.typeText((1...14).map { "Line \($0) of what I say. " }.joined())
         app.buttons["script.done"].tap()
 

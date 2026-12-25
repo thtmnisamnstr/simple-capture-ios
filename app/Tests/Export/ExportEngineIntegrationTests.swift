@@ -210,8 +210,7 @@ struct ExportEngineIntegrationTests {
         #expect(model.phase == .choosing)
         model.settings.size = .width(320)
         model.settingsChanged()
-        await model.refreshEstimate()
-        #expect(model.canStart)
+        #expect(await waitFor(seconds: 60) { model.canStart })
         let frames = try #require(model.estimate?.frames)
 
         model.sceneActiveChanged(false)
