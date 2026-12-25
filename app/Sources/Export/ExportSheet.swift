@@ -35,7 +35,6 @@ struct ExportSheet: View {
                 ProgressView("Getting ready…")
             }
         }
-        .modifier(LaunchLargestText(on: app.launch.largestText))
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationSizing(.form)
         .task {
@@ -63,20 +62,6 @@ struct ExportSheet: View {
                     m.use(d)
                 }
             #endif
-        }
-    }
-}
-
-/// `-scTextSize xxxl` again inside the sheet: a sheet does not inherit the root's forced size.
-/// Without the argument the user's own text size applies untouched.
-private struct LaunchLargestText: ViewModifier {
-    let on: Bool
-
-    func body(content: Content) -> some View {
-        if on {
-            content.dynamicTypeSize(.accessibility5)
-        } else {
-            content
         }
     }
 }
@@ -283,7 +268,9 @@ private struct ExportForm: View {
                 }
             }
             Section {
-                Picker("Made for", selection: madeForBinding) {
+                ExportMenuRow(
+                    title: "Made for", value: model.madeFor?.label ?? "Custom", selection: madeForBinding
+                ) {
                     Text("Custom").tag("custom")
                     ForEach(ExportChoices.madeFor) { d in
                         Text(d.label).tag(d.id)
@@ -330,7 +317,10 @@ private struct ExportForm: View {
             Section("Format") {
                 formatPicker
                 if !model.isGif {
-                    Picker("Video", selection: $model.settings.video) {
+                    ExportMenuRow(
+                        title: "Video", value: ExportChoices.codecLabel(model.settings.video),
+                        selection: $model.settings.video
+                    ) {
                         ForEach(ExportChoices.videoCodecs, id: \.self) { v in
                             Text(ExportChoices.codecLabel(v)).tag(v)
                         }
@@ -344,13 +334,18 @@ private struct ExportForm: View {
             }
 
             Section("Picture") {
-                Picker("Frame rate", selection: $model.settings.fps) {
+                ExportMenuRow(
+                    title: "Frame rate", value: "\(model.settings.fps) fps", selection: $model.settings.fps
+                ) {
                     ForEach(model.fpsChoices, id: \.self) { f in
                         Text("\(f) fps").tag(f)
                     }
                 }
                 .accessibilityIdentifier("export-fps")
-                Picker("Size", selection: sizeBinding) {
+                ExportMenuRow(
+                    title: "Size", value: model.sizeOptions.first { $0.key == model.sizeKey }?.label ?? "",
+                    selection: sizeBinding
+                ) {
                     ForEach(model.sizeOptions) { o in
                         Text(o.label).tag(o.key)
                     }
@@ -371,16 +366,14 @@ private struct ExportForm: View {
             }
 
             Section {
-                Picker("Save to", selection: destinationBinding) {
-                    Label("Photos", systemImage: "photo.on.rectangle").tag(DestinationChoice.photos)
-                    Label("Files", systemImage: "folder").tag(DestinationChoice.files)
-                    if model.keptExportsDir != nil {
-                        Label("Exports (for your devices)", systemImage: "tray.full").tag(
-                            DestinationChoice.mac)
-                    }
-                    if case .folder = model.destination {
-                        Label("Test folder", systemImage: "hammer").tag(DestinationChoice.folder)
-                    }
+                ExportMenuRow(
+                    title: "Save to", value: destinationBinding.wrappedValue.rawValue,
+                    selection: destinationBinding
+                ) {
+                    destination(.photos, "photo.on.rectangle")
+                    destination(.files, "folder")
+                    if model.keptExportsDir != nil { destination(.mac, "tray.full") }
+                    if case .folder = model.destination { destination(.folder, "hammer") }
                 }
                 .accessibilityIdentifier("export-destination")
                 if model.destination == .files {
@@ -460,7 +453,10 @@ private struct ExportForm: View {
     }
 
     @ViewBuilder private var qualityRows: some View {
-        Picker("Quality", selection: qualityBinding) {
+        ExportMenuRow(
+            title: "Quality", value: ExportChoices.tier(of: model.settings.quality).label,
+            selection: qualityBinding
+        ) {
             ForEach(ExportChoices.qualityTiers(format: model.settings.format)) { t in
                 Text(t.label).tag(t)
             }
@@ -483,10 +479,8 @@ private struct ExportForm: View {
     }
 
     @ViewBuilder private var loopRows: some View {
-        Picker("Loop", selection: loopBinding) {
-            Text("Forever").tag(LoopChoice.forever)
-            Text("Play once").tag(LoopChoice.once)
-            Text("Several times").tag(LoopChoice.times)
+        ExportMenuRow(title: "Loop", value: loopBinding.wrappedValue.rawValue, selection: loopBinding) {
+            ForEach(LoopChoice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }
         .accessibilityIdentifier("export-loop")
         if case .times(let n) = model.settings.gif.repeat_ {
@@ -531,7 +525,16 @@ private struct ExportForm: View {
             })
     }
 
-    private enum DestinationChoice: Hashable { case photos, files, mac, folder }
+    private enum DestinationChoice: String {
+        case photos = "Photos"
+        case files = "Files"
+        case mac = "Exports (for your devices)"
+        case folder = "Test folder"
+    }
+
+    private func destination(_ choice: DestinationChoice, _ symbol: String) -> some View {
+        Label(choice.rawValue, systemImage: symbol).tag(choice)
+    }
 
     private var destinationBinding: Binding<DestinationChoice> {
         Binding(
@@ -554,7 +557,11 @@ private struct ExportForm: View {
             })
     }
 
-    private enum LoopChoice: Hashable { case forever, once, times }
+    private enum LoopChoice: String, CaseIterable {
+        case forever = "Forever"
+        case once = "Play once"
+        case times = "Several times"
+    }
 
     private var loopBinding: Binding<LoopChoice> {
         Binding(
@@ -613,6 +620,46 @@ private struct ExportEstimateSummary: View {
                 .font(.footnote)
                 .accessibilityIdentifier("export-estimate-error")
         }
+    }
+}
+
+/// A menu picker's row whose value wraps: the system's cuts it at the largest text sizes.
+private struct ExportMenuRow<Value: Hashable, Choices: View>: View {
+    let title: String
+    let value: String
+    @Binding var selection: Value
+    @ViewBuilder let choices: Choices
+
+    var body: some View {
+        Menu {
+            Picker(title, selection: $selection) { choices }.pickerStyle(.inline).labelsHidden()
+        } label: {
+            SizeSwitch {
+                HStack {
+                    Text(title).foregroundStyle(Color.primary)
+                    Spacer(minLength: 8)
+                    shown.multilineTextAlignment(.trailing)
+                }
+            } narrow: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).foregroundStyle(Color.primary)
+                    shown
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+    }
+
+    private var shown: some View {
+        HStack(spacing: 4) {
+            Text(value).fixedSize(horizontal: false, vertical: true)
+            Image(systemName: "chevron.up.chevron.down").font(.footnote).accessibilityHidden(true)
+        }
+        .foregroundStyle(Color.secondary)
     }
 }
 

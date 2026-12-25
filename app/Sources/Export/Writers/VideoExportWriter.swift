@@ -311,7 +311,7 @@ nonisolated final class VideoExportWriter: @unchecked Sendable {
         do {
             frame = try source.nextVideo()
         } catch {
-            control.async { self.finishFailure(.source("\(error)")) }
+            control.async { self.finishFailure(.source(EngineErrorText.of(error))) }
             return .stop
         }
         guard attempt.status == .writing else {
@@ -332,7 +332,7 @@ nonisolated final class VideoExportWriter: @unchecked Sendable {
             control.async { self.finishFailure(error) }
             return .stop
         } catch {
-            control.async { self.finishFailure(.badFrame("\(error)")) }
+            control.async { self.finishFailure(.badFrame(EngineErrorText.of(error))) }
             return .stop
         }
         let pts = CMTime(value: Int64(frame.index), timescale: Int32(info.fps))
@@ -366,7 +366,7 @@ nonisolated final class VideoExportWriter: @unchecked Sendable {
         do {
             block = try source.nextAudio(maxFrames: Self.audioBlockFrames)
         } catch {
-            control.async { self.finishFailure(.source("\(error)")) }
+            control.async { self.finishFailure(.source(EngineErrorText.of(error))) }
             return false
         }
         guard attempt.status == .writing else {
@@ -386,7 +386,7 @@ nonisolated final class VideoExportWriter: @unchecked Sendable {
             control.async { self.finishFailure(error) }
             return false
         } catch {
-            control.async { self.finishFailure(.badFrame("\(error)")) }
+            control.async { self.finishFailure(.badFrame(EngineErrorText.of(error))) }
             return false
         }
         guard let sample else { return true }
@@ -569,19 +569,8 @@ nonisolated enum NV12PixelBuffer {
             copyPlane(buffer, plane: 0, from: base, rowBytes: width, rows: height)
             copyPlane(buffer, plane: 1, from: base + lumaSize, rowBytes: cRow, rows: chromaRows(height))
         }
-        tagBT709(buffer)
+        SampleBuffers.tagBT709(buffer)
         return buffer
-    }
-
-    static func tagBT709(_ buffer: CVPixelBuffer) {
-        CVBufferSetAttachment(
-            buffer, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2,
-            .shouldPropagate)
-        CVBufferSetAttachment(
-            buffer, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2,
-            .shouldPropagate)
-        CVBufferSetAttachment(
-            buffer, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
     }
 
     private static func copyPlane(
@@ -638,31 +627,9 @@ nonisolated enum PCMSampleBuffer {
         }
         let frames = block.pcmF32le.count / bytesPerFrame
         guard frames > 0 else { return nil }
-        let length = block.pcmF32le.count
-        var blockBuffer: CMBlockBuffer?
-        var status = CMBlockBufferCreateWithMemoryBlock(
-            allocator: nil, memoryBlock: nil, blockLength: length, blockAllocator: nil,
-            customBlockSource: nil, offsetToData: 0, dataLength: length,
-            flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &blockBuffer)
-        guard status == kCMBlockBufferNoErr, let blockBuffer else {
-            throw ExportWriterError.writer("no audio block buffer (CoreMedia \(status))")
-        }
-        status = block.pcmF32le.withUnsafeBytes { (src: UnsafeRawBufferPointer) -> OSStatus in
-            guard let base = src.baseAddress else { return -1 }
-            return CMBlockBufferReplaceDataBytes(
-                with: base, blockBuffer: blockBuffer, offsetIntoDestination: 0, dataLength: length)
-        }
-        guard status == kCMBlockBufferNoErr else {
-            throw ExportWriterError.writer("copying audio failed (CoreMedia \(status))")
-        }
-        var sample: CMSampleBuffer?
-        status = CMAudioSampleBufferCreateReadyWithPacketDescriptions(
-            allocator: nil, dataBuffer: blockBuffer, formatDescription: format, sampleCount: frames,
-            presentationTimeStamp: CMTime(value: Int64(block.firstFrame), timescale: sampleRate),
-            packetDescriptions: nil, sampleBufferOut: &sample)
-        guard status == noErr, let sample else {
-            throw ExportWriterError.writer("no audio sample buffer (CoreMedia \(status))")
-        }
-        return sample
+        return try SampleBuffers.pcmBuffer(
+            format: format, frames: frames,
+            pts: CMTime(value: Int64(block.firstFrame), timescale: sampleRate)
+        ) { block.pcmF32le.copyBytes(to: $0) }
     }
 }

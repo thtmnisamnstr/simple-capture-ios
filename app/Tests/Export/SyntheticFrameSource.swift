@@ -34,6 +34,7 @@ final class SyntheticFrameSource: ExportFrameSource, @unchecked Sendable {
     private var audioSent: UInt64 = 0
     private var gifIndex: UInt64 = 0
     private var regressPending = false
+    private var failure: (any Error)?
     private var holdPending = false
     private var holding = false
     private let holdRelease = DispatchSemaphore(value: 0)
@@ -100,6 +101,10 @@ final class SyntheticFrameSource: ExportFrameSource, @unchecked Sendable {
 
     /// The next video pull hands back frame 0 again, a timestamp that goes backwards, which makes
     /// AVAssetWriter fail.
+    func fail(_ error: any Error) {
+        lock.withLock { failure = error }
+    }
+
     func regressNextFrame() {
         lock.withLock { regressPending = true }
     }
@@ -142,6 +147,7 @@ final class SyntheticFrameSource: ExportFrameSource, @unchecked Sendable {
 
     func nextVideo() throws -> VideoFrameValue? {
         if pullDelay > 0 { Thread.sleep(forTimeInterval: pullDelay) }
+        if let failure = lock.withLock({ failure }) { throw failure }
         let (next, hold) = lock.withLock { () -> (UInt64?, Bool) in
             pulls += 1
             if cancelled || videoIndex >= exportInfo.frames { return (nil, false) }
@@ -199,6 +205,7 @@ final class SyntheticFrameSource: ExportFrameSource, @unchecked Sendable {
 
     func nextGif() throws -> GifFrameValue? {
         if pullDelay > 0 { Thread.sleep(forTimeInterval: pullDelay) }
+        if let failure = lock.withLock({ failure }) { throw failure }
         let next = lock.withLock { () -> UInt64? in
             pulls += 1
             guard !cancelled, gifIndex < UInt64(gifDelays.count) else { return nil }

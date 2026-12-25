@@ -1,4 +1,5 @@
 import CoreGraphics
+import EngineFFI
 import Foundation
 import ImageIO
 import Testing
@@ -174,6 +175,28 @@ struct GifExportWriterTests {
 }
 
 @Suite struct ExportWritersTests {
+    @Test func whatTheEngineSaysIsShownAsItIs() async throws {
+        for source in [
+            SyntheticFrameSource.gif(width: 8, height: 8, delays: [50, 50]),
+            SyntheticFrameSource.video(
+                width: 320, height: 180, fps: 30, frames: 30, codec: "h264", container: "mp4"),
+        ] {
+            source.fail(ScError.Message(text: "clip.mov is missing"))
+            let box = ExportCompletionBox()
+            let writer = ExportWriters.make(
+                source: source, outputURL: scratchURL("a.\(source.info().container)"),
+                completion: { box.complete($0) })
+            writer.start()
+            let result = try #require(await box.wait())
+            guard case .failure(let error) = result else {
+                Issue.record("expected a failure, got \(result)")
+                return
+            }
+            #expect(error.message.contains("clip.mov is missing"))
+            #expect(!error.message.contains("Message("))
+        }
+    }
+
     @Test func picksTheWriterAndExtensionForTheKind() {
         let gif = SyntheticFrameSource.gif(width: 8, height: 8, delays: [10])
         let mov = SyntheticFrameSource.video(

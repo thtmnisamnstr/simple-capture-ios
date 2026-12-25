@@ -160,7 +160,7 @@ nonisolated final class GifExportWriter: @unchecked Sendable {
                 frame = try source.nextGif()
             } catch {
                 gate.leave()
-                fail(.source("\(error)"))
+                fail(.source(EngineErrorText.of(error)))
                 return
             }
             guard let frame else {
@@ -176,7 +176,7 @@ nonisolated final class GifExportWriter: @unchecked Sendable {
                 return
             } catch {
                 gate.leave()
-                fail(.badFrame("\(error)"))
+                fail(.badFrame(EngineErrorText.of(error)))
                 return
             }
             CGImageDestinationAddImage(destination, image, Self.frameProperties(delayMs: frame.delayMs))

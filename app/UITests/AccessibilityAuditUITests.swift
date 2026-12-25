@@ -261,6 +261,35 @@ final class AccessibilityAuditUITests: XCTestCase {
             insideButtons: true)
     }
 
+    /// The longest choices wrap in their rows instead of ending in "…".
+    @MainActor
+    func testLongExportChoicesAreWholeAtTheLargestSize() throws {
+        let app = launch([
+            "-scScreen", "export", "-scDemo", "1", "-scNoAnimations", "1", "-scTextSize", "xxxl",
+        ])
+        XCTAssertTrue(app.buttons["export-start"].waitForExistence(timeout: 120))
+        let bar = app.buttons["export-start"].frame.minY
+        for (id, choice) in [("export-size", "Original"), ("export-destination", "Exports")] {
+            let row = app.buttons[id]
+            for _ in 0..<12 where !row.exists || !row.isHittable { app.swipeUp(velocity: .slow) }
+            row.tap()
+            let pick = app.buttons.matching(
+                NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@", choice, id)
+            ).firstMatch
+            XCTAssertTrue(pick.waitForExistence(timeout: 10), app.debugDescription)
+            pick.tap()
+            for _ in 0..<4 where row.frame.maxY > bar { app.swipeUp(velocity: .slow) }
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.lifetime = .keepAlways
+            add(shot)
+            try app.performAccessibilityAudit(for: .textClipped) { issue in
+                guard let e = issue.element, row.frame.intersects(e.frame) else { return true }
+                XCTFail("\(id): \(issue.compactDescription) \(e.label)")
+                return true
+            }
+        }
+    }
+
     @MainActor
     private func checkGrowth(
         of titles: [String], in screen: [String], ready: String, insideButtons: Bool = false

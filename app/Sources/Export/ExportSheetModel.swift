@@ -176,7 +176,7 @@ final class ExportSheetModel {
             phase = .choosing
             await refreshEstimate()
         } catch {
-            phase = .failed("The export options could not be read: \(Self.describe(error))")
+            phase = .failed("The export options could not be read: \(EngineErrorText.of(error))")
         }
     }
 
@@ -221,7 +221,7 @@ final class ExportSheetModel {
             guard serial == estimateSerial else { return }
             estimate = nil
             estimatedFor = nil
-            estimateError = Self.describe(error)
+            estimateError = EngineErrorText.of(error)
         }
     }
 
@@ -301,7 +301,7 @@ final class ExportSheetModel {
             presetName = ""
             notice = "Saved the preset “\(name)”."
         } catch {
-            notice = "The preset could not be saved: \(Self.describe(error))"
+            notice = "The preset could not be saved: \(EngineErrorText.of(error))"
         }
     }
 
@@ -311,7 +311,7 @@ final class ExportSheetModel {
             options?.store = store
             notice = "Deleted the preset “\(name)”."
         } catch {
-            notice = "The preset could not be deleted: \(Self.describe(error))"
+            notice = "The preset could not be deleted: \(EngineErrorText.of(error))"
         }
     }
 
@@ -350,7 +350,7 @@ final class ExportSheetModel {
             source = try await backend.startExport(chosen, range: part, outURL: url)
         } catch {
             services.setIdleTimerDisabled(false)
-            phase = .failed("Export failed: \(Self.describe(error))")
+            phase = .failed("Export failed: \(EngineErrorText.of(error))")
             return
         }
         if cancelRequested {
@@ -437,7 +437,7 @@ final class ExportSheetModel {
                     phase = .finished("Saved to Photos")
                 } catch {
                     // Keep the file: Files still works without Photos access.
-                    notice = "\(Self.describe(error)) You can save the export to Files instead."
+                    notice = "\(EngineErrorText.of(error)) You can save the export to Files instead."
                     phase = .awaitingFiles(url)
                 }
             }
@@ -453,7 +453,7 @@ final class ExportSheetModel {
                         + "devices.")
             } catch {
                 removeOutput()
-                phase = .failed("The export could not be saved: \(Self.describe(error))")
+                phase = .failed("The export could not be saved: \(EngineErrorText.of(error))")
             }
         case .folder(let dir):
             do {
@@ -468,7 +468,7 @@ final class ExportSheetModel {
                 phase = .finished("Saved to \(target.lastPathComponent)")
             } catch {
                 removeOutput()
-                phase = .failed("The export could not be saved: \(Self.describe(error))")
+                phase = .failed("The export could not be saved: \(EngineErrorText.of(error))")
             }
         }
     }
@@ -529,13 +529,6 @@ final class ExportSheetModel {
             }
         }
     #endif
-
-    /// The user-facing text of an engine or system error.
-    nonisolated static func describe(_ error: any Error) -> String {
-        if let e = error as? ScError, case .Message(let text) = e { return text }
-        if let e = error as? ExportWriterError { return e.message }
-        return error.localizedDescription
-    }
 }
 
 /// Passes on at most one progress report every 100 ms, plus the last frame (writer queues).

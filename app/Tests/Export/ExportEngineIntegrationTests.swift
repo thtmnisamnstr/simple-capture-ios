@@ -355,8 +355,8 @@ final class EngineTestEnvironment {
     /// `debug_make_demo`: 1280×720 at 30 fps with a click track (docs/FFI.md).
     func makeDemo(seconds: Int) async throws -> String {
         let args = try EngineJSON.args(["seconds": seconds, "title": "Export Proof"])
-        let data = try await client.appRaw("debug_make_demo", argsJSON: args)
-        return try EngineJSON.decode(LibraryItem.self, from: data).dir
+        let data = try await client.app("debug_make_demo", argsJSON: args)
+        return try EngineJSON.decode(ProjectSummary.self, from: data).dir
     }
 
     func remove() {

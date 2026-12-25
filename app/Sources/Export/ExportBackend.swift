@@ -60,13 +60,12 @@ final class EngineExportBackend: ExportBackend {
 
     func savePreset(name: String, settings: ExportSettings) async throws -> ExportStore {
         let args = try EngineArgs.exportPresetSave(name: name, settings: settings)
-        let data = try await client.appRaw("export_preset_save", argsJSON: args)
+        let data = try await client.app("export_preset_save", argsJSON: args)
         return try EngineJSON.decode(ExportStore.self, from: data)
     }
 
     func deletePreset(name: String) async throws -> ExportStore {
-        let args = try EngineArgs.exportPresetDelete(name: name)
-        let data = try await client.appRaw("export_preset_delete", argsJSON: args)
+        let data = try await client.app("export_preset_delete", argsJSON: EngineArgs.named(name))
         return try EngineJSON.decode(ExportStore.self, from: data)
     }
 
@@ -86,13 +85,5 @@ final class EngineExportBackend: ExportBackend {
         if await client.openSessionDir == projectDir {
             await client.closeEditor()
         }
-    }
-}
-
-extension EngineClient {
-    /// `app(action, args_json)` with ready-made JSON (the `[String: Any]` form cannot cross
-    /// actors under strict concurrency).
-    func appRaw(_ action: String, argsJSON: String) throws -> Data {
-        Data(try engine.app(action: action, argsJson: argsJSON).utf8)
     }
 }
