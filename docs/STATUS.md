@@ -176,7 +176,7 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [ ] M12 iCloud outbox (optional)
 - [x] SR.33 A drag on the timeline takes hold of what the finger went down on. iOS tells of a drag 10 to 17 points
   later, and the app looked there, so pulling a clip's edge inwards often scrolled instead of trimming, on iPhone and
-  iPad. Found by running every UI test on an iPad simulator for the first time: 92 passed, 4 skipped, 6 failed; the
+  iPad. Found by running every UI test on an iPad simulator: 92 passed, 4 skipped, 6 failed; the
   others were one passing by itself again (`testExportSheetAudit`) and four tests that only suited a phone's sheet.
   Verified: seven of seven drags trim (one or two before); the six pass on iPad and iPhone;
   `testTrimStartsWhereTheFingerWentDown`; on iPhone `just lint`, 706 unit tests and the editor's UI suites (49
