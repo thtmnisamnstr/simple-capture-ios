@@ -806,6 +806,62 @@ fn camera_takes_are_added_in_the_editor() {
     s.close().expect("close");
 }
 
+/// What a full disk does: `project.json` can't be written once the files are in.
+#[test]
+fn what_was_recorded_stays_where_it_is_when_the_project_cannot_be_saved() {
+    let rig = Rig::new("takes-unsaved");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    let scratch = rig.projects().join(".takes-test");
+    std::fs::create_dir_all(&scratch).expect("scratch");
+    let size = sc_geometry::SizePx { w: 64, h: 64 };
+    write_video(&scratch, "cam.sctrk", size, 1, 10);
+    write_audio(&scratch, "mic.sctrk", &vec![0.1f32; 48_000]);
+    let track = |kind: &str, file: &str| json!({"kind": kind, "file": scratch.join(file), "first_sample_rec_ns": 0, "frames": 0, "dropped": 0});
+    let take = |at: i64| {
+        json!({"take": {
+            "camera": track("camera", "cam.sctrk"), "mic": track("mic", "mic.sctrk"),
+            "t0_rec_ns": 0, "end_rec_ns": 1_000_000_000, "at_tl_ns": at
+        }})
+    };
+    let voice = json!({"voice": {"mic": track("mic", "mic.sctrk"), "at_tl_ns": 0}});
+    let tracks = || {
+        std::fs::read_dir(dir.join("tracks"))
+            .expect("tracks")
+            .count()
+    };
+    let (before, doc) = (tracks(), doc_of(&state(&s)));
+    let untouched = |what: &str| {
+        assert!(scratch.join("cam.sctrk").exists(), "{what}: the camera");
+        assert!(scratch.join("mic.sctrk").exists(), "{what}: the microphone");
+        assert_eq!(tracks(), before, "{what}: nothing is left in the project");
+        assert_eq!(doc_of(&state(&s)), doc, "{what}: nor on the timeline");
+    };
+
+    call(&s, "add_take", take(3_600_000_000_000)).expect_err("past the end");
+    untouched("past the end");
+
+    let file = dir.join(ProjectV1::FILE_NAME);
+    let saved = std::fs::read(&file).expect("read");
+    std::fs::remove_file(&file).expect("remove");
+    std::fs::create_dir_all(file.join("in the way")).expect("block");
+    call(&s, "add_take", take(0)).expect_err("a take");
+    untouched("a take");
+    call(&s, "add_voice", voice.clone()).expect_err("a voice-over");
+    untouched("a voice-over");
+
+    std::fs::remove_dir_all(&file).expect("unblock");
+    std::fs::write(&file, saved).expect("restore");
+    call(&s, "add_take", take(0)).expect("a take after all");
+    write_audio(&scratch, "mic.sctrk", &vec![0.1f32; 48_000]);
+    call(&s, "add_voice", voice).expect("a voice-over after all");
+    s.close().expect("close");
+}
+
 #[test]
 fn a_voice_over_goes_on_its_own_lane_and_its_voice_can_be_evened_out() {
     let rig = Rig::new("voice-over");

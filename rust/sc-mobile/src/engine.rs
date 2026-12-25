@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
+use sc_core::edited::Copies;
 use sc_core::folder::ProjectLock;
 use sc_core::project::{CameraKey, ProjectState, ProjectV1};
 use sc_platform::Decoder;
@@ -268,8 +269,10 @@ impl Engine {
         match action {
             "library" => {
                 let root = self.projects_dir();
-                sc_core::landing::separate_ids(&root, |d| self.in_use(d));
-                let items = crate::library::list(&root);
+                let (items, one_id_twice) = crate::library::scan(&root);
+                if one_id_twice {
+                    sc_core::landing::separate_ids(&root, |d| self.in_use(d));
+                }
                 Ok(json!({
                     "root": root,
                     "free_bytes": Value::Null,
@@ -299,22 +302,21 @@ impl Engine {
                 Ok(json!({ "dir": to }))
             }
             "library_edits" => {
-                let edits: serde_json::Map<String, Value> =
-                    crate::library::list(&self.projects_dir())
-                        .iter()
-                        .filter_map(|p| {
-                            let name = p.dir.file_name()?.to_str()?.to_owned();
-                            Some((name, json!(sc_core::edited::read(&p.dir)?)))
-                        })
-                        .collect();
+                let edits: serde_json::Map<String, Value> = Copies::of(&self.projects_dir())
+                    .0
+                    .iter()
+                    .filter_map(|c| {
+                        let name = c.dir.file_name()?.to_str()?.to_owned();
+                        Some((name, json!(c.edit?)))
+                    })
+                    .collect();
                 Ok(json!(edits))
             }
             "library_edit" => Ok(json!(sc_core::edited::read(&self.library_dir(args)?))),
             // Other devices' copies next to the ones here, `[{id, edited}]` to `[other]`; with
             // `name` next to that project alone.
             "library_compare" => {
-                let copies =
-                    std::cell::LazyCell::new(|| sc_core::edited::Copies::of(&self.projects_dir()));
+                let copies = std::cell::LazyCell::new(|| Copies::of(&self.projects_dir()));
                 let items: Vec<Value> = arg(args, "items")?;
                 let other = |i: &Value| {
                     let edited = serde_json::from_value(i["edited"].clone()).ok()?;
@@ -326,6 +328,13 @@ impl Engine {
                 };
                 Ok(json!(items.iter().map(other).collect::<Vec<_>>()))
             }
+            "library_nearest" => {
+                let project: String = arg(args, "project_id")?;
+                let folder: Option<String> = opt_arg(args, "folder")?;
+                let copies = Copies::of(&self.projects_dir());
+                let nearest = copies.nearest(&project, opt_arg(args, "edited")?, folder.as_deref());
+                Ok(json!(nearest.map(|c| &c.dir)))
+            }
             "library_land" => {
                 // One landing rule with the Mac (desktop ADR-084): `imported_from`, already-here
                 // detection and folder naming all come from `sc_core::landing`.
@@ -334,17 +343,7 @@ impl Engine {
                         .and_then(Value::as_str)
                         .ok_or("missing argument \"staged\"")?,
                 );
-                let rev = match args.get("rev").and_then(Value::as_str) {
-                    Some(r) if !r.is_empty() => r.to_string(),
-                    _ => sc_core::landing::rev(&staged)?,
-                };
-                let origin = sc_core::landing::Origin {
-                    device_id: args
-                        .get("device_id")
-                        .and_then(Value::as_str)
-                        .map(str::to_string),
-                    rev,
-                };
+                let origin = origin(args, &staged)?;
                 let landed = sc_core::landing::land(&staged, &self.projects_dir(), &origin)?;
                 if landed.already {
                     let _ = std::fs::remove_dir_all(&staged);
@@ -462,16 +461,12 @@ impl Engine {
         }
     }
 
-    /// `args.name` is a folder name directly inside the projects folder.
     /// Desktop ADR-096: a project another device sent back takes its original's place, and the
     /// original goes to Recently Deleted.
     fn land_back(&self, args: &Value) -> Reply {
-        use sc_core::landing::{Origin, SendBackError, SentBack};
+        use sc_core::landing::{SendBackError, SentBack};
         let staged: PathBuf = arg(args, "staged")?;
-        let origin = Origin {
-            device_id: opt_arg(args, "device_id")?,
-            rev: sc_core::landing::rev(&staged)?,
-        };
+        let origin = origin(args, &staged)?;
         let root = self.projects_dir();
         // Add Yourself changes a project at its end only, so nothing in the engine shows it.
         let busy: Vec<PathBuf> = opt_arg::<Vec<PathBuf>>(args, "busy")?
@@ -528,6 +523,7 @@ impl Engine {
         Ok(())
     }
 
+    /// `args.name` is a folder name directly inside the projects folder.
     pub(crate) fn library_dir(&self, args: &Value) -> Result<PathBuf, String> {
         let name = args
             .get("name")
@@ -673,6 +669,15 @@ impl Engine {
     pub fn memory_warning(&self) {
         self.editor_memory_warning();
     }
+}
+
+/// Who sent the project in `staged` and the `rev` it had, worked out here when `args` has none.
+fn origin(args: &Value, staged: &Path) -> Result<sc_core::landing::Origin, String> {
+    let rev = opt_arg::<String>(args, "rev")?.filter(|r| !r.is_empty());
+    Ok(sc_core::landing::Origin {
+        device_id: opt_arg(args, "device_id")?,
+        rev: rev.map_or_else(|| sc_core::landing::rev(staged), Ok)?,
+    })
 }
 
 fn recording_in_progress(dir: &Path) -> bool {

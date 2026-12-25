@@ -505,6 +505,16 @@ fn a_project_sent_back_replaces_its_original() {
     assert_eq!(kept["kept"], "changed");
     assert_ne!(kept["name"].as_str().expect("name"), landed);
 
+    let mine = rig
+        .app(
+            "library_land_back",
+            json!({"staged": stage("c", "Edited once more", &base), "rev": "r-sent"}),
+        )
+        .expect("the rev the sender gave");
+    let mine = mine["name"].as_str().expect("name");
+    let landed_copy = ProjectV1::load(&rig.projects().join(mine)).expect("load");
+    assert_eq!(landed_copy.extra["imported_from"]["rev"], "r-sent");
+
     let copy = kept["name"].as_str().expect("name").to_owned();
     let from = |n: &str| {
         ProjectV1::load(&rig.projects().join(n))
@@ -568,4 +578,34 @@ fn a_duplicate_is_a_project_of_its_own_and_copies_compare_by_their_last_change()
             .expect("one edit"),
         edits[&name]
     );
+}
+
+/// Handoff (desktop ADR-119): the engine picks the copy to open for a project open elsewhere.
+#[test]
+fn the_nearest_copy_opens_for_a_project_open_on_another_device() {
+    let rig = Rig::new("nearest");
+    let own = make_project(&rig.projects(), &Spec::default());
+    let p = ProjectV1::load(&own).expect("load");
+    let staged = make_project(&rig.projects().join(".sc-incoming/a"), &Spec::default());
+    let mut q = p.clone();
+    q.title = "Edited on the Mac".into();
+    q.save(&staged).expect("save");
+    let landed = rig
+        .app(
+            "library_land",
+            json!({"staged": staged, "device_id": "mac-1", "rev": "r1"}),
+        )
+        .expect("land");
+    let copy = landed["dir"].as_str().expect("dir").to_owned();
+    let edits = rig.app("library_edits", json!({})).expect("edits");
+    let changed = &edits[landed["name"].as_str().expect("name")];
+
+    let nearest = |args: serde_json::Value| rig.app("library_nearest", args).expect("nearest");
+    assert_eq!(nearest(json!({"project_id": p.id})), json!(own));
+    assert_eq!(
+        nearest(json!({"project_id": p.id, "edited": {"at": changed["at"]}})),
+        json!(copy),
+        "the one with the same last change"
+    );
+    assert_eq!(nearest(json!({"project_id": "nobody's"})), json!(null));
 }

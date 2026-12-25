@@ -12,6 +12,7 @@ use sc_core::edit::{
 };
 use sc_core::project::MAX_BACKGROUND_BYTES;
 use sc_core::project::{ProjectState, ProjectV1, TrackKind};
+use sc_core::takes::{Joined, join_take, join_voice};
 use sc_geometry::SizePx;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -663,87 +664,72 @@ impl Engine {
     }
 
     /// A camera take recorded while the timeline played from `at_tl_ns` (desktop ADR-080, iOS
-    /// ADR-065): its files move into the project, its clip goes on the camera lane as one undo
-    /// step, playback restarts with the new tracks, and the project is saved. Same steps as the
-    /// Mac's `finish_take`.
+    /// ADR-065).
     fn editor_add_take(self: &Arc<Self>, spec: &crate::assemble::TakeSpec) -> Reply {
         let (take, warnings) =
             crate::assemble::new_take(spec, &*self.decoder).map_err(|e| e.to_string())?;
-        let (id, dir, project) = {
-            let mut g = lock(&self.editor.session);
-            let s = g.as_mut().ok_or("no project is open in the editor")?;
-            let dir = s.dir.clone();
-            let mut p = (*s.project).clone();
-            s.history.doc().apply_to(&mut p);
-            let imported =
-                sc_core::takes::import_take(&mut p, &dir, &take).map_err(|e| e.to_string())?;
-            let project = Arc::new(p);
-            s.limits.takes = Limits::of(&project, s.limits.rec_len_ns).takes;
-            let op = sc_core::takes::take_op(&imported, &take, spec.at_tl_ns, None);
-            self.recorded_joined(s, project.clone(), &op, spec.at_tl_ns)?;
-            (s.id, dir, project)
-        };
-        crate::editor_media::spawn(self, id, dir, project);
-        self.editor_save_now();
-        let mut v = self.editor_state()?;
+        let at = spec.at_tl_ns;
+        let mut v = self.join_recorded(at, |s| {
+            let len = s.limits.rec_len_ns;
+            join_take(&s.project, s.history.doc(), len, &s.dir, &take, at)
+        })?;
         v["warnings"] = json!(warnings);
         Ok(v)
-    }
-
-    /// The open project now has another file, put on the timeline by `op` as one undo step; the
-    /// player starts over with it.
-    fn recorded_joined(
-        &self,
-        s: &mut Session,
-        project: Arc<ProjectV1>,
-        op: &EditOp,
-        at_tl_ns: i64,
-    ) -> Result<(), String> {
-        s.project = project.clone();
-        s.unsaved = true;
-        s.history.seal();
-        let applied = s.history.apply(op, &s.limits, None);
-        s.history.seal();
-        if let Some(old) = lock(&self.editor.playback).take() {
-            old.pause();
-        }
-        *lock(&self.editor.playback) = Some(sc_player::output::Playback::start(
-            project,
-            &s.dir,
-            self.decoder.clone(),
-            s.history.doc().clone(),
-        ));
-        if let Err(e) = applied {
-            s.changed_at = Some(Instant::now());
-            return Err(format!(
-                "What you recorded was kept in the project but could not be placed: {e}"
-            ));
-        }
-        s.playhead = at_tl_ns;
-        self.doc_changed(s);
-        Ok(())
     }
 
     /// A voice-over recorded while the timeline played from `at_tl_ns` (desktop ADR-106).
     fn editor_add_voice(self: &Arc<Self>, spec: &crate::assemble::VoiceSpec) -> Reply {
         let (voice, from) =
             crate::assemble::new_voice(spec, &*self.decoder).map_err(|e| e.to_string())?;
+        let at = spec.at_tl_ns;
+        self.join_recorded(at, |s| {
+            let len = s.limits.rec_len_ns;
+            join_voice(
+                &s.project,
+                s.history.doc(),
+                len,
+                &s.dir,
+                &voice,
+                &from,
+                at,
+                0,
+            )
+        })
+    }
+
+    /// No autosave runs meanwhile: one that started earlier would write the project without it.
+    fn join_recorded(
+        self: &Arc<Self>,
+        at_tl_ns: i64,
+        join: impl FnOnce(&Session) -> sc_core::Result<Joined>,
+    ) -> Reply {
+        let saving = lock(&SAVING);
         let (id, dir, project) = {
             let mut g = lock(&self.editor.session);
             let s = g.as_mut().ok_or("no project is open in the editor")?;
-            let dir = s.dir.clone();
-            let mut p = (*s.project).clone();
-            s.history.doc().apply_to(&mut p);
-            let track = sc_core::sounds::import_voice(&mut p, &dir, &voice, &from)
-                .map_err(|e| e.to_string())?;
-            let item = sc_core::sounds::placed(&p, &track, spec.at_tl_ns, 0)
-                .ok_or("nothing was recorded")?;
-            let project = Arc::new(p);
-            s.limits.sounds = Limits::of(&project, s.limits.rec_len_ns).sounds;
-            let op = EditOp::UpsertSound { item };
-            self.recorded_joined(s, project.clone(), &op, spec.at_tl_ns)?;
-            (s.id, dir, project)
+            let joined = join(s).map_err(|e| e.to_string())?;
+            s.history.seal();
+            let applied = s.history.apply(&joined.op, &joined.limits, None);
+            s.history.seal();
+            applied.map_err(|e| e.to_string())?;
+            let project = Arc::new(joined.project);
+            s.project = project.clone();
+            s.limits = joined.limits;
+            s.unsaved = true;
+            if let Some(old) = lock(&self.editor.playback).take() {
+                old.pause();
+            }
+            *lock(&self.editor.playback) = Some(sc_player::output::Playback::start(
+                project.clone(),
+                &s.dir,
+                self.decoder.clone(),
+                s.history.doc().clone(),
+            ));
+            s.playhead = at_tl_ns;
+            self.doc_changed(s);
+            (s.id, s.dir.clone(), project)
         };
+        drop(saving);
         crate::editor_media::spawn(self, id, dir, project);
         self.editor_save_now();
         self.editor_state()

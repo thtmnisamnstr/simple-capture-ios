@@ -23,12 +23,11 @@ pub fn summarize(dir: &Path) -> Option<ProjectSummary> {
 }
 
 /// Every project folder directly inside `root`, newest first, including folders whose project
-/// does not load (marked `unreadable`). The `.sc-incoming` staging folder is never listed.
-pub fn list(root: &Path) -> Vec<ProjectSummary> {
-    sc_core::library::list(root)
-        .into_iter()
-        .map(with_on_mac)
-        .collect()
+/// does not load (marked `unreadable`), and whether two share an `id`. The `.sc-incoming` staging
+/// folder is never listed.
+pub fn scan(root: &Path) -> (Vec<ProjectSummary>, bool) {
+    let (items, one_id_twice) = sc_core::library::scan(root);
+    (items.into_iter().map(with_on_mac).collect(), one_id_twice)
 }
 
 /// The composed picture at timeline time `at_ns` (screen and background, framed as the editor

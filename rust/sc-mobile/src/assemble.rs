@@ -969,14 +969,6 @@ fn added_id(p: &ProjectV1, kind: PhoneTrackKind) -> String {
         .unwrap_or_else(|| base.to_string())
 }
 
-fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
-    if fs::rename(from, to).is_ok() {
-        return Ok(());
-    }
-    fs::copy(from, to)?;
-    fs::remove_file(from)
-}
-
 fn nominal_fps(probe: &TrackProbe, first_file_ns: i64) -> u32 {
     let len = probe.duration_ns.map_or(0, |e| e - first_file_ns);
     if len <= 0 || probe.samples < 2 {
@@ -1095,11 +1087,11 @@ fn append_tracks(dir: &Path, spec: &AddTracksSpec, decoder: &dyn Decoder) -> ScR
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     let undo = |moved: &[(PathBuf, PathBuf)]| {
         for (src, dest) in moved.iter().rev() {
-            let _ = move_file(dest, src);
+            let _ = sc_core::fsio::move_file(dest, src);
         }
     };
     for (_, src, dest) in &new_tracks {
-        if let Err(e) = move_file(src, dest) {
+        if let Err(e) = sc_core::fsio::move_file(src, dest) {
             undo(&moved);
             return Err(core_err(&format!("move {}", src.display()), e));
         }

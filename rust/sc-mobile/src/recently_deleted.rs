@@ -56,7 +56,8 @@ fn deleted_at(dir: &Path) -> u64 {
 
 /// The deleted projects, most recently deleted first.
 pub fn list(root: &Path) -> Vec<DeletedProject> {
-    let mut out: Vec<DeletedProject> = crate::library::list(&root.join(FOLDER))
+    let mut out: Vec<DeletedProject> = crate::library::scan(&root.join(FOLDER))
+        .0
         .into_iter()
         .map(|summary| DeletedProject {
             deleted_at_s: deleted_at(&summary.dir),
@@ -140,7 +141,7 @@ mod tests {
         let now = SystemTime::now();
         delete(&root, &dir, now).expect("delete");
         assert!(
-            crate::library::list(&root).is_empty(),
+            crate::library::scan(&root).0.is_empty(),
             "gone from the Library"
         );
         let bin = list(&root);
@@ -155,7 +156,7 @@ mod tests {
             back.display()
         );
         assert!(!back.join(DELETED_AT).exists());
-        assert_eq!(crate::library::list(&root).len(), 2);
+        assert_eq!(crate::library::scan(&root).0.len(), 2);
         assert!(list(&root).is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }

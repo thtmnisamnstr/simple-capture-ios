@@ -40,13 +40,8 @@ impl Engine {
     /// The new recording's folder now: it may have been renamed since it was saved.
     fn new_recording(&self, args: &Value) -> Result<Option<PathBuf>, String> {
         let id: String = arg(args, "project_id")?;
-        Ok(std::fs::read_dir(self.projects_dir())
-            .map_err(|e| e.to_string())?
-            .flatten()
-            .map(|e| e.path())
-            .find(|d| {
-                sc_core::folder::is_project_dir(d) && ProjectV1::load(d).is_ok_and(|p| p.id == id)
-            }))
+        Ok(sc_core::folder::projects(&self.projects_dir())
+            .find(|d| ProjectV1::load(d).is_ok_and(|p| p.id == id)))
     }
 
     /// The sound to caption a new recording from (desktop ADR-098); null when it was deleted, has
