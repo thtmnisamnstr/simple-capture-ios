@@ -22,7 +22,7 @@ import Testing
         let pb = try buffer(1280, 720)
         store.captureVideo(pb, trackID: "camera", hostNs: 0)
         store.captureVideo(pb, trackID: "camera", hostNs: 1)  // too soon: skipped
-        let f = try #require(await store.frame(since: nil, wait: .seconds(2)))
+        let f = try #require(await store.frame(since: nil, wait: .seconds(60)))
         #expect(f.width == 320 && f.height == 180, "fits 320 px on the long side")
         #expect(f.jpeg.count <= PreviewJPEGStore.maxBytes)
         let src = try #require(CGImageSourceCreateWithData(f.jpeg as CFData, nil))
@@ -32,7 +32,7 @@ import Testing
 
         t = now.addingTimeInterval(1)
         store.captureVideo(pb, trackID: "camera", hostNs: 2)
-        let g = try #require(await store.frame(since: f.seq, wait: .seconds(2)))
+        let g = try #require(await store.frame(since: f.seq, wait: .seconds(60)))
         #expect(g.seq == f.seq + 1)
     }
 

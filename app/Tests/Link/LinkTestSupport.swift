@@ -72,7 +72,8 @@ enum LinkFixtures {
         ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
         let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
         CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
-        #expect(CGImageDestinationFinalize(dest))
+        // Thrown to who asked: posters are also drawn in the background, after a test has ended.
+        guard CGImageDestinationFinalize(dest) else { throw CocoaError(.fileWriteUnknown) }
     }
 
     /// Width, height and type of an encoded image.
