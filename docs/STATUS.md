@@ -174,6 +174,21 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
   - 2026-12-05 (owner approved running it): signed `just archive` ARCHIVE SUCCEEDED (0.1.0 (1)) and `just export-ipa` EXPORT SUCCEEDED: `build/ipa/SimpleCapture.ipa` (22 MB), signed by Xcode's cloud-managed Apple Distribution certificate with automatic "iOS Team Store" profiles for the app, the broadcast extension and the widgets (app group present in all three). Not uploaded; upload stays the owner's.
 - [ ] M12 iCloud outbox (optional)
+- [x] SR.37 A flick on an editor slider is one undo step. After a flick a slider glides on, and iOS 26 reports each
+  value on the way as a drag of its own, so one flick made 8 to 15 undo steps. A step now ends after half a second
+  without a change (`SliderSteps`), and a VoiceOver adjustment is a step too. Add Yourself's frame slider composes one
+  picture after a flick, not one for each value, and deletes the pictures it no longer wants. Found through a failure
+  of `testFramePanelEveryControlAndUndo` on iPad, whose drag had become a flick when the simulator stalled. Verified:
+  `testAFlickOnASliderIsOneUndoStep` fails without the fix and passes with it on iPhone and iPad, `SliderStepsTests`,
+  and the runs of SR.36
+- [x] SR.36 The preview that never drew (SR.26) and pictures that held up the preview (engine 9aacc43, desktop
+  ADR-119): when the first picture failed, the engine kept asking the reader that had failed, so nothing was drawn
+  until the project was opened again. It opens the file again now; the engine's
+  `a_first_picture_that_fails_can_be_asked_for_again` fails on the engine of that run (4b2627d). Why the simulator's
+  decoder failed isn't known; it happened twice, with the Mac under load. Posters and saved frames let go of the GPU
+  before they are encoded, as `compose_still` did. Verified with SR.37: `just check` exit 0 on iPhone (Rust 110 passed, 1
+  ignored; 730 unit tests; UI 100 passed, 6 skipped) and every UI test on an iPad simulator (102 passed, 4 skipped).
+  Not verified: real devices
 - [x] SR.35 The engine of desktop ADR-119 (ADR-110, engine d25cc84): a camera take or voice-over is saved with its
   files or stays where it was recorded, the phone's own hash cache, file scan and copy ranking are gone, a received
   project isn't hashed a second time, and a copy lists the Library once instead of once per file. No link message

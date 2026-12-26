@@ -155,22 +155,26 @@ final class AddYourselfModel {
     }
 
     /// The composed frame at `stillAtNs` and, the first time, the default bubble (ADR-084).
-    func loadStill() async {
+    /// `pause` is for the slider: after a flick iOS reports each value it glides through as the end
+    /// of a drag.
+    func loadStill(after pause: Duration = .zero) async {
         guard let client = app.client else { return }
         stillRequest += 1
         let request = stillRequest
+        try? await Task.sleep(for: pause)
+        guard request == stillRequest else { return }
         do {
             let key = try await client.appDecoded("default_camera_key", as: CameraKey.self)
             let name = URL(fileURLWithPath: projectDir).lastPathComponent
             let data = try await client.app("compose_still", ["name": name, "at_ns": stillAtNs])
-            guard request == stillRequest else { return }
             let reply = try JSONDecoder().decode(ComposeStill.Reply.self, from: data)
+            defer { try? FileManager.default.removeItem(atPath: reply.path) }
+            guard request == stillRequest else { return }
             stillImage = UIImage(contentsOfFile: reply.path)
-            try? FileManager.default.removeItem(atPath: reply.path)
             still = ComposeStill(canvasPx: reply.canvas_px, screenPx: reply.screen)
             if placementKey == nil { placementKey = key }
         } catch {
-            still = nil
+            if request == stillRequest { still = nil }
         }
     }
 
@@ -453,7 +457,7 @@ private struct AddYourselfConfirm: View {
                     set: { model.stillAtNs = Int64($0) }),
                 in: 0...Double(max(model.durationNs - 1, 1))
             ) { editing in
-                if !editing { Task { await model.loadStill() } }
+                if !editing { Task { await model.loadStill(after: .milliseconds(100)) } }
             }
             .accessibilityLabel("Frame to compose on")
             .accessibilityValue(AddYourselfModel.time(model.stillAtNs))

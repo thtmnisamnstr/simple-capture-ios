@@ -285,6 +285,28 @@ private let NS: Int64 = 1_000_000_000
     }
 }
 
+@Suite struct SliderStepsTests {
+    @Test func aStepStartsAfterAPauseAndHoldsTheGlideOfAFlick() {
+        var steps = SliderSteps()
+        var now = ContinuousClock.now
+        func change(after ms: Int, dragging: Bool) -> Bool {
+            now += .milliseconds(ms)
+            return steps.change(dragging: dragging, at: now)
+        }
+        #expect(change(after: 0, dragging: false), "the finger goes down")
+        #expect(!change(after: 20, dragging: true))
+        #expect(!change(after: 9_000, dragging: true), "after resting on the slider")
+        #expect(!change(after: 20, dragging: true), "the finger goes up")
+        for _ in 0..<12 {
+            #expect(!change(after: 60, dragging: false), "it glides on: a drag starts,")
+            #expect(!change(after: 0, dragging: true), "has a value")
+            #expect(!change(after: 0, dragging: true), "and ends")
+        }
+        #expect(!change(after: 180, dragging: false), "a last value after the end")
+        #expect(change(after: 600, dragging: false), "the next drag, or a VoiceOver adjustment")
+    }
+}
+
 /// `-scDemo camera` makes the demo with a camera track (camera UI tests); `-scDemo 1` does not.
 @Suite struct CameraDemoLaunchTests {
     @Test func demoCameraArgument() {

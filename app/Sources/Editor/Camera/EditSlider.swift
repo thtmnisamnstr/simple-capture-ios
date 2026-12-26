@@ -14,11 +14,12 @@ struct EditSlider: View {
     var maxLabel: String? = nil
     var id: String
     var onChange: (Double) -> Void
-    /// Ends the undo step before a drag.
+    /// Ends the undo step before a change.
     var onEnd: () -> Void = {}
 
     @State private var draft: Double?
     @State private var editing = false
+    @State private var steps = SliderSteps()
 
     var body: some View {
         let shown = draft ?? value
@@ -51,6 +52,7 @@ struct EditSlider: View {
         let binding = Binding(
             get: { shown },
             set: { v in
+                if steps.change(dragging: editing) { onEnd() }
                 if editing { draft = v }
                 onChange(v)
             })
@@ -75,11 +77,25 @@ struct EditSlider: View {
         .accessibilityIdentifier(id)
     }
 
-    /// The step ends when the next drag starts, not when this one stops: a slider can still send
-    /// its last value after it reports the end, which would become an undo step of its own.
     private func editingChanged(_ now: Bool) {
+        if steps.change(dragging: editing) { onEnd() }
         editing = now
-        if now { onEnd() } else { draft = nil }
+        if !now { draft = nil }
+    }
+}
+
+/// Which of a slider's changes start an undo step: those after a pause. The end of a drag doesn't
+/// tell: after a flick iOS reports each value the slider glides through as a drag of its own, and
+/// a last value can come after the end.
+nonisolated struct SliderSteps {
+    static let pause: Duration = .milliseconds(500)
+    private var last: ContinuousClock.Instant?
+
+    /// `dragging`: the finger was already down, so however long it rested the step goes on.
+    mutating func change(dragging: Bool, at now: ContinuousClock.Instant = .now) -> Bool {
+        defer { last = now }
+        guard !dragging, let last else { return !dragging }
+        return now - last > Self.pause
     }
 }
 

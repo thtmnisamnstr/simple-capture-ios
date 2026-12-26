@@ -339,6 +339,25 @@ final class EditorM4UITests: XCTestCase {
         XCTAssertTrue(element("frame-image").exists)
     }
 
+    /// After a flick the slider glides on, and iOS reports each value on the way as a drag.
+    @MainActor
+    func testAFlickOnASliderIsOneUndoStep() {
+        launch(camera: false)
+        waitForFrame()
+        openPanel("frame")
+        tap("frame-section-cover")
+        waitFor("framing") { $0 == "cover" }
+        let slider = app.sliders["frame-focus-x"].firstMatch
+        reveal(slider)
+        changeAndUndo("focus_x") {
+            slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+                forDuration: 0.02,
+                thenDragTo: slider.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5)),
+                withVelocity: XCUIGestureVelocity(rawValue: 1500), thenHoldForDuration: 0)
+            RunLoop.current.run(until: Date().addingTimeInterval(2))
+        }
+    }
+
     // MARK: Sound panel
 
     @MainActor
