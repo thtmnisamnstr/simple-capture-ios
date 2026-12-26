@@ -185,10 +185,7 @@ Export (1.65×) and Decode (677 fps) all still PASS.
   Recently Deleted stay; the zoom's Size slider and a pinch are two undo steps. Verified with SR.35, and most
   fixes were undone once to see their tests fail. Not verified: locking a real phone while a recording is saved
   (MANUAL_TEST, Screen recording 13 and 14), and a full disk during a screen recording.
-  About SR.26's preview that never drew: it happened once more, in `testPlaysTwoSecondsAndThePlayheadAdvances`, while
-  other work loaded the Mac, and passed in the next run. The app's log shows the first frame's decode failing in the
-  simulator (AVFoundation -11821) and the render thread's last lines inside AVFoundation's teardown of that reader,
-  so it probably hangs there. To be sure next time, `sample` the app while it hangs
+  SR.26's preview that never drew came back once, in `testPlaysTwoSecondsAndThePlayheadAdvances`; SR.36 has the cause
 - [x] SR.33 A drag on the timeline takes hold of what the finger went down on. iOS tells of a drag 10 to 17 points
   later, and the app looked there, so pulling a clip's edge inwards often scrolled instead of trimming, on iPhone and
   iPad. Found by running every UI test on an iPad simulator: 92 passed, 4 skipped, 6 failed; the

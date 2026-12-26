@@ -416,11 +416,11 @@ impl Engine {
             }
             "poster" => {
                 let dir = self.library_dir(args)?;
-                let _gpu = lock(&self.editor.gpu);
+                let gpu = lock(&self.editor.gpu);
                 if !self.is_active() {
                     return Err("The app is in the background.".into());
                 }
-                let file = sc_export::poster::poster(&dir, self.decoder.clone())?;
+                let file = sc_export::poster::poster(&dir, self.decoder.clone(), gpu)?;
                 Ok(json!({ "path": file }))
             }
             "compose_still" => {

@@ -179,7 +179,7 @@ pub fn render_loop(core: Weak<Engine>) {
                     };
                 }
             }
-            seen = Some((snap.id, snap.revision));
+            seen = video.as_ref().map(|_| (snap.id, snap.revision));
         }
         let Some((_, v)) = video.as_mut() else {
             wait(&core, epoch, Duration::from_millis(250));

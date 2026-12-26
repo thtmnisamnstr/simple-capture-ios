@@ -5,7 +5,7 @@ One row per file ported into `rust/sc-mobile` or the Swift mirrors (docs/PLAN.md
 | Engine path | Engine SHA it matches | Ported to |
 |---|---|---|
 | `app/src/editor.rs` | 8343675 | `rust/sc-mobile/src/editor.rs` (`Core` → `Engine`; `rect`, `pick_color`, `export`, window code removed; `EditorSession` handle, layer and active gate added; `missing_files_error` refuses missing track files) |
-| `app/src/editor_render.rs` | 8343675 | `rust/sc-mobile/src/editor_render.rs` (native surface only; layer handshake and active gate on the session Condvar) |
+| `app/src/editor_render.rs` | 9aacc43 | `rust/sc-mobile/src/editor_render.rs` (native surface only; layer handshake and active gate on the session Condvar) |
 | `app/src/editor_media.rs` | 8343675 | `rust/sc-mobile/src/editor_media.rs` (emit and decoder calls changed; thumbnail renders wait for the active gate; camera-take thumbnails and waveforms ported 2026-12-04, ADR-066) |
 | `app/src/editor_take.rs` | d25cc84 | `rust/sc-mobile/src/editor.rs` `join_recorded` (its `take_join`: the files, the project and the undo step at once, under the save lock) and `rust/sc-mobile/src/assemble.rs` `new_take` (ADR-065: the take arrives as recorded files, not a running recorder) |
 | `app/src/captions.rs` | a685c14 | Shared, nothing ported (desktop ADR-090): the track choice, cache, caption items, one-step apply and remove and `status` are `sc_core::captions`, the WAV is `sc_decode::speech::write_wav`. `rust/sc-mobile/src/captions.rs` keeps only the `captions_*` editor actions the phone's Speech-framework glue calls (and deleting the WAV once a transcript arrives) |

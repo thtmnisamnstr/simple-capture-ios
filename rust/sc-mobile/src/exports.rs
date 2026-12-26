@@ -98,14 +98,14 @@ impl Engine {
                     .editor_dir()
                     .ok_or("no project is open in the editor")?;
                 self.editor_save_now();
-                let _gpu = lock(&self.editor.gpu);
+                let gpu = lock(&self.editor.gpu);
                 if !self.is_active() {
                     return Err("The app is in the background.".into());
                 }
                 let out = self.tmp_dir().join("frames");
                 let _ = std::fs::remove_dir_all(&out);
-                let file =
-                    sc_export::poster::save_frame(&dir, self.decoder.clone(), at, Some(&out))?;
+                let decoder = self.decoder.clone();
+                let file = sc_export::poster::save_frame(&dir, decoder, at, Some(&out), gpu)?;
                 Ok(json!({ "path": file }))
             }
             "export_preset_save" => {
