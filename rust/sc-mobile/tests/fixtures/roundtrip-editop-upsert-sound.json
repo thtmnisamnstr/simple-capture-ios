@@ -1,0 +1,13 @@
+{
+  "item": {
+    "duck_db": 12.0,
+    "fade_in_ns": 100000000,
+    "fade_out_ns": 300000000,
+    "id": "sound-1",
+    "src_in_ns": 1000000000,
+    "src_out_ns": 2500000000,
+    "start_tl_ns": 500000000,
+    "track_id": "music-1"
+  },
+  "op": "upsert_sound"
+}

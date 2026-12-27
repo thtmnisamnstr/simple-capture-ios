@@ -72,6 +72,7 @@ nonisolated enum ExportChoices {
         s.gif.mode = .palette
         switch s.format {
         case .gif:
+            s.separate = false
             s.video = .gif
             s.audio = .none
             s.audio_kbps = nil

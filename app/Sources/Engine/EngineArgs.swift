@@ -73,8 +73,18 @@ nonisolated enum EngineArgs {
         try EngineJSON.args(["title": title])
     }
 
-    static func backgroundImage(path: String) throws -> String {
+    /// `background_image` and `add_picture`.
+    static func picture(path: String) throws -> String {
         try EngineJSON.args(["path": path])
+    }
+
+    static func music(path: String, name: String) throws -> String {
+        try EngineJSON.args(["path": path, "name": name])
+    }
+
+    /// `name`: the other recording's folder in the Library.
+    static func recording(name: String, part: JoinPart, at tl_ns: Int64) throws -> String {
+        try EngineJSON.args(["name": name, "part": part, "at_tl_ns": tl_ns])
     }
 
     /// `range`: only this part of the timeline (desktop ADR-112); nil is all of it.

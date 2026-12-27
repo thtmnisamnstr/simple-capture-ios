@@ -75,6 +75,12 @@ local network. No account, and the app never connects to the internet.
 - Text with the desktop's styles and presets: fonts, outlines, shadows, glow, boxes, gradients
   and in, out and loop animations, moved, resized and rotated on the preview.
 - Blur and black boxes drawn on the preview with their own timing.
+- Pictures and logos over the video, from Photos or Files, moved, sized, turned and timed like text.
+- Your own music, from Files: it fades out at the end, gets quieter while someone speaks, and can repeat to the end.
+- Transitions between clips: dissolve, fade through black or white, slide, slide up and wipe. The whole video
+  can fade in and out.
+- Join another recording, or only its screen, its camera or its sound.
+- In a 9:16 frame, a guide shows what TikTok, Reels and Shorts cover with their buttons and captions.
 - Zooms: show part of the screen larger for a while, moved and sized on the preview. Zoom to Clicks makes
   them from the clicks of a recording copied from a computer.
 - Arrows, boxes and highlights drawn on the preview, in seven colors or your own.
@@ -98,6 +104,8 @@ local network. No account, and the app never connects to the internet.
 
 ### Export
 - The whole video or only the marked part.
+- Separate Files: the screen, the camera and each sound as files of the same length, in a folder, to finish in
+  another editor.
 - MP4 (H.264 or HEVC), MOV (H.264 or HEVC) and GIF, with quality, frame rate and size choices,
   Made-for settings (email, Slack and Teams, YouTube, TikTok, Reels and Shorts, GIF), named presets, the last settings per
   format, and a size and time estimate.

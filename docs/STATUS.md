@@ -174,6 +174,18 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
   - 2026-12-05 (owner approved running it): signed `just archive` ARCHIVE SUCCEEDED (0.1.0 (1)) and `just export-ipa` EXPORT SUCCEEDED: `build/ipa/SimpleCapture.ipa` (22 MB), signed by Xcode's cloud-managed Apple Distribution certificate with automatic "iOS Team Store" profiles for the app, the broadcast extension and the widgets (app group present in all three). Not uploaded; upload stays the owner's.
 - [ ] M12 iCloud outbox (optional)
+- [x] SR.39 Two editor bugs. Text added with the playhead at the end is 0.1 s long, which left "In Duration" with an
+  empty range, and SwiftUI traps on one: playing to the end and tapping Add Text ended the app, since 2026-12-02. A
+  slider with nothing to choose now shows its one value and is disabled. And a key pressed while the app was busy
+  could act twice, because UIKit repeats a menu shortcut 0.4 s after key-down unless it has seen the key-up
+  (ADR-112). Verified: `testTextAddedJustBeforeTheEnd` loses the app without the fix and passes with it;
+  120 presses with the app stalled on iPad doubled one key without the fix, and with it none doubled and one repeat
+  was blocked; `testASlowAppDoesNotRepeatAnEditKey` fails when the app doesn't see key presses
+- [x] SR.38 Pictures, music, transitions and fades, joining recordings, and separate files (engine 634d668, desktop
+  ADR-120 to ADR-125, ADR-111 here). Verified: Rust 112 tests; 757 unit tests; the whole UI suite on iPhone (118 tests, 6
+  skipped, none failed); on iPad the editor, additions and export classes on 2026-12-26. Open: the whole suite on iPad
+  has 5 failures so far, three "Invalid target app" from Apple's accessibility audit, one waiting for the Export
+  sheet's Save To row and one for the system's Save dialog. By hand: MANUAL_TEST AX1 to AX7, K8 and K9
 - [x] SR.37 A flick on an editor slider is one undo step. After a flick a slider glides on, and iOS 26 reports each
   value on the way as a drag of its own, so one flick made 8 to 15 undo steps. A step now ends after half a second
   without a change (`SliderSteps`), and a VoiceOver adjustment is a step too. Add Yourself's frame slider composes one

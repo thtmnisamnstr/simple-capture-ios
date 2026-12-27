@@ -1,0 +1,10 @@
+{
+  "ids": [
+    "clip-2"
+  ],
+  "op": "set_transition",
+  "transition": {
+    "kind": "slide",
+    "len_ns": 400000000
+  }
+}

@@ -13,7 +13,7 @@ nonisolated struct EditorMediaState: Equatable, Sendable {
     var cameraThumbs: TimelineThumbs?
     /// `peaks-take-<id>-v1.bin`: each camera take's microphone, by its camera track id.
     var takePeaks: [String: [UInt8]] = [:]
-    /// The same files for voice-overs, by their track id.
+    /// The same files for voice-overs and music, by their track id.
     var voicePeaks: [String: [UInt8]] = [:]
     /// Each camera take's decoded thumbnails, by its camera track id.
     var takeThumbs: [String: TimelineThumbs] = [:]
@@ -38,6 +38,10 @@ nonisolated enum EditorTimelineMapping {
         var m = TimelineModel()
         let main = clips(doc.edl)
         m.clips = main
+        for c in TransitionEdits.cuts(doc.edl.clips) {
+            guard let t = c.transition, let i = main.firstIndex(where: { $0.id == c.id }) else { continue }
+            m.clips[i].transition = TransitionEdits.title(t)
+        }
         let overlay = doc.camera_layout.overlays.first
         let camera = overlay.map { _ in clips(doc.cameraClips) }
         m.cameraClips = camera
@@ -63,17 +67,28 @@ nonisolated enum EditorTimelineMapping {
                 id: $0.id, startRecNs: $0.start_rec_ns, endRecNs: $0.end_rec_ns,
                 label: DrawEdits.label($0.kind), style: .draw, clips: main)
         }
-        m.voices = doc.sounds.map { s in
-            TimelineSpanItem(
+        for s in doc.sounds {
+            let music = VoiceEdits.isMusic(tracks, s)
+            let item = TimelineSpanItem(
                 id: s.id, ownerID: s.id, startTlNs: s.start_tl_ns, endTlNs: s.endTlNs,
-                label: VoiceEdits.name(tracks, s.track_id), style: .voice, track: s.track_id,
-                srcInNs: s.src_in_ns)
+                label: VoiceEdits.name(tracks, s.track_id), style: music ? .music : .voice,
+                track: s.track_id, srcInNs: s.src_in_ns)
+            if music { m.music.append(item) } else { m.voices.append(item) }
+        }
+        m.pictures = doc.pictures.map {
+            TimelineSpanItem(
+                id: $0.id, ownerID: $0.id, startTlNs: $0.start_tl_ns, endTlNs: $0.end_tl_ns,
+                label: "Picture", style: .picture)
         }
         m.voicePeaks = media.voicePeaks
-        if let overlay {
+        if overlay != nil {
             let cam = camera ?? main
             let st = TimelineMath.starts(cam)
-            m.cameraKeyMarks = overlay.keyframes.flatMap { TimelineMath.recToTl(cam, st, $0.t_rec_ns) }
+            let takes = Set(tracks.filter { $0.take == $0.id }.map(\.id))
+            m.cameraKeyMarks = doc.camera_layout.overlays
+                .filter { doc.camera_layout.overlays.count == 1 || !takes.contains($0.track_id) }
+                .flatMap(\.keyframes)
+                .flatMap { TimelineMath.recToTl(cam, st, $0.t_rec_ns) }
         }
         m.audio = audioLanes(doc: doc, tracks: tracks, media: media, hasCamera: overlay != nil)
         m.thumbs = media.thumbs

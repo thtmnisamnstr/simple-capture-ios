@@ -20,6 +20,8 @@ nonisolated struct TimelineClip: Hashable, Sendable, Identifiable {
     /// On the camera lane: the camera take this clip plays (desktop ADR-080); nil is the
     /// recording's own camera.
     var take: String? = nil
+    /// How it takes over from the clip before it ("Dissolve, 0.5 s"); nil at a cut.
+    var transition: String? = nil
 
     /// A held frame (desktop ADR-105): a moment of the recording played very slowly.
     var isHold: Bool {

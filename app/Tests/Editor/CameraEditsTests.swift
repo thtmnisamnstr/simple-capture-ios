@@ -286,6 +286,17 @@ private let NS: Int64 = 1_000_000_000
 }
 
 @Suite struct SliderStepsTests {
+    @Test func aRangeWithNothingToChooseStillMakesASlider() {
+        for len in [0.0, 0.1, 0.12, 0.15, 0.2, 3] {
+            let t = EditSlider.track(0.1...max(0.1, len), step: 0.05)
+            #expect(t.range.upperBound - t.range.lowerBound >= 0.05 - 1e-9)
+            #expect(t.canChange == (len > 0.16), "\(len)")
+            #expect(!t.canChange || t.range == 0.1...len)
+        }
+        #expect(!EditSlider.track(2...2, step: nil).canChange)
+        #expect(EditSlider.track(0...1, step: nil).canChange)
+    }
+
     @Test func aStepStartsAfterAPauseAndHoldsTheGlideOfAFlick() {
         var steps = SliderSteps()
         var now = ContinuousClock.now

@@ -172,6 +172,44 @@ import UIKit
         #expect(m.audio.map(\.id) == ["mic"])
     }
 
+    /// Desktop ADR-121 and ADR-122: pictures and music have lanes of their own, too.
+    @Test func picturesAndMusicHaveTheirOwnLanes() throws {
+        let st = try Self.fixture()
+        var doc = st.doc
+        doc.pictures = [
+            Picture(
+                id: "p1", file: "assets/logo.png", px: SizePx(w: 400, h: 200), start_tl_ns: 0,
+                end_tl_ns: 3_000_000_000, center_norm: PointF(x: 0.5, y: 0.5), size_norm: 0.5)
+        ]
+        doc.sounds = [
+            Sound(id: "v1", track_id: "voice-1", start_tl_ns: 0, src_in_ns: 0, src_out_ns: 1_000_000_000),
+            Sound(id: "m1", track_id: "music-1", start_tl_ns: 0, src_in_ns: 0, src_out_ns: 2_000_000_000),
+        ]
+        let tracks =
+            st.tracks + [
+                EditorTrack(id: "voice-1", kind: .voiceOver),
+                EditorTrack(id: "music-1", kind: .music, name: "Sunny Day"),
+            ]
+        let m = EditorTimelineMapping.timeline(doc: doc, tracks: tracks, media: EditorMediaState())
+        #expect(m.pictures.map(\.id) == ["p1"])
+        #expect(m.voices.map(\.id) == ["v1"])
+        #expect(m.music.map(\.id) == ["m1"])
+        #expect(m.music.first?.label == "Sunny Day")
+        #expect(m.audio.map(\.id) == ["mic"])
+
+        let layout = TimelineGeometry(model: m, metrics: TimelineMetrics(style: .tall))
+        #expect(layout.lanes.contains { $0.kind == .picture && $0.title == "Pictures" })
+        #expect(layout.lanes.contains { $0.kind == .music && $0.title == "Music" })
+    }
+
+    @Test func aTransitionIsNamedOnTheClipItLeadsInto() throws {
+        var doc = try Self.fixture().doc
+        doc.edl.clips[1].transition = Transition(kind: "dissolve", len_ns: 500_000_000)
+        let m = EditorTimelineMapping.timeline(doc: doc, tracks: [], media: EditorMediaState())
+        #expect(
+            m.clips.map(\.transition) == [nil, "Dissolve, 0.5 s"] + m.clips.dropFirst(2).map { _ in nil })
+    }
+
     /// Desktop ADR-080: a take's clips show the take's own pictures and microphone, and the
     /// take's microphone is not part of the recording's sound lanes.
     @Test func cameraTakesShowTheirOwnThumbnailsAndWaveform() throws {

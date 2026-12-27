@@ -190,7 +190,7 @@ struct CameraFrameSoundEngineTests {
         let bg = try EngineJSON.decode(
             Background.self,
             from: try await s.env.client.editorRaw(
-                "background_image", argsJSON: try EngineArgs.backgroundImage(path: file.path)))
+                "background_image", argsJSON: try EngineArgs.picture(path: file.path)))
         try FileManager.default.removeItem(at: file)
         guard case .image(let asset, _, _, _) = bg else {
             Issue.record("background_image answered \(bg)")

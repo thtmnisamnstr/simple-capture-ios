@@ -17,7 +17,6 @@ use serde_json::{Value, json};
 use crate::editor::EditorHost;
 use crate::error::{ScError, ScResult};
 use crate::events::EngineEvents;
-use crate::export_run::ExportRun;
 
 pub type Reply = Result<Value, String>;
 
@@ -163,7 +162,7 @@ pub struct Engine {
     recovery: Mutex<Vec<RecoveryReport>>,
     /// Title changes that wait for the export reading the folder to end.
     folder_moves: Mutex<Vec<(PathBuf, String)>>,
-    exporting: Mutex<Option<(PathBuf, Weak<ExportRun>)>>,
+    exporting: Mutex<Option<(PathBuf, crate::export_separate::Held)>>,
     pub(crate) cloud: crate::cloud::Slot,
 }
 
@@ -597,8 +596,8 @@ impl Engine {
             .is_some_and(|(d, run)| d == dir && run.strong_count() > 0)
     }
 
-    pub(crate) fn export_started(&self, dir: &Path, run: &Arc<ExportRun>) {
-        *lock(&self.exporting) = Some((dir.to_path_buf(), Arc::downgrade(run)));
+    pub(crate) fn export_started(&self, dir: &Path, run: crate::export_separate::Held) {
+        *lock(&self.exporting) = Some((dir.to_path_buf(), run));
     }
 
     /// Desktop `on_export_state` for `done`, `canceled` and `failed`.

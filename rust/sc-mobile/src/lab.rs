@@ -335,6 +335,7 @@ fn render_thread(shared: std::sync::Arc<RenderShared>, layer: usize) {
                 style: Default::default(),
             }),
             camera: None,
+            mix: None,
             text: &text,
         };
         let at = (

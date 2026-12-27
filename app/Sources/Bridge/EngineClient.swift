@@ -105,6 +105,14 @@ actor EngineClient {
         return try s.startExport(settingsJson: settingsJSON, rangeJson: rangeJSON, outPath: outPath)
     }
 
+    /// The files go in a folder of their own in `outDir`.
+    func startSeparateExport(settingsJSON: String, rangeJSON: String, outDir: String) throws
+        -> SeparateExport
+    {
+        guard let s = session else { throw EngineClientError.noSession }
+        return try s.startSeparateExport(settingsJson: settingsJSON, rangeJson: rangeJSON, outDir: outDir)
+    }
+
     func audioReset() {
         session?.audioReset()
     }

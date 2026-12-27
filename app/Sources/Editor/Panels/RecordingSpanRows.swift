@@ -2,18 +2,19 @@ import SwiftUI
 
 /// The parts the Zoom and Draw panels share: when an item shows, and the list to pick one from.
 struct ShowsRow: View {
+    var title = "Shows"
     let span: (Int64, Int64)
 
     var body: some View {
         SizeSwitch {
             HStack {
-                Text("Shows")
+                Text(title)
                 Spacer()
                 times
             }
         } narrow: {
             VStack(alignment: .leading) {
-                Text("Shows")
+                Text(title)
                 times
             }
         }

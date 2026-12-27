@@ -394,6 +394,7 @@ struct EditorTimelineArea: View {
         if let notice = model.notice { return (notice, false, "checkmark.circle", chip) }
         let making = model.app.autoCaptions?.makingDir == model.projectDir
         if making { return ("Making captions…", false, "captions.bubble", chip) }
+        if let adding = model.adding { return (adding.status, false, "plus.circle", chip) }
         return (nil, false, "", chip)
     }
 }
@@ -431,13 +432,19 @@ struct EditorTimelineArea: View {
                 "stacked=\(doc.map { FrameEdits.isStacked($0.output.canvas) } == true ? 1 : 0)",
                 "drawing=\(PreviewEditSession.of(model).drawing == nil ? 0 : 1)",
                 "held=\(clips.filter { EditorTimelineMapping.clip($0).isHold }.count)",
-                "voices=\(doc?.sounds.count ?? 0)",
+                "voices=\(model.timelineBase.voices.count)",
                 "fix=\(doc?.sound_fix.even_loudness == true ? 1 : 0)\(doc?.sound_fix.less_noise == true ? 1 : 0)",
                 "captions=\(doc?.text.filter { $0.caption != nil }.count ?? 0)",
                 "text_selected=\(model.selection.filter { $0.kind == .text }.count)",
                 "shuttle=\(model.shuttleRate)",
-                "text_clipboard=\(model.textClipboard == nil ? 0 : 1)",
+                "item_clipboard=\(model.itemClipboard == nil ? 0 : 1)",
+                "pictures=\(doc?.pictures.count ?? 0)",
+                "music=\(model.timelineBase.music.count)",
+                "transitions=\(model.timelineBase.clips.filter { $0.transition != nil }.count)",
+                "fade_ms=\((doc?.fades.in_ns ?? 0) / 1_000_000)-\((doc?.fades.out_ns ?? 0) / 1_000_000)",
+                "joined=\(model.state?.joined?.count ?? 0)",
                 "snapping=\(model.snapping ? 1 : 0)",
+                "keys_seen=\(EditorKeyRouting.presses.seen)",
                 "px_per_sec=\(Int(model.pxPerSec.rounded()))",
             ]
             if let first = selected.first {

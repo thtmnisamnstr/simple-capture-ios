@@ -60,14 +60,21 @@ struct ClipPanel: View {
                     let len = TimelineMath.tlLen(EditorTimelineMapping.clip(c))
                     let at = c.speed.num != c.speed.den ? " at \(label(c.speed))" : ""
                     row("Length", TimelineMath.formatTime(len) + at)
+                    let part = c.source == nil ? joined(at: c.src_in_rec_ns) : nil
+                    let from = part?.start_rec_ns ?? 0
                     row(
-                        "From the recording",
-                        "\(TimelineMath.formatTime(c.src_in_rec_ns)) – \(TimelineMath.formatTime(c.src_out_rec_ns))"
+                        part.map { "From “\($0.title)”" } ?? "From the recording",
+                        "\(TimelineMath.formatTime(c.src_in_rec_ns - from)) – \(TimelineMath.formatTime(c.src_out_rec_ns - from))"
                     )
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The recording joined to this one that plays at `rec` (desktop `joinedAt`).
+    private func joined(at rec: Int64) -> JoinedRecording? {
+        model.state?.joined?.last { $0.start_rec_ns <= rec }
     }
 
     private func holdLength(_ c: Clip) -> some View {

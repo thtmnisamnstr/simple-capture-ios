@@ -13,6 +13,9 @@ protocol ExportBackend: AnyObject {
     /// `EditorSession.start_export`; the run is wrapped for the writers.
     func startExport(_ settings: ExportSettings, range: TimeSpanNs?, outURL: URL) async throws
         -> any ExportFrameSource
+    /// `EditorSession.start_separate_export`: makes the folder in `outDir`.
+    func startSeparateExport(_ settings: ExportSettings, range: TimeSpanNs?, outDir: URL) async throws
+        -> any SeparateExportSource
     /// Closes the editor session when the sheet opened it.
     func close() async
 }
@@ -77,6 +80,16 @@ final class EngineExportBackend: ExportBackend {
             settingsJSON: try EngineJSON.encode(settings), rangeJSON: try EngineJSON.encode(range),
             outPath: outURL.path)
         return ExportRunSource(run)
+    }
+
+    func startSeparateExport(_ settings: ExportSettings, range: TimeSpanNs?, outDir: URL) async throws
+        -> any SeparateExportSource
+    {
+        try await ensureOpen()
+        let run = try await client.startSeparateExport(
+            settingsJSON: try EngineJSON.encode(settings), rangeJSON: try EngineJSON.encode(range),
+            outDir: outDir.path)
+        return SeparateExportRun(run)
     }
 
     func close() async {

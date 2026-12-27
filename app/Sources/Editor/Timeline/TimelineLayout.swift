@@ -62,6 +62,7 @@ nonisolated struct TimelineGeometry: Equatable, Sendable {
         switch metrics.style {
         case .tall:
             kinds.append(.text)
+            if !model.pictures.isEmpty { kinds.append(.picture) }
             if !model.drawings.isEmpty { kinds.append(.draw) }
             if !model.zooms.isEmpty { kinds.append(.zoom) }
             if !model.blurs.isEmpty { kinds.append(.blur) }
@@ -69,10 +70,11 @@ nonisolated struct TimelineGeometry: Equatable, Sendable {
             if model.cameraClips != nil { kinds.append(.camera) }
             kinds += model.audio.map { .audio($0.id) }
             if !model.voices.isEmpty { kinds.append(.voice) }
+            if !model.music.isEmpty { kinds.append(.music) }
         case .compact:
             let focus = model.focusLane ?? Self.selectionLane(model)
             if focus == .text { kinds.append(.text) }
-            if let focus, [.draw, .zoom, .blur].contains(focus) { kinds.append(focus) }
+            if let focus, [.picture, .draw, .zoom, .blur].contains(focus) { kinds.append(focus) }
             kinds.append(.video)
             if focus == .camera, model.cameraClips != nil { kinds.append(.camera) }
             if case .audio(let id)? = focus, model.audio.contains(where: { $0.id == id }) {
@@ -80,7 +82,10 @@ nonisolated struct TimelineGeometry: Equatable, Sendable {
             } else if let main = model.audio.first(where: { $0.follows == .main }) ?? model.audio.first {
                 kinds.append(.audio(main.id))
             }
-            if focus == .voice, !model.voices.isEmpty { kinds.append(.voice) }
+            if focus == .voice || focus == .music {
+                if !model.voices.isEmpty { kinds.append(.voice) }
+                if !model.music.isEmpty { kinds.append(.music) }
+            }
         }
         var y = metrics.rulerHeight + metrics.gap
         var lanes: [TimelineLane] = []
@@ -106,8 +111,12 @@ nonisolated struct TimelineGeometry: Equatable, Sendable {
                 lane = recordingLane(kind, "Zoom", model.zooms, y: y)
             case .draw:
                 lane = recordingLane(kind, "Draw", model.drawings, y: y)
+            case .picture:
+                lane = recordingLane(kind, "Pictures", model.pictures, y: y)
             case .voice:
                 lane = recordingLane(kind, "Voice", model.voices, y: y)
+            case .music:
+                lane = recordingLane(kind, "Music", model.music, y: y)
             case .video:
                 lane = TimelineLane(
                     kind: kind, title: model.cameraClips == nil ? "Video" : "Screen", y: y,
@@ -132,10 +141,12 @@ nonisolated struct TimelineGeometry: Equatable, Sendable {
     static func selectionLane(_ model: TimelineModel) -> TimelineLaneKind? {
         let kinds = Set(model.selection.map(\.kind))
         if kinds.contains(.text) { return .text }
+        if kinds.contains(.picture) { return .picture }
         if kinds.contains(.blur) { return .blur }
         if kinds.contains(.zoom) { return .zoom }
         if kinds.contains(.draw) { return .draw }
         if kinds.contains(.voice) { return .voice }
+        if kinds.contains(.music) { return .music }
         if kinds.contains(.cameraClip) { return .camera }
         return nil
     }
@@ -243,8 +254,12 @@ nonisolated struct TimelineScene: Sendable {
                 placeSpans(model.zooms, kind: .zoom, lane: lane, lo: lo, hi: hi, into: &out)
             case .draw:
                 placeSpans(model.drawings, kind: .draw, lane: lane, lo: lo, hi: hi, into: &out)
+            case .picture:
+                placeSpans(model.pictures, kind: .picture, lane: lane, lo: lo, hi: hi, into: &out)
             case .voice:
                 placeSpans(model.voices, kind: .voice, lane: lane, lo: lo, hi: hi, into: &out)
+            case .music:
+                placeSpans(model.music, kind: .music, lane: lane, lo: lo, hi: hi, into: &out)
             case .audio(let id):
                 guard let a = model.audio.first(where: { $0.id == id }) else { continue }
                 let camera = a.follows == .camera && model.cameraClips != nil

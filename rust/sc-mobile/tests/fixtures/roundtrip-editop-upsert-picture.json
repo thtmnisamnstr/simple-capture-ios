@@ -1,0 +1,23 @@
+{
+  "item": {
+    "center_norm": {
+      "x": 0.8,
+      "y": 0.2
+    },
+    "corner_radius": 0.25,
+    "end_tl_ns": 1900000000,
+    "fade_ns": 200000000,
+    "file": "assets/picture-0123456789ab.png",
+    "id": "picture-1",
+    "layer": 3,
+    "opacity": 0.7,
+    "px": {
+      "h": 400,
+      "w": 800
+    },
+    "rotation_deg": -12.5,
+    "size_norm": 0.4,
+    "start_tl_ns": 100000000
+  },
+  "op": "upsert_picture"
+}

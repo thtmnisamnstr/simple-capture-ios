@@ -127,7 +127,7 @@ extension EditorTests {
         waitFor("text") { $0 == "1" }
         XCTAssertTrue(
             app.descendants(matching: .any)["panel-text"].firstMatch.waitForExistence(timeout: 20))
-        keyUntil("c", .command, "text_clipboard") { $0 == "1" }
+        keyUntil("c", .command, "item_clipboard") { $0 == "1" }
         key("v", .command)
         waitFor("text") { $0 == "2" }
         key("d", .command)
@@ -167,6 +167,39 @@ extension EditorTests {
         XCTAssertEqual(s["playing"], "0", "Space played while typing")
         let typed = (field.value as? String ?? "").lowercased()
         XCTAssertTrue(typed.contains(" stb"), "the keys did not type into the field: \(typed)")
+    }
+
+    /// A text this close to the end is shorter than one step of its duration sliders.
+    @MainActor
+    func testTextAddedJustBeforeTheEnd() {
+        launchEditor(["-scSeek", "5.95"])
+        waitForFirstFrame()
+        key("t")
+        waitFor("text") { $0 == "1" }
+        let duration = app.sliders["text-anim-in-duration"].firstMatch
+        XCTAssertTrue(duration.waitForExistence(timeout: 20))
+        XCTAssertFalse(duration.isEnabled, "there is nothing to choose")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    /// An edit happens once a press, also when the app is busy past UIKit's key repeat delay. The
+    /// simulator rarely gets into the repeat, so `keys_seen` checks what prevents it.
+    @MainActor
+    func testASlowAppDoesNotRepeatAnEditKey() {
+        launchEditor(["-scSlowKeys", "1"])
+        waitForFirstFrame()
+        for n in 1...3 {
+            key("t")
+            waitFor("text") { $0 == String(n) }
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+            XCTAssertEqual(state()["text"], String(n), "one press added more than one text")
+            XCTAssertEqual(state()["keys_seen"], String(n), "the watcher missed a key press")
+        }
+        keyUntil("c", .command, "item_clipboard") { $0 == "1" }
+        key("z", .command)
+        waitFor("text") { $0 == "2" }
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        XCTAssertEqual(state()["text"], "2", "one ⌘Z undid more than one step")
     }
 
     /// The Mac's ⌘L: back to the Library from the editor.

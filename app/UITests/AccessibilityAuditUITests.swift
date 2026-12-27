@@ -16,7 +16,7 @@ enum Audit {
         "editor-preview", "record.preview",
         // System bar buttons in sheet navigation bars (Liquid Glass style, system font).
         "add-yourself-cancel", "import-close", "settings-done", "export-close", "exports.done", "send-done",
-        "show-code-done", "link-done", "cloud-done",
+        "show-code-done", "link-done", "cloud-done", "join-cancel", "join-add",
         // The same system text bar buttons in the Library's bar while selecting (ADR-082).
         "library.select.done", "library.select-all",
         // A standard menu Picker's value, drawn in the system's secondary style.
@@ -44,6 +44,8 @@ enum Audit {
         // The iCloud sheet's Form footers, measured by testCloudRowsGrowWithTheText.
         "A copy leaves iCloud once another device adds it, or after 30 days. Your Library keeps its own.",
         "Copies that are in iCloud stay there when you turn it off.",
+        // Join a Recording's Form footer, measured by testTheJoinFooterGrowsWithTheText.
+        EditorAdditionsUITests.joinFooter,
         // The Export sheet's sound switch (a standard Toggle row in its Form).
         "Include Sound",
         // Storage rows: a bold "Total" title and "Available", plain LabeledContent rows checked
@@ -388,8 +390,8 @@ extension EditorTests {
         try Audit.run(app, "Editor")
         selectClip(0)
         for tool in [
-            "speed", "text", "draw", "zoom", "blur", "camera", "frame", "audio", "silences", "captions",
-            "markers", "versions",
+            "speed", "text", "picture", "draw", "zoom", "blur", "camera", "frame", "transitions", "audio",
+            "silences", "captions", "markers", "versions",
         ] {
             tap("tool-\(tool)")
             let panel = tool == "speed" ? "clip" : tool

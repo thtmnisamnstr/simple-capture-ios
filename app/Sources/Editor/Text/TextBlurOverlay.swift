@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Text and blur boxes on the preview (docs/PLAN.md M5.1, M5.2), the touch version of the
-/// desktop preview's text box, blur boxes and guides (engine/ui/src/routes/Editor.svelte):
-/// tap text or a box to select it; drag to move; corner handles (or a pinch) resize; the round
-/// handle (or a twist) rotates text; double-tap text to type on it. While the Blur tool's Draw
+/// Text, pictures and blur boxes on the preview (docs/PLAN.md M5.1, M5.2), the touch version of the
+/// desktop preview's boxes and guides (engine/ui/src/routes/Editor.svelte):
+/// tap one to select it; drag to move; corner handles (or a pinch) resize; the round handle (or a
+/// twist) rotates text and pictures; double-tap text to type on it. While the Blur tool's Draw
 /// is on, a drag draws a new box. Everything hides while playing, as on the desktop.
 ///
 /// Mounted over the preview by `EditorScreen` (`.overlay { TextBlurOverlay(model: model) }`).
@@ -11,10 +11,21 @@ import SwiftUI
 struct TextBlurOverlay: View {
     let model: EditorModel
 
+    @AppStorage(SocialGuide.key) private var guide = ""
+
     private var session: PreviewEditSession { .of(model) }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            if model.phase == .ready, let frame = model.frame {
+                let apps = SocialGuide.shown(model.state?.social ?? [], guide, on: frame.canvas_px)
+                if !apps.isEmpty {
+                    let canvas = PreviewGeometry(frame: frame, scale: model.previewScale).canvas
+                    SocialGuideView(apps: apps)
+                        .frame(width: canvas.width, height: canvas.height)
+                        .position(x: canvas.midX, y: canvas.midY)
+                }
+            }
             if model.phase == .ready, !model.playing, let frame = model.frame, let doc = model.doc {
                 let geo = PreviewGeometry(frame: frame, scale: model.previewScale)
                 content(geo: geo, frame: frame, doc: doc)
@@ -58,10 +69,24 @@ struct TextBlurOverlay: View {
                     .accessibilityHidden(true)
             }
         }
-        let quads = frame.text ?? []
-        ForEach(quads.sorted { layer(of: $0.id, doc) < layer(of: $1.id, doc) }) { q in
+        ForEach(stacked(frame.pictures, doc.pictures)) { q in
+            if let item = doc.pictures.first(where: { $0.id == q.id }), let box = geo.box(q.quad) {
+                LaidBoxView(
+                    model: model, session: session, item: item, ref: .picture(item.id), name: "Picture",
+                    noun: "picture", box: box, geo: geo
+                ) { EmptyView() }
+            }
+        }
+        ForEach(stacked(frame.text, doc.text)) { q in
             if let item = doc.text.first(where: { $0.id == q.id }), let box = geo.box(q.quad) {
-                TextBoxView(model: model, session: session, item: item, box: box, geo: geo)
+                LaidBoxView(
+                    model: model, session: session, item: item, ref: .text(item.id),
+                    name: "Text, \(TextEdits.title(item))", noun: "text", box: box, geo: geo,
+                    editing: session.editingTextID == item.id,
+                    onEdit: { session.editingTextID = item.id }
+                ) {
+                    InlineTextField(model: model, session: session, item: item, geo: geo)
+                }
             }
         }
         guides(geo)
@@ -95,7 +120,11 @@ struct TextBlurOverlay: View {
         BlurPanel.add(model: model, session: session, rect: rect)
     }
 
-    private func layer(of id: String, _ doc: Doc) -> Int { doc.text.first { $0.id == id }?.layer ?? 0 }
+    /// The drawn quads from the lowest layer to the highest.
+    private func stacked<T: LaidOver>(_ quads: [FrameText]?, _ items: [T]) -> [FrameText] {
+        let layers = Dictionary(items.map { ($0.id, $0.layer) }) { a, _ in a }
+        return (quads ?? []).sorted { layers[$0.id, default: 0] < layers[$1.id, default: 0] }
+    }
 
     @ViewBuilder private func guides(_ geo: PreviewGeometry) -> some View {
         if let gx = session.guideX {
@@ -120,7 +149,13 @@ struct TextBlurOverlay: View {
     /// `selectText`, `selectBlur`), so the preview shows what is selected.
     private func seekIntoSelection(_ sel: Set<TimelineItemRef>) {
         guard let doc = model.doc, !model.playing else { return }
-        if let t = TextEdits.selected(sel, in: doc) {
+        if let p = PictureEdits.selected(sel, in: doc) {
+            if TextEdits.seekInto(
+                start: p.start_tl_ns, end: p.end_tl_ns, playheadNs: model.playheadNs) != nil
+            {
+                model.seek(PictureEdits.visibleAt(p), done: true)
+            }
+        } else if let t = TextEdits.selected(sel, in: doc) {
             if let to = TextEdits.seekInto(
                 start: t.start_tl_ns, end: t.end_tl_ns, playheadNs: model.playheadNs)
             {
@@ -168,7 +203,32 @@ struct TextBlurOverlay: View {
                 "drawings=\(doc?.annotations.count ?? 0)",
                 "shape=\(session.drawing?.name ?? "none")",
                 "quads=\(model.frame?.text?.count ?? 0)",
+                "pictures=\(doc?.pictures.count ?? 0)",
+                "guide=\(SocialGuide.shown(model.state?.social ?? [], guide, on: model.frame?.canvas_px ?? SizePx(w: 1, h: 1)).count)",
+                "picture_quads=\(model.frame?.pictures?.count ?? 0)",
+                "sounds=\(doc?.sounds.count ?? 0)",
+                "joined=\(model.state?.joined?.count ?? 0)",
+                "camera_clips=\(doc?.camera_edl?.clips.count ?? 0)",
+                "transitions=\((doc?.edl.clips ?? []).compactMap { $0.transition?.kind }.joined(separator: ","))",
+                "fade_in=\((doc?.fades.in_ns ?? 0) / 1_000_000)",
             ]
+            if let s = model.selectedSound {
+                parts += [
+                    "sound_from=\(s.start_tl_ns / 1_000_000)", "sound_duck=\(Int(s.duck_db.rounded()))",
+                    "sound_fade_out=\(s.fade_out_ns / 1_000_000)",
+                ]
+            }
+            if let p = PictureEdits.selected(model.selection, in: doc) {
+                parts += [
+                    "picture_size=\(String(format: "%.2f", p.size_norm))",
+                    "picture_x=\(String(format: "%.3f", p.center_norm.x))",
+                    "picture_turn=\(Int(p.rotation_deg.rounded()))",
+                    "picture_layer=\(p.layer)",
+                    "picture_fade=\(p.fade_ns / 1_000_000)",
+                    "picture_from=\(p.start_tl_ns / 1_000_000)",
+                    "picture_to=\(p.end_tl_ns / 1_000_000)",
+                ]
+            }
             if let t {
                 parts += [
                     "text_size=\(Int(t.style.size_1080.rounded()))",
@@ -212,24 +272,31 @@ struct TextBlurOverlay: View {
     #endif
 }
 
-// MARK: - Text
+// MARK: - Text and pictures
 
-/// One drawn text item: a tap target over its quad; when selected, the yellow box with corner
-/// handles and the rotate handle, or the inline text field.
-private struct TextBoxView: View {
+/// One thing laid over the video: a tap target over its quad; when selected, the yellow box with
+/// corner handles and the rotate handle. A text being typed on has its field in it instead.
+private struct LaidBoxView<Item: LaidOver, Field: View>: View {
     let model: EditorModel
     let session: PreviewEditSession
-    let item: TextItem
+    let item: Item
+    let ref: TimelineItemRef
+    /// What VoiceOver calls it, and names its kind by.
+    let name: String
+    let noun: String
     let box: TextBox
     let geo: PreviewGeometry
+    var editing = false
+    /// Double-tap: types on it.
+    var onEdit: (() -> Void)?
+    @ViewBuilder var field: () -> Field
 
-    @State private var start: TextItem?
-    @State private var pinchStart: TextItem?
-    @State private var twistStart: TextItem?
+    @State private var start: Item?
+    @State private var pinchStart: Item?
+    @State private var twistStart: Item?
 
-    private var selected: Bool { model.selection == [.text(item.id)] }
-    private var editing: Bool { session.editingTextID == item.id }
-    private static let yellow = Color(red: 1, green: 0.84, blue: 0.04)
+    private var selected: Bool { model.selection == [ref] }
+    private static var yellow: Color { Color(red: 1, green: 0.84, blue: 0.04) }
 
     var body: some View {
         let w = max(box.w + 12, 44)
@@ -244,8 +311,7 @@ private struct TextBoxView: View {
                     }
                 }
             if selected && editing {
-                InlineTextField(model: model, session: session, item: item, geo: geo)
-                    .frame(width: max(box.w + 12, 120), height: box.h + 12)
+                field().frame(width: max(box.w + 12, 120), height: box.h + 12)
             }
         }
         .frame(width: w, height: h)
@@ -253,10 +319,12 @@ private struct TextBoxView: View {
         .gesture(moveGesture)
         .simultaneousGesture(pinchGesture, including: selected ? .all : .subviews)
         .simultaneousGesture(twistGesture, including: selected ? .all : .subviews)
-        .onTapGesture(count: 2) {
-            select()
-            session.editingTextID = item.id
-        }
+        .gesture(
+            TapGesture(count: 2).onEnded {
+                select()
+                onEdit?()
+            }, including: onEdit == nil ? .subviews : .all
+        )
         .onTapGesture { select() }
         .overlay {
             if selected && !editing {
@@ -281,17 +349,25 @@ private struct TextBoxView: View {
         .rotationEffect(.radians(box.angle))
         .position(x: box.cx, y: box.cy)
         .accessibilityElement(children: editing ? .contain : .ignore)
-        .accessibilityLabel("Text, \(TextEdits.title(item))")
+        .accessibilityLabel(name)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityHint(selected ? "Use actions to type, move, resize or rotate" : "Selects this text")
+        .accessibilityHint(
+            selected
+                ? "Use actions to \(onEdit == nil ? "" : "type, ")move, resize or rotate"
+                : "Selects this \(noun)"
+        )
         .accessibilityAction { select() }
         .accessibilityActions { accessibilityEdits }
-        .accessibilityIdentifier("preview-text-\(item.id)")
+        .accessibilityIdentifier("preview-\(noun)-\(item.id)")
     }
 
     private func select() {
-        if !selected { model.selection = [.text(item.id)] }
+        if !selected { model.selection = [ref] }
     }
+
+    private var current: Item? { session.current(item, in: model) }
+
+    private func step(_ what: String) -> String { "\(noun)-\(what)-\(item.id)" }
 
     // MARK: Gestures
 
@@ -300,13 +376,13 @@ private struct TextBoxView: View {
             .onChanged { v in
                 if start == nil {
                     select()
-                    start = session.current(item.id, in: model) ?? item
+                    start = current ?? item
                 }
                 guard let s = start else { return }
-                let r = TextDrag.move(s, delta: v.translation, canvas: geo.canvas.size)
+                let r = LaidDrag.move(s, delta: v.translation, canvas: geo.canvas.size)
                 session.guideX = r.gx
                 session.guideY = r.gy
-                session.change(r.item, coalesce: "text-move")
+                session.change(r.item, coalesce: step("move"))
             }
             .onEnded { _ in finish() }
     }
@@ -314,9 +390,9 @@ private struct TextBoxView: View {
     private var pinchGesture: some Gesture {
         MagnifyGesture()
             .onChanged { v in
-                if pinchStart == nil { pinchStart = session.current(item.id, in: model) ?? item }
+                if pinchStart == nil { pinchStart = current ?? item }
                 guard let s = pinchStart else { return }
-                session.change(TextDrag.scale(s, by: v.magnification), coalesce: "text-scale")
+                session.change(LaidDrag.scale(s, by: v.magnification), coalesce: step("scale"))
             }
             .onEnded { _ in
                 pinchStart = nil
@@ -327,9 +403,9 @@ private struct TextBoxView: View {
     private var twistGesture: some Gesture {
         RotateGesture()
             .onChanged { v in
-                if twistStart == nil { twistStart = session.current(item.id, in: model) ?? item }
+                if twistStart == nil { twistStart = current ?? item }
                 guard let s = twistStart else { return }
-                session.change(TextDrag.rotate(s, by: v.rotation.degrees), coalesce: "text-rot")
+                session.change(LaidDrag.rotate(s, by: v.rotation.degrees), coalesce: step("rot"))
             }
             .onEnded { _ in
                 twistStart = nil
@@ -341,7 +417,7 @@ private struct TextBoxView: View {
         start = nil
         session.guideX = nil
         session.guideY = nil
-        if let cur = session.current(item.id, in: model) { session.remember(cur.style) }
+        if let text = current as? TextItem { session.remember(text.style) }
         session.live.end()
     }
 
@@ -368,15 +444,15 @@ private struct TextBoxView: View {
     private func handleGesture(scale: Bool) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(TextBlurOverlay.space))
             .onChanged { v in
-                if start == nil { start = session.current(item.id, in: model) ?? item }
+                if start == nil { start = current ?? item }
                 guard let s = start else { return }
                 let c = box.center
                 if scale {
-                    let f = TextDrag.handleFactor(center: c, from: v.startLocation, to: v.location)
-                    session.change(TextDrag.scale(s, by: f), coalesce: "text-scale")
+                    let f = LaidDrag.handleFactor(center: c, from: v.startLocation, to: v.location)
+                    session.change(LaidDrag.scale(s, by: f), coalesce: step("scale"))
                 } else {
-                    let d = TextDrag.handleDegrees(center: c, from: v.startLocation, to: v.location)
-                    session.change(TextDrag.rotate(s, by: d), coalesce: "text-rot")
+                    let d = LaidDrag.handleDegrees(center: c, from: v.startLocation, to: v.location)
+                    session.change(LaidDrag.rotate(s, by: d), coalesce: step("rot"))
                 }
             }
             .onEnded { _ in finish() }
@@ -385,33 +461,35 @@ private struct TextBoxView: View {
     // MARK: VoiceOver
 
     @ViewBuilder private var accessibilityEdits: some View {
-        Button("Type Text") {
-            select()
-            session.editingTextID = item.id
+        if let onEdit {
+            Button("Type Text") {
+                select()
+                onEdit()
+            }
         }
         Button("Move Up") { nudge(dx: 0, dy: -0.05) }
         Button("Move Down") { nudge(dx: 0, dy: 0.05) }
         Button("Move Left") { nudge(dx: -0.05, dy: 0) }
         Button("Move Right") { nudge(dx: 0.05, dy: 0) }
-        Button("Larger") { step { TextDrag.scale($0, by: 1.1) } }
-        Button("Smaller") { step { TextDrag.scale($0, by: 1 / 1.1) } }
-        Button("Rotate Left") { step { TextDrag.rotate($0, by: -15) } }
-        Button("Rotate Right") { step { TextDrag.rotate($0, by: 15) } }
+        Button("Larger") { change { LaidDrag.scale($0, by: 1.1) } }
+        Button("Smaller") { change { LaidDrag.scale($0, by: 1 / 1.1) } }
+        Button("Rotate Left") { change { LaidDrag.rotate($0, by: -15) } }
+        Button("Rotate Right") { change { LaidDrag.rotate($0, by: 15) } }
     }
 
     private func nudge(dx: Double, dy: Double) {
-        step {
+        change {
             var n = $0
-            n.transform.center_norm.x = min(max(n.transform.center_norm.x + dx, 0), 1)
-            n.transform.center_norm.y = min(max(n.transform.center_norm.y + dy, 0), 1)
+            n.center.x = min(max(n.center.x + dx, 0), 1)
+            n.center.y = min(max(n.center.y + dy, 0), 1)
             return n
         }
     }
 
-    private func step(_ f: (TextItem) -> TextItem) {
+    private func change(_ f: (Item) -> Item) {
         select()
-        guard let cur = session.current(item.id, in: model) else { return }
-        session.change(f(cur))
+        guard let current else { return }
+        session.change(f(current))
     }
 }
 
@@ -443,8 +521,8 @@ private struct InlineTextField: View {
                 focused = true
             }
             .onChange(of: draft) { _, v in
-                guard v != (session.current(item.id, in: model)?.content ?? item.content),
-                    var next = session.current(item.id, in: model)
+                guard v != (session.current(item, in: model)?.content ?? item.content),
+                    var next = session.current(item, in: model)
                 else { return }
                 next.content = v
                 session.change(next, coalesce: "text-\(item.id)")

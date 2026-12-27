@@ -54,7 +54,11 @@ final class AppModel {
         self.launch = launch
         #if DEBUG
             if launch.storeShots { StoreShotReady.clear() }
-            if launch.fresh { Self.deleteAllProjects(in: paths.projects) }
+            if launch.fresh {
+                Self.deleteAllProjects(in: paths.projects)
+                // The last export's settings are remembered, so one UI test's would be the next one's.
+                try? FileManager.default.removeItem(at: paths.data.appendingPathComponent("export.json"))
+            }
             if launch.noAnimations { UIView.setAnimationsEnabled(false) }
         #endif
         do {
@@ -106,6 +110,14 @@ final class AppModel {
         screenRecordings?.start()
         followForAutoSend()
         autoCaptions?.resume()
+        #if DEBUG
+            // Before the demo project: `-scScreen editor` opens the newest one.
+            if launch.second, let client {
+                _ = try? await client.appDecoded(
+                    "debug_make_demo", ["title": "Second", "camera": true, "newer": false],
+                    as: ProjectSummary.self)
+            }
+        #endif
         if launch.demo { await ensureDemo() }
         #if DEBUG
             if launch.kept, case .ready(let dir) = demo { try? Self.keepTake(in: dir) }

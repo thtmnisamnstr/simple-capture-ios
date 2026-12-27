@@ -11,8 +11,9 @@ use sc_core::edit::{
     Clipboard, Doc, EditOp, History, Limits, copy_clips, copy_range, markers_on_timeline,
 };
 use sc_core::project::MAX_BACKGROUND_BYTES;
-use sc_core::project::{ProjectState, ProjectV1, TrackKind};
+use sc_core::project::{ProjectState, ProjectV1, Track, TrackKind};
 use sc_core::takes::{Joined, join_take, join_voice};
+use sc_export::settings::ExportSettings;
 use sc_geometry::SizePx;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -20,6 +21,7 @@ use serde_json::{Value, json};
 use crate::engine::{Engine, Reply, arg, lock, opt_arg as opt};
 use crate::error::{ScError, ScResult};
 use crate::export_run::{ExportRun, ExportStart};
+use crate::export_separate::SeparateExport;
 
 pub const AUTOSAVE_AFTER: Duration = Duration::from_millis(400);
 /// Saves run one at a time so an older revision never lands after a newer one.
@@ -58,6 +60,17 @@ pub struct Session {
     /// `project` has something the file on disk does not: a take or a title.
     pub unsaved: bool,
     pub loudness: Option<Arc<Loudness>>,
+    pub gone: Gone,
+}
+
+/// Set once the session it belongs to has ended, so work for it stops.
+#[derive(Default)]
+pub struct Gone(pub Arc<AtomicBool>);
+
+impl Drop for Gone {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
 }
 
 /// Per-10 ms loudness of the tracks that are heard, kept while the editor has the project open.
@@ -176,17 +189,25 @@ fn track_json(p: &ProjectV1) -> Value {
         TrackKind::Mic => "mic",
         TrackKind::SystemAudio => "system_audio",
         TrackKind::DeviceAudio => "device_audio",
+        TrackKind::Music => "music",
+    };
+    let laid_over = |t: &Track| {
+        let kind = if t.kind == TrackKind::Music {
+            "music"
+        } else {
+            "voice_over"
+        };
+        json!({
+            "id": t.id, "kind": kind, "duration_ns": t.duration_ns,
+            "name": sc_core::sounds::name_of(t),
+        })
     };
     Value::Array(
         p.recording
             .tracks
             .iter()
             .map(|t| json!({ "id": t.id, "kind": kind(t.kind), "take": t.take }))
-            .chain(
-                p.sound_tracks.iter().map(
-                    |t| json!({ "id": t.id, "kind": "voice_over", "duration_ns": t.duration_ns }),
-                ),
-            )
+            .chain(p.sound_tracks.iter().map(laid_over))
             .collect(),
     )
 }
@@ -273,6 +294,7 @@ impl Engine {
             "add_voice" => {
                 self.editor_add_voice(&arg::<crate::assemble::VoiceSpec>(args, "voice")?)
             }
+            "add_picture" | "add_music" | "add_recording" => self.editor_add(action, args),
             "sound_fix" => {
                 self.editor_sound_fix(arg(args, "even_loudness")?, arg(args, "less_noise")?)
             }
@@ -310,6 +332,7 @@ impl Engine {
             return Err("this recording is still in progress".into());
         }
         missing_files_error(&project, dir)?;
+        crate::editor_add::sweep(dir);
         self.editor_save_now();
         let doc = sc_player::timeline_doc(&project);
         let limits = Limits::for_project(&project, &doc);
@@ -345,6 +368,7 @@ impl Engine {
             retitled,
             unsaved: false,
             loudness: None,
+            gone: Gone::default(),
         });
         drop(g);
         if let Some(p) = old_playback {
@@ -380,6 +404,10 @@ impl Engine {
                 "finds_text": crate::sensitive::reader().is_some(),
                 "has_clicks": has_clicks,
                 "knows_clicks": knows_clicks,
+                "social": sc_core::social::list(),
+                "joined": s.project.recording.joined.iter().map(|p| json!({
+                    "start_rec_ns": p.start_rec_ns, "title": p.title,
+                })).collect::<Vec<_>>(),
                 "newer": sc_core::uses::newer_notice(&s.project),
                 "revision": s.history.revision(),
                 "can_undo": s.history.can_undo(),
@@ -432,6 +460,7 @@ impl Engine {
 
     fn editor_edit(&self, op: &EditOp, coalesce: Option<&str>) -> Reply {
         self.with_session(|s| {
+            sc_core::pictures::check_file(op, &s.dir).map_err(|e| e.to_string())?;
             let changed = s
                 .history
                 .apply(op, &s.limits, coalesce)
@@ -669,10 +698,11 @@ impl Engine {
         let (take, warnings) =
             crate::assemble::new_take(spec, &*self.decoder).map_err(|e| e.to_string())?;
         let at = spec.at_tl_ns;
-        let mut v = self.join_recorded(at, |s| {
+        self.join_recorded(at, |s| {
             let len = s.limits.rec_len_ns;
             join_take(&s.project, s.history.doc(), len, &s.dir, &take, at)
         })?;
+        let mut v = self.editor_state()?;
         v["warnings"] = json!(warnings);
         Ok(v)
     }
@@ -694,20 +724,37 @@ impl Engine {
                 at,
                 0,
             )
-        })
+        })?;
+        self.editor_state()
     }
 
-    /// No autosave runs meanwhile: one that started earlier would write the project without it.
     fn join_recorded(
         self: &Arc<Self>,
         at_tl_ns: i64,
         join: impl FnOnce(&Session) -> sc_core::Result<Joined>,
-    ) -> Reply {
+    ) -> Result<(), String> {
+        let id = self.editor_id().ok_or("no project is open in the editor")?;
+        self.join_open(id, |s| {
+            join(s).map(|j| (j, at_tl_ns)).map_err(|e| e.to_string())
+        })
+    }
+
+    /// Adds what `join` puts into the project on disk to session `id`, as one undo step. No
+    /// autosave runs meanwhile: one that started earlier would write the project without it.
+    pub(crate) fn join_open(
+        self: &Arc<Self>,
+        id: u64,
+        join: impl FnOnce(&Session) -> Result<(Joined, i64), String>,
+    ) -> Result<(), String> {
+        let _ = self.editor_pause();
         let saving = lock(&SAVING);
-        let (id, dir, project) = {
+        let (dir, project) = {
             let mut g = lock(&self.editor.session);
-            let s = g.as_mut().ok_or("no project is open in the editor")?;
-            let joined = join(s).map_err(|e| e.to_string())?;
+            let s = g
+                .as_mut()
+                .filter(|s| s.id == id)
+                .ok_or("The project was closed first.")?;
+            let (joined, at_tl_ns) = join(s)?;
             s.history.seal();
             let applied = s.history.apply(&joined.op, &joined.limits, None);
             s.history.seal();
@@ -715,6 +762,7 @@ impl Engine {
             let project = Arc::new(joined.project);
             s.project = project.clone();
             s.limits = joined.limits;
+            s.loudness = None;
             s.unsaved = true;
             if let Some(old) = lock(&self.editor.playback).take() {
                 old.pause();
@@ -725,14 +773,14 @@ impl Engine {
                 self.decoder.clone(),
                 s.history.doc().clone(),
             ));
-            s.playhead = at_tl_ns;
+            (s.playhead, s.playing) = (at_tl_ns, false);
             self.doc_changed(s);
-            (s.id, s.dir.clone(), project)
+            (s.dir.clone(), project)
         };
         drop(saving);
         crate::editor_media::spawn(self, id, dir, project);
         self.editor_save_now();
-        self.editor_state()
+        Ok(())
     }
 
     /// Even loudness and less noise (desktop ADR-107): each voice is listened to once, before the
@@ -1042,6 +1090,29 @@ impl EditorSession {
     }
 }
 
+type Asked = (PathBuf, ExportSettings, Option<(i64, i64)>);
+
+impl EditorSession {
+    /// Saves the project and remembers the settings for the next export.
+    fn export_of(&self, settings_json: &str, range_json: &str) -> ScResult<Asked> {
+        self.current().map_err(ScError::from)?;
+        let settings: ExportSettings = serde_json::from_str(settings_json)?;
+        let range = serde_json::from_str(range_json)?;
+        let settings = settings.normalized();
+        crate::exports::phone_format_ok(&settings).map_err(ScError::from)?;
+        let _ = self.engine.editor_pause();
+        self.engine.editor_save_now();
+        self.engine
+            .remember_export_settings(&settings)
+            .map_err(ScError::from)?;
+        let dir = self
+            .engine
+            .editor_dir()
+            .ok_or_else(|| ScError::msg("no project is open in the editor"))?;
+        Ok((dir, settings, range))
+    }
+}
+
 impl Drop for EditorSession {
     fn drop(&mut self) {
         self.engine.editor_close_if(self.id, true);
@@ -1092,20 +1163,7 @@ impl EditorSession {
         range_json: String,
         out_path: String,
     ) -> ScResult<Arc<ExportRun>> {
-        self.current().map_err(ScError::from)?;
-        let settings: sc_export::settings::ExportSettings = serde_json::from_str(&settings_json)?;
-        let range: Option<(i64, i64)> = serde_json::from_str(&range_json)?;
-        let settings = settings.normalized();
-        crate::exports::phone_format_ok(&settings).map_err(ScError::from)?;
-        let _ = self.engine.editor_pause();
-        self.engine.editor_save_now();
-        self.engine
-            .remember_export_settings(&settings)
-            .map_err(ScError::from)?;
-        let dir = self
-            .engine
-            .editor_dir()
-            .ok_or_else(|| ScError::msg("no project is open in the editor"))?;
+        let (dir, settings, range) = self.export_of(&settings_json, &range_json)?;
         let run = ExportRun::start(ExportStart {
             project_dir: dir.clone(),
             settings,
@@ -1118,8 +1176,21 @@ impl EditorSession {
                 inner: self.engine.events.clone(),
             }),
         })?;
-        self.engine.export_started(&dir, &run);
+        let held: Arc<dyn std::any::Any + Send + Sync> = run.clone();
+        self.engine.export_started(&dir, Arc::downgrade(&held));
         Ok(run)
+    }
+
+    /// The same as files of their own, in a new folder inside `out_dir` (desktop ADR-125).
+    pub fn start_separate_export(
+        &self,
+        settings_json: String,
+        range_json: String,
+        out_dir: String,
+    ) -> ScResult<Arc<SeparateExport>> {
+        let (dir, mut settings, range) = self.export_of(&settings_json, &range_json)?;
+        settings.out_dir = Some(PathBuf::from(out_dir));
+        SeparateExport::start(&self.engine, dir, settings, range)
     }
 
     pub fn close(&self) -> ScResult<()> {

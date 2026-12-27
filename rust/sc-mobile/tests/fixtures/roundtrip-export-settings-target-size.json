@@ -21,6 +21,7 @@
     "mb": 25.5,
     "tier": "target_size"
   },
+  "separate": false,
   "size": {
     "kind": "width",
     "value": 1280

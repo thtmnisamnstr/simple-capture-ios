@@ -3444,3 +3444,46 @@ replaces or fills in.
   Keychain and also knows Macs paired one way, which `Peer` can't say, so it would be more code.
 - **Consequences:** message bytes and the project format did not change; older Macs, iPhones and iPads see no
   difference.
+
+## ADR-111: Pictures, music, transitions, joining and separate files on the phone
+
+- **Status:** Accepted (2026-12-26). The phone's side of desktop ADR-120 to ADR-125.
+- **Context:** the owner asked for the same additions in both apps. What they do is decided in the desktop's ADRs and done
+  by the engine, so a project looks and sounds the same; this is where the phone differs.
+- **Evidence:** `EditorAdditionsUITests`, `PicturesTransitionsJoinTests`, `SeparateExportWriterTests`,
+  `ExportSheetUITests.testSeparateFilesGoToFilesAsAFolder`, and `session.rs` in `rust/sc-mobile`.
+- **Decision:**
+  - **Pictures** come from the system's photo picker or Files, so no Photos permission is asked for. A HEIC or a very large
+    photo is converted and made smaller as a background picture is. They are moved, pinched and turned on the preview by
+    the same code as text. P adds one from a keyboard, as on the desktop.
+  - **Music** is in the Audio panel, from Files only: songs in the Music app are protected and can't be read. AVFoundation
+    decodes the file, so there is no FFmpeg.
+  - **Transitions and Fades** is a panel of its own, for the selected clip or the cut nearest to the playhead.
+  - **Join** is a sheet with the Library's other recordings. Adding a picture, music or a recording pauses playback, happens
+    one at a time and ends when the project is closed.
+  - **Room for the App** is remembered for this device, not in the project.
+  - **Separate files** are written one after another with the phone's own encoder, the sounds by the engine. They go to
+    Files as a folder: Photos can't hold a WAV or keep the files together, and Exports sends single videos.
+  - A panel opens by itself for what was just added.
+- **Alternatives:** saving the screen and the camera to Photos and the sounds to Files (two places for one export);
+  several encoders at once (an iPhone gets warm and slows down).
+- **Consequences:** an older version of this app never existed outside of tests; a Mac with 0.1 leaves out what it doesn't
+  know and keeps it.
+
+## ADR-112: An editor key makes one edit per press
+
+- **Status:** Accepted (2026-12-26).
+- **Context:** `testTextKeysAndTypingInAField` failed once on iPad: T added two texts. The menu commands are SwiftUI's,
+  and UIKit repeats a command 0.4 s after its key went down unless it has seen the key come up. When the app is busy that
+  long, as while a panel opens, it can come to the repeat before the key-up, so a tap counts as a hold. It has been so
+  since the keys were added (M8.2). SwiftUI has no way to turn the repeat off for a command.
+- **Evidence:** the simulator's log and call stacks (the second call came from UIKit's repeat timer, 426 ms after the
+  first); `aHeldKeyIsOnePress`, `onlyMovingAndZoomingRepeat`; the counts in `docs/STATUS.md` SR.39.
+- **Decision:** `KeyPressWatcher` follows the window's key presses with a gesture recognizer that takes no part in them.
+  `EditorKeyRouting.run` lets a command act once a press. Only moving the playhead and zooming the timeline repeat while
+  the key is held.
+- **Alternatives:** ignoring a second call soon after the first (someone who presses ⌘V twice quickly means it);
+  `allowsAutomaticRepeat` on the menu's own `UIKeyCommand`s (SwiftUI makes them and gives no access).
+- **Consequences:** holding ⌘Z or ⌘V on the phone does it once; on the desktop it repeats. The recognizer has to list the
+  press types it wants, and UIKit's number for a key (2000 + its HID usage) is not documented. If that changed, keys would
+  repeat as before, and `testASlowAppDoesNotRepeatAnEditKey` would fail because no press is seen.

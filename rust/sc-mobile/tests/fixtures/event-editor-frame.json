@@ -12,6 +12,7 @@
     "w": 640
   },
   "native": true,
+  "pictures": [],
   "rec_ns": 1000000000,
   "rect": {
     "h": 360.0,

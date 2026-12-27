@@ -18,7 +18,11 @@ nonisolated struct TimelineModel: Equatable, Sendable {
     var drawings: [TimelineSpanItem] = []
     /// Voice-overs, on a lane of their own (desktop ADR-106).
     var voices: [TimelineSpanItem] = []
-    /// Each voice-over's waveform in the time of its file, by its track id.
+    /// Music, on a lane under the voice-overs (desktop ADR-122).
+    var music: [TimelineSpanItem] = []
+    /// Pictures laid over the video (desktop ADR-121).
+    var pictures: [TimelineSpanItem] = []
+    /// Each voice-over's and music's waveform in the time of its file, by its track id.
     var voicePeaks: [String: [UInt8]] = [:]
 
     /// The items of a lane whose items have a span of their own; empty for clips.
@@ -29,6 +33,8 @@ nonisolated struct TimelineModel: Equatable, Sendable {
         case .zoom: zooms
         case .draw: drawings
         case .voice: voices
+        case .music: music
+        case .picture: pictures
         case .clip, .cameraClip: []
         }
     }
@@ -104,7 +110,13 @@ nonisolated enum TimelineItemKind: String, Hashable, Sendable {
     case zoom
     case draw
     case voice
+    case music
+    case picture
 
+    /// The kinds with a span of their own.
+    static let spans: [TimelineItemKind] = [.text, .picture, .draw, .zoom, .blur, .voice, .music]
+
+    var isSound: Bool { self == .voice || self == .music }
     var isSpan: Bool { self != .clip && self != .cameraClip }
 }
 
@@ -120,6 +132,8 @@ nonisolated struct TimelineItemRef: Hashable, Sendable {
     static func zoom(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .zoom, id: id) }
     static func draw(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .draw, id: id) }
     static func voice(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .voice, id: id) }
+    static func music(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .music, id: id) }
+    static func picture(_ id: String) -> TimelineItemRef { TimelineItemRef(kind: .picture, id: id) }
 }
 
 /// A text item or one appearance of a blur box, in timeline time.
@@ -131,6 +145,8 @@ nonisolated struct TimelineSpanItem: Hashable, Sendable, Identifiable {
         case zoom
         case draw
         case voice
+        case music
+        case picture
     }
 
     /// Unique among the lane's items (a blur box shown twice has ids `box#0` and `box#1`).
@@ -142,7 +158,7 @@ nonisolated struct TimelineSpanItem: Hashable, Sendable, Identifiable {
     /// Text content (first line is shown); empty for blur boxes.
     var label: String = ""
     var style: Style = .text
-    /// A voice-over's track and where in its file it starts.
+    /// A sound's track and where in its file it starts.
     var track: String?
     var srcInNs: Int64 = 0
 
@@ -203,7 +219,9 @@ nonisolated struct TimelineAudioLane: Hashable, Sendable, Identifiable {
 
 nonisolated enum TimelineLaneKind: Hashable, Sendable {
     case text
+    case picture
     case voice
+    case music
     case draw
     case zoom
     case blur

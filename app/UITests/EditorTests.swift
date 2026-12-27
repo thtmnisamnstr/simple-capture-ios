@@ -20,9 +20,9 @@ final class EditorTests: XCTestCase {
 
     @MainActor
     @discardableResult
-    func launchEditor() -> XCUIApplication {
+    func launchEditor(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-scScreen", "editor", "-scDemo", "1", "-scFresh", "1"]
+        app.launchArguments = ["-scScreen", "editor", "-scDemo", "1", "-scFresh", "1"] + extra
         app.launch()
         self.app = app
         XCTAssertTrue(summary.waitForExistence(timeout: 300), "editor never showed")

@@ -3,15 +3,17 @@ import SwiftUI
 /// The editor's tool panels (docs/PLAN.md D.8). Compact width shows a panel in a sheet with a
 /// small detent; regular width shows it in the inspector column. Each panel is its own view in
 /// `Editor/Panels/`, built from an `EditorModel` alone; that one view is the extension point a
-/// later stream replaces (text, draw, zoom, blur, camera, frame, audio, silences, captions).
+/// later stream replaces.
 enum EditorTool: String, CaseIterable, Identifiable, Hashable {
     case clip
     case text
+    case picture
     case draw
     case zoom
     case blur
     case camera
     case frame
+    case transitions
     case audio
     case silences
     case captions
@@ -24,11 +26,13 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .clip: "Clip"
         case .text: "Text"
+        case .picture: "Pictures"
         case .draw: "Draw"
         case .zoom: "Zoom"
         case .blur: "Blur"
         case .camera: "Camera"
         case .frame: "Frame"
+        case .transitions: "Transitions and Fades"
         case .audio: "Audio"
         case .silences: "Remove Silences"
         case .captions: "Captions"
@@ -40,6 +44,7 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
     /// The short name on the tool strip.
     var stripTitle: String {
         switch self {
+        case .transitions: "Transitions"
         case .silences: "Silences"
         case .markers: "Markers"
         case .versions: "Versions"
@@ -51,11 +56,13 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .clip: "gauge.with.dots.needle.67percent"
         case .text: "textformat"
+        case .picture: "photo.badge.plus"
         case .draw: "arrow.up.right"
         case .zoom: "plus.magnifyingglass"
         case .blur: "mosaic"
         case .camera: "person.crop.square"
         case .frame: "aspectratio"
+        case .transitions: "square.on.square.intersection.dashed"
         case .audio: "speaker.wave.2"
         case .silences: "waveform.badge.minus"
         case .captions: "captions.bubble"
@@ -66,14 +73,15 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
 
     /// The tools on the strip after the clip edits; Clip opens from Speed.
     static let panels: [EditorTool] = [
-        .text, .draw, .zoom, .blur, .camera, .frame, .audio, .silences, .captions, .markers,
-        .versions,
+        .text, .picture, .draw, .zoom, .blur, .camera, .frame, .transitions, .audio, .silences,
+        .captions, .markers, .versions,
     ]
 
     /// The extra lane the compact timeline shows while the tool is open.
     var focusLane: TimelineLaneKind? {
         switch self {
         case .text: .text
+        case .picture: .picture
         case .draw: .draw
         case .zoom: .zoom
         case .blur: .blur
@@ -95,11 +103,13 @@ struct EditorPanel: View {
         switch tool {
         case .clip: ClipPanel(model: model)
         case .text: TextPanel(model: model)
+        case .picture: PicturePanel(model: model)
         case .draw: DrawPanel(model: model)
         case .zoom: ZoomPanel(model: model)
         case .blur: BlurPanel(model: model)
         case .camera: CameraPanel(model: model)
         case .frame: FramePanel(model: model)
+        case .transitions: TransitionsPanel(model: model)
         case .audio: AudioPanel(model: model)
         case .silences: SilencesPanel(model: model)
         case .captions: CaptionsPanel(model: model)
@@ -224,7 +234,7 @@ struct EditorToolStrip: View {
             HStack(spacing: 2) {
                 item("Split", "scissors", id: "split") { Task { await model.split() } }
                 item("Hold", "pause.rectangle", id: "hold") { Task { await model.hold() } }
-                if hasClip || hasRange || model.selectedVoice != nil {
+                if hasClip || hasRange || model.selectedSound != nil {
                     item("Delete", "trash", id: "delete", role: .destructive) {
                         Task { await model.deleteKey() }
                     }
@@ -262,6 +272,9 @@ struct EditorToolStrip: View {
                         onTool(tool)
                     }
                 }
+                item("Join", "rectangle.stack.badge.plus", id: "join") { model.joinRequested = true }
+                    .disabled(model.adding != nil)
+                    .accessibilityHint("Adds another recording to this video")
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)

@@ -289,10 +289,11 @@ Timeline). While a text field has focus, letters, Space and arrows type into it;
 | ↑ / ↓ | Playback → Previous/Next Cut | Moves the playhead to the previous or next clip boundary (or the end). |
 | Home / End | Playback → Go to Start/End | Start or end of the timeline. |
 | S | Timeline → Split at Playhead | Splits (every track while linked). |
-| Delete or Forward Delete (fn-Delete) | Timeline → Delete | Deletes the selected blur box, zoom, drawing or text (when no clip or range is selected), else ripple-deletes the clips or range. Forward Delete has no menu item of its own (ADR-074). |
+| Delete or Forward Delete (fn-Delete) | Timeline → Delete | Deletes the selected blur box, zoom, drawing, picture, sound or text (when no clip or range is selected), else ripple-deletes the clips or range. Forward Delete has no menu item of its own (ADR-074). |
 | I / O | Timeline → Mark In / Mark Out | Sets the range start / end at the playhead. |
 | Esc | Timeline → Clear Selection | Clears the selection and the range. |
 | T | Timeline → Add Text | Adds text at the playhead and opens the Text tool. |
+| P | Timeline → Add Picture | Opens the Pictures tool to choose one. |
 | B | Timeline → Add Blur Box | Adds a blur box at the playhead and opens the Blur tool. |
 | Z | Timeline → Add Zoom | Adds a zoom at the playhead and opens the Zoom tool. |
 | D | Timeline → Draw on the Screen | Opens the Draw tool with the last shape ready to draw; again or Esc puts it away. |
@@ -300,10 +301,10 @@ Timeline). While a text field has focus, letters, Space and arrows type into it;
 | ⌘= / ⌘- | Timeline → Zoom In / Zoom Out | Zooms the timeline. |
 | ⌘E | Timeline → Export… | Opens the Export sheet. |
 | ⌘Z / ⇧⌘Z | Edit → Undo / Redo | Undo and redo. |
-| ⌘C | Edit → Copy | Copies the selected text item, else the selected clips or range. |
-| ⌘X | Edit → Cut | Cuts the selected text item, else the clips or range. |
-| ⌘V | Edit → Paste | Pastes copied text at the playhead (when no clip or range is selected), else the copied clips. |
-| ⌘D | Edit → Duplicate | Duplicates the selected text item, else the selected clips. |
+| ⌘C | Edit → Copy | Copies the selected text or picture, else the selected clips or range. |
+| ⌘X | Edit → Cut | Cuts the selected text or picture, else the clips or range. |
+| ⌘V | Edit → Paste | Pastes a copied text or picture at the playhead (when no clip or range is selected), else the copied clips. |
+| ⌘D | Edit → Duplicate | Duplicates the selected text or picture, else the selected clips. |
 | ⌘A | Edit → Select All | Selects every clip. |
 
 | # | Step | Expected |
@@ -315,6 +316,8 @@ Timeline). While a text field has focus, letters, Space and arrows type into it;
 | K5 | Open Export (⌘E), press Space and S | Nothing happens in the editor behind the sheet. Close it; the keys work again. |
 | K6 | In the Library (no editor), open Rename on a project; ⌘A, ⌘C, ⌘V in the name field | They act on the field as usual. |
 | K7 | iPhone with a keyboard | The same keys work with a tool sheet open. |
+| K8 | Hold ⌘V, T and ⌘Z for two seconds each; then hold → and ⌘= | ⌘V, T and ⌘Z act once a press (ADR-112). → and ⌘= go on while held. |
+| K9 | End, then T | A short text at the very end. Its In and Out Duration sliders are there and can't be moved. |
 
 ### Pointer (iPad, M8.2)
 
@@ -646,6 +649,44 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
 2. Open the project on the Mac and continue it here with Handoff. Expected: it opens, with "This project was changed later
    on" the Mac's name. Copy It Here: the Mac's version opens as a project of its own.
 3. The same with a Mac on 0.1.1. Expected: copying works and nothing is said about which is newer.
+
+## Pictures, music, transitions, joining and separate files (ADR-111, desktop ADR-120 to ADR-125)
+
+**AX1 A picture**
+1. Pictures, From Photos: choose an upright photo, then a PNG logo with a transparent background from Files. Expected:
+   each is on the video at the playhead, upright, the logo without a box around it; no permission is asked for.
+2. Drag it, pinch it, and turn it with its handle; change Opacity, Corners and Fade. Expected: it follows at once, and
+   each drag is one Undo.
+3. Drag its ends on the Pictures lane. Export. Expected: it shows exactly then, as in the preview.
+
+**AX2 Music**
+1. Audio, Add Music…: a song from Files, under a recording in which you speak. Expected: it is on the Music lane with its
+   name, gets quieter just before you speak and comes back after, and fades out at the end.
+2. A short loop, Repeat to the End. Expected: no click between the copies.
+
+**AX3 Transitions and fades**
+1. Split, delete a piece, select the clip after the cut, and try each transition at 0.5 and 2 seconds. Expected: the
+   timeline doesn't move; playing it doesn't stall.
+2. Fade in and out, then export. Expected: black and silent at the very start and end.
+
+**AX4 Join**
+1. Join: a recording with a camera, Everything, At the End. Expected: the video is longer, the second part has its own
+   edits and camera, and Clip says which recording it is from. One Undo takes it out.
+2. Only the Camera, then Only the Sound, of another one. Expected: they lie over the video, which keeps its length.
+
+**AX5 Room for the App**
+1. Frame, 9:16, Room for the App, All of Them. Expected: pink areas at the edges, also while it plays. Save Frame and
+   an export don't have them.
+
+**AX6 Separate files**
+1. Export, MP4, Separate Files, of a project with a camera, a voice-over and music, to iCloud Drive or a USB drive.
+   Expected: one folder with Screen, Camera and a WAV for each sound, all of the same length. In another editor they
+   match when each starts at 0.
+
+**AX7 With the Mac**
+1. Send a project with a picture, music, a transition and a joined recording to a Mac with 0.2.0 and back. Expected: the
+   same on both. A Mac with 0.1.1 plays the joined recording as one long one, without the picture, the music and the
+   transition, and leaves them in the project.
 
 ## Script (ADR-102)
 

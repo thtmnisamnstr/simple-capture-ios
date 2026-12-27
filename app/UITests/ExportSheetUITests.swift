@@ -47,6 +47,65 @@ final class ExportSheetUITests: XCTestCase {
         XCTAssertFalse(app.buttons["export-start"].exists)
     }
 
+    /// Desktop ADR-125: the screen, the camera and each sound as files of their own.
+    @MainActor
+    func testExportSeparateFiles() throws {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-scScreen", "export", "-scDemo", "camera", "-scExportTo", "tmp", "-scFresh", "1",
+        ]
+        app.launch()
+        let start = app.buttons["export-start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 90), "the sheet opens once the demo project exists")
+        let separate = app.segmentedControls["export-separate"].buttons["Separate Files"]
+        for _ in 0..<6 where !separate.isHittable { app.swipeUp(velocity: .slow) }
+        separate.tap()
+        let files = app.staticTexts["export-separate-files"]
+        XCTAssertTrue(files.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(files.label.contains("Screen.mp4") && files.label.contains("Camera.mp4"), files.label)
+        XCTAssertTrue(files.label.contains(".wav"), files.label)
+        let size = app.buttons["export-size"]
+        for _ in 0..<6 where !size.isHittable { app.swipeDown(velocity: .slow) }
+        size.tap()
+        let small = app.buttons["480p"]
+        XCTAssertTrue(small.waitForExistence(timeout: 10), "the size menu lists 480p")
+        small.tap()
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: start)
+        waitForExpectations(timeout: 60)
+        start.tap()
+        let success = app.staticTexts["export-success"]
+        XCTAssertTrue(success.waitForExistence(timeout: 400), "the export finishes")
+        XCTAssertTrue(success.label.hasPrefix("Saved to "), success.label)
+        app.buttons["export-done"].tap()
+        XCTAssertTrue(success.waitForNonExistence(timeout: 10), "Done closes the sheet")
+    }
+
+    /// The same through the system's Files picker, which gets a folder.
+    @MainActor
+    func testSeparateFilesGoToFilesAsAFolder() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-scScreen", "export", "-scDemo", "1", "-scFresh", "1"]
+        app.launch()
+        let start = app.buttons["export-start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 90), "the sheet opens once the demo project exists")
+        let separate = app.segmentedControls["export-separate"].buttons["Separate Files"]
+        for _ in 0..<6 where !separate.isHittable { app.swipeUp(velocity: .slow) }
+        separate.tap()
+        XCTAssertTrue(app.staticTexts["export-separate-files"].waitForExistence(timeout: 30))
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: start)
+        waitForExpectations(timeout: 60)
+        start.tap()
+        let save = app.buttons.matching(NSPredicate(format: "label IN {'Save', 'Move', 'Copy'}")).firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 120), app.debugDescription)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.lifetime = .keepAlways
+        add(shot)
+        save.tap()
+        let success = app.staticTexts["export-success"]
+        XCTAssertTrue(success.waitForExistence(timeout: 60), app.debugDescription)
+        XCTAssertTrue(success.label.hasPrefix("Saved to "), success.label)
+    }
+
     /// ADR-079: an export kept in Exports is copied to the pasteboard from the result, and again
     /// from the Exports screen. `-scExportTo exports` starts the sheet on Save to Exports, so no
     /// Photos prompt can appear.

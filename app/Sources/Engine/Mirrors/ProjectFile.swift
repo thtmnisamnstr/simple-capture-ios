@@ -288,6 +288,9 @@ nonisolated struct ProjectV1: Codable, Hashable, Sendable {
     var redactions: [Redaction]? = nil
     var zooms: [Zoom]? = nil
     var annotations: [Annotation]? = nil
+    var pictures: [Picture]? = nil
+    var sounds: [Sound]? = nil
+    var fades: Fades? = nil
     var output: Output
     var export_presets: ExportPresets
     var fonts: [FontRef]

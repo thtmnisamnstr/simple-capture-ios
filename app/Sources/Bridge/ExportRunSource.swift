@@ -39,6 +39,28 @@ nonisolated final class ExportRunSource: ExportFrameSource, @unchecked Sendable 
     func finish(error: String?) { run.finish(error: error) }
 }
 
+nonisolated final class SeparateExportRun: SeparateExportSource, @unchecked Sendable {
+    let folder: URL
+    let videos: [URL]
+    let frames: UInt64
+    private let run: SeparateExport
+
+    init(_ run: SeparateExport) {
+        self.run = run
+        folder = URL(fileURLWithPath: run.folder(), isDirectory: true)
+        videos = run.videos().map { URL(fileURLWithPath: $0) }
+        frames = run.frames()
+    }
+
+    func startVideo(_ index: Int) throws -> any ExportFrameSource {
+        ExportRunSource(try run.startVideo(index: UInt32(index)))
+    }
+
+    func writeSounds() throws { try run.writeSounds() }
+    func cancel() { run.cancel() }
+    func finish() { run.finish() }
+}
+
 /// The recorder's Rust calls (docs/FFI_RECORDING.md) through the one `EngineClient` actor.
 nonisolated struct EngineRecordingBackend: RecordingBackend {
     let client: EngineClient

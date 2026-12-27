@@ -125,6 +125,10 @@ fn write_with(name: &str, mut norm: Norm, v: &Value) {
     write_raw(name, &v);
 }
 
+fn state_doc(s: &sc_mobile::EditorSession) -> Value {
+    call(s, "state", json!({})).expect("state")["doc"].clone()
+}
+
 fn last(rig: &Rig, event: &str) -> Value {
     rig.events
         .named(event)
@@ -319,6 +323,7 @@ fn decode_fixtures_for_every_event_and_action() {
     write("event-editor-media-camera-thumbs", &root, &cthumbs);
 
     rig.events.clear();
+    full::put_picture_file(&dir);
     let mut key = full::camera_key();
     key.t_rec_ns = 0;
     key.visible = true;
@@ -353,9 +358,20 @@ fn decode_fixtures_for_every_event_and_action() {
             at_tl_ns: 2_000_000_000,
             track: None,
         },
+        EditOp::UpsertPicture {
+            item: full::picture(),
+        },
+        EditOp::SetFades {
+            in_ns: 500_000_000,
+            out_ns: 1_000_000_000,
+        },
     ] {
         call(&s, "edit", json!({ "op": op })).expect("edit");
     }
+    let second = state_doc(&s)["edl"]["clips"][1]["id"].clone();
+    let slide =
+        json!({ "op": "set_transition", "ids": [second], "transition": full::transition() });
+    call(&s, "edit", json!({ "op": slide })).expect("transition");
     let r = call(
         &s,
         "edit",
@@ -696,6 +712,8 @@ fn round_trip_fixtures_with_every_field_set() {
     round_trip("camera-key", &full::camera_key());
     round_trip("segment-framing", &full::segment_framing());
     round_trip("speed", &full::speed());
+    round_trip("picture", &full::picture());
+    round_trip("sound", &full::sound());
     for (name, st) in full::export_settings() {
         round_trip(&format!("export-settings-{name}"), &st);
     }
@@ -712,6 +730,7 @@ fn edit_op_examples() {
         muted: true,
         hidden: false,
         source: Some("camera-2".into()),
+        transition: Some(full::transition()),
         extra: Default::default(),
     };
     let ops: Vec<(&str, EditOp)> = vec![
@@ -723,6 +742,8 @@ fn edit_op_examples() {
                 src_in_rec_ns: 85_000_000,
                 src_out_rec_ns: 30_085_000_000,
                 key: Some(sc_core::project::CameraKey::default_placement()),
+                speed: None,
+                muted: false,
             },
         ),
         (
@@ -766,6 +787,7 @@ fn edit_op_examples() {
                 clipboard: Clipboard {
                     clips: vec![clip],
                     text: vec![full::text_item(full::solid_fill())],
+                    pictures: vec![full::picture()],
                     track: Some(Track::Screen),
                 },
             },
@@ -894,6 +916,51 @@ fn edit_op_examples() {
             },
         ),
         ("set_linked", EditOp::SetLinked { linked: false }),
+        (
+            "upsert_picture",
+            EditOp::UpsertPicture {
+                item: full::picture(),
+            },
+        ),
+        (
+            "delete_pictures",
+            EditOp::DeletePictures {
+                ids: vec!["picture-1".into()],
+            },
+        ),
+        (
+            "upsert_sound",
+            EditOp::UpsertSound {
+                item: full::sound(),
+            },
+        ),
+        (
+            "repeat_sound",
+            EditOp::RepeatSound {
+                id: "sound-1".into(),
+            },
+        ),
+        (
+            "set_transition",
+            EditOp::SetTransition {
+                ids: vec!["clip-2".into()],
+                transition: Some(full::transition()),
+            },
+        ),
+        (
+            "set_transition_cut",
+            EditOp::SetTransition {
+                ids: vec!["clip-2".into()],
+                transition: None,
+            },
+        ),
+        (
+            "set_fades",
+            EditOp::SetFades {
+                in_ns: 500_000_000,
+                out_ns: 1_000_000_000,
+            },
+        ),
         (
             "slide_clip",
             EditOp::SlideClip {

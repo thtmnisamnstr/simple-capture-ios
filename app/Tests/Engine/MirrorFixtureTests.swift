@@ -129,6 +129,8 @@ import Testing
         // Round-trip fixtures: every type Swift sends back inside an op (G.4).
         t["roundtrip-text-item"] = roundTrips(TextItem.self)
         t["roundtrip-text-item-solid-fill"] = roundTrips(TextItem.self)
+        t["roundtrip-picture"] = roundTrips(Picture.self)
+        t["roundtrip-sound"] = roundTrips(Sound.self)
         t["roundtrip-redaction"] = roundTrips(Redaction.self)
         t["roundtrip-zoom"] = roundTrips(Zoom.self)
         t["roundtrip-annotation"] = roundTrips(Annotation.self)
@@ -154,7 +156,8 @@ import Testing
         "delete-text", "upsert-redaction", "delete-redactions", "upsert-zoom", "delete-zooms",
         "upsert-annotation", "delete-annotations", "set-segment-framing",
         "set-segment-framing-default", "add-camera-take", "add-redactions", "upsert-marker",
-        "delete-markers",
+        "delete-markers", "delete-pictures", "repeat-sound", "set-fades", "set-transition",
+        "set-transition-cut", "upsert-picture", "upsert-sound",
     ]
 
     /// Fixtures whose Swift mirror lives in a file this stream does not own and is known to be
@@ -215,7 +218,7 @@ import Testing
     /// Swift field is exercised (the Rust literal has no `..Default::default()`).
     @Test func roundTripFixturesAreCheckedStrictly() throws {
         let roundTrips = try Self.fixtureFiles().map(Self.name(of:)).filter { $0.hasPrefix("roundtrip-") }
-        #expect(roundTrips.count >= 23 + 13)
+        #expect(roundTrips.count >= 25 + 13)
         let ops = Set(roundTrips.filter { $0.hasPrefix("roundtrip-editop-") })
         #expect(ops == Set(Self.editOps.map { "roundtrip-editop-\($0)" }))
     }

@@ -89,6 +89,15 @@ final class ExportSheetModel {
     /// A note under the form: not enough space, the export was canceled, a preset problem.
     var notice: String?
     var destination: ExportDestination = .photos
+    /// The screen, the camera and each sound as files of their own (desktop ADR-125).
+    var separate: Bool { settings.separate && !isGif }
+    /// Where the export goes: a folder of files can't go to Photos or Exports.
+    var target: ExportDestination {
+        switch destination {
+        case .photos, .mac: separate ? .files : destination
+        case .files, .folder: destination
+        }
+    }
     var presetName = ""
 
     /// Exporting: 0…1, the time left, and "Finishing…" once every frame is written.
@@ -332,10 +341,6 @@ final class ExportSheetModel {
         case .enough:
             break
         }
-        let url = services.exportsDir.appendingPathComponent(
-            ExportChoices.outputFileName(estimateFile: estimate.file, format: settings.format))
-        try? fm.removeItem(at: url)
-        outputURL = url
         phase = .exporting
         fraction = 0
         etaSeconds = nil
@@ -344,34 +349,57 @@ final class ExportSheetModel {
         startedAt = Date()
         services.setIdleTimerDisabled(true)
 
-        let chosen = settings
-        let source: any ExportFrameSource
+        let throttle = ExportProgressThrottle()
+        let progress: @Sendable (ExportWriteProgress) -> Void = { [weak self] p in
+            guard throttle.shouldReport(p) else { return }
+            Task { @MainActor in self?.report(p) }
+        }
+        let completion: @Sendable (Result<URL, ExportWriterError>) -> Void = { [weak self] result in
+            Task { @MainActor in self?.exportEnded(result) }
+        }
+        let w: any ExportWriting
         do {
-            source = try await backend.startExport(chosen, range: part, outURL: url)
+            w =
+                separate
+                ? try await separateWriter(progress, completion)
+                : try await oneWriter(estimate, progress, completion)
         } catch {
             services.setIdleTimerDisabled(false)
             phase = .failed("Export failed: \(EngineErrorText.of(error))")
             return
         }
+        writer = w
         if cancelRequested {
-            source.cancel()
-            exportEnded(.failure(.cancelled))
+            w.cancel()
             return
         }
-        let throttle = ExportProgressThrottle()
-        let w = services.makeWriter(
-            source, url, ExportChoices.gifRepeat(chosen.gif.repeat_),
-            ExportChoices.audioBitrate(chosen, durationNs: estimate.duration_ns),
-            { [weak self] p in
-                guard throttle.shouldReport(p) else { return }
-                Task { @MainActor in self?.report(p) }
-            },
-            { [weak self] result in
-                Task { @MainActor in self?.exportEnded(result) }
-            })
-        writer = w
         w.start()
         if !active { w.pause() }
+    }
+
+    private func oneWriter(
+        _ estimate: ExportEstimate, _ progress: @escaping @Sendable (ExportWriteProgress) -> Void,
+        _ completion: @escaping @Sendable (Result<URL, ExportWriterError>) -> Void
+    ) async throws -> any ExportWriting {
+        let chosen = settings
+        let url = services.exportsDir.appendingPathComponent(
+            ExportChoices.outputFileName(estimateFile: estimate.file, format: chosen.format))
+        try? FileManager.default.removeItem(at: url)
+        outputURL = url
+        let source = try await backend.startExport(chosen, range: part, outURL: url)
+        return services.makeWriter(
+            source, url, ExportChoices.gifRepeat(chosen.gif.repeat_),
+            ExportChoices.audioBitrate(chosen, durationNs: estimate.duration_ns), progress, completion)
+    }
+
+    private func separateWriter(
+        _ progress: @escaping @Sendable (ExportWriteProgress) -> Void,
+        _ completion: @escaping @Sendable (Result<URL, ExportWriterError>) -> Void
+    ) async throws -> any ExportWriting {
+        let source = try await backend.startSeparateExport(
+            settings, range: part, outDir: services.exportsDir)
+        outputURL = source.folder
+        return SeparateExportWriter(source: source, progress: progress, completion: completion)
     }
 
     func cancel() {
@@ -428,7 +456,7 @@ final class ExportSheetModel {
     }
 
     private func deliver(_ url: URL) {
-        switch destination {
+        switch target {
         case .photos:
             phase = .saving
             Task {

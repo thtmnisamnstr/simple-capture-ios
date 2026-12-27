@@ -48,7 +48,19 @@ struct EditSlider: View {
         }
     }
 
+    /// The range to show, and whether there is anything to choose in it: a very short text leaves
+    /// its duration less than one step, and SwiftUI stops the app on such a range.
+    nonisolated static func track(_ range: ClosedRange<Double>, step: Double?) -> (
+        range: ClosedRange<Double>, canChange: Bool
+    ) {
+        let low = range.lowerBound
+        let least = step ?? 1e-9
+        if range.upperBound - low >= least { return (range, true) }
+        return (low...(low + 2 * least), false)
+    }
+
     @ViewBuilder private func slider(_ shown: Double) -> some View {
+        let track = Self.track(range, step: step)
         let binding = Binding(
             get: { shown },
             set: { v in
@@ -58,19 +70,20 @@ struct EditSlider: View {
             })
         Group {
             if let step {
-                Slider(value: binding, in: range, step: step) {
+                Slider(value: binding, in: track.range, step: step) {
                     Text(title)
                 } onEditingChanged: {
                     editingChanged($0)
                 }
             } else {
-                Slider(value: binding, in: range) {
+                Slider(value: binding, in: track.range) {
                     Text(title)
                 } onEditingChanged: {
                     editingChanged($0)
                 }
             }
         }
+        .disabled(!track.canChange)
         .frame(minHeight: 44)
         .accessibilityLabel(title)
         .accessibilityValue(format(shown))

@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 /// The editor (docs/PLAN.md D.8 Editor row, M3.1, M8.1). Compact width: top bar, preview,
@@ -14,6 +15,7 @@ struct EditorScreen: View {
     @State private var exporting = false
     @State private var renaming = false
     @State private var recordingTake: TakeKind?
+    @State private var joining = false
     @State private var titleDraft = ""
     @State private var edited: ProjectEdit?
     @State private var projectID: String?
@@ -40,7 +42,7 @@ struct EditorScreen: View {
 
     private var regular: Bool { sizeClass == .regular }
 
-    private var occupied: Bool { exporting || recordingTake != nil }
+    private var occupied: Bool { exporting || joining || recordingTake != nil }
 
     /// The open project for Handoff (ADR-064).
     private var handoffInfo: Handoff.Info? {
@@ -93,6 +95,7 @@ struct EditorScreen: View {
         .background(Color(.systemBackground))
         .focusedSceneValue(\.editorKeys, keyTarget)
         .background { EditorAlternateKeys() }
+        .background { KeyPressWatcher() }
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .task { await model.open() }
@@ -114,6 +117,12 @@ struct EditorScreen: View {
         .onChange(of: model.takeRequested) { _, asked in
             guard let asked else { return }
             afterToolSheet { recordingTake = asked }
+        }
+        .onChange(of: model.joinRequested) { _, asked in
+            if asked { afterToolSheet { joining = true } }
+        }
+        .sheet(isPresented: $joining, onDismiss: { model.joinRequested = false }) {
+            JoinSheet(model: model).launchStyle(app.launch)
         }
         .onChange(of: model.savedFrame) { _, frame in
             guard let frame else { return }
@@ -312,8 +321,8 @@ struct EditorScreen: View {
         }
     }
 
-    /// As on the desktop, selecting a text item, blur box, zoom or drawing (on the timeline or the preview)
-    /// switches to its tool.
+    /// As on the desktop, selecting anything but a clip (on the timeline or the preview) switches to
+    /// its tool.
     private func openToolForSelection(_ selection: Set<TimelineItemRef>) {
         guard selection.count == 1, let item = selection.first else { return }
         let tool: EditorTool
@@ -322,8 +331,9 @@ struct EditorScreen: View {
         case .blur: tool = .blur
         case .zoom: tool = .zoom
         case .draw: tool = .draw
-        case .voice: tool = .audio
-        default: return
+        case .picture: tool = .picture
+        case .voice, .music: tool = .audio
+        case .clip, .cameraClip: return
         }
         let current = regular ? inspectorTool : sheetTool
         if current != tool { openTool(tool) }
@@ -351,6 +361,44 @@ struct EditorScreen: View {
             {
                 model.selection = [TimelineItemRef(kind: kind, id: String(pick[1]))]
             }
+            if !app.launch.add.isEmpty { Task { await addSamples(app.launch.add) } }
+            if app.launch.tool == "join" { model.joinRequested = true }
+        }
+
+        private func addSamples(_ what: Set<String>) async {
+            if what.contains("picture") {
+                await model.addPicture {
+                    let size = CGSize(width: 400, height: 200)
+                    return UIGraphicsImageRenderer(size: size).pngData { c in
+                        UIColor.systemPink.setFill()
+                        c.cgContext.fillEllipse(in: CGRect(origin: .zero, size: size))
+                    }
+                }
+            }
+            if what.contains("music") {
+                let url = app.paths.tmp.appendingPathComponent("Tone.wav")
+                defer { try? FileManager.default.removeItem(at: url) }
+                do {
+                    try Self.tone(at: url)
+                } catch {
+                    model.errorMessage = EngineErrorText.of(error)
+                    return
+                }
+                await model.addMusic(url)
+            }
+        }
+
+        /// Two seconds of a tone.
+        private static func tone(at url: URL) throws {
+            let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 96_000)!
+            buffer.frameLength = 96_000
+            for channel in 0..<2 {
+                for i in 0..<96_000 {
+                    buffer.floatChannelData![channel][i] = 0.2 * sinf(Float(i) * 2 * .pi * 440 / 48_000)
+                }
+            }
+            try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
         }
     #endif
 

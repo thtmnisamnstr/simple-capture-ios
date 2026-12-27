@@ -107,32 +107,77 @@ nonisolated struct TextBox: Equatable, Sendable {
     }
 }
 
-/// The text drags of the preview, each from the item as it was when the drag began.
-nonisolated enum TextDrag {
+/// Something laid over the video that is moved, resized and turned on the preview: a text or a
+/// picture (desktop `Laid`).
+nonisolated protocol LaidOver: Identifiable, Hashable, Sendable where ID == String {
+    /// Its middle, as fractions of the canvas.
+    var center: PointF { get set }
+    var scale: Double { get set }
+    var degrees: Double { get set }
+    var layer: Int { get }
+    static var scales: ClosedRange<Double> { get }
+    static func all(_ doc: Doc) -> [Self]
+    /// The edit that puts it in the document as it is.
+    var upsert: EditOp { get }
+}
+
+nonisolated extension TextItem: LaidOver {
+    var center: PointF {
+        get { transform.center_norm }
+        set { transform.center_norm = newValue }
+    }
+    var scale: Double {
+        get { transform.scale }
+        set { transform.scale = newValue }
+    }
+    var degrees: Double {
+        get { transform.rotation_deg }
+        set { transform.rotation_deg = newValue }
+    }
+    static var scales: ClosedRange<Double> { 0.2...6 }
+    static func all(_ doc: Doc) -> [TextItem] { doc.text }
+    var upsert: EditOp { .upsertText(item: self) }
+}
+
+nonisolated extension Picture: LaidOver {
+    var center: PointF {
+        get { center_norm }
+        set { center_norm = newValue }
+    }
+    var scale: Double {
+        get { size_norm }
+        set { size_norm = newValue }
+    }
+    var degrees: Double {
+        get { rotation_deg }
+        set { rotation_deg = newValue }
+    }
+    static var scales: ClosedRange<Double> { 0.02...6 }
+    static func all(_ doc: Doc) -> [Picture] { doc.pictures }
+    var upsert: EditOp { .upsertPicture(item: self) }
+}
+
+/// The drags of what is laid over the preview, each from the item as it was when the drag began.
+nonisolated enum LaidDrag {
     /// Moved by `delta` points on a canvas `canvas` points big, snapping to the centre, thirds
     /// and safe margins within 8 points. Returns the item and the guides to show.
-    static func move(_ start: TextItem, delta: CGSize, canvas: CGSize) -> (
-        item: TextItem, gx: Double?, gy: Double?
+    static func move<T: LaidOver>(_ start: T, delta: CGSize, canvas: CGSize) -> (
+        item: T, gx: Double?, gy: Double?
     ) {
         guard canvas.width > 0, canvas.height > 0 else { return (start, nil, nil) }
-        let nx = TextStyling.snapPos(
-            start.transform.center_norm.x + delta.width / canvas.width, within: 8 / canvas.width)
-        let ny = TextStyling.snapPos(
-            start.transform.center_norm.y + delta.height / canvas.height, within: 8 / canvas.height)
+        let nx = TextStyling.snapPos(start.center.x + delta.width / canvas.width, within: 8 / canvas.width)
+        let ny = TextStyling.snapPos(start.center.y + delta.height / canvas.height, within: 8 / canvas.height)
         var item = start
-        item.transform.center_norm = PointF(x: nx.v, y: ny.v)
+        item.center = PointF(x: nx.v, y: ny.v)
         return (item, nx.guide, ny.guide)
     }
 
-    static let minScale = 0.2
-    static let maxScale = 6.0
-
     /// Scaled by `factor` (a pinch, or a corner handle's distance from the centre over where it
-    /// started), clamped to 0.2…6 and rounded to hundredths.
-    static func scale(_ start: TextItem, by factor: Double) -> TextItem {
+    /// started), clamped to its range and rounded to hundredths.
+    static func scale<T: LaidOver>(_ start: T, by factor: Double) -> T {
         var item = start
-        let s = min(max(start.transform.scale * factor, minScale), maxScale)
-        item.transform.scale = (s * 100).rounded() / 100
+        let s = min(max(start.scale * factor, T.scales.lowerBound), T.scales.upperBound)
+        item.scale = (s * 100).rounded() / 100
         return item
     }
 
@@ -144,10 +189,9 @@ nonisolated enum TextDrag {
     }
 
     /// Rotated by `degrees`, snapping at 0°, ±15°, ±90° and 180°, rounded to tenths.
-    static func rotate(_ start: TextItem, by degrees: Double) -> TextItem {
+    static func rotate<T: LaidOver>(_ start: T, by degrees: Double) -> T {
         var item = start
-        let deg = TextStyling.snapAngle(start.transform.rotation_deg + degrees)
-        item.transform.rotation_deg = (deg * 10).rounded() / 10
+        item.degrees = (TextStyling.snapAngle(start.degrees + degrees) * 10).rounded() / 10
         return item
     }
 

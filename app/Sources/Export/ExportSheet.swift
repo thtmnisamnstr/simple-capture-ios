@@ -103,7 +103,7 @@ struct ExportSheetContent: View {
             model.sceneActiveChanged(true)
         }
         .onChange(of: model.phase) { _, phase in
-            if case .awaitingFiles = phase, model.destination == .files { showFilesPicker = true }
+            if case .awaitingFiles = phase, model.target == .files { showFilesPicker = true }
         }
         .sheet(isPresented: $showFilesPicker) {
             if case .awaitingFiles(let url) = model.phase {
@@ -136,7 +136,10 @@ struct ExportSheetContent: View {
         case .awaitingFiles:
             ExportMessageView(
                 symbol: "doc.badge.arrow.up", title: "Your export is ready",
-                message: model.notice ?? "Choose where in Files to save it.", identifier: "export-ready"
+                message: model.notice
+                    ?? (model.separate
+                        ? "Choose where in Files to save the folder." : "Choose where in Files to save it."),
+                identifier: "export-ready"
             ) {
                 Button("Save to Files…") { showFilesPicker = true }
                     .buttonStyle(.borderedProminent).tint(.accentFill)
@@ -365,30 +368,51 @@ private struct ExportForm: View {
                 }
             }
 
+            if !model.isGif {
+                Section {
+                    filesPicker
+                } header: {
+                    Text("Files")
+                } footer: {
+                    if model.separate {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let files = model.estimate?.files, !files.isEmpty {
+                                Text(files.joined(separator: " · "))
+                                    .accessibilityLabel(files.joined(separator: ", "))
+                                    .accessibilityIdentifier("export-separate-files")
+                            }
+                            Text(
+                                "All start together and have the same length. Text, pictures, transitions and "
+                                    + "fades are only in the one video.")
+                        }
+                    }
+                }
+            }
+
             Section {
                 ExportMenuRow(
                     title: "Save to", value: destinationBinding.wrappedValue.rawValue,
                     selection: destinationBinding
                 ) {
-                    destination(.photos, "photo.on.rectangle")
+                    if !model.separate { destination(.photos, "photo.on.rectangle") }
                     destination(.files, "folder")
-                    if model.keptExportsDir != nil { destination(.mac, "tray.full") }
+                    if model.keptExportsDir != nil, !model.separate { destination(.mac, "tray.full") }
                     if case .folder = model.destination { destination(.folder, "hammer") }
                 }
                 .accessibilityIdentifier("export-destination")
-                if model.destination == .files {
-                    TextField("File name", text: $model.settings.name)
+                if model.target == .files {
+                    TextField(model.separate ? "Folder name" : "File name", text: $model.settings.name)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .accessibilityLabel("File name")
+                        .accessibilityLabel(model.separate ? "Folder name" : "File name")
                         .accessibilityIdentifier("export-file-name")
                 }
             } header: {
                 Text("Destination")
             } footer: {
-                if model.destination == .files {
+                if model.target == .files {
                     Text("Name tokens: {title} {date} {time} {size} {fps} {format}")
-                } else if case .mac = model.destination {
+                } else if case .mac = model.target {
                     Text(
                         "Kept in Exports on this device, ready to AirDrop, share or send to your other devices. "
                             + "Your Mac and other devices can also copy it from here when Your Devices is on."
@@ -445,6 +469,20 @@ private struct ExportForm: View {
             }
         }
         .accessibilityIdentifier("export-format")
+        if typeSize.isAccessibilitySize {
+            picker.pickerStyle(.menu)
+        } else {
+            picker.pickerStyle(.segmented)
+        }
+    }
+
+    /// One video, or a folder with the screen, the camera and each sound for another editor.
+    @ViewBuilder private var filesPicker: some View {
+        let picker = Picker("Files", selection: $model.settings.separate) {
+            Text("One Video").tag(false)
+            Text("Separate Files").tag(true)
+        }
+        .accessibilityIdentifier("export-separate")
         if typeSize.isAccessibilitySize {
             picker.pickerStyle(.menu)
         } else {
@@ -539,7 +577,7 @@ private struct ExportForm: View {
     private var destinationBinding: Binding<DestinationChoice> {
         Binding(
             get: {
-                switch model.destination {
+                switch model.target {
                 case .photos: .photos
                 case .files: .files
                 case .mac: .mac

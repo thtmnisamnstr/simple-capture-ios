@@ -103,3 +103,9 @@ The order of `find_local` is `sc_core::edited::Copies::nearest`, asked through `
 `LinkHashCache`, file scan and free-space check are gone: SCLink's `LinkHashCache` (same file), `ProjectFiles` and
 `DiskSpace` do it. The desktop's `LinkServer` changes (which key a connection used, hashing beside requests) come
 with SCLink.
+
+634d668 (desktop ADR-120 to ADR-125; iOS ADR-111): `app/src/editor_add.rs` is ported as `rust/sc-mobile/src/editor_add.rs`
+(`add_picture`, `add_music`, `add_recording`; one at a time, ended when the session closes). `export_separate.rs` runs
+`sc_export::separate`'s plan with the phone's writer for the videos and the engine's WAVs. Everything else,
+the mixing of transitions included, is `sc_core`, `sc_player`, `sc_render` and `sc_export`. The panels follow
+`ui/src/components/editor/{PictureInspector,TransitionRows,JoinSheet}.svelte` and `ui/src/lib/additions.ts`.

@@ -78,7 +78,7 @@ struct ExportSheetModelTests {
             {"audio":"aac","audio_kbps":null,"encoder":"best","format":"mov","fps":24,
              "gif":{"colors":256,"dither":true,"lossy":100,"mode":"palette","motion_quality":80,"quality":80,
                     "repeat":{"kind":"forever"}},
-             "name":"{title}","out_dir":null,"quality":{"mb":25,"tier":"target_size"},
+             "name":"{title}","out_dir":null,"quality":{"mb":25,"tier":"target_size"},"separate":false,
              "size":{"kind":"class","value":720},"upscale":false,"video":"hevc"}
             """)
         #expect(MirrorCheck.difference(want, tree) == nil, "\(json)")
@@ -456,6 +456,30 @@ struct ExportSheetModelTests {
         #expect(!FileManager.default.fileExists(atPath: url.path))
     }
 
+    /// Desktop ADR-125: a folder of files goes to Files, whatever the destination says.
+    @Test func separateFilesGoToFilesAsAFolder() async throws {
+        let backend = FakeExportBackend()
+        let model = makeModel(backend)
+        await model.load()
+        model.destination = .photos
+        model.settings.separate = true
+        #expect(model.target == .files)
+        await model.refreshEstimate()
+        await model.start()
+        let source = try #require(backend.separateSource)
+        #expect(await until { model.phase == .awaitingFiles(source.folder) })
+        #expect(try FileManager.default.contentsOfDirectory(atPath: source.folder.path).count == 3)
+        model.filesFinished(.saved(source.folder))
+        #expect(model.phase == .finished("Saved to Files"))
+        #expect(!FileManager.default.fileExists(atPath: source.folder.path))
+
+        model.settings.separate = false
+        #expect(model.target == .photos)
+        model.settings.separate = true
+        model.setFormat(.gif)
+        #expect(!model.separate && !model.settings.separate)
+    }
+
     @Test func aWriterFailureIsReported() async throws {
         let backend = FakeExportBackend()
         let writers = FakeWriterFactory()
@@ -676,6 +700,18 @@ final class FakeExportBackend: ExportBackend {
         started.append((settings, outURL))
         return SyntheticFrameSource.video(
             width: 64, height: 36, fps: 30, frames: 3, codec: "h264", container: "mp4")
+    }
+
+    var separateSource: FakeSeparateSource?
+    func startSeparateExport(_ settings: ExportSettings, range: TimeSpanNs?, outDir: URL) async throws
+        -> any SeparateExportSource
+    {
+        startedRange = range
+        if let startError { throw Failure(text: startError) }
+        let source = try FakeSeparateSource(in: outDir)
+        started.append((settings, source.folder))
+        separateSource = source
+        return source
     }
 
     func close() async { closed += 1 }

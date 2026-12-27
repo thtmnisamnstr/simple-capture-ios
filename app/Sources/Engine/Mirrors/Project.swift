@@ -445,12 +445,14 @@ nonisolated struct Clip: Hashable, Sendable {
     /// On the camera lane: the camera take this clip plays (its camera track id); nil plays the
     /// recording's own camera (desktop ADR-080).
     var source: String? = nil
+    /// How this clip takes over from the one before it; nil is a cut (desktop ADR-123).
+    var transition: Transition? = nil
     var extra: JSONObject = [:]
 }
 
 nonisolated extension Clip: Codable {
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, src_in_rec_ns, src_out_rec_ns, speed, muted, hidden, source
+        case id, src_in_rec_ns, src_out_rec_ns, speed, muted, hidden, source, transition
     }
 
     init(from decoder: any Decoder) throws {
@@ -462,6 +464,7 @@ nonisolated extension Clip: Codable {
         muted = try c.decode(Bool.self, forKey: .muted)
         hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
         source = try c.decodeIfPresent(String.self, forKey: .source)
+        transition = try c.decodeIfPresent(Transition.self, forKey: .transition)
         extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "Clip")
     }
 
@@ -476,7 +479,49 @@ nonisolated extension Clip: Codable {
             try c.encode(hidden, forKey: .hidden)
         }
         try c.encodeIfPresent(source, forKey: .source)
+        try c.encodeIfPresent(transition, forKey: .transition)
         try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
+    }
+}
+
+/// sc_core::project::Transition; a kind from a later version is kept and shows as a cut.
+nonisolated struct Transition: Hashable, Sendable {
+    var kind: String
+    var len_ns: Int64
+    var extra: JSONObject = [:]
+}
+
+nonisolated extension Transition: Codable {
+    enum CodingKeys: String, CodingKey, CaseIterable { case kind, len_ns }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(String.self, forKey: .kind)
+        len_ns = try c.decode(Int64.self, forKey: .len_ns)
+        extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "Transition")
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(len_ns, forKey: .len_ns)
+        try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
+    }
+}
+
+/// The whole video fading in from black and out to it (sc_core::project::Fades, desktop ADR-123).
+nonisolated struct Fades: Hashable, Sendable {
+    var in_ns: Int64 = 0
+    var out_ns: Int64 = 0
+}
+
+nonisolated extension Fades: Codable {
+    enum CodingKeys: String, CodingKey { case in_ns, out_ns }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        in_ns = try c.decodeIfPresent(Int64.self, forKey: .in_ns) ?? 0
+        out_ns = try c.decodeIfPresent(Int64.self, forKey: .out_ns) ?? 0
     }
 }
 
@@ -562,6 +607,68 @@ nonisolated extension Redaction: Codable {
         try c.encode(end_rec_ns, forKey: .end_rec_ns)
         try c.encode(rect_norm, forKey: .rect_norm)
         try c.encode(style, forKey: .style)
+        try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
+    }
+}
+
+// MARK: - Pictures
+
+/// A picture laid over the video (sc_core::pictures::Picture, desktop ADR-121).
+nonisolated struct Picture: Hashable, Sendable, Identifiable {
+    var id: String
+    /// A PNG or JPEG in the project's `assets/`.
+    var file: String
+    var px: SizePx
+    var start_tl_ns: Int64
+    var end_tl_ns: Int64
+    var layer = 0
+    var center_norm: PointF
+    /// Its longer side, as a share of the video's shorter one.
+    var size_norm: Double
+    var rotation_deg = 0.0
+    var opacity = 1.0
+    var corner_radius = 0.0
+    var fade_ns: Int64 = 0
+    var extra: JSONObject = [:]
+}
+
+nonisolated extension Picture: Codable {
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, file, px, start_tl_ns, end_tl_ns, layer, center_norm, size_norm, rotation_deg, opacity
+        case corner_radius, fade_ns
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        file = try c.decode(String.self, forKey: .file)
+        px = try c.decode(SizePx.self, forKey: .px)
+        start_tl_ns = try c.decode(Int64.self, forKey: .start_tl_ns)
+        end_tl_ns = try c.decode(Int64.self, forKey: .end_tl_ns)
+        layer = try c.decodeIfPresent(Int.self, forKey: .layer) ?? 0
+        center_norm = try c.decode(PointF.self, forKey: .center_norm)
+        size_norm = try c.decode(Double.self, forKey: .size_norm)
+        rotation_deg = try c.decodeIfPresent(Double.self, forKey: .rotation_deg) ?? 0
+        opacity = try c.decodeIfPresent(Double.self, forKey: .opacity) ?? 1
+        corner_radius = try c.decodeIfPresent(Double.self, forKey: .corner_radius) ?? 0
+        fade_ns = try c.decodeIfPresent(Int64.self, forKey: .fade_ns) ?? 0
+        extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "Picture")
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(file, forKey: .file)
+        try c.encode(px, forKey: .px)
+        try c.encode(start_tl_ns, forKey: .start_tl_ns)
+        try c.encode(end_tl_ns, forKey: .end_tl_ns)
+        try c.encode(layer, forKey: .layer)
+        try c.encode(center_norm, forKey: .center_norm)
+        try c.encode(size_norm, forKey: .size_norm)
+        try c.encode(rotation_deg, forKey: .rotation_deg)
+        try c.encode(opacity, forKey: .opacity)
+        try c.encode(corner_radius, forKey: .corner_radius)
+        try c.encode(fade_ns, forKey: .fade_ns)
         try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }
 }

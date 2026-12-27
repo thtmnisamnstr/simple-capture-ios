@@ -1,11 +1,16 @@
 mod common;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::{Rig, Spec, call, eventually, full, make_project, write_audio, write_video};
+use common::{
+    Rig, Spec, call, eventually, full, make_project, quiet_speech, write_audio, write_video,
+};
 use sc_core::edit::{Clipboard, Doc, Edge, EditOp, Track};
 use sc_core::project::ProjectV1;
+use sc_export::settings::{ExportSettings, Format};
+use sc_geometry::SizePx;
 use serde_json::{Value, json};
 
 fn doc_of(v: &Value) -> Doc {
@@ -131,6 +136,7 @@ fn every_edit_op_undo_redo_autosave_and_reopen() {
             clipboard: Clipboard {
                 clips: vec![d.edl.clips[0].clone()],
                 text: vec![],
+                pictures: vec![],
                 track: None,
             },
         },
@@ -198,6 +204,29 @@ fn every_edit_op_undo_redo_autosave_and_reopen() {
             ids: vec!["blur-1".into()],
         },
     );
+    let op = EditOp::UpsertPicture {
+        item: full::picture(),
+    };
+    call(&s, "edit", json!({ "op": op })).expect_err("its file is in another project");
+    full::put_picture_file(&dir);
+    for op in [
+        EditOp::UpsertPicture {
+            item: full::picture(),
+        },
+        EditOp::DeletePictures {
+            ids: vec!["picture-1".into()],
+        },
+        EditOp::SetFades {
+            in_ns: 500_000_000,
+            out_ns: 1_000_000_000,
+        },
+        EditOp::SetTransition {
+            ids: vec![d.edl.clips[1].id.clone()],
+            transition: Some(full::transition()),
+        },
+    ] {
+        edit(&s, &op);
+    }
     edit(&s, &EditOp::UpsertZoom { item: full::zoom() });
     edit(
         &s,
@@ -1158,4 +1187,176 @@ fn a_project_from_a_later_version_says_what_is_left_out() {
         (saved.title.as_str(), &saved.extra["uses"]),
         ("Kept", &uses)
     );
+}
+
+/// Desktop ADR-121, ADR-122, ADR-124: a picture, a sound file and another recording go into the
+/// open project, each as one undo step, and the app is told what to select.
+#[test]
+fn pictures_music_and_recordings_are_added() {
+    let rig = Rig::new("additions");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let other = make_project(
+        &rig.projects(),
+        &Spec {
+            title: "Second",
+            folder: "2026-12-01 11.00.00 Second.sc",
+            seconds: 2,
+            mic: Some(quiet_speech(2, &[(0, 2000)])),
+            ..Spec::default()
+        },
+    );
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    let logo = rig.projects().join("logo.png");
+    let size = SizePx { w: 40, h: 20 };
+    let red = sc_core::image::RgbaImage {
+        size,
+        stride: 160,
+        data: [255, 0, 0, 255].repeat(800),
+    };
+    std::fs::write(&logo, sc_text::encode_png(&red).expect("png")).expect("logo");
+
+    s.seek(1_000_000_000);
+    let st = call(&s, "add_picture", json!({ "path": logo })).expect("picture");
+    let d = doc_of(&st);
+    assert_eq!(st["added"]["picture"], json!(d.pictures[0].id));
+    assert_eq!(
+        (d.pictures[0].px, d.pictures[0].start_tl_ns),
+        (size, 1_000_000_000)
+    );
+    assert!(dir.join(&d.pictures[0].file).is_file());
+    std::fs::write(&logo, b"not a picture").expect("write");
+    call(&s, "add_picture", json!({ "path": logo })).expect_err("not a picture");
+
+    write_audio(&rig.projects(), "song.sctrk", &vec![0.1f32; 48_000]);
+    let song = json!({ "path": rig.projects().join("song.sctrk"), "name": "Song" });
+    let st = call(&s, "add_music", song).expect("music");
+    let d = doc_of(&st);
+    assert_eq!(st["added"]["sound"], json!(d.sounds[0].id));
+    let track = st["tracks"].as_array().expect("tracks").last().cloned();
+    let track = track.expect("a track");
+    assert_eq!(
+        (&track["kind"], &track["name"]),
+        (&json!("music"), &json!("Song"))
+    );
+    assert_eq!(d.sounds[0].start_tl_ns, 1_000_000_000);
+    assert!(!dir.join(".adding").exists(), "nothing is left over");
+    call(&s, "add_music", json!({ "path": logo, "name": "x" })).expect_err("not a sound");
+    assert!(!dir.join(".adding").exists());
+
+    let name = other
+        .file_name()
+        .expect("name")
+        .to_string_lossy()
+        .into_owned();
+    let add = |part: &str, at: i64| {
+        call(
+            &s,
+            "add_recording",
+            json!({ "name": name, "part": part, "at_tl_ns": at }),
+        )
+    };
+    let st = add("all", 3_000_000_000).expect("the whole recording");
+    assert_eq!(doc_of(&st).duration(), 5_000_000_000);
+    assert_eq!(
+        st["joined"],
+        json!([{ "start_rec_ns": 3_000_000_000i64, "title": "Second" }])
+    );
+    assert_eq!(st["rec_len_ns"], 5_000_000_000i64);
+    let st = add("sound", 0).expect("its sound");
+    let d = doc_of(&st);
+    assert_eq!((d.duration(), d.sounds.len()), (5_000_000_000, 2));
+    let st = add("camera", 0).expect("its camera");
+    assert_eq!(doc_of(&st).duration(), 5_000_000_000);
+    assert!(
+        doc_of(&st).camera_edl.is_some(),
+        "laid over on the camera lane"
+    );
+    let own = dir
+        .file_name()
+        .expect("name")
+        .to_string_lossy()
+        .into_owned();
+    call(&s, "add_recording", json!({ "name": own, "at_tl_ns": 0 })).expect_err("itself");
+    call(
+        &s,
+        "add_recording",
+        json!({ "name": "../x.sc", "at_tl_ns": 0 }),
+    )
+    .expect_err("outside");
+
+    for _ in 0..5 {
+        call(&s, "undo", json!({})).expect("undo");
+    }
+    let d = doc_of(&state(&s));
+    assert!(d.pictures.is_empty() && d.sounds.is_empty() && d.edl.clips.len() == 1);
+    for _ in 0..5 {
+        call(&s, "redo", json!({})).expect("redo");
+    }
+    s.close().expect("close");
+    let p = ProjectV1::load(&dir).expect("saved");
+    assert_eq!(
+        (p.pictures.len(), p.sounds.len(), p.recording.joined.len()),
+        (1, 2, 1)
+    );
+}
+
+/// Desktop ADR-125: the screen, the camera and the sound as files that are equally long.
+#[test]
+fn separate_files_are_planned_and_their_sounds_written() {
+    let rig = Rig::new("separate");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    let mut settings = ExportSettings::for_format(Format::Mp4);
+    settings.separate = true;
+    let settings = serde_json::to_string(&settings).expect("json");
+    let out = rig.projects().join("out");
+    let run = s
+        .start_separate_export(
+            settings.clone(),
+            "null".into(),
+            out.to_string_lossy().into(),
+        )
+        .expect("start");
+    let folder = PathBuf::from(run.folder());
+    assert_eq!(folder.parent(), Some(out.as_path()));
+    let names: Vec<String> = run
+        .videos()
+        .iter()
+        .map(|v| v.rsplit('/').next().expect("name").to_string())
+        .collect();
+    assert_eq!(names, ["Screen.mp4", "Camera.mp4"]);
+    assert_eq!(run.frames(), 90);
+    for i in 0..2 {
+        let v = run.start_video(i).expect("video");
+        let info = v.info();
+        assert_eq!((info.frames, info.has_audio), (90, false));
+        assert!(v.next_video().expect("frame").is_some());
+        v.cancel();
+    }
+    assert!(run.start_video(2).is_err());
+    run.write_sounds().expect("sounds");
+    let wav = std::fs::metadata(folder.join("Microphone.wav")).expect("the microphone");
+    assert!(wav.len() > 3 * 48_000 * 8, "{} bytes", wav.len());
+    run.finish();
+
+    let gone = s
+        .start_separate_export(
+            settings,
+            "[0, 1000000000]".into(),
+            out.to_string_lossy().into(),
+        )
+        .expect("again");
+    assert_ne!(PathBuf::from(gone.folder()), folder, "a folder of its own");
+    assert_eq!(gone.frames(), 30);
+    gone.cancel();
+    assert!(gone.write_sounds().is_err());
+    s.close().expect("close");
 }

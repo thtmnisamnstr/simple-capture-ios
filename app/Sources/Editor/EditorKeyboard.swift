@@ -19,7 +19,7 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
     case frameBack, frameForward, secondBack, secondForward, previousCut, nextCut, previousMarker, nextMarker
     case start, end
     case split, hold, delete, markIn, markOut, clear
-    case addText, addBlur, addZoom, draw, addMarker
+    case addText, addPicture, addBlur, addZoom, draw, addMarker
     case zoomIn, zoomOut, snapping
     case saveFrame, export
 
@@ -55,6 +55,7 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
         case .markOut: "Mark Out"
         case .clear: "Clear Selection"
         case .addText: "Add Text"
+        case .addPicture: "Add Picture"
         case .addBlur: "Add Blur Box"
         case .addZoom: "Add Zoom"
         case .draw: "Draw on the Screen"
@@ -94,6 +95,7 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
         case .markOut: "o"
         case .clear: .escape
         case .addText: "t"
+        case .addPicture: "p"
         case .addBlur: "b"
         case .addZoom: "z"
         case .draw: "d"
@@ -152,6 +154,16 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
         default: false
         }
     }
+
+    /// Moving and zooming go on while the key is held; everything else happens once a press.
+    var repeats: Bool {
+        switch self {
+        case .frameBack, .frameForward, .secondBack, .secondForward, .previousCut, .nextCut,
+            .previousMarker, .nextMarker, .zoomIn, .zoomOut:
+            true
+        default: false
+        }
+    }
 }
 
 /// The pure parts of the desktop key handler, unit-tested against its rules.
@@ -189,8 +201,8 @@ nonisolated enum EditorKeys {
         return item
     }
 
-    /// What Delete removes (desktop `Delete`/`Backspace`): a selected blur box, zoom, drawing or
-    /// text item when no clip or range is selected, else the clips or range.
+    /// What Delete removes (desktop `Delete`/`Backspace`): a selected item of any lane but the
+    /// clips' when no clip or range is selected, else the clips or range.
     enum DeleteTarget: Equatable {
         case item(TimelineItemRef)
         case selection
@@ -198,7 +210,7 @@ nonisolated enum EditorKeys {
 
     static func deleteTarget(selection: Set<TimelineItemRef>, range: TimelineRange?) -> DeleteTarget {
         let noClips = EditorEdits.clipIDs(selection).isEmpty && (range.map { $0.startNs == $0.endNs } ?? true)
-        for kind in [TimelineItemKind.blur, .zoom, .draw, .voice, .text] {
+        for kind in TimelineItemKind.spans {
             if noClips, let i = selection.first(where: { $0.kind == kind }) { return .item(i) }
         }
         return .selection
@@ -277,49 +289,62 @@ extension EditorModel {
         }
     }
 
-    var selectedText: TextItem? { TextEdits.selected(selection, in: doc) }
+    private var selectedItem: ItemClipboard? {
+        if let t = TextEdits.selected(selection, in: doc) { return .text(t) }
+        return PictureEdits.selected(selection, in: doc).map { .picture($0) }
+    }
 
-    /// ⌘C: the selected text item, else the clips or range (desktop order).
+    /// ⌘C: the selected text or picture, else the clips or range (desktop order).
     func copyKey() async {
-        if let t = selectedText {
-            textClipboard = t
+        if let item = selectedItem {
+            itemClipboard = item
             show(notice: "Copied")
         } else {
             await copy()
         }
     }
 
-    /// ⌘X: the selected text item (copied, then deleted), else the clips or range.
+    /// ⌘X: the selected text or picture (copied, then deleted), else the clips or range.
     func cutKey() async {
-        if let t = selectedText {
-            textClipboard = t
-            selection = []
-            await send(TextEdits.delete(t.id))
+        if let item = selectedItem {
+            itemClipboard = item
+            await deleteKey()
             show(notice: "Cut")
         } else {
             await cut()
         }
     }
 
-    /// ⌘V: copied text when no clip or range is selected, else the clip clipboard.
+    /// ⌘V: a copied text or picture when no clip or range is selected, else the clip clipboard.
     func pasteKey() async {
         let noTarget = EditorEdits.target(selection: selection, range: range) == nil
-        if let src = textClipboard, noTarget {
-            let item = EditorKeys.pasteText(src, id: TextEdits.newID(), playheadNs: playheadNs)
-            if await send(TextEdits.upsert(item)) { selection = [.text(item.id)] }
-        } else {
-            await paste()
+        guard let item = itemClipboard, noTarget, let doc else { return await paste() }
+        let id = TextEdits.newID()
+        switch item {
+        case .text(let src):
+            let copy = EditorKeys.pasteText(src, id: id, playheadNs: playheadNs)
+            if await send(copy.upsert) { selection = [.text(id)] }
+        case .picture(let src):
+            await put(PictureEdits.paste(src, id: id, in: doc, playheadNs: playheadNs))
         }
     }
 
-    /// ⌘D: the selected text item right after itself, else the selected clips.
+    /// ⌘D: the selected text right after itself, the selected picture over itself, else the
+    /// selected clips.
     func duplicateKey() async {
-        if let t = selectedText {
-            let (op, copy) = TextEdits.duplicate(t, id: TextEdits.newID())
+        guard let item = selectedItem, let doc else { return await duplicate() }
+        let id = TextEdits.newID()
+        switch item {
+        case .text(let src):
+            let (op, copy) = TextEdits.duplicate(src, id: id)
             if await send(op) { selection = [.text(copy.id)] }
-        } else {
-            await duplicate()
+        case .picture(let src):
+            await put(PictureEdits.duplicate(src, id: id, in: doc))
         }
+    }
+
+    private func put(_ picture: Picture) async {
+        if await send(picture.upsert) { selection = [.picture(picture.id)] }
     }
 
     /// Delete and Backspace.
@@ -390,6 +415,7 @@ struct EditorKeyTarget {
             case .addText:
                 TextPanel.add(model: m, session: .of(m))
                 openTool(.text)
+            case .addPicture: openTool(.picture)
             case .addBlur:
                 BlurPanel.add(model: m, session: .of(m), rect: BlurEdits.defaultRect)
                 openTool(.blur)
@@ -448,7 +474,7 @@ struct EditorCommands: Commands {
     nonisolated static let timeline: [[EditorKey]] = [
         [.split, .hold, .delete],
         [.markIn, .markOut, .clear],
-        [.addText, .addBlur, .addZoom, .draw, .addMarker],
+        [.addText, .addPicture, .addBlur, .addZoom, .draw, .addMarker],
         [.zoomIn, .zoomOut, .snapping],
         [.saveFrame, .export],
     ]
@@ -472,8 +498,19 @@ enum EditorKeyRouting {
     /// The editor the menu commands act on, as they last saw it: nil with no editor, or with a
     /// sheet or alert over it. The alternate keys act on the same one.
     static var focused: EditorKeyTarget?
+    static var presses = KeyPresses()
 
     static func run(_ key: EditorKey, target: EditorKeyTarget?) {
+        guard key.repeats || presses.isNewPress() else { return }
+        #if DEBUG
+            if LaunchArguments.current.slowKeys {
+                // Where drawing happens: the loop then wakes with the timer and the key-up both due.
+                let stall = CFRunLoopObserverCreateWithHandler(
+                    nil, CFRunLoopActivity.beforeWaiting.rawValue, false, 0
+                ) { _, _ in Thread.sleep(forTimeInterval: 0.8) }
+                CFRunLoopAddObserver(CFRunLoopGetMain(), stall, .commonModes)
+            }
+        #endif
         let typing = FirstResponder.isTextInput
         if key.passesToTextField, typing || target == nil {
             FirstResponder.forward(key)

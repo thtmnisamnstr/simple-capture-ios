@@ -367,7 +367,7 @@ private let NS: Int64 = 1_000_000_000
 
     @Test func moveSnapsToTheCentre() {
         let start = TextStyling.newItem(id: "t", start: 0)
-        let r = TextDrag.move(
+        let r = LaidDrag.move(
             start, delta: CGSize(width: 3, height: -100), canvas: CGSize(width: 400, height: 200))
         #expect(r.item.transform.center_norm.x == 0.5 && r.gx == 0.5)
         #expect(abs(r.item.transform.center_norm.y - 0.28) < 1e-9 && r.gy == nil)
@@ -375,15 +375,15 @@ private let NS: Int64 = 1_000_000_000
 
     @Test func scaleAndRotateClampAndSnap() {
         let start = TextStyling.newItem(id: "t", start: 0)
-        #expect(TextDrag.scale(start, by: 1.234).transform.scale == 1.23)
-        #expect(TextDrag.scale(start, by: 20).transform.scale == 6)
-        #expect(TextDrag.scale(start, by: 0.01).transform.scale == 0.2)
-        #expect(TextDrag.rotate(start, by: 14).transform.rotation_deg == 15)
-        #expect(TextDrag.rotate(start, by: 33.33).transform.rotation_deg == 33.3)
+        #expect(LaidDrag.scale(start, by: 1.234).transform.scale == 1.23)
+        #expect(LaidDrag.scale(start, by: 20).transform.scale == 6)
+        #expect(LaidDrag.scale(start, by: 0.01).transform.scale == 0.2)
+        #expect(LaidDrag.rotate(start, by: 14).transform.rotation_deg == 15)
+        #expect(LaidDrag.rotate(start, by: 33.33).transform.rotation_deg == 33.3)
         let c = CGPoint(x: 0, y: 0)
-        #expect(TextDrag.handleFactor(center: c, from: CGPoint(x: 10, y: 0), to: CGPoint(x: 20, y: 0)) == 2)
+        #expect(LaidDrag.handleFactor(center: c, from: CGPoint(x: 10, y: 0), to: CGPoint(x: 20, y: 0)) == 2)
         #expect(
-            abs(TextDrag.handleDegrees(center: c, from: CGPoint(x: 10, y: 0), to: CGPoint(x: 0, y: 10)) - 90)
+            abs(LaidDrag.handleDegrees(center: c, from: CGPoint(x: 10, y: 0), to: CGPoint(x: 0, y: 10)) - 90)
                 < 1e-9)
     }
 }

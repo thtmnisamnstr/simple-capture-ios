@@ -25,10 +25,10 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
     var largestText = false
     /// `-scLab <item>` runs one Lab item on launch (UI tests).
     var labItem: String?
-    /// `-scFresh 1` deletes every project before the engine starts, so a UI test begins with an
-    /// empty Library. Debug builds only.
+    /// `-scFresh 1` deletes every project and the remembered export settings before the engine
+    /// starts, so a UI test begins with an empty Library. Debug builds only.
     var fresh = false
-    /// `-scTool camera`: the editor opens with that tool's panel (screenshots of the panels).
+    /// `-scTool camera`: the editor opens with that tool's panel, or Join (screenshots of the panels).
     var tool: String?
     /// `-scCaptureFake flow|recording`: Record for This Mac opens with a scripted Mac (ADR-071).
     var captureFake: String?
@@ -36,6 +36,9 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
     /// menu's animation never reports itself finished, so every step after a long press waited
     /// XCUITest's full 60 s idle timeout.
     var noAnimations = false
+    /// `-scSlowKeys 1`: the app is busy for 0.8 s after every editor key, as when a panel opens on
+    /// a slow device, so UIKit takes a tap for a held key (`KeyPresses`).
+    var slowKeys = false
     /// `-scStoreShots 1`: no debug-only buttons, for App Store screenshots (`just store-shots`).
     var storeShots = false
     /// `-scSeek <seconds>`: the editor opens with the playhead there.
@@ -52,6 +55,11 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
     var kept = false
     /// `-scOffer 1`: another device has a later version of the demo project.
     var offer = false
+    /// `-scSecond 1`: the Library has a second recording, "Second", with a camera.
+    var second = false
+    /// `-scAdd picture,music`: the editor adds a drawn picture and a tone, as if they were chosen in
+    /// Photos and Files.
+    var add: Set<String> = []
 
     static func parse(_ args: [String]) -> LaunchArguments {
         var out = LaunchArguments()
@@ -76,6 +84,7 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
             out.tool = value("-scTool")
             out.captureFake = value("-scCaptureFake")
             out.noAnimations = value("-scNoAnimations") == "1"
+            out.slowKeys = value("-scSlowKeys") == "1"
             out.storeShots = value("-scStoreShots") == "1"
             out.seekNs = value("-scSeek").flatMap(Double.init).map {
                 Int64(($0 * 1000).rounded()) * 1_000_000
@@ -84,6 +93,8 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
             out.cloud = value("-scCloud")
             out.kept = value("-scKept") == "1"
             out.offer = value("-scOffer") == "1"
+            out.second = value("-scSecond") == "1"
+            out.add = Set((value("-scAdd") ?? "").split(separator: ",").map(String.init))
         #endif
         return out
     }

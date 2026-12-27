@@ -68,6 +68,8 @@ final class EditorModel {
     private(set) var playheadNs: Int64 = 0
     /// A panel asked to record a camera take or a voice-over; the editor screen shows the recorder.
     var takeRequested: TakeKind?
+    /// Someone asked to join another recording; the editor screen shows the sheet.
+    var joinRequested = false
     private(set) var playing = false
     private(set) var scrubbing = false
 
@@ -86,8 +88,30 @@ final class EditorModel {
     /// ±4 times, or -1 for one-times backwards. One-times forward is ordinary playback.
     var shuttleRate = 0
     @ObservationIgnored var shuttleTask: Task<Void, Never>?
-    /// The text item ⌘C or ⌘X took (desktop `textClipboard`); ⌘V pastes it at the playhead.
-    var textClipboard: TextItem?
+    /// The text or picture ⌘C or ⌘X took (desktop `itemClipboard`); ⌘V pastes it at the playhead.
+    var itemClipboard: ItemClipboard?
+
+    enum ItemClipboard {
+        case text(TextItem)
+        case picture(Picture)
+    }
+
+    /// What is being copied into the project.
+    private(set) var adding: Adding?
+
+    enum Adding {
+        case picture
+        case music
+        case recording
+
+        var status: String {
+            switch self {
+            case .picture: "Adding the picture…"
+            case .music: "Adding the music…"
+            case .recording: "Joining the recording…"
+            }
+        }
+    }
 
     /// A recording of the camera that could not be added, or was cut off (iOS ADR-094).
     private(set) var kept: KeptTake?
@@ -352,7 +376,7 @@ final class EditorModel {
     }
 
     private func reloadPeaks() {
-        let voices = (state?.tracks ?? []).filter { $0.kind == .voiceOver }.map(\.id)
+        let voices = (state?.tracks ?? []).filter { $0.kind == .voiceOver || $0.kind == .music }.map(\.id)
         loader.loadPeaks(takes: takeIDs, voices: voices) { [weak self] p in self?.setPeaks(p) }
     }
 
@@ -437,9 +461,11 @@ final class EditorModel {
         return try await client.editorRaw(action, argsJSON: argsJSON)
     }
 
-    func callAside(_ action: String) async throws -> Data {
+    func callAside(_ action: String) async throws -> Data { try await callAside(action, EngineArgs.none) }
+
+    func callAside(_ action: String, _ argsJSON: String) async throws -> Data {
         guard let client else { throw EngineClientError.noSession }
-        return try await client.editorAside(action)
+        return try await client.editorAside(action, argsJSON: argsJSON)
     }
 
     /// Any `EditorSession.call` action, its reply decoded.
@@ -564,6 +590,69 @@ final class EditorModel {
         if let new = st.doc.sounds.first(where: { !had.contains($0.id) }) { selection = [.voice(new.id)] }
     }
 
+    // MARK: Pictures, music and other recordings (desktop ADR-121, ADR-122, ADR-124)
+
+    /// Puts a picture from Photos or Files over the video at the playhead and selects it.
+    func addPicture(_ load: @escaping () async throws -> Data) async {
+        let dir = app.paths.tmp
+        await add(.picture) { [self] in
+            let data = try await load()
+            let url = try await Task.detached { try BackgroundImageFile.write(data, in: dir) }.value
+            defer { try? FileManager.default.removeItem(at: url) }
+            return try await callAside("add_picture", try EngineArgs.picture(path: url.path))
+        }
+    }
+
+    /// Lays the sound of a file under the video from the playhead and selects it.
+    func addMusic(_ file: URL) async {
+        await add(.music) { [self] in
+            let copy = try await Task.detached { try PickedMovie(copying: file) }.value
+            defer { copy.remove() }
+            let name = file.deletingPathExtension().lastPathComponent
+            return try await callAside("add_music", try EngineArgs.music(path: copy.url.path, name: name))
+        }
+    }
+
+    /// Returns false when it could not be joined; `errorMessage` says why.
+    func join(_ item: ProjectSummary, _ part: JoinPart, at tlNs: Int64) async -> Bool {
+        await add(.recording) { [self] in
+            try await callAside(
+                "add_recording", try EngineArgs.recording(name: item.folderName, part: part, at: tlNs))
+        }
+    }
+
+    @discardableResult
+    private func add(_ what: Adding, _ work: () async throws -> Data) async -> Bool {
+        guard phase == .ready, adding == nil else { return false }
+        adding = what
+        errorMessage = nil
+        defer { adding = nil }
+        stopShuttle()
+        await pause()
+        do {
+            let st = try EngineJSON.decode(EditorState.self, from: try await work())
+            guard phase == .ready else { return false }
+            apply(state: st)
+            reloadPeaks()
+            showAdded(st)
+            return true
+        } catch {
+            if phase == .ready { errorMessage = EngineErrorText.of(error) }
+            return false
+        }
+    }
+
+    private func showAdded(_ st: EditorState) {
+        if let id = st.added?.picture, let p = st.doc.pictures.first(where: { $0.id == id }) {
+            selection = [.picture(id)]
+            seek(PictureEdits.visibleAt(p), done: true)
+        } else if let id = st.added?.sound, let s = st.doc.sounds.first(where: { $0.id == id }) {
+            selection = [VoiceEdits.ref(st.tracks, s)]
+        } else if let title = st.added?.recording {
+            show(notice: "“\(title)” is part of this video now")
+        }
+    }
+
     /// Adds a take from its folder and deletes that.
     func add(_ take: KeptTake) async throws {
         let note = try await take.ready()
@@ -645,9 +734,9 @@ final class EditorModel {
         }
     }
 
-    /// The voice-over that is selected by itself.
-    var selectedVoice: Sound? {
-        guard selection.count == 1, let v = selection.first, v.kind == .voice else { return nil }
+    /// The voice-over or music that is selected by itself.
+    var selectedSound: Sound? {
+        guard selection.count == 1, let v = selection.first, v.kind.isSound else { return nil }
         return doc?.sounds.first { $0.id == v.id }
     }
 

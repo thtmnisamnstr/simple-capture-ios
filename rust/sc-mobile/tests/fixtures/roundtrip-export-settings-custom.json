@@ -23,6 +23,7 @@
     "kbps": 8000,
     "tier": "custom"
   },
+  "separate": true,
   "size": {
     "kind": "long",
     "value": 1080

@@ -23,6 +23,8 @@ private let NS: Int64 = 1_000_000_000
             "H",
             // Add a marker, save a frame (desktop ADR-111, ADR-112).
             "M", "F",
+            // Add a picture (desktop ADR-121).
+            "P",
         ]
         for key in desktop { #expect(bound.contains(key), "\(key) is not bound") }
         #expect(bound.count == desktop.count)
@@ -53,6 +55,37 @@ private let NS: Int64 = 1_000_000_000
         }
         // The menu still has one Delete.
         #expect(EditorKey.allCases.filter { $0.title == "Delete" } == [.delete])
+    }
+
+    @Test func aHeldKeyIsOnePress() {
+        var p = KeyPresses()
+        func expect(_ new: Bool, _ why: Comment) {
+            let got = p.isNewPress()
+            #expect(got == new, why)
+        }
+        expect(true, "a menu item tapped with no key down")
+        expect(true, "and tapped again")
+        p.began(.keyboardLeftGUI)
+        p.began(.keyboardV)
+        expect(true, "the press")
+        expect(false, "UIKit's repeat")
+        p.ended(.keyboardV)
+        p.began(.keyboardV)
+        expect(true, "⌘ stayed down, V was pressed again")
+        p.ended(.keyboardLeftGUI)
+        expect(false, "V is still down")
+        p.began(.keyboardD)
+        p.ended(.keyboardV)
+        expect(true, "the next key went down before the last came up")
+    }
+
+    @Test func onlyMovingAndZoomingRepeat() {
+        let repeating = Set(EditorKey.allCases.filter(\.repeats))
+        let moving: Set<EditorKey> = [
+            .frameBack, .frameForward, .secondBack, .secondForward, .previousCut, .nextCut,
+            .previousMarker, .nextMarker, .zoomIn, .zoomOut,
+        ]
+        #expect(repeating == moving)
     }
 
     /// Desktop `markerJump`: the next marker more than `eps` after the playhead, or the previous

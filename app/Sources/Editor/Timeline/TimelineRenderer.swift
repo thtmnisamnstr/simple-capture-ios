@@ -35,6 +35,7 @@ struct TimelineRenderer {
         drawRuler(ctx, track: track)
         drawMarks(ctx, bounds: bounds)
         for it in items { drawItem(ctx, it, track: track) }
+        for it in items { drawTransition(it) }
         drawKeyMarks(ctx)
         drawDrop(ctx)
         drawPlayhead(ctx, bounds: bounds)
@@ -48,7 +49,7 @@ struct TimelineRenderer {
         for lane in geometry.lanes {
             let r = CGRect(x: track.minX, y: lane.y, width: track.width, height: lane.height)
             switch lane.kind {
-            case .text, .blur, .zoom, .draw, .voice:
+            case .text, .picture, .blur, .zoom, .draw, .voice, .music:
                 UIColor.tertiarySystemFill.setFill()
                 UIBezierPath(roundedRect: r, cornerRadius: 6).fill()
             case .audio:
@@ -216,6 +217,30 @@ struct TimelineRenderer {
         if c.muted { _ = chip("Muted", symbol: "speaker.slash.fill", at: x, y: y, max: it.frame.maxX) }
     }
 
+    /// The mark on the cut a clip comes in over with a transition, like the desktop timeline's.
+    private func drawTransition(_ it: TimelinePlacedItem) {
+        guard it.look == .clip, ghosted(it) == false else { return }
+        let clips = scene.model.clips(for: it.ref.kind)
+        guard clips.indices.contains(it.index), clips[it.index].transition != nil else { return }
+        let side = min(20, Double(it.frame.height) - 8)
+        let r = CGRect(
+            x: Double(it.frame.minX) - side / 2, y: Double(it.frame.maxY) - side - 4, width: side,
+            height: side)
+        UIColor.systemBackground.setFill()
+        UIBezierPath(roundedRect: r, cornerRadius: 5).fill()
+        UIColor.label.withAlphaComponent(0.5).setStroke()
+        UIBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 4.5).stroke()
+        let icon = UIImage(
+            systemName: "square.on.square.intersection.dashed",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: side * 0.6, weight: .semibold))?
+            .withTintColor(.label, renderingMode: .alwaysOriginal)
+        if let icon {
+            icon.draw(at: CGPoint(x: r.midX - icon.size.width / 2, y: r.midY - icon.size.height / 2))
+        }
+    }
+
+    private func ghosted(_ it: TimelinePlacedItem) -> Bool { scene.ghosts[it.key] != nil }
+
     /// A small dark badge with an icon and a word; returns its width.
     @discardableResult
     private func chip(_ text: String, symbol: String, at x: Double, y: Double, max maxX: CGFloat) -> Double {
@@ -317,16 +342,18 @@ struct TimelineRenderer {
             case .draw: UIColor(red: 0.70, green: 0.33, blue: 0.12, alpha: 1)
             // Deep enough for the white label over the waveform.
             case .voice: UIColor(red: 0.13, green: 0.40, blue: 0.62, alpha: 1)
+            case .music: UIColor(red: 0.56, green: 0.20, blue: 0.44, alpha: 1)
+            case .picture: UIColor(red: 0.11, green: 0.42, blue: 0.42, alpha: 1)
             }
         fill.setFill()
         path.fill()
         let items = scene.model.spans(it.ref.kind)
-        if style == .voice, items.indices.contains(it.index) {
-            drawVoiceWave(ctx, it, item: items[it.index], path: path)
+        if it.ref.kind.isSound, items.indices.contains(it.index) {
+            drawSoundWave(ctx, it, item: items[it.index], path: path)
         }
         let label: String =
             switch style {
-            case .text, .zoom, .draw, .voice:
+            case .text, .zoom, .draw, .voice, .music, .picture:
                 items.indices.contains(it.index) ? firstLine(items[it.index].label) : ""
             case .blur: "Blur"
             case .black: "Black"
@@ -338,6 +365,8 @@ struct TimelineRenderer {
             case .zoom: "plus.magnifyingglass"
             case .draw: "arrow.up.right"
             case .voice: "mic"
+            case .music: "music.note"
+            case .picture: "photo"
             case .black: "rectangle.fill"
             }
         let textColor: UIColor = style == .black ? .systemBackground : .white
@@ -403,7 +432,7 @@ struct TimelineRenderer {
         }
     }
 
-    private func drawVoiceWave(
+    private func drawSoundWave(
         _ ctx: CGContext, _ it: TimelinePlacedItem, item: TimelineSpanItem, path: UIBezierPath
     ) {
         guard let track = item.track, let peaks = scene.model.voicePeaks[track], !peaks.isEmpty else {

@@ -119,9 +119,17 @@
             "num": 1
           },
           "src_in_rec_ns": 2000000000,
-          "src_out_rec_ns": 3000000000
+          "src_out_rec_ns": 3000000000,
+          "transition": {
+            "kind": "slide",
+            "len_ns": 400000000
+          }
         }
       ]
+    },
+    "fades": {
+      "in_ns": 500000000,
+      "out_ns": 1000000000
     },
     "markers": [
       {
@@ -159,6 +167,28 @@
         }
       }
     },
+    "pictures": [
+      {
+        "center_norm": {
+          "x": 0.8,
+          "y": 0.2
+        },
+        "corner_radius": 0.25,
+        "end_tl_ns": 1900000000,
+        "fade_ns": 200000000,
+        "file": "assets/picture-0123456789ab.png",
+        "id": "picture-1",
+        "layer": 3,
+        "opacity": 0.7,
+        "px": {
+          "h": 400,
+          "w": 800
+        },
+        "rotation_deg": -12.5,
+        "size_norm": 0.4,
+        "start_tl_ns": 100000000
+      }
+    ],
     "pointer": {
       "click": "none",
       "hide_still": false,
@@ -331,5 +361,5 @@
     }
   ],
   "playhead_tl_ns": 0,
-  "revision": 12
+  "revision": 15
 }

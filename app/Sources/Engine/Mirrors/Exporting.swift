@@ -219,6 +219,8 @@ nonisolated struct ExportSettings: Hashable, Sendable {
     var name: String = "{title}"
     /// Overrides the quality tier's audio bitrate (lossy codecs).
     var audio_kbps: Int? = nil
+    /// The screen, the camera and each sound as files of their own (desktop ADR-125).
+    var separate = false
 
     /// `ExportSettings::for_format` / TypeScript `forFormat`.
     static func forFormat(_ format: ExportFormat) -> ExportSettings {
@@ -238,6 +240,7 @@ nonisolated struct ExportSettings: Hashable, Sendable {
 nonisolated extension ExportSettings: Codable {
     enum CodingKeys: String, CodingKey {
         case format, video, audio, encoder, quality, fps, size, upscale, gif, out_dir, name, audio_kbps
+        case separate
     }
 
     init(from decoder: any Decoder) throws {
@@ -255,6 +258,7 @@ nonisolated extension ExportSettings: Codable {
         out_dir = try c.decodeIfPresent(String.self, forKey: .out_dir)
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? d.name
         audio_kbps = try c.decodeIfPresent(Int.self, forKey: .audio_kbps)
+        separate = try c.decodeIfPresent(Bool.self, forKey: .separate) ?? false
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -271,6 +275,7 @@ nonisolated extension ExportSettings: Codable {
         try c.encode(out_dir, forKey: .out_dir)
         try c.encode(name, forKey: .name)
         try c.encode(audio_kbps, forKey: .audio_kbps)
+        try c.encode(separate, forKey: .separate)
     }
 }
 
@@ -343,6 +348,8 @@ nonisolated struct ExportEstimate: Codable, Hashable, Sendable {
     var less_compatible: String?
     var too_large_for_fast: Bool
     var size_preview: SizePx? = nil
+    /// The names of the files a separate export makes.
+    var files: [String]? = nil
 }
 
 /// The `export-state` event (desktop dto.rs `export_state`).

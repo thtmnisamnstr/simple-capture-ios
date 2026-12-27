@@ -76,13 +76,13 @@ final class PreviewEditSession {
         }
     }
 
-    @ObservationIgnored private var sent: TextItem?
+    @ObservationIgnored private var sent: (any LaidOver)?
 
-    /// A text change (desktop `textChange`): sends it and remembers its style for new text.
-    func change(_ item: TextItem, coalesce: String? = nil) {
-        lastStyle = item.style
+    /// A changed text (desktop `textChange`; its style is remembered for new text) or picture.
+    func change<T: LaidOver>(_ item: T, coalesce: String? = nil) {
+        if let text = item as? TextItem { lastStyle = text.style }
         sent = item
-        live.push(.upsertText(item: item), coalesce: coalesce)
+        live.push(item.upsert, coalesce: coalesce)
     }
 
     func remember(_ style: TextStyle) {
@@ -90,12 +90,12 @@ final class PreviewEditSession {
         recentStyles = RecentTextStyles.load()
     }
 
-    /// The newest version of text item `id`: the one last sent while edits are still on their
-    /// way, else the document's. Panel controls build each change on this, so a quick second
-    /// change never undoes the first.
-    func current(_ id: String, in model: EditorModel) -> TextItem? {
-        if live.busy, let s = sent, s.id == id { return s }
-        return model.doc?.text.first { $0.id == id }
+    /// The newest version of `item`: the one last sent while edits are still on their way, else
+    /// the document's. Panel controls build each change on this, so a quick second change never
+    /// undoes the first.
+    func current<T: LaidOver>(_ item: T, in model: EditorModel) -> T? {
+        if live.busy, let s = sent as? T, s.id == item.id { return s }
+        return model.doc.flatMap { T.all($0).first { $0.id == item.id } }
     }
 }
 

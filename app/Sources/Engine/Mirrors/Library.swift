@@ -34,6 +34,9 @@ nonisolated struct ProjectSummary: Codable, Hashable, Sendable, Identifiable {
     var edited_ns: Int64
     var bytes: Int64
     var has_camera: Bool
+    var has_sound: Bool? = nil
+    /// Its main picture came from a camera.
+    var camera_main: Bool? = nil
     var modified_s: Int64
     var recovery: RecoveryInfo? = nil
     /// True once a Mac copied this project over the device link (`done`, docs/PLAN.md G.5). No

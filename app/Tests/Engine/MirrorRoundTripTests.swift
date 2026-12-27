@@ -80,7 +80,7 @@ import Testing
          "upscale":true,
          "gif":{"mode":"palette","quality":60,"motion_quality":70,"lossy":50,"colors":128,"dither":false,
                 "repeat":{"kind":"times","times":3}},
-         "out_dir":"/var/mobile/out","name":"{title}-{date}","audio_kbps":192}
+         "out_dir":"/var/mobile/out","name":"{title}-{date}","audio_kbps":192,"separate":true}
         """
 
     static func check<T: Codable>(_ type: T.Type, _ json: String) throws {
@@ -207,6 +207,9 @@ import Testing
                 Clip.self,
                 #"{"id":"c","src_in_rec_ns":0,"src_out_rec_ns":5,"speed":{"num":1,"den":1},"muted":false,"z":1}"#
             ),
+            (Transition.self, #"{"kind":"slide_up","len_ns":500000000,"z":1}"#),
+            (Sound.self, String(EditOpTests.music.dropLast()) + #","z":[1]}"#),
+            (Picture.self, String(EditOpTests.picture.dropLast()) + #","z":true}"#),
         ]
         for (type, sample) in others {
             #expect(try Self.untypedRoundTrip(type, sample) == nil, "\(type)")

@@ -28,24 +28,26 @@ nonisolated enum TimelineAccessibility {
             return "Blur box, \(span)"
         case .span(.black):
             return "Black box, \(span)"
-        case .span(.zoom), .span(.draw), .span(.voice):
+        case .span(.zoom), .span(.draw), .span(.voice), .span(.music), .span(.picture):
             let items = model.spans(it.ref.kind)
             return "\(items.indices.contains(it.index) ? items[it.index].label : "Item"), \(span)"
         }
     }
 
-    /// Badges spoken after the label: speed and mute.
+    /// Badges spoken after the label: speed, mute and the transition into the clip.
     static func value(for it: TimelinePlacedItem, model: TimelineModel) -> String? {
         guard it.ref.kind == .clip || it.ref.kind == .cameraClip else { return nil }
         let clips = model.clips(for: it.ref.kind)
         guard clips.indices.contains(it.index) else { return nil }
         let c = clips[it.index]
-        if c.isHold { return nil }
         var parts: [String] = []
-        if !TimelineMath.sameSpeed(c.speed, .normal) {
-            parts.append("Speed \(TimelineMath.speedLabel(c.speed))")
+        if let t = c.transition { parts.append("Transition \(t)") }
+        if !c.isHold {
+            if !TimelineMath.sameSpeed(c.speed, .normal) {
+                parts.append("Speed \(TimelineMath.speedLabel(c.speed))")
+            }
+            if c.muted { parts.append("Muted") }
         }
-        if c.muted { parts.append("Muted") }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 }

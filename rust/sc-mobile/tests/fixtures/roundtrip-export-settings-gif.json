@@ -20,6 +20,7 @@
   "quality": {
     "tier": "high"
   },
+  "separate": false,
   "size": {
     "kind": "class",
     "value": 720

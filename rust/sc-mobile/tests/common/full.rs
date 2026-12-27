@@ -3,18 +3,20 @@
 
 use std::path::PathBuf;
 
+use sc_core::pictures::Picture;
 use sc_core::project::{
     Anim, Annotation, AnnotationKind, Background, CameraBorder, CameraKey, CameraShadow,
     CameraShape, Canvas, Easing, Emphasis, EmphasisKind, Extra, Fit, FrameStyle, GradientStop,
     Marker, RectNorm, RedactStyle, Redaction, Rgba, SegmentFraming, Speed, TextAlign, TextAnim,
     TextBackground, TextBackgroundKind, TextFill, TextGlow, TextItem, TextLinearFill, TextOutline,
-    TextShadow, TextStyle, TextTransform, Zoom,
+    TextShadow, TextStyle, TextTransform, Transition, Zoom,
 };
+use sc_core::sounds::Sound;
 use sc_export::settings::{
     AudioCodec, Encoder, ExportSettings, Format, GifMode, GifSettings, Loop, Quality, SizeChoice,
     VideoCodec,
 };
-use sc_geometry::{Aspect, PointF, Ratio};
+use sc_geometry::{Aspect, PointF, Ratio, SizePx};
 use serde_json::json;
 
 fn none() -> Extra {
@@ -276,6 +278,53 @@ pub fn segment_framing() -> SegmentFraming {
     }
 }
 
+pub fn picture() -> Picture {
+    Picture {
+        id: "picture-1".into(),
+        file: "assets/picture-0123456789ab.png".into(),
+        px: SizePx { w: 800, h: 400 },
+        start_tl_ns: 100_000_000,
+        end_tl_ns: 1_900_000_000,
+        layer: 3,
+        center_norm: p(0.8, 0.2),
+        size_norm: 0.4,
+        rotation_deg: -12.5,
+        opacity: 0.7,
+        corner_radius: 0.25,
+        fade_ns: 200_000_000,
+        extra: none(),
+    }
+}
+
+/// `picture()` can only go into a project that has its file.
+pub fn put_picture_file(project_dir: &std::path::Path) {
+    let path = project_dir.join(picture().file);
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("assets");
+    std::fs::write(path, b"png").expect("picture");
+}
+
+pub fn sound() -> Sound {
+    Sound {
+        id: "sound-1".into(),
+        track_id: "music-1".into(),
+        start_tl_ns: 500_000_000,
+        src_in_ns: 1_000_000_000,
+        src_out_ns: 2_500_000_000,
+        fade_in_ns: 100_000_000,
+        fade_out_ns: 300_000_000,
+        duck_db: 12.0,
+        extra: none(),
+    }
+}
+
+pub fn transition() -> Transition {
+    Transition {
+        kind: Transition::SLIDE.into(),
+        len_ns: 400_000_000,
+        extra: none(),
+    }
+}
+
 pub fn speed() -> Speed {
     Speed { num: 3, den: 2 }
 }
@@ -308,6 +357,7 @@ pub fn export_settings() -> Vec<(&'static str, ExportSettings)> {
                 out_dir: Some(PathBuf::from("/private/var/mobile/tmp/exports")),
                 name: "{title} {date} {size}".into(),
                 audio_kbps: Some(192),
+                separate: true,
                 extra: Default::default(),
             },
         ),
@@ -334,6 +384,7 @@ pub fn export_settings() -> Vec<(&'static str, ExportSettings)> {
                 out_dir: None,
                 name: "{title}".into(),
                 audio_kbps: None,
+                separate: false,
                 extra: Default::default(),
             },
         ),
@@ -360,6 +411,7 @@ pub fn export_settings() -> Vec<(&'static str, ExportSettings)> {
                 out_dir: None,
                 name: "{title} {fps}".into(),
                 audio_kbps: None,
+                separate: false,
                 extra: Default::default(),
             },
         ),

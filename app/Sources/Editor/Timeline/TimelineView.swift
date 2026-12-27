@@ -242,7 +242,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
     private func snapTargets(excluding key: String?, playhead: Bool = true) -> [Int64] {
         var out = scene.starts + scene.cameraStarts
         if playhead { out.append(model.playheadNs) }
-        for kind in [TimelineItemKind.text, .draw, .zoom, .blur, .voice] {
+        for kind in TimelineItemKind.spans {
             for it in model.spans(kind) where "\(kind.rawValue):\(it.id)" != key {
                 out.append(it.startTlNs)
                 out.append(it.endTlNs)
@@ -517,7 +517,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
         case .clip, .cameraClip:
             drag = .move(item: it, startX: x)
             moveChanged(it, startX: x, x: x)
-        case .text, .blur, .zoom, .draw, .voice:
+        default:
             drag = .span(item: it, part: .body, startX: x, moved: false)
         }
     }

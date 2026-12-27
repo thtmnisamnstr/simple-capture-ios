@@ -17,6 +17,8 @@ nonisolated struct Doc: Hashable, Sendable {
     var zooms: [Zoom] = []
     var annotations: [Annotation] = []
     var sounds: [Sound] = []
+    var pictures: [Picture] = []
+    var fades = Fades()
     var sound_fix = SoundFix()
     var markers: [Marker] = []
     var camera_layout: CameraLayout
@@ -32,7 +34,8 @@ nonisolated struct Doc: Hashable, Sendable {
 
 nonisolated extension Doc: Codable {
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case edl, camera_edl, text, redactions, zooms, annotations, sounds, sound_fix, markers
+        case edl, camera_edl, text, redactions, zooms, annotations, sounds, pictures, fades, sound_fix,
+            markers
         case camera_layout, audio_mix, output
     }
 
@@ -45,6 +48,8 @@ nonisolated extension Doc: Codable {
         zooms = try c.decodeIfPresent([Zoom].self, forKey: .zooms) ?? []
         annotations = try c.decodeIfPresent([Annotation].self, forKey: .annotations) ?? []
         sounds = try c.decodeIfPresent([Sound].self, forKey: .sounds) ?? []
+        pictures = try c.decodeIfPresent([Picture].self, forKey: .pictures) ?? []
+        fades = try c.decodeIfPresent(Fades.self, forKey: .fades) ?? Fades()
         sound_fix = try c.decodeIfPresent(SoundFix.self, forKey: .sound_fix) ?? SoundFix()
         markers = try c.decodeIfPresent([Marker].self, forKey: .markers) ?? []
         camera_layout = try c.decode(CameraLayout.self, forKey: .camera_layout)
@@ -61,6 +66,8 @@ nonisolated extension Doc: Codable {
         try c.encode(zooms, forKey: .zooms)
         try c.encode(annotations, forKey: .annotations)
         try c.encode(sounds, forKey: .sounds)
+        try c.encode(pictures, forKey: .pictures)
+        try c.encode(fades, forKey: .fades)
         try c.encode(sound_fix, forKey: .sound_fix)
         try c.encode(markers, forKey: .markers)
         try c.encode(camera_layout, forKey: .camera_layout)
@@ -99,18 +106,55 @@ nonisolated extension Marker: Codable {
     }
 }
 
-/// A voice-over on the timeline (sc_core::sounds::Sound, desktop ADR-106). `src_*` are in the time
-/// of its own file.
-nonisolated struct Sound: Codable, Hashable, Sendable, Identifiable {
+/// A voice-over or music on the timeline (sc_core::sounds::Sound, desktop ADR-106, ADR-122).
+/// `src_*` are in the time of its own file.
+nonisolated struct Sound: Hashable, Sendable, Identifiable {
     var id: String
-    /// The `voice_over` track it plays.
+    /// The `voice_over` or `music` track it plays.
     var track_id: String
     var start_tl_ns: Int64
     var src_in_ns: Int64
     var src_out_ns: Int64
+    var fade_in_ns: Int64 = 0
+    var fade_out_ns: Int64 = 0
+    /// How much quieter it gets while someone speaks.
+    var duck_db = 0.0
+    var extra: JSONObject = [:]
 
     var lengthNs: Int64 { src_out_ns - src_in_ns }
     var endTlNs: Int64 { start_tl_ns + lengthNs }
+}
+
+nonisolated extension Sound: Codable {
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, track_id, start_tl_ns, src_in_ns, src_out_ns, fade_in_ns, fade_out_ns, duck_db
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        track_id = try c.decode(String.self, forKey: .track_id)
+        start_tl_ns = try c.decode(Int64.self, forKey: .start_tl_ns)
+        src_in_ns = try c.decode(Int64.self, forKey: .src_in_ns)
+        src_out_ns = try c.decode(Int64.self, forKey: .src_out_ns)
+        fade_in_ns = try c.decodeIfPresent(Int64.self, forKey: .fade_in_ns) ?? 0
+        fade_out_ns = try c.decodeIfPresent(Int64.self, forKey: .fade_out_ns) ?? 0
+        duck_db = try c.decodeIfPresent(Double.self, forKey: .duck_db) ?? 0
+        extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "Sound")
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(track_id, forKey: .track_id)
+        try c.encode(start_tl_ns, forKey: .start_tl_ns)
+        try c.encode(src_in_ns, forKey: .src_in_ns)
+        try c.encode(src_out_ns, forKey: .src_out_ns)
+        if fade_in_ns != 0 { try c.encode(fade_in_ns, forKey: .fade_in_ns) }
+        if fade_out_ns != 0 { try c.encode(fade_out_ns, forKey: .fade_out_ns) }
+        if duck_db != 0 { try c.encode(duck_db, forKey: .duck_db) }
+        try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
+    }
 }
 
 /// sc_core::project::SoundFix (desktop ADR-107).
@@ -143,21 +187,23 @@ nonisolated enum TrimEdge: String, Codable, Hashable, Sendable, CaseIterable {
     case end
 }
 
-/// Clips and text lifted out by copy or cut (sc_core::edit::Clipboard). Text times are relative
-/// to the start of the copied piece.
+/// Clips, text and pictures lifted out by copy or cut (sc_core::edit::Clipboard). Their times are
+/// relative to the start of the copied piece.
 nonisolated struct Clipboard: Hashable, Sendable {
     var clips: [Clip]
     var text: [TextItem]
+    var pictures: [Picture] = []
     var track: Track? = nil
 }
 
 nonisolated extension Clipboard: Codable {
-    enum CodingKeys: String, CodingKey { case clips, text, track }
+    enum CodingKeys: String, CodingKey { case clips, text, pictures, track }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         clips = try c.decode([Clip].self, forKey: .clips)
         text = try c.decode([TextItem].self, forKey: .text)
+        pictures = try c.decodeIfPresent([Picture].self, forKey: .pictures) ?? []
         track = try c.decodeIfPresent(Track.self, forKey: .track)
     }
 
@@ -165,6 +211,7 @@ nonisolated extension Clipboard: Codable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(clips, forKey: .clips)
         try c.encode(text, forKey: .text)
+        if !pictures.isEmpty { try c.encode(pictures, forKey: .pictures) }
         try c.encodeIfPresent(track, forKey: .track)
     }
 }
@@ -200,6 +247,13 @@ nonisolated enum EditOp: Hashable, Sendable {
     case upsertSound(item: Sound)
     case deleteSounds(ids: [String])
     case splitSound(id: String, at_tl_ns: Int64)
+    /// Plays it again and again until the video ends.
+    case repeatSound(id: String)
+    case upsertPicture(item: Picture)
+    case deletePictures(ids: [String])
+    /// How these clips take over from the one before each; nil makes them cuts.
+    case setTransition(ids: [String], transition: Transition?)
+    case setFades(in_ns: Int64, out_ns: Int64)
     case upsertRedaction(item: Redaction)
     case deleteRedactions(ids: [String])
     /// Several boxes as one undo step (desktop ADR-113).
@@ -246,6 +300,11 @@ nonisolated enum EditOp: Hashable, Sendable {
         case .upsertSound: "upsert_sound"
         case .deleteSounds: "delete_sounds"
         case .splitSound: "split_sound"
+        case .repeatSound: "repeat_sound"
+        case .upsertPicture: "upsert_picture"
+        case .deletePictures: "delete_pictures"
+        case .setTransition: "set_transition"
+        case .setFades: "set_fades"
         case .upsertRedaction: "upsert_redaction"
         case .deleteRedactions: "delete_redactions"
         case .addRedactions: "add_redactions"
@@ -268,7 +327,7 @@ nonisolated extension EditOp: Codable {
         case op, at_tl_ns, track, clip_id, edge, rec_ns, a_tl_ns, b_tl_ns, ranges, ids, clipboard
         case id, to_index, speed, muted, overlay_id, key, t_rec_ns, track_id, gain_db, canvas, item
         case linked, by_tl_ns, segment_id, framing, src_in_rec_ns, src_out_rec_ns, len_ns
-        case even_loudness, less_noise, items, marker
+        case even_loudness, less_noise, items, marker, transition, in_ns, out_ns
     }
 
     init(from decoder: any Decoder) throws {
@@ -300,6 +359,14 @@ nonisolated extension EditOp: Codable {
         case "upsert_sound": self = .upsertSound(item: try v(.item))
         case "delete_sounds": self = .deleteSounds(ids: try v(.ids))
         case "split_sound": self = .splitSound(id: try v(.id), at_tl_ns: try v(.at_tl_ns))
+        case "repeat_sound": self = .repeatSound(id: try v(.id))
+        case "upsert_picture": self = .upsertPicture(item: try v(.item))
+        case "delete_pictures": self = .deletePictures(ids: try v(.ids))
+        case "set_transition":
+            self = .setTransition(
+                ids: try v(.ids),
+                transition: try c.decodeIfPresent(Transition.self, forKey: .transition))
+        case "set_fades": self = .setFades(in_ns: try v(.in_ns), out_ns: try v(.out_ns))
         case "set_canvas": self = .setCanvas(canvas: try v(.canvas))
         case "upsert_text": self = .upsertText(item: try v(.item))
         case "delete_text": self = .deleteText(ids: try v(.ids))
@@ -347,7 +414,7 @@ nonisolated extension EditOp: Codable {
             try c.encode(ranges, forKey: .ranges)
         case .deleteClips(let ids), .duplicate(let ids), .deleteText(let ids), .deleteRedactions(let ids),
             .deleteZooms(let ids), .deleteAnnotations(let ids), .deleteSounds(let ids),
-            .deleteMarkers(let ids):
+            .deleteMarkers(let ids), .deletePictures(let ids):
             try c.encode(ids, forKey: .ids)
         case .paste(let at, let clipboard):
             try c.encode(at, forKey: .at_tl_ns)
@@ -382,6 +449,16 @@ nonisolated extension EditOp: Codable {
             try c.encode(less, forKey: .less_noise)
         case .upsertSound(let item):
             try c.encode(item, forKey: .item)
+        case .repeatSound(let id):
+            try c.encode(id, forKey: .id)
+        case .upsertPicture(let item):
+            try c.encode(item, forKey: .item)
+        case .setTransition(let ids, let transition):
+            try c.encode(ids, forKey: .ids)
+            try c.encode(transition, forKey: .transition)
+        case .setFades(let fadeIn, let fadeOut):
+            try c.encode(fadeIn, forKey: .in_ns)
+            try c.encode(fadeOut, forKey: .out_ns)
         case .splitSound(let id, let at):
             try c.encode(id, forKey: .id)
             try c.encode(at, forKey: .at_tl_ns)
@@ -428,6 +505,8 @@ nonisolated enum TrackKind: String, Codable, Hashable, Sendable, CaseIterable {
     case deviceAudio = "device_audio"
     /// A sound laid over the timeline, listed after the recording's own tracks (desktop ADR-106).
     case voiceOver = "voice_over"
+    /// A sound file someone chose (desktop ADR-122).
+    case music
 
     /// A sound that was recorded with the picture.
     var isAudio: Bool { self == .mic || self == .systemAudio || self == .deviceAudio }
@@ -438,8 +517,31 @@ nonisolated struct EditorTrack: Codable, Hashable, Sendable, Identifiable {
     var kind: TrackKind
     /// A camera take's camera or microphone track (desktop ADR-080).
     var take: String? = nil
-    /// The length of a voice-over's file.
+    /// The length of a voice-over's or music's file.
     var duration_ns: Int64? = nil
+    /// What music is called, or the recording a sound came from.
+    var name: String? = nil
+}
+
+/// What an app puts over a vertical video, as fractions of it (desktop ADR-120).
+nonisolated struct SocialApp: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var name: String
+    var covered: [RectNorm]
+}
+
+/// Where a recording joined to this one starts (desktop ADR-124).
+nonisolated struct JoinedRecording: Codable, Hashable, Sendable {
+    var start_rec_ns: Int64
+    var title: String
+}
+
+/// What `add_picture`, `add_music` or `add_recording` put into the project.
+nonisolated struct AddedItem: Codable, Hashable, Sendable {
+    var picture: String? = nil
+    var sound: String? = nil
+    /// The title of the recording that was joined.
+    var recording: String? = nil
 }
 
 nonisolated struct EditorSegment: Codable, Hashable, Sendable, Identifiable {
@@ -470,6 +572,10 @@ nonisolated struct EditorState: Codable, Hashable, Sendable {
     var finds_text: Bool? = nil
     /// What this version can't show in the project (desktop ADR-103).
     var newer: String? = nil
+    var social: [SocialApp]? = nil
+    var joined: [JoinedRecording]? = nil
+    /// Only in the reply of an addition.
+    var added: AddedItem? = nil
     var revision: Int64
     var can_undo: Bool
     var can_redo: Bool
@@ -544,6 +650,7 @@ nonisolated struct EditorPlayhead: Codable, Hashable, Sendable {
     var playing: Bool
 }
 
+/// A text item or a picture as it was drawn.
 nonisolated struct FrameText: Codable, Hashable, Sendable, Identifiable {
     var id: String
     /// Four corners `[x, y]` in points of the preview.
@@ -555,6 +662,7 @@ nonisolated struct FrameText: Codable, Hashable, Sendable, Identifiable {
 /// The `editor-frame` event: where things were drawn in the last preview frame, in points.
 nonisolated struct EditorFrame: Codable, Hashable, Sendable {
     var text: [FrameText]? = nil
+    var pictures: [FrameText]? = nil
     var native: Bool
     var canvas_px: SizePx
     var rect: RectF

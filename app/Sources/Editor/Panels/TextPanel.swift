@@ -124,7 +124,7 @@ private struct TextInspector: View {
 
     /// Changes the newest version of the item and sends it (with a coalescing key for drags).
     private func update(_ coalesce: String? = nil, _ f: (inout TextItem) -> Void) {
-        guard var next = session.current(item.id, in: model) else { return }
+        guard var next = session.current(item, in: model) else { return }
         f(&next)
         session.change(next, coalesce: coalesce.map { "text-\($0)-\(item.id)" })
     }
@@ -568,7 +568,7 @@ private struct TextInspector: View {
     }
 
     private func order(_ dir: Int) {
-        guard let doc = model.doc, let cur = session.current(item.id, in: model),
+        guard let doc = model.doc, let cur = session.current(item, in: model),
             let op = TextEdits.order(cur, dir: dir, in: doc), case .upsertText(let next) = op
         else { return }
         session.change(next)

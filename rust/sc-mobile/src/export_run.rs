@@ -20,6 +20,7 @@ use sc_export::settings::{AudioCodec, ExportSettings, Format, VideoCodec};
 use sc_export::{ExportProgress, ExportState, target_kbps};
 use sc_platform::Decoder;
 use sc_player::audio::TimelineAudio;
+use sc_player::video::Show;
 use sc_render::{Backend, OutputFormat};
 
 use crate::error::{ScError, ScResult};
@@ -175,6 +176,7 @@ impl Renderer {
         decoder: Arc<dyn Decoder>,
         canvas: sc_geometry::SizePx,
         format: OutputFormat,
+        show: Show,
     ) -> ScResult<Renderer> {
         let (tx, jobs) = mpsc::channel::<i64>();
         let (done, rx) = mpsc::channel::<Result<Vec<u8>, String>>();
@@ -192,7 +194,7 @@ impl Renderer {
                 ) {
                     Ok(r) => {
                         let _ = ready_tx.send(Ok(()));
-                        r
+                        r.show(show)
                     }
                     Err(e) => {
                         let _ = ready_tx.send(Err(e.to_string()));
@@ -301,7 +303,7 @@ impl ExportRun {
             "export-state".into(),
             export_state(&id, &ExportState::Preparing).to_string(),
         );
-        match Self::prepare(start, project, &p) {
+        match Self::from_plan(start, project, &p) {
             Ok(run) => {
                 run.events.on_event(
                     "export-state".into(),
@@ -325,7 +327,12 @@ impl ExportRun {
         }
     }
 
-    fn prepare(start: ExportStart, project: ProjectV1, p: &Plan) -> ScResult<Arc<ExportRun>> {
+    /// `project` as `p` was planned from it; `start` says where and for whom.
+    pub(crate) fn from_plan(
+        start: ExportStart,
+        project: ProjectV1,
+        p: &Plan,
+    ) -> ScResult<Arc<ExportRun>> {
         let gif = p.settings.format == Format::Gif;
         let format = if gif {
             OutputFormat::Rgba8
@@ -338,6 +345,7 @@ impl ExportRun {
             start.decoder.clone(),
             p.canvas,
             format,
+            p.show,
         )?;
         let project = Arc::new(project);
         let has_audio = p.audio && !gif;
