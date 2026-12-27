@@ -123,6 +123,9 @@ targets:
       - path: ../build/fonts
         type: folder
         buildPhase: resources
+      - path: ../build/voice
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: EngineFFI
         link: true

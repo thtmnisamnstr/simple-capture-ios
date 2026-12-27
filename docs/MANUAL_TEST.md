@@ -729,6 +729,24 @@ Playing should not stall on any of these. Look at each once in the export too.
 9. **EE9** Export with a cover to Photos and to Files, with the cover as a picture too. Expected: Files shows it as the
    video's picture; the JPEG can be picked as the cover in TikTok, Instagram and YouTube.
 
+## Text to speech (ADR-116)
+
+1. **TS1** Audio, Add Text to Speech…: type three sentences, Listen. Expected: each plays, the line under Listen says which;
+   Stop stops at once; the next follows without a long wait, also on an older iPhone.
+2. **TS2** Other voices, 0.8× and 1.4×. Expected: they differ clearly, and stay understandable at their own pitch.
+3. **TS3** A name or a made-up word: tap it under the text and type how it sounds; Listen. Expected: it is said that way.
+4. **TS4** Turn on Make Captions from the Text, Add. Expected: a bar for each sentence under Voice and a caption for each, in
+   step with the voice; the app can be used while it is made, and Stop ends it.
+5. **TS5** Tap a bar, tap a word, move the playhead to where something happens, Say “…” at Playhead. Expected: the word is
+   heard exactly there.
+6. **TS6** Move the playhead a little past or before the end of a sentence, End at Playhead. Expected: it ends there, slightly
+   faster or slower, at the same pitch.
+7. **TS7** Three markers, then new speech with Start Each Sentence at a Marker. Expected: each starts at its marker.
+8. **TS8** Change Text or Voice…, change one sentence. Expected: the others keep their places; the captions follow.
+9. **TS9** Listen, then go to the Home Screen, take a call, or connect headphones. Expected: it stops in the background; the
+   sheet has your text when you come back.
+10. **TS10** Copy the project to a Mac and back. Expected: it sounds the same, and its text can be changed on both.
+
 ## Script (ADR-102)
 
 **TP1 Reading to the camera**

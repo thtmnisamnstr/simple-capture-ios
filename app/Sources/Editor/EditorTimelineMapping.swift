@@ -71,7 +71,7 @@ nonisolated enum EditorTimelineMapping {
             let music = VoiceEdits.isMusic(tracks, s)
             let item = TimelineSpanItem(
                 id: s.id, ownerID: s.id, startTlNs: s.start_tl_ns, endTlNs: s.endTlNs,
-                label: VoiceEdits.name(tracks, s.track_id), style: music ? .music : .voice,
+                label: VoiceEdits.label(tracks, s), style: music ? .music : .voice,
                 track: s.track_id, srcInNs: s.src_in_ns, rate: s.speed.rate)
             if music { m.music.append(item) } else { m.voices.append(item) }
         }

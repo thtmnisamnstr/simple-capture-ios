@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Settings > About > Licenses: the bundled fonts and every Rust crate in the app, each opening
-/// its licence text (docs/PLAN.md M8.5).
+/// Settings > About > Licenses: the bundled fonts, text to speech and every Rust crate in the app,
+/// each opening its licence text (docs/PLAN.md M8.5).
 struct LicensesScreen: View {
     @State private var catalog: LicenseCatalog?
     @State private var error: String?
@@ -21,6 +21,7 @@ struct LicensesScreen: View {
                     .foregroundStyle(.secondary)
                 }
                 section("Fonts", catalog.fonts, catalog)
+                section("Text to Speech", catalog.voice, catalog)
                 section("Libraries", catalog.crates, catalog)
             } else if error == nil {
                 ProgressView("Loading licences")

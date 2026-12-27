@@ -38,6 +38,7 @@ jobs:
           XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           sudo xcode-select -s "$XC/Contents/Developer"
           echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"
+          echo "XCODE=$(basename "$XC" .app)" >> "$GITHUB_ENV"
           xcodebuild -version
       - name: Tools (xcodegen, just, cargo-deny)
         run: |
@@ -58,6 +59,21 @@ jobs:
             rust-target-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml') }}-
             rust-target-${{ runner.os }}-
       - run: just doctor
+      - name: Restore text to speech
+        id: voice
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engine/third_party/out
+          key: voice-${{ runner.os }}-${{ env.XCODE }}-${{ hashFiles('engine/third_party/voice/**', 'engine/third_party/lib.sh', 'scripts/voice.sh') }}
+      - name: Text to speech (a cache miss builds it)
+        if: steps.voice.outputs.cache-hit != 'true'
+        run: just voice host && just voice sim
+      - name: Save text to speech
+        if: steps.voice.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: engine/third_party/out
+          key: ${{ steps.voice.outputs.cache-primary-key }}
       # Build the Rust side first and save it, so a later Swift failure does not throw away the
       # 15-minute Skia build (actions/cache saves only on success when used as one step).
       - name: Rust library, bindings and host test binaries

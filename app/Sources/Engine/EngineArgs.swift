@@ -106,6 +106,24 @@ nonisolated enum EngineArgs {
         try EngineJSON.args(["path": path, "name": name])
     }
 
+    /// `speech_look`.
+    static func speechLook(_ asked: SpeechAsked) throws -> String {
+        try EngineJSON.args(["asked": asked])
+    }
+
+    static func speechListen(_ asked: SpeechAsked, line: Int) throws -> String {
+        try EngineJSON.args(["asked": asked, "line": line])
+    }
+
+    /// `instead`: the speech track this takes the place of.
+    static func speechAdd(_ asked: SpeechAsked, instead: String?, atMarkers: Bool, captions: Bool) throws
+        -> String
+    {
+        try EngineJSON.args([
+            "asked": asked, "instead": instead, "at_markers": atMarkers, "captions": captions,
+        ])
+    }
+
     /// `name`: the other recording's folder in the Library.
     static func recording(name: String, part: JoinPart, at tl_ns: Int64) throws -> String {
         try EngineJSON.args(["name": name, "part": part, "at_tl_ns": tl_ns])

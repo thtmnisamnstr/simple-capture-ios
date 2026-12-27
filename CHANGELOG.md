@@ -92,6 +92,9 @@ local network. No account, and the app never connects to the internet.
 - Clips that play backwards, or whose speed rises and falls along a curve.
 - Green screen: nothing, a blur, a colour or a picture behind the person. The device finds people by itself; a wall of
   one colour works everywhere.
+- Text to speech: type it, and one of 15 English voices says it, made on this device. Listen first, set the speed, and
+  say how a name sounds. Every sentence has its own place on the timeline, any word can be put at the playhead, and a
+  sentence can be made to end there. Captions can come from the text.
 - Ten voice effects for each sound, and twenty sound effects to add.
 - Zooms: show part of the screen larger for a while, moved and sized on the preview. Zoom to Clicks makes
   them from the clicks of a recording copied from a computer.

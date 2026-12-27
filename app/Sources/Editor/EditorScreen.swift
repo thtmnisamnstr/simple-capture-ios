@@ -16,6 +16,9 @@ struct EditorScreen: View {
     @State private var renaming = false
     @State private var recordingTake: TakeKind?
     @State private var joining = false
+    @State private var speaking: SpeechRequest?
+    /// The tool sheet the Speech sheet took the place of.
+    @State private var toolBeforeSpeech: EditorTool?
     @State private var titleDraft = ""
     @State private var edited: ProjectEdit?
     @State private var projectID: String?
@@ -42,7 +45,7 @@ struct EditorScreen: View {
 
     private var regular: Bool { sizeClass == .regular }
 
-    private var occupied: Bool { exporting || joining || recordingTake != nil }
+    private var occupied: Bool { exporting || joining || speaking != nil || recordingTake != nil }
 
     /// The open project for Handoff (ADR-064).
     private var handoffInfo: Handoff.Info? {
@@ -87,6 +90,8 @@ struct EditorScreen: View {
                 if regular { regularLayout } else { compactLayout }
             }
         }
+        // The room there is, also while a new lane makes the editor need more of it.
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .global)
         } action: {
@@ -123,6 +128,14 @@ struct EditorScreen: View {
         }
         .sheet(isPresented: $joining, onDismiss: { model.joinRequested = false }) {
             JoinSheet(model: model).launchStyle(app.launch)
+        }
+        .onChange(of: model.speechRequested) { _, asked in
+            guard let asked else { return }
+            toolBeforeSpeech = sheetTool
+            afterToolSheet { speaking = asked }
+        }
+        .sheet(item: $speaking, onDismiss: speechClosed) { request in
+            SpeechSheet(editor: model, request: request).launchStyle(app.launch)
         }
         .onChange(of: model.savedFrame) { _, frame in
             guard let frame else { return }
@@ -227,6 +240,12 @@ struct EditorScreen: View {
         sheetTop = top
         let cover = editorFrame.maxY - top
         if cover > 0, smallSheetCover.map({ cover < $0 }) ?? true { smallSheetCover = cover }
+    }
+
+    private func speechClosed() {
+        model.speechClosed()
+        if let toolBeforeSpeech, sheetTool == nil { openTool(toolBeforeSpeech) }
+        toolBeforeSpeech = nil
     }
 
     private func sheetClosed() {

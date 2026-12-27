@@ -271,7 +271,7 @@ private struct ExportForm: View {
                 }
             }
             Section {
-                ExportMenuRow(
+                FormMenuRow(
                     title: "Made for", value: model.place?.name ?? "Custom", selection: placeBinding
                 ) {
                     Text("Custom").tag("custom")
@@ -321,7 +321,7 @@ private struct ExportForm: View {
             Section("Format") {
                 formatPicker
                 if !model.isGif {
-                    ExportMenuRow(
+                    FormMenuRow(
                         title: "Video", value: ExportChoices.codecLabel(model.settings.video),
                         selection: $model.settings.video
                     ) {
@@ -338,7 +338,7 @@ private struct ExportForm: View {
             }
 
             Section("Picture") {
-                ExportMenuRow(
+                FormMenuRow(
                     title: "Frame rate", value: "\(model.settings.fps) fps", selection: $model.settings.fps
                 ) {
                     ForEach(model.fpsChoices, id: \.self) { f in
@@ -346,7 +346,7 @@ private struct ExportForm: View {
                     }
                 }
                 .accessibilityIdentifier("export-fps")
-                ExportMenuRow(
+                FormMenuRow(
                     title: "Size", value: model.sizeOptions.first { $0.key == model.sizeKey }?.label ?? "",
                     selection: sizeBinding
                 ) {
@@ -391,7 +391,7 @@ private struct ExportForm: View {
             }
 
             Section {
-                ExportMenuRow(
+                FormMenuRow(
                     title: "Save to", value: destinationBinding.wrappedValue.rawValue,
                     selection: destinationBinding
                 ) {
@@ -494,7 +494,7 @@ private struct ExportForm: View {
     }
 
     @ViewBuilder private var qualityRows: some View {
-        ExportMenuRow(
+        FormMenuRow(
             title: "Quality", value: ExportChoices.tier(of: model.settings.quality).label,
             selection: qualityBinding
         ) {
@@ -520,7 +520,7 @@ private struct ExportForm: View {
     }
 
     @ViewBuilder private var loopRows: some View {
-        ExportMenuRow(title: "Loop", value: loopBinding.wrappedValue.rawValue, selection: loopBinding) {
+        FormMenuRow(title: "Loop", value: loopBinding.wrappedValue.rawValue, selection: loopBinding) {
             ForEach(LoopChoice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }
         .accessibilityIdentifier("export-loop")
@@ -671,7 +671,7 @@ private struct ExportEstimateSummary: View {
 }
 
 /// A menu picker's row whose value wraps: the system's cuts it at the largest text sizes.
-private struct ExportMenuRow<Value: Hashable, Choices: View>: View {
+struct FormMenuRow<Value: Hashable, Choices: View>: View {
     let title: String
     let value: String
     @Binding var selection: Value

@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use sc_core::captions::Word;
 use sc_core::cutout::{Behind, Cutout};
 use sc_core::effects::{Crop, Effects};
 use sc_core::films::Film;
@@ -19,6 +20,7 @@ use sc_core::project::{
 };
 use sc_core::ramp::{Ramp, RampPoint};
 use sc_core::sounds::Sound;
+use sc_core::speech::{SPEECH_VERSION, SayAs, Speech, SpeechLine};
 use sc_export::settings::{
     AudioCodec, Encoder, ExportSettings, Format, GifMode, GifSettings, Loop, Quality, SizeChoice,
     VideoCodec,
@@ -462,6 +464,47 @@ pub fn put_picture_file(project_dir: &std::path::Path) {
         data: [200u8, 40, 90, 255].repeat(32),
     };
     std::fs::write(path, sc_text::encode_png(&img).expect("png")).expect("picture");
+}
+
+pub fn speech() -> Speech {
+    let word = |start_ns, end_ns, text: &str| Word {
+        start_ns,
+        end_ns,
+        text: text.into(),
+    };
+    Speech {
+        v: SPEECH_VERSION,
+        text: "Hello there.\n\nSay SQL.".into(),
+        voice: "bf_emma".into(),
+        speed: 1.25,
+        say_as: vec![SayAs {
+            word: "SQL".into(),
+            say: "sequel".into(),
+        }],
+        lines: vec![
+            SpeechLine {
+                start_ns: 0,
+                end_ns: 900_000_000,
+                ends_paragraph: true,
+                words: vec![
+                    word(50_000_000, 400_000_000, "Hello"),
+                    word(420_000_000, 850_000_000, "there."),
+                ],
+                extra: none(),
+            },
+            SpeechLine {
+                start_ns: 1_000_000_000,
+                end_ns: 2_000_000_000,
+                ends_paragraph: false,
+                words: vec![
+                    word(1_100_000_000, 1_400_000_000, "Say"),
+                    word(1_500_000_000, 1_900_000_000, "SQL."),
+                ],
+                extra: none(),
+            },
+        ],
+        extra: none(),
+    }
 }
 
 pub fn sound() -> Sound {

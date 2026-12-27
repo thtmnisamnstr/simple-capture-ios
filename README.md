@@ -2,11 +2,11 @@
 
 A screen and camera recorder and light video editor for iPhone and iPad. Record the screen
 (whole or a selection, with a camera bubble), yourself with the back and front cameras at once and
-in as many clips as you like, or both; import any video; cut it down, add text, captions, music,
-stickers, filters, a green screen and more; and export MP4, MOV or GIF to Photos or Files, with
-shortcuts for TikTok, Instagram Reels, YouTube Shorts and YouTube. Projects and videos move between your iPhones, iPads
-and Macs with AirDrop or a paired local link, and Handoff continues an open project on another
-device.
+in as many clips as you like, or both; import any video; cut it down, add text, captions, music, a
+voice that reads what you type, stickers, filters, a green screen and more; and export MP4, MOV or
+GIF to Photos or Files, with shortcuts for TikTok, Instagram Reels, YouTube Shorts and YouTube.
+Projects and videos move between your iPhones, iPads and Macs with AirDrop or a paired local link,
+and Handoff continues an open project on another device.
 
 ## How it relates to the Mac app
 
@@ -21,7 +21,7 @@ apps share one App Store record (bundle ID `com.simplecapture.desktop`).
 ## Build
 
 You need a Mac with Apple silicon, Xcode 27 or later with an iOS simulator runtime, `just`,
-`xcodegen` and the Rust toolchain from `rust/rust-toolchain.toml` (rustup installs it).
+`xcodegen`, `cmake`, `ninja` and the Rust toolchain from `rust/rust-toolchain.toml` (rustup installs it).
 
 ```bash
 git clone --recurse-submodules https://github.com/thtmnisamnstr/simple-capture-ios.git
@@ -34,7 +34,8 @@ just check      # everything above plus lint, licences and the network check: th
 just device     # build, install and launch on a connected iPhone or iPad (automatic signing)
 ```
 
-The first `just rust` builds Skia from source and takes a while. The Xcode project is generated
+The first `just rust` builds Skia and the library for text to speech (ONNX Runtime) from source and takes a
+while; `scripts/voice.sh` keeps the second in `engine/third_party/out`. The Xcode project is generated
 by `just gen` and never committed. `just archive` and `just export-ipa` make the App Store build
 ([docs/RELEASING.md](docs/RELEASING.md)); `just store-shots` makes the store screenshots.
 

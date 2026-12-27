@@ -72,7 +72,11 @@ impl Engine {
         Ok(gpu)
     }
 
-    fn put(&self, name: &str, bytes: &[u8]) -> Reply {
+    pub(crate) fn effect_file(&self, name: &str) -> PathBuf {
+        self.tmp_dir().join("effects").join(name)
+    }
+
+    pub(crate) fn put(&self, name: &str, bytes: &[u8]) -> Reply {
         let dir = self.tmp_dir().join("effects");
         let file = dir.join(name);
         std::fs::create_dir_all(&dir)
@@ -86,7 +90,7 @@ impl Engine {
         name: String,
         make: impl FnOnce() -> std::result::Result<Vec<u8>, String>,
     ) -> Reply {
-        let file = self.tmp_dir().join("effects").join(&name);
+        let file = self.effect_file(&name);
         if file.is_file() {
             return Ok(json!({ "path": file }));
         }

@@ -44,6 +44,8 @@ import Testing
         #"{"op":"upsert_sound","item":\#(sound)}"#,
         #"{"op":"upsert_sound","item":\#(music)}"#,
         #"{"op":"repeat_sound","id":"m1"}"#,
+        #"{"op":"sync_sound","id":"v1","src_ns":750000000,"at_tl_ns":3000000000}"#,
+        #"{"op":"fit_sound","id":"v1","end_tl_ns":4000000000}"#,
         #"{"op":"upsert_picture","item":\#(picture)}"#,
         #"{"op":"delete_pictures","ids":["p1","p2"]}"#,
         #"{"op":"set_fades","in_ns":500000000,"out_ns":0}"#,
@@ -78,7 +80,7 @@ import Testing
 
     @Test func everyVariantIsCovered() throws {
         let tags = Set(try Self.all.map { try EngineJSON.decode(EditOp.self, from: $0).op })
-        #expect(tags.count == 37)
+        #expect(tags.count == 39)
     }
 
     @Test func encodesTheRustShape() throws {

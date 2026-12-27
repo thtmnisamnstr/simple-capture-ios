@@ -15,7 +15,7 @@ struct CaptionsPanel: View {
             if let captions {
                 VStack(alignment: .leading, spacing: 14) {
                     CaptionsPanelContent(captions: captions, auto: model.app.autoCaptions, making: making)
-                    if captions.supported, captions.hasSound || captions.count > 0 {
+                    if captions.supported && captions.hasSound || captions.count > 0 {
                         CaptionLookGrid(model: model).disabled(captions.busy)
                     }
                 }
@@ -45,6 +45,7 @@ struct CaptionsPanelContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if let spoken = captions.spoken { fromText(spoken) }
             Text(
                 "Turns the speech in this recording into captions. Recognition runs on this device; your sound never leaves it."
             )
@@ -61,6 +62,7 @@ struct CaptionsPanelContent: View {
                 modelRow
                 actions
             }
+            if captions.count > 0 { remove }
 
             if captions.busy {
                 HStack(spacing: 10) {
@@ -167,26 +169,46 @@ struct CaptionsPanelContent: View {
                 Task { await captions.generate() }
             } label: {
                 Label(
-                    captions.count > 0 ? "Generate Again" : "Generate Captions",
+                    captions.recognized > 0 ? "Generate Again" : "Generate Captions",
                     systemImage: "captions.bubble"
                 )
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent).tint(.accentFill)
             .disabled(!captions.canGenerate || making)
-            .accessibilityHint(captions.count > 0 ? "Replaces the current captions" : "")
+            .accessibilityHint(captions.recognized > 0 ? "Replaces the captions it made before" : "")
             .accessibilityIdentifier("captions-generate")
-            if captions.count > 0 {
-                Button(role: .destructive) {
-                    Task { await captions.remove() }
-                } label: {
-                    Label("Remove Captions", systemImage: "trash")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.bordered)
-                .disabled(captions.busy)
-                .accessibilityIdentifier("captions-remove")
+        }
+    }
+
+    private var remove: some View {
+        Button(role: .destructive) {
+            Task { await captions.remove() }
+        } label: {
+            Label("Remove Captions", systemImage: "trash")
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered)
+        .disabled(captions.busy)
+        .accessibilityIdentifier("captions-remove")
+    }
+
+    @ViewBuilder private func fromText(_ spoken: SpeechStatus) -> some View {
+        PanelNote(SpeechText.captions(spoken)).accessibilityIdentifier("captions-from-text")
+        if spoken.count == 0 || spoken.stale {
+            Button {
+                Task { await captions.captionSpeech() }
+            } label: {
+                Label(
+                    spoken.count == 0 ? "Make from the Text" : "Update from the Text",
+                    systemImage: "text.bubble"
+                )
+                .frame(maxWidth: .infinity, minHeight: 44)
             }
+            .buttonStyle(.bordered)
+            .disabled(captions.busy)
+            .accessibilityHint("Makes captions of the text that is spoken")
+            .accessibilityIdentifier("captions-make-from-text")
         }
     }
 

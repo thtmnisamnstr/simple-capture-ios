@@ -3565,3 +3565,30 @@ replaces or fills in.
 - **Alternatives:** copying for the encoder (every frame of the recording would pay, not only the previews); another size for
   the synthetic camera (hides it).
 - **Consequences:** one copy of a frame for each one shown. It is not known whether a real device can fail this way.
+
+## ADR-116: Text to speech on the phone
+
+- **Status:** Accepted (2026-12-27). The phone's side of desktop ADR-135. The owner approved the voice and the library that
+  runs it on 2026-12-27.
+- **Context:** the owner asked for the same text to speech on iPhone and iPad. The words, the voice, the timing and the
+  project format are the engine's (`crates/voice`, `sc_core::speech`), so this is where the phone differs.
+- **Evidence:** `rust/sc-mobile/tests/speech.rs`, `SpeechEngineTests` (the real voice in the simulator), `SpeechUITests`.
+- **Decision:**
+  - **The same actions as the Mac** (`speech_voices` to `speech_uncaption`), sent through `EditorSession.call`. A sentence
+    to listen to comes back as a file in the app's temporary folder, because there is no `sc:` protocol here.
+  - **The library is built from the engine's pinned sources** by `scripts/voice.sh`, for the simulator, the device and the
+    Mac that runs the host tests, and kept in `engine/third_party/out`. It is built again when `engine/third_party/voice`
+    changes. An app can't be built without it.
+  - **The voices are a folder in the app** (`voice`, like `fonts`). Nothing is downloaded, by the app or later.
+  - **The voice's memory is let go early:** when the sheet closes, when the editor closes, when the app leaves the
+    foreground and at a memory warning. Opening it again takes under a second.
+  - **The sheet is the Mac's** with the phone's controls. The text field comes first; a sentence that plays is named above
+    Listen, so it can be followed with the keyboard away.
+  - **Captions from the text** are in the Captions panel too. They need no recognition, so they work in the simulator and
+    where Apple's speech model isn't installed. Made with the speech, they are one step to undo with it, as on the Mac.
+  - **The panel that was open comes back** when the sheet closes, so the new sentences' words are there to be placed.
+- **Alternatives:** `AVSpeechSynthesizer` (Apple's terms don't allow its voices in published videos, and a project would
+  sound different on each device); downloading the voice at first use (the app has no network code, by rule); Core ML
+  (another copy of the model, and another sound than the Mac's).
+- **Consequences:** the app is about 115 MB larger. A project with speech from any device can be changed on any other with
+  this version.

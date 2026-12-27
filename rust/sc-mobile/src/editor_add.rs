@@ -1,7 +1,7 @@
 //! Adding to the open project from outside (desktop engine/app/src/editor_add.rs): pictures
 //! (ADR-121), music (ADR-122), other recordings, whole or in part (ADR-124), videos over the video
 //! (ADR-129), sound effects (ADR-131) and stickers (ADR-134). Swift hands over files it may read;
-//! each addition is one undo step.
+//! each addition is one undo step. Speech is in `editor_speech`.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -104,7 +104,7 @@ impl Engine {
     }
 
     /// The editor's state after an addition, with what was added so the app can select it.
-    fn added(&self, what: Value) -> Reply {
+    pub(crate) fn added(&self, what: Value) -> Reply {
         let mut v = self.editor_state()?;
         v["added"] = what;
         Ok(v)
@@ -247,7 +247,7 @@ impl Engine {
         })
     }
 
-    fn add_made(
+    pub(crate) fn add_made(
         self: &Arc<Self>,
         at_tl: Option<i64>,
         make: impl FnOnce(&Path, &AtomicBool) -> sc_platform::Result<VoiceFile>,
@@ -271,9 +271,11 @@ impl Engine {
                     let at = at_tl.unwrap_or(here).clamp(0, room_for_sound(s));
                     let sound = (&voice, from.as_path());
                     let joined = join(s, &dir, sound, at).map_err(|e| e.to_string())?;
-                    if let EditOp::UpsertSound { item } = &joined.op {
-                        sound_id = Some(item.id.clone());
-                    }
+                    sound_id = match &joined.op {
+                        EditOp::UpsertSound { item } => Some(item.id.clone()),
+                        EditOp::PlaceSounds { items, .. } => items.first().map(|s| s.id.clone()),
+                        _ => None,
+                    };
                     Ok((joined, at))
                 })
             });

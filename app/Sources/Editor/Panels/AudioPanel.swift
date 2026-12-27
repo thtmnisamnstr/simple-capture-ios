@@ -31,12 +31,29 @@ struct AudioPanel: View {
                 .buttonStyle(.bordered)
                 .accessibilityHint("Adds a short sound at the playhead.")
                 .accessibilityIdentifier("audio-add-effect")
+                Button {
+                    model.askForSpeech()
+                } label: {
+                    Label("Add Text to Speech\u{2026}", systemImage: "text.bubble")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityHint("Says what you type, from the playhead.")
+                .accessibilityIdentifier("audio-add-speech")
             }
             .disabled(model.phase != .ready || model.adding != nil)
-            if let adding = model.adding, adding == .music || adding == .effect {
+            if let adding = model.adding, [.music, .effect, .speech].contains(adding) {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text(adding.status).foregroundStyle(.secondary)
+                    Text(model.addingStatus ?? "").foregroundStyle(.secondary)
+                    if adding == .speech {
+                        Spacer(minLength: 0)
+                        Button("Stop", action: model.cancelAdding)
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("Stop Making the Speech")
+                            .accessibilityIdentifier("speech-panel-stop")
+                    }
                 }
             }
             if let sound = model.selectedSound {
@@ -195,8 +212,12 @@ private struct SoundInspector: View {
     var body: some View {
         let effect = VoiceEdits.isEffect(tracks, sound)
         let music = !effect && VoiceEdits.isMusic(tracks, sound)
+        let speech = SpeechText.of(tracks, sound)
         VStack(alignment: .leading, spacing: 10) {
             PanelHeading(VoiceEdits.name(tracks, sound.track_id)).lineLimit(2)
+            if let speech {
+                SpeechRows(model: model, stream: stream, sound: sound, speech: speech)
+            }
             ShowsRow(title: "Plays", span: (sound.start_tl_ns, sound.endTlNs))
             SpeedGrid(speed: sound.speed, id: "sound") { speed in change { $0.speed = speed } }
             fade("Fade in", \.fade_in_ns, id: "in")
@@ -226,7 +247,9 @@ private struct SoundInspector: View {
                 Task { await model.deleteKey() }
             } label: {
                 Label(
-                    effect ? "Delete Sound Effect" : music ? "Delete Music" : "Delete Voice-Over",
+                    effect
+                        ? "Delete Sound Effect"
+                        : music ? "Delete Music" : speech == nil ? "Delete Voice-Over" : "Delete Sentence",
                     systemImage: "trash"
                 )
                 .foregroundStyle(Color.destructiveLabel)

@@ -117,3 +117,9 @@ The rows follow
 `ui/src/components/editor/{CropRows,LookRows,RampRows,CutoutRows,MotionRows,StickerSheet,EffectSheet}.svelte`, their sums
 `ui/src/lib/effects.ts` (`EffectMath.swift`). People are found by the engine's `sc-av-apple`, as on the Mac.
 Recording in clips (iOS ADR-113) is the phone's own; `edl_of_clips` in `rust/sc-mobile/src/assemble.rs` makes the timeline.
+
+f8f0be1 (desktop ADR-135; iOS ADR-116): `app/src/editor_speech.rs` is ported as `rust/sc-mobile/src/editor_speech.rs`; a
+sentence to listen to is a file in the temporary folder instead of an `sc:` address. `SpeechSheet.svelte`,
+`SpeechRows.svelte` and `ui/src/lib/speech.ts` are `app/Sources/Editor/Speech/{SpeechSheet,SpeechRows,SpeechText,SpeechModel}.swift`.
+The voice (`sc_voice`), speech in a project (`sc_core::speech`) and the captions from its text are used as they are;
+`scripts/voice.sh` calls the engine's `third_party/voice/build.sh`.

@@ -2,12 +2,13 @@ import Foundation
 
 /// Where things live on the phone (docs/PLAN.md D.5): projects in Documents/ (visible in the
 /// Files app and Finder's file sharing), engine data in Application Support, scratch in tmp, the
-/// bundled fonts in the app bundle.
+/// bundled fonts and the voice in the app bundle.
 nonisolated struct AppPaths: Sendable {
     let projects: URL
     let data: URL
     let tmp: URL
     let fonts: URL
+    var voice = Bundle.main.resourceURL!.appendingPathComponent("voice", isDirectory: true)
 
     static func standard() -> AppPaths {
         let fm = FileManager.default

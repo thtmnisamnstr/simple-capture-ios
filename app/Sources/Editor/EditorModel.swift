@@ -70,6 +70,10 @@ final class EditorModel {
     var takeRequested: TakeKind?
     /// Someone asked to join another recording; the editor screen shows the sheet.
     var joinRequested = false
+    /// Someone asked for the Speech sheet; the editor screen shows it.
+    private(set) var speechRequested: SpeechRequest?
+    /// What was typed and isn't on the timeline, by the track it changes, or "" for new speech.
+    @ObservationIgnored private var speechDrafts: [String: SpeechAsked] = [:]
     private(set) var playing = false
     private(set) var scrubbing = false
 
@@ -98,7 +102,7 @@ final class EditorModel {
 
     /// What is being copied into the project.
     private(set) var adding: Adding?
-    /// How much of a video has been read for it, 0 to 1.
+    /// How much of a video has been read for it, or of speech is made, 0 to 1.
     private(set) var addingFraction: Double?
     @ObservationIgnored private var transcoding: ImportTranscoder?
 
@@ -109,6 +113,7 @@ final class EditorModel {
         case music
         case effect
         case recording
+        case speech
 
         var status: String {
             switch self {
@@ -118,6 +123,7 @@ final class EditorModel {
             case .music: "Adding the music…"
             case .effect: "Adding the sound…"
             case .recording: "Joining the recording…"
+            case .speech: "Making the speech…"
             }
         }
     }
@@ -306,6 +312,8 @@ final class EditorModel {
             if mine { title = t }
         case .other(let name, .object(let o)) where name == "sensitive-progress":
             findingFraction = o["fraction"]?.doubleValue ?? findingFraction
+        case .other(let name, .object(let o)) where name == "speech-progress":
+            if adding == .speech { addingFraction = o["fraction"]?.doubleValue ?? addingFraction }
         default:
             break
         }
@@ -650,8 +658,11 @@ final class EditorModel {
         addingFraction = nil
     }
 
-    /// Stops reading a video that is being added.
-    func cancelAdding() { transcoding?.cancel() }
+    /// Stops reading a video, or making speech, that is being added.
+    func cancelAdding() {
+        transcoding?.cancel()
+        if adding == .speech { stopSpeech() }
+    }
 
     func addSticker(_ id: String) async {
         await add(.sticker) { [self] in try await callAside("add_sticker", try EngineArgs.effect(id: id)) }
@@ -660,6 +671,56 @@ final class EditorModel {
     /// Adds a sound effect at the playhead and selects it.
     func addEffect(_ id: String) async {
         await add(.effect) { [self] in try await callAside("add_effect", try EngineArgs.effect(id: id)) }
+    }
+
+    // MARK: Text to speech (ADR-116)
+
+    /// Opens the Speech sheet for new speech, or to change what `track` says.
+    func askForSpeech(track: String? = nil) {
+        guard phase == .ready, adding == nil else { return }
+        stopShuttle()
+        speechRequested = SpeechRequest(track: track)
+        Task { await pause() }
+    }
+
+    /// What is being added, and how much of it is done when that is known.
+    var addingStatus: String? {
+        guard let adding else { return nil }
+        guard adding == .speech, let addingFraction else { return adding.status }
+        return "\(adding.status) \(Int((addingFraction * 100).rounded())) %"
+    }
+
+    func speechClosed() { speechRequested = nil }
+
+    func speechDraft(_ track: String?) -> SpeechAsked? {
+        let speech = state?.tracks.first { $0.id == track }?.speech
+        return speechDrafts[track ?? ""] ?? speech.map(SpeechText.asked)
+    }
+
+    /// The Speech sheet closed without adding what was typed: new speech starts from it next time.
+    func closeSpeech(_ track: String?, _ asked: SpeechAsked) {
+        speechDrafts[track ?? ""] = track == nil ? asked : nil
+        Task { _ = try? await callAside("speech_close") }
+    }
+
+    func stopSpeech() { _ = try? session?.call(action: "speech_stop", argsJson: EngineArgs.none) }
+
+    /// Puts the speech at the playhead, or in place of what `track` says.
+    func addSpeech(_ asked: SpeechAsked, track: String?, atMarkers: Bool, captions: Bool) async {
+        speechDrafts[track ?? ""] = asked
+        addingFraction = 0
+        let done = await add(.speech) { [self] in
+            try await callAside(
+                "speech_add",
+                try EngineArgs.speechAdd(asked, instead: track, atMarkers: atMarkers, captions: captions))
+        }
+        addingFraction = nil
+        if done { speechDrafts[track ?? ""] = nil }
+    }
+
+    /// Makes captions of the typed text, or removes those.
+    func captionSpeech(_ on: Bool) async {
+        await update(on ? "speech_caption" : "speech_uncaption") { EngineArgs.none }
     }
 
     /// Copies a picture into the project for an edit to name; nil when it could not be.
@@ -704,8 +765,8 @@ final class EditorModel {
         stopShuttle()
         await pause()
         do {
-            let st = try EngineJSON.decode(EditorState.self, from: try await work())
-            guard phase == .ready else { return false }
+            let reply = try EngineJSON.decode(EditorState?.self, from: try await work())
+            guard let st = reply, phase == .ready else { return false }
             apply(state: st)
             reloadPeaks()
             showAdded(st)
@@ -724,6 +785,12 @@ final class EditorModel {
             seek(PictureEdits.visibleAt(p), done: true)
         } else if let id = st.added?.sound, let s = st.doc.sounds.first(where: { $0.id == id }) {
             selection = [VoiceEdits.ref(st.tracks, s)]
+            let end = st.doc.sounds.filter { $0.track_id == s.track_id }.map(\.endTlNs).max()
+            if SpeechText.of(st.tracks, s) != nil, let end,
+                let over = SpeechText.overrun(end: end, total: durationNs)
+            {
+                show(notice: over)
+            }
         } else if let title = st.added?.recording {
             show(notice: "“\(title)” is part of this video now")
         }

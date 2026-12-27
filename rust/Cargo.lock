@@ -1753,6 +1753,7 @@ dependencies = [
  "simple-capture-record",
  "simple-capture-render",
  "simple-capture-text",
+ "simple-capture-voice",
  "tracing",
  "uniffi",
 ]
@@ -2056,6 +2057,15 @@ dependencies = [
  "simple-capture-helpers",
  "simple-capture-platform",
  "tracing",
+]
+
+[[package]]
+name = "simple-capture-voice"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "simple-capture-core",
 ]
 
 [[package]]

@@ -56,6 +56,9 @@ fi
 
 command -v xcodegen >/dev/null && ok "xcodegen $(xcodegen --version | awk '{print $2}')" || bad "xcodegen missing" "brew install xcodegen (docs/PLAN.md A.1 step 5)"
 command -v just >/dev/null && ok "just" || bad "just missing" "brew install just"
+for t in cmake ninja; do
+  command -v "$t" >/dev/null && ok "$t (builds text to speech)" || bad "$t missing" "brew install $t"
+done
 command -v cargo-deny >/dev/null && ok "cargo-deny" || bad "cargo-deny missing" "cargo install --locked cargo-deny@0.22.3"
 xcrun --find swift-format >/dev/null 2>&1 && ok "swift-format (Xcode)" || bad "swift-format missing" "install Xcode 27"
 

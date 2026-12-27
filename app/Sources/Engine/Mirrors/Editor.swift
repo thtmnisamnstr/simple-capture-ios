@@ -270,6 +270,10 @@ nonisolated indirect enum EditOp: Hashable, Sendable {
     case splitSound(id: String, at_tl_ns: Int64)
     /// Plays it again and again until the video ends.
     case repeatSound(id: String)
+    /// Moves it so that `src_ns` of its file is heard at the time (desktop ADR-135).
+    case syncSound(id: String, src_ns: Int64, at_tl_ns: Int64)
+    /// Plays it faster or slower, so that it ends at the time.
+    case fitSound(id: String, end_tl_ns: Int64)
     case upsertPicture(item: Picture)
     case splitPicture(id: String, at_tl_ns: Int64)
     case deletePictures(ids: [String])
@@ -335,6 +339,8 @@ nonisolated indirect enum EditOp: Hashable, Sendable {
         case .deleteSounds: "delete_sounds"
         case .splitSound: "split_sound"
         case .repeatSound: "repeat_sound"
+        case .syncSound: "sync_sound"
+        case .fitSound: "fit_sound"
         case .upsertPicture: "upsert_picture"
         case .splitPicture: "split_picture"
         case .deletePictures: "delete_pictures"
@@ -364,6 +370,7 @@ nonisolated extension EditOp: Codable {
         case linked, by_tl_ns, segment_id, framing, src_in_rec_ns, src_out_rec_ns, len_ns
         case even_loudness, less_noise, items, marker, transition, in_ns, out_ns
         case reversed, ramp, crop, look, cutout, quarter_turns, like, effect, cover, ops
+        case src_ns, end_tl_ns
     }
 
     init(from decoder: any Decoder) throws {
@@ -414,6 +421,9 @@ nonisolated extension EditOp: Codable {
         case "delete_sounds": self = .deleteSounds(ids: try v(.ids))
         case "split_sound": self = .splitSound(id: try v(.id), at_tl_ns: try v(.at_tl_ns))
         case "repeat_sound": self = .repeatSound(id: try v(.id))
+        case "sync_sound":
+            self = .syncSound(id: try v(.id), src_ns: try v(.src_ns), at_tl_ns: try v(.at_tl_ns))
+        case "fit_sound": self = .fitSound(id: try v(.id), end_tl_ns: try v(.end_tl_ns))
         case "upsert_picture": self = .upsertPicture(item: try v(.item))
         case "delete_pictures": self = .deletePictures(ids: try v(.ids))
         case "set_transition":
@@ -539,6 +549,13 @@ nonisolated extension EditOp: Codable {
             try c.encode(item, forKey: .item)
         case .repeatSound(let id):
             try c.encode(id, forKey: .id)
+        case .syncSound(let id, let src, let at):
+            try c.encode(id, forKey: .id)
+            try c.encode(src, forKey: .src_ns)
+            try c.encode(at, forKey: .at_tl_ns)
+        case .fitSound(let id, let end):
+            try c.encode(id, forKey: .id)
+            try c.encode(end, forKey: .end_tl_ns)
         case .upsertPicture(let item):
             try c.encode(item, forKey: .item)
         case .setTransition(let ids, let transition):
@@ -611,6 +628,7 @@ nonisolated struct EditorTrack: Codable, Hashable, Sendable, Identifiable {
     var name: String? = nil
     /// The sound effect it plays.
     var effect: String? = nil
+    var speech: Speech? = nil
 }
 
 /// Where a recording joined to this one starts (desktop ADR-124).
@@ -818,6 +836,8 @@ nonisolated struct CaptionsStatus: Codable, Hashable, Sendable {
     var captions: CaptionsInfo?
     var fingerprint: String
     var regenerate: Bool
+    /// The captions among `count` that come from typed speech.
+    var speech: SpeechStatus? = nil
 }
 
 /// Reply of `captions_audio`: the 16 kHz mono 16-bit WAV of one track, in recording time.
@@ -828,11 +848,10 @@ nonisolated struct CaptionsAudio: Codable, Hashable, Sendable {
     var duration_ns: Int64
 }
 
-/// The caption part of the `captions_apply` reply; the rest is a `DocUpdate`.
-nonisolated struct CaptionsApplied: Codable, Hashable, Sendable {
+/// The caption part of the `captions_apply` and `speech_caption` replies; the rest is a
+/// `DocUpdate`.
+nonisolated struct CaptionsMade: Codable, Hashable, Sendable {
     var count: Int
-    var locale: String
-    var track: String
 }
 
 /// The caption part of the `captions_remove` reply; the rest is a `DocUpdate`.

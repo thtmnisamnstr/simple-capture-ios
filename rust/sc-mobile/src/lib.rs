@@ -17,6 +17,7 @@ pub mod editor_add;
 mod editor_effects;
 pub mod editor_media;
 pub mod editor_render;
+mod editor_speech;
 pub mod engine;
 pub mod export_run;
 pub mod export_separate;

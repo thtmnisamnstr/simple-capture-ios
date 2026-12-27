@@ -78,6 +78,7 @@ pub struct EngineConfig {
     pub projects_dir: String,
     pub data_dir: String,
     pub fonts_dir: String,
+    pub voice_dir: String,
     pub tmp_dir: String,
     pub app_version: String,
 }
@@ -194,6 +195,9 @@ impl Engine {
         log_to(&events);
         if !cfg.fonts_dir.is_empty() {
             sc_text::fonts::set_resource_fonts_dir(PathBuf::from(&cfg.fonts_dir));
+        }
+        if !cfg.voice_dir.is_empty() {
+            sc_voice::set_resource_dir(PathBuf::from(&cfg.voice_dir));
         }
         let removed = remove_stale_locks(&projects_dir);
         if removed > 0 {

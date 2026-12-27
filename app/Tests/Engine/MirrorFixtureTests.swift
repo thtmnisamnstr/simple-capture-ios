@@ -90,8 +90,12 @@ import Testing
         t["editor-captions-audio"] = decodes(CaptionsAudio.self)
         t["editor-captions-apply"] = Check { data in
             _ = try EngineJSON.decode(DocUpdate.self, from: data)
-            _ = try EngineJSON.decode(CaptionsApplied.self, from: data)
+            _ = try EngineJSON.decode(CaptionsMade.self, from: data)
         }
+        t["editor-speech-voices"] = decodes(SpeechVoices.self)
+        t["editor-speech-look"] = decodes(SpeechLook.self)
+        t["editor-speech-status"] = decodes(SpeechStatus.self)
+        t["track-speech"] = decodes(Speech.self)
         t["editor-captions-remove"] = Check { data in
             _ = try EngineJSON.decode(DocUpdate.self, from: data)
             _ = try EngineJSON.decode(CaptionsRemoved.self, from: data)
@@ -166,7 +170,8 @@ import Testing
         "delete-text", "upsert-redaction", "delete-redactions", "upsert-zoom", "delete-zooms",
         "upsert-annotation", "delete-annotations", "set-segment-framing",
         "set-segment-framing-default", "add-camera-take", "add-redactions", "upsert-marker",
-        "delete-markers", "delete-pictures", "repeat-sound", "set-fades", "set-transition",
+        "delete-markers", "delete-pictures", "repeat-sound", "sync-sound", "fit-sound",
+        "set-fades", "set-transition",
         "set-transition-cut", "upsert-picture", "upsert-sound", "set-reversed", "set-ramp",
         "set-ramp-none", "set-crop", "set-look", "set-cutout", "set-camera-look",
         "set-camera-cutout", "set-camera-turn", "split-picture", "set-caption-look",

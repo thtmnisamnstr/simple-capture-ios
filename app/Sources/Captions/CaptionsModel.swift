@@ -63,6 +63,9 @@ final class CaptionsModel {
     var supported: Bool { transcriber != nil }
     var hasSound: Bool { status?.track != nil }
     var count: Int { status?.count ?? 0 }
+    /// The typed speech on the timeline, whose captions need no recognition.
+    var spoken: SpeechStatus? { status?.speech.flatMap { $0.words > 0 ? $0 : nil } }
+    var recognized: Int { count - (spoken?.count ?? 0) }
     var canGenerate: Bool { supported && hasSound && modelStatus == .installed && !busy && !locale.isEmpty }
     /// Regenerating needs no recognizer when the transcript for the language is saved.
     var canRegenerate: Bool {
@@ -168,7 +171,7 @@ final class CaptionsModel {
                 wav: URL(fileURLWithPath: audio.path), locale: Locale(identifier: locale))
             step = .placing
             let args = try EngineJSON.args(["transcript": transcript, "track": audio.track])
-            try await apply(args)
+            try await apply("captions_apply", args)
             wav = nil
         } catch {
             errorText = Self.text(error)
@@ -189,7 +192,21 @@ final class CaptionsModel {
         errorText = nil
         step = .placing
         do {
-            try await apply(try EngineJSON.args(["locale": locale]))
+            try await apply("captions_apply", try EngineJSON.args(["locale": locale]))
+        } catch {
+            errorText = Self.text(error)
+        }
+        await refreshStatus()
+        step = .idle
+    }
+
+    /// Makes captions of the text that is spoken, in place of the ones made of it before.
+    func captionSpeech() async {
+        guard !busy, spoken != nil else { return }
+        errorText = nil
+        step = .placing
+        do {
+            try await apply("speech_caption", EngineArgs.none)
         } catch {
             errorText = Self.text(error)
         }
@@ -213,10 +230,10 @@ final class CaptionsModel {
         step = .idle
     }
 
-    private func apply(_ args: String) async throws {
-        let data = try await engine.call("captions_apply", argsJSON: args)
+    private func apply(_ action: String, _ args: String) async throws {
+        let data = try await engine.call(action, argsJSON: args)
         engine.absorb(try EngineJSON.decode(DocUpdate.self, from: data))
-        let r = try EngineJSON.decode(CaptionsApplied.self, from: data)
+        let r = try EngineJSON.decode(CaptionsMade.self, from: data)
         lastResult =
             switch r.count {
             case 0: "No speech was found."

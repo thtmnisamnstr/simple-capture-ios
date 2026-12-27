@@ -19,7 +19,7 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
     case frameBack, frameForward, secondBack, secondForward, previousCut, nextCut, previousMarker, nextMarker
     case start, end
     case split, hold, delete, markIn, markOut, clear
-    case addText, addPicture, addBlur, addZoom, draw, addMarker
+    case addText, addPicture, addSpeech, addBlur, addZoom, draw, addMarker
     case zoomIn, zoomOut, snapping
     case saveFrame, export
 
@@ -56,6 +56,7 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
         case .clear: "Clear Selection"
         case .addText: "Add Text"
         case .addPicture: "Add Picture"
+        case .addSpeech: "Add Text to Speech…"
         case .addBlur: "Add Blur Box"
         case .addZoom: "Add Zoom"
         case .draw: "Draw on the Screen"
@@ -96,6 +97,7 @@ nonisolated enum EditorKey: String, CaseIterable, Identifiable {
         case .clear: .escape
         case .addText: "t"
         case .addPicture: "p"
+        case .addSpeech: "r"
         case .addBlur: "b"
         case .addZoom: "z"
         case .draw: "d"
@@ -416,6 +418,7 @@ struct EditorKeyTarget {
                 TextPanel.add(model: m, session: .of(m))
                 openTool(.text)
             case .addPicture: openTool(.picture)
+            case .addSpeech: m.askForSpeech()
             case .addBlur:
                 BlurPanel.add(model: m, session: .of(m), rect: BlurEdits.defaultRect)
                 openTool(.blur)
@@ -474,7 +477,7 @@ struct EditorCommands: Commands {
     nonisolated static let timeline: [[EditorKey]] = [
         [.split, .hold, .delete],
         [.markIn, .markOut, .clear],
-        [.addText, .addPicture, .addBlur, .addZoom, .draw, .addMarker],
+        [.addText, .addPicture, .addSpeech, .addBlur, .addZoom, .draw, .addMarker],
         [.zoomIn, .zoomOut, .snapping],
         [.saveFrame, .export],
     ]

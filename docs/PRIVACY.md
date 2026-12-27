@@ -118,6 +118,12 @@ be placed again after you edit; it is deleted with the project. If you choose a 
 "Caption new recordings", which is off at first, each new recording is captioned this way on your
 device; choosing a language marked "download from Apple" downloads its model then.
 
+## Text to speech
+
+The voice that reads your text is part of the app and runs on your device. The text and the sound
+are never sent anywhere. Both are kept in the recording's project, so that you can change the text
+later; they are deleted with the project.
+
 ## Your Devices and the local network
 
 simple-capture never connects to the internet: no servers, no update checks, no crash reporting

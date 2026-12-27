@@ -140,6 +140,7 @@ pub fn config(root: &Path) -> EngineConfig {
         projects_dir: projects_dir(root).to_string_lossy().into(),
         data_dir: root.join("Data").to_string_lossy().into(),
         fonts_dir: fonts.to_string_lossy().into(),
+        voice_dir: String::new(),
         tmp_dir: root.join("Tmp").to_string_lossy().into(),
         app_version: "0.1.0-test".into(),
     }

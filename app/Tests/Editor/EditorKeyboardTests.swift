@@ -23,8 +23,8 @@ private let NS: Int64 = 1_000_000_000
             "H",
             // Add a marker, save a frame (desktop ADR-111, ADR-112).
             "M", "F",
-            // Add a picture (desktop ADR-121).
-            "P",
+            // Add a picture (desktop ADR-121), text to speech (desktop ADR-135).
+            "P", "R",
         ]
         for key in desktop { #expect(bound.contains(key), "\(key) is not bound") }
         #expect(bound.count == desktop.count)

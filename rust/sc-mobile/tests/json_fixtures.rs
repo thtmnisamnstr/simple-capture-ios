@@ -538,6 +538,22 @@ fn decode_fixtures_for_every_event_and_action() {
         &root,
         &call(&s, "captions_remove", json!({})).expect("captions_remove"),
     );
+    let asked = json!({
+        "text": "Hello from simple-capture. Привет!\n\nAnother paragraph.",
+        "voice": "af_heart", "speed": 1.0, "say_as": [],
+    });
+    for (name, action, args) in [
+        ("editor-speech-voices", "speech_voices", json!({})),
+        (
+            "editor-speech-look",
+            "speech_look",
+            json!({ "asked": asked }),
+        ),
+        ("editor-speech-status", "speech_status", json!({})),
+    ] {
+        write(name, &root, &call(&s, action, args).expect(action));
+    }
+    write_raw("track-speech", &json!(full::speech()));
     call(&s, "undo", json!({})).expect("undo remove");
     call(&s, "undo", json!({})).expect("undo apply");
     write(
@@ -1009,6 +1025,21 @@ fn edit_op_examples() {
             "repeat_sound",
             EditOp::RepeatSound {
                 id: "sound-1".into(),
+            },
+        ),
+        (
+            "sync_sound",
+            EditOp::SyncSound {
+                id: "sound-1".into(),
+                src_ns: 1_200_000_000,
+                at_tl_ns: 3_000_000_000,
+            },
+        ),
+        (
+            "fit_sound",
+            EditOp::FitSound {
+                id: "sound-1".into(),
+                end_tl_ns: 4_000_000_000,
             },
         ),
         (

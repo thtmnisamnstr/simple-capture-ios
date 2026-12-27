@@ -141,6 +141,7 @@ pub struct EditorHost {
     pub trim: AtomicBool,
     /// How many times the render thread has opened the preview's decoders.
     pub preview_opens: AtomicU64,
+    pub(crate) speech: crate::editor_speech::SpeechHost,
 }
 
 impl EditorHost {
@@ -201,6 +202,7 @@ fn track_json(p: &ProjectV1) -> Value {
             "id": t.id, "kind": kind, "duration_ns": t.duration_ns,
             "name": sc_core::sounds::name_of(t),
             "effect": t.extra.get(sc_core::takes::EFFECT_KEY),
+            "speech": sc_core::speech::Speech::read(t),
         })
     };
     Value::Array(
@@ -305,6 +307,7 @@ impl Engine {
                 self.editor_effect_file(action, args)
             }
             a if a.starts_with("add_") => self.editor_add(action, args),
+            a if a.starts_with("speech_") => self.editor_speech(a, args),
             "sound_fix" => {
                 self.editor_sound_fix(arg(args, "even_loudness")?, arg(args, "less_noise")?)
             }
@@ -830,6 +833,7 @@ impl Engine {
             let Some(s) = g.take() else { return };
             (s, playback)
         };
+        self.close_speech();
         let mut at = s.playhead;
         if let Some(p) = playback {
             if s.playing && p.playing() {
@@ -962,6 +966,7 @@ impl Engine {
         }
         let _ = self.editor_pause();
         self.editor_save_now();
+        self.editor.speech.rest();
         let asked = {
             let mut l = lock(&self.editor.layer);
             l.park_req += 1;
@@ -986,6 +991,7 @@ impl Engine {
         if let Some(s) = lock(&self.editor.session).as_mut() {
             s.loudness = None;
         }
+        self.editor.speech.rest();
         self.editor.trim.store(true, Ordering::SeqCst);
         self.editor.kick();
     }

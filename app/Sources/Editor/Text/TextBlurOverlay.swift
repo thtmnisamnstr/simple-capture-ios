@@ -205,7 +205,8 @@ struct TextBlurOverlay: View {
             if let s = model.selectedSound {
                 parts += [
                     "sound_from=\(s.start_tl_ns / 1_000_000)", "sound_duck=\(Int(s.duck_db.rounded()))",
-                    "sound_fade_out=\(s.fade_out_ns / 1_000_000)",
+                    "sound_fade_out=\(s.fade_out_ns / 1_000_000)", "sound_to=\(s.endTlNs / 1_000_000)",
+                    "said=\(SpeechText.of(model.state?.tracks ?? [], s).map { SpeechText.words($0, in: s).count } ?? 0)",
                 ]
             }
             if let p = PictureEdits.selected(model.selection, in: doc) {

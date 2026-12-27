@@ -17,6 +17,7 @@ actor EngineClient {
             projectsDir: paths.projects.path,
             dataDir: paths.data.path,
             fontsDir: paths.fonts.path,
+            voiceDir: paths.voice.path,
             tmpDir: paths.tmp.path,
             appVersion: appVersion
         )

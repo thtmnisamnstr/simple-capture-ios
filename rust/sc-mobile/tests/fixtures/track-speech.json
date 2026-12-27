@@ -1,0 +1,47 @@
+{
+  "lines": [
+    {
+      "end_ns": 900000000,
+      "ends_paragraph": true,
+      "start_ns": 0,
+      "words": [
+        {
+          "end_ns": 400000000,
+          "start_ns": 50000000,
+          "text": "Hello"
+        },
+        {
+          "end_ns": 850000000,
+          "start_ns": 420000000,
+          "text": "there."
+        }
+      ]
+    },
+    {
+      "end_ns": 2000000000,
+      "start_ns": 1000000000,
+      "words": [
+        {
+          "end_ns": 1400000000,
+          "start_ns": 1100000000,
+          "text": "Say"
+        },
+        {
+          "end_ns": 1900000000,
+          "start_ns": 1500000000,
+          "text": "SQL."
+        }
+      ]
+    }
+  ],
+  "say_as": [
+    {
+      "say": "sequel",
+      "word": "SQL"
+    }
+  ],
+  "speed": 1.25,
+  "text": "Hello there.\n\nSay SQL.",
+  "v": 1,
+  "voice": "bf_emma"
+}

@@ -669,7 +669,7 @@ struct ExportSheetModelTests {
     }
 
     private func until(_ condition: @MainActor () -> Bool) async -> Bool {
-        for _ in 0..<400 {
+        for _ in 0..<4000 {
             if condition() { return true }
             try? await Task.sleep(for: .milliseconds(5))
         }

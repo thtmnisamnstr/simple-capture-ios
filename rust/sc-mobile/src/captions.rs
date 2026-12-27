@@ -162,7 +162,7 @@ impl Engine {
         })
     }
 
-    fn after_captions(&self, s: &mut crate::editor::Session, changed: bool) -> Value {
+    pub(crate) fn after_captions(&self, s: &mut crate::editor::Session, changed: bool) -> Value {
         if changed {
             self.doc_changed(s)
         } else {

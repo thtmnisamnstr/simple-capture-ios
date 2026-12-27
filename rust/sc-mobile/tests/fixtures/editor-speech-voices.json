@@ -1,0 +1,95 @@
+{
+  "ready": true,
+  "voices": [
+    {
+      "accent": "american",
+      "id": "af_heart",
+      "name": "Heart",
+      "woman": true
+    },
+    {
+      "accent": "american",
+      "id": "af_bella",
+      "name": "Bella",
+      "woman": true
+    },
+    {
+      "accent": "american",
+      "id": "af_nicole",
+      "name": "Nicole",
+      "woman": true
+    },
+    {
+      "accent": "american",
+      "id": "af_aoede",
+      "name": "Aoede",
+      "woman": true
+    },
+    {
+      "accent": "american",
+      "id": "af_kore",
+      "name": "Kore",
+      "woman": true
+    },
+    {
+      "accent": "american",
+      "id": "af_sarah",
+      "name": "Sarah",
+      "woman": true
+    },
+    {
+      "accent": "american",
+      "id": "af_nova",
+      "name": "Nova",
+      "woman": true
+    },
+    {
+      "accent": "american",
+      "id": "af_alloy",
+      "name": "Alloy",
+      "woman": true
+    },
+    {
+      "accent": "american",
+      "id": "am_michael",
+      "name": "Michael",
+      "woman": false
+    },
+    {
+      "accent": "american",
+      "id": "am_fenrir",
+      "name": "Fenrir",
+      "woman": false
+    },
+    {
+      "accent": "american",
+      "id": "am_puck",
+      "name": "Puck",
+      "woman": false
+    },
+    {
+      "accent": "british",
+      "id": "bf_emma",
+      "name": "Emma",
+      "woman": true
+    },
+    {
+      "accent": "british",
+      "id": "bf_isabella",
+      "name": "Isabella",
+      "woman": true
+    },
+    {
+      "accent": "british",
+      "id": "bm_george",
+      "name": "George",
+      "woman": false
+    },
+    {
+      "accent": "british",
+      "id": "bm_fable",
+      "name": "Fable",
+      "woman": false
+    }
+  ]
+}

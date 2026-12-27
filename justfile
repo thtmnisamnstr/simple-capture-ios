@@ -3,6 +3,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 export DEVELOPER_DIR := env_var_or_default("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
+export SC_REQUIRE_VOICE := "1"
 
 default:
     @just --list
@@ -15,7 +16,11 @@ doctor:
 rust MODE="sim":
     scripts/build-rust.sh {{MODE}}
 
-# Copy the bundled fonts and generate app/SimpleCapture.xcodeproj
+# Text to speech from the engine's pinned sources, once per platform (sim | device | all | host)
+voice MODE="host":
+    scripts/voice.sh {{MODE}}
+
+# Copy the bundled fonts and voices and generate app/SimpleCapture.xcodeproj
 gen:
     scripts/gen-xcode.sh
 
@@ -24,7 +29,7 @@ build: (rust "sim") gen
     scripts/xcbuild.sh build
 
 # Host tests of the Rust crate (most logic is tested here)
-test-rust:
+test-rust: voice
     cd rust && cargo test --locked -p sc-mobile
 
 # Unit and UI tests on the sc-iphone simulator, headless
@@ -47,7 +52,7 @@ fmt:
     cd rust && cargo fmt --all
     find app/Sources app/Shared app/Broadcast app/Widgets app/Tests app/UITests -name '*.swift' -not -path '*/EngineFFI/*' -print0 | xargs -0 xcrun swift-format format --in-place --configuration .swift-format
 
-lint:
+lint: voice
     cd rust && cargo fmt --all --check
     cd rust && cargo clippy --locked -p sc-mobile --all-targets -- -D warnings
     find app/Sources app/Shared app/Broadcast app/Widgets app/Tests app/UITests -name '*.swift' -not -path '*/EngineFFI/*' -print0 | xargs -0 xcrun swift-format lint --strict --configuration .swift-format

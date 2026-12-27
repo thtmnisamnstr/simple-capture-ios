@@ -1,0 +1,17 @@
+{
+  "guessed": [],
+  "left_out": [
+    "Привет"
+  ],
+  "lines": [
+    {
+      "ends_paragraph": true,
+      "text": "Hello from simple-capture."
+    },
+    {
+      "ends_paragraph": false,
+      "text": "Another paragraph."
+    }
+  ],
+  "seconds": 3.6375
+}

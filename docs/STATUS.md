@@ -174,8 +174,13 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
   - 2026-12-05 (owner approved running it): signed `just archive` ARCHIVE SUCCEEDED (0.1.0 (1)) and `just export-ipa` EXPORT SUCCEEDED: `build/ipa/SimpleCapture.ipa` (22 MB), signed by Xcode's cloud-managed Apple Distribution certificate with automatic "iOS Team Store" profiles for the app, the broadcast extension and the widgets (app group present in all three). Not uploaded; upload stays the owner's.
 - [ ] M12 iCloud outbox (optional)
-- [ ] SR.42 Text to speech: approved by the owner on 2026-12-26 for both apps. Waiting for the owner's yes to the voice
-  and the library that runs it (docs/DECISIONS.md gets the ADR first)
+- [x] SR.42 Text to speech (engine f8f0be1, desktop ADR-135, ADR-116 here; approved by the owner on 2026-12-26, the voice
+  and ONNX Runtime on 2026-12-27): the sheet, words placed at the playhead, speed, captions from the text, the voice's
+  library from pinned sources, licences. Verified by `rust/sc-mobile/tests/speech.rs`, `SpeechTextTests`,
+  `SpeechEngineTests` (the real voice in the simulator) and `SpeechUITests` on an iPhone and an iPad simulator, with every
+  screenshot looked at. The tests found that the sheet crashed when it opened before the voices were read, that Undo took
+  two presses after one Add (on the Mac as well), and that at the largest text size a new lane pushed the title under the
+  clock; all three are fixed. **Not tried on a real device yet:** speed, memory and sound (MANUAL_TEST TS1 to TS10).
 - [x] SR.41 The editing of TikTok, Reels and Shorts, and export shortcuts for them and YouTube (engine 8dd8091, desktop
   ADR-120 and ADR-126 to ADR-134, ADR-114 here): crop and turn, filters and colour, backwards and speed curves, green
   screen, video over the video, stickers and emoji, movement, voice and sound effects, caption looks, cover. The new tests

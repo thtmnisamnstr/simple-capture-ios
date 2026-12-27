@@ -368,6 +368,13 @@ struct EditorTimelineArea: View {
                         .foregroundStyle(line.isError ? Color.red : Color.secondary)
                         .accessibilityIdentifier(line.isError ? "editor-error" : "editor-notice")
                 }
+                if model.adding == .speech {
+                    Button("Stop", action: model.cancelAdding)
+                        .font(.footnote)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .accessibilityLabel("Stop Making the Speech")
+                        .accessibilityIdentifier("speech-adding-stop")
+                }
                 Spacer(minLength: 0)
                 if let chip = line.chip {
                     Text(chip)
@@ -394,7 +401,7 @@ struct EditorTimelineArea: View {
         if let notice = model.notice { return (notice, false, "checkmark.circle", chip) }
         let making = model.app.autoCaptions?.makingDir == model.projectDir
         if making { return ("Making captions…", false, "captions.bubble", chip) }
-        if let adding = model.adding { return (adding.status, false, "plus.circle", chip) }
+        if let adding = model.addingStatus { return (adding, false, "plus.circle", chip) }
         return (nil, false, "", chip)
     }
 }

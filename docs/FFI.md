@@ -132,6 +132,13 @@ about real time (6 s by default), so call it from the `EngineClient` actor, neve
 | `add_music`, `add_video` | `{path, name?}` / `{path, video, name?, at_tl_ns}` | The editor state. Music is decoded by AVFoundation into a track of its own (desktop ADR-122). `video` is the `path` converted as an import is; its sound becomes a track beside it (desktop ADR-129) | |
 | `add_recording` | `{name, part?: "all"/"screen"/"camera"/"sound", at_tl_ns}` | The editor state. Joins the Library project in folder `name` (desktop ADR-124) | |
 | `add_sticker`, `add_effect` | `{id}` | The editor state: the sticker (desktop ADR-134) or sound effect (ADR-131) at the playhead | |
+| `speech_voices` | `{}` | `{ready, voices: [{id, name, accent, woman}]}`; `ready` is false when the app was built without the voice. Desktop ADR-135 / iOS ADR-116 | `editor-speech-voices.json` |
+| `speech_look` | `{asked: {text, voice, speed, say_as: [{word, say}]}}` | `{lines: [{text, ends_paragraph}], guessed, left_out, seconds}`: the sentences, the words it had to guess and those it can't say. Opens no voice | `editor-speech-look.json` |
+| `speech_listen` | `{asked, line}` | `{path}`: that sentence as a WAV in the app's `tmp/speech`, or null when stopped. Beside the actor, as `speech_add` | |
+| `speech_stop`, `speech_close` | `{}` | null. Stops what is being made; `speech_close` lets go of the voice too, about 0.4 GB | |
+| `speech_add` | `{asked, instead?, at_markers, captions}` | The editor state, or null when stopped. A sound for each sentence, from the playhead, as one undo step; `instead` names the track whose text changes. Emits `speech-progress` | |
+| `speech_status` | `{}` | `{words, count, stale}`: the words of the speech that is heard, and the captions made of it | `editor-speech-status.json` |
+| `speech_caption`, `speech_uncaption` | `{}` | `DocUpdate` plus `{count}`: captions from the text, in place of the ones made before; or without them | |
 | `effects` | `{}` | `{filters, ramps, voices, sounds, caption_looks}`: what can be chosen, each with an id and a name | `editor-effects.json` |
 | `stickers` | `{}` | `[{group, items: [{id, name, …}]}]` | `editor-stickers.json` |
 | `sticker_picture`, `effect_sound` | `{id}` | `{path}`: a 160 px PNG or a WAV in the app's `tmp/effects`, made once | |
@@ -212,6 +219,7 @@ them.
 | `editor-playhead` | `{tl_ns, playing}`; every 33 ms while playing, once on play, pause and at the end | `event-editor-playhead.json` |
 | `editor-frame` | `{text: [{id, quad: [[x,y]×4], unresolved}], pictures: [{id, quad}], native: true, canvas_px: {w,h}, rect: {x,y,w,h}, camera: {x,y,w,h} or null, screen: {x,y,w,h} or null, rec_ns, camera_rec_ns, segment}`; sent when what the preview shows changes. **Coordinates are drawable pixels of the attached layer** (the desktop sends points): divide by the layer's `contentsScale`. `rect` is where the canvas sits in the layer; `camera`, `screen` and the quads of texts and pictures are relative to the canvas. | `event-editor-frame.json` |
 | `editor-media` | `{session, peaks: true, peaks_per_s: 100}` or `{session, thumbs: {step_ms, count, w, h, ready: [Int]}}` or `{session, camera_thumbs: {…}}` | `event-editor-media-peaks.json`, `event-editor-media-thumbs.json`, `event-editor-media-camera-thumbs.json` |
+| `speech-progress` | `{session, fraction}`: how much of a `speech_add` is made | |
 | `export-state` | `{id, state: "preparing"/"rendering"/"finalizing"/"canceled"}`, `{id, state: "done", path}`, `{id, state: "failed", error}` | `event-export-state-*.json` |
 | `export-progress` | `{id, frames_done, frames_total, fps, eta_s}` (`eta_s` may be null) | `event-export-progress.json`, `event-export-progress-no-eta.json` |
 | `library-changed` | `{}` | `event-library-changed.json` |

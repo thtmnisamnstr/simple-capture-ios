@@ -66,6 +66,8 @@ nonisolated struct TimelineModel: Equatable, Sendable {
     var starts: [Int64] { TimelineMath.starts(clips) }
     var cameraStarts: [Int64] { cameraClips.map(TimelineMath.starts) ?? [] }
     var durationNs: Int64 { starts.last ?? 0 }
+    /// Speech can go on after the video.
+    var lastEndNs: Int64 { voices.reduce(durationNs) { max($0, $1.endTlNs) } }
 
     func clips(for kind: TimelineItemKind) -> [TimelineClip] {
         kind == .cameraClip ? (cameraClips ?? []) : clips

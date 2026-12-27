@@ -47,6 +47,11 @@ struct PrivacyPolicyView: View {
                 + "video you pick. You can turn any permission off at any time in the Settings app."
         ),
         (
+            "Text to speech",
+            "The voice that reads your text is part of the app and runs on this device. The text and the "
+                + "sound are never sent anywhere. Both are kept in the project and deleted with it."
+        ),
+        (
             "Captions",
             "Captions are made on this device by iOS's speech recognition; your audio is never sent "
                 + "anywhere. If a language's speech model is missing, iOS downloads it from Apple only "

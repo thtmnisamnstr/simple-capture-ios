@@ -12,6 +12,12 @@ nonisolated enum VoiceEdits {
         return "Voice-over \(i + 1)"
     }
 
+    /// What its item on the timeline says: the sentence, or the track's name.
+    static func label(_ tracks: [EditorTrack], _ s: Sound) -> String {
+        let said = SpeechText.of(tracks, s).map { SpeechText.said($0, by: s) } ?? ""
+        return said.isEmpty ? name(tracks, s.track_id) : said
+    }
+
     static let fadeMaxNs: Int64 = 10_000_000_000
     /// How much quieter music gets while someone speaks (desktop `DUCK_DB`).
     static let duckDB = 12.0

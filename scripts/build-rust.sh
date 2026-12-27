@@ -17,6 +17,8 @@ case "$MODE" in
   all) TARGETS=(aarch64-apple-ios-sim aarch64-apple-ios) ;;
   *) echo "usage: build-rust.sh [sim|device|all]" >&2; exit 2 ;;
 esac
+"$ROOT/scripts/voice.sh" "$MODE"
+export SC_REQUIRE_VOICE=1
 CARGO_PROFILE_ARGS=()
 [ "$PROFILE" = release ] && CARGO_PROFILE_ARGS=(--release)
 

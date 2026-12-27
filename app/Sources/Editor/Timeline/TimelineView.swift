@@ -208,7 +208,7 @@ final class TimelineView: UIView, UIGestureRecognizerDelegate, UIPointerInteract
 
     private func clampScroll() {
         let maxScroll = TimelineMath.maxScroll(
-            duration: model.durationNs, pxPerSec: pxPerSec, width: viewport.trackWidth)
+            duration: model.lastEndNs, pxPerSec: pxPerSec, width: viewport.trackWidth)
         scrollX = min(max(scrollX, 0), maxScroll)
     }
 

@@ -1,12 +1,14 @@
 import Foundation
 
-/// `licenses.json` from `scripts/licenses.sh`: every Rust crate linked into the app and every
-/// bundled font, each with its licence text (docs/PLAN.md M8.5).
+/// `licenses.json` from `scripts/licenses.sh`: every Rust crate linked into the app, every bundled
+/// font and the parts of text to speech, each with its licence text (docs/PLAN.md M8.5).
 nonisolated struct LicenseCatalog: Codable, Equatable, Sendable {
     struct Component: Codable, Equatable, Hashable, Sendable, Identifiable {
         enum Kind: String, Codable, Sendable {
             case crate
             case font
+            /// Text to speech: the voice, its word lists and what runs it (ADR-116).
+            case voice
         }
 
         var name: String
@@ -31,6 +33,7 @@ nonisolated struct LicenseCatalog: Codable, Equatable, Sendable {
 
     var crates: [Component] { components.filter { $0.kind == .crate } }
     var fonts: [Component] { components.filter { $0.kind == .font } }
+    var voice: [Component] { components.filter { $0.kind == .voice } }
 
     func text(for c: Component) -> Text? {
         texts.indices.contains(c.text) ? texts[c.text] : nil

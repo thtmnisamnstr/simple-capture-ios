@@ -10,7 +10,11 @@ struct SpeedGrid: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Speed").font(.subheadline.weight(.semibold))
+            Text(
+                EditorEdits.speeds.contains { Self.same($0.speed, speed) }
+                    ? "Speed" : "Speed (\(SpeechText.speed(speed.rate)))"
+            )
+            .font(.subheadline.weight(.semibold))
             ChoiceGrid(
                 items: Array(EditorEdits.speeds.indices), minWidth: 64,
                 label: { EditorEdits.speeds[$0].label }, spoken: { "Speed \(EditorEdits.speeds[$0].label)" },

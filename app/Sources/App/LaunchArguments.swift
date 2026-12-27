@@ -61,6 +61,9 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
     /// video over it and a tone, as if they were chosen in Photos and Files.
     var add: Set<String> = []
 
+    /// `-scQuiet 1`: speech that is listened to makes no sound.
+    var quiet = false
+
     static func parse(_ args: [String]) -> LaunchArguments {
         var out = LaunchArguments()
         #if DEBUG
@@ -94,6 +97,7 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
             out.kept = value("-scKept") == "1"
             out.offer = value("-scOffer") == "1"
             out.second = value("-scSecond") == "1"
+            out.quiet = value("-scQuiet") == "1"
             out.add = Set((value("-scAdd") ?? "").split(separator: ",").map(String.init))
         #endif
         return out

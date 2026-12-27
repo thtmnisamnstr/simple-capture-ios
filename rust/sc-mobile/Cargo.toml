@@ -20,6 +20,7 @@ simple-capture-render = { path = "../../engine/crates/render" }
 simple-capture-text = { path = "../../engine/crates/text" }
 simple-capture-record = { path = "../../engine/crates/record" }
 simple-capture-export = { path = "../../engine/crates/export" }
+simple-capture-voice = { path = "../../engine/crates/voice" }
 simple-capture-player = { path = "../../engine/crates/player", default-features = false, features = ["output"] }
 uniffi = "=0.33.0"
 serde = { version = "1.0.230", features = ["derive"] }

@@ -1,0 +1,6 @@
+{
+  "at_tl_ns": 3000000000,
+  "id": "sound-1",
+  "op": "sync_sound",
+  "src_ns": 1200000000
+}

@@ -13,5 +13,10 @@
   "fingerprint": "95557e6d280f2c2b975de52d8956c483b0eb4c05f02a2fea35edb71ba00cd152",
   "look": "classic",
   "regenerate": false,
+  "speech": {
+    "count": 0,
+    "stale": false,
+    "words": 0
+  },
   "track": "mic"
 }

@@ -16,7 +16,7 @@ enum Audit {
         "editor-preview", "record.preview",
         // System bar buttons in sheet navigation bars (Liquid Glass style, system font).
         "add-yourself-cancel", "import-close", "settings-done", "export-close", "exports.done", "send-done",
-        "show-code-done", "link-done", "cloud-done", "join-cancel", "join-add",
+        "show-code-done", "link-done", "cloud-done", "join-cancel", "join-add", "speech-cancel", "speech-add",
         // The same system text bar buttons in the Library's bar while selecting (ADR-082).
         "library.select.done", "library.select-all",
         // A standard menu Picker's value, drawn in the system's secondary style.
@@ -30,6 +30,8 @@ enum Audit {
         "settings-storage-total", "settings-storage-free",
         // Plain Form buttons, measured at the largest size by testCloudRowsGrowWithTheText.
         "cloud-turn-on", "cloud-turn-off",
+        // Buttons in the Text to Speech sheet's Form, measured by testTheSheetFitsTheLargestText.
+        "speech-unsure-Blorptastic", "speech-say-as",
     ]
 
     /// Labels of system-styled text: Form footers and standard row titles.
@@ -46,6 +48,8 @@ enum Audit {
         "Copies that are in iCloud stay there when you turn it off.",
         // Join a Recording's Form footer, measured by testTheJoinFooterGrowsWithTheText.
         EditorAdditionsUITests.joinFooter,
+        // A note, a switch and Listen in the Text to Speech sheet's Form, measured by the same test.
+        SpeechUITests.guessed, SpeechUITests.makeCaptions, "Listen",
         // The Export sheet's switches (standard Toggle rows in its Form); the longer one is measured
         // by testExportRowTitlesGrowWithTheText.
         "Include Sound", "Also Save the Cover as a Picture",
