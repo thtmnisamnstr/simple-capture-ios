@@ -59,7 +59,7 @@ Hands-on checks the owner runs at ★ gates. Sections are added by the milestone
 14. iOS Settings → simple-capture → turn Camera off. Open Record. Expected: "Camera access is off" with Open Settings (opens the app's iOS settings page), Record the Screen Instead (switches to screen recording) and Close.
 15. Turn the Microphone off in iOS Settings, open Record. Expected: the screen opens with the microphone off; tapping the microphone shows "Microphone access is off, so takes have no sound…" with Open Settings.
 16. Fill the device until less than 500 MB is free, then tap Record. Expected: "Not enough storage to record. At least 500 MB must be free; N is free now." and no take starts.
-17. Set the largest accessibility text size. Open Record. Expected: the pill and camera picker stack vertically with whole words, nothing overlaps, and the bubble sits below the pill.
+17. Set the largest accessibility text size. Open Record. Expected: the source and the cameras are menus that show the chosen one, nothing overlaps, and Record, Pause and Delete are on the screen upright and sideways.
 18. iPad: repeat steps 1, 6 and 17 full screen and in Split View. Expected: the controls are in a right-side column with the picker at bottom left. In a resizable window rotation may not be locked, but the take is upright.
 19. Light and dark appearance: open Record in each. Expected: the pill, Close and the cards are readable over both bright and dark scenes.
 20. Copy one take to the Mac (Files/Finder file sharing or AirDrop) into the Library folder and open it in the Mac app. Expected: picture, bubble and sound in sync at the start and at the end.
@@ -107,7 +107,7 @@ Open the demo project or a 30 s recording from the Library.
 14. Turn on the largest accessibility text size and VoiceOver; open the sheet. Expected: no text is clipped, the format picker becomes a menu, the estimate appears in its own section, and every control is announced with a label.
 15. On iPad (also in Split View and Slide Over), open Export. Expected: a form-sized sheet with the same content; usable at every window size.
 16. Export to Photos, then tap Share… under "Saved to Photos" and send it with AirDrop and Messages (ADR-099). Expected: the same video arrives; Done closes the sheet.
-17. Choose Made for: TikTok, Reels & Shorts for a 60 fps recording. Expected: Frame rate says 60 fps and the exported video has it; a 30 fps recording stays at 30.
+17. Choose Made for: TikTok, Instagram Reels, YouTube Shorts and YouTube in turn, for a 60 fps recording. Expected: the line under it says what each asks for; the first three make a vertical video of a wide project, which stays wide; Frame rate says 60 fps. A video longer than 3 minutes says it is too long for Shorts. Upload one to each app: it is taken as it is.
 18. On a copied project add `"uses": [{"id": "test", "name": "music"}]` at the top level of `project.json` in the Files app or on a Mac; open it, then Export (desktop ADR-103). Expected: "Made with a newer version" under the timeline; tapping it, and the export sheet, say it uses music, which this version can't show or export. The export works.
 
 ## Copy an export (ADR-079)
@@ -650,7 +650,7 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
    on" the Mac's name. Copy It Here: the Mac's version opens as a project of its own.
 3. The same with a Mac on 0.1.1. Expected: copying works and nothing is said about which is newer.
 
-## Pictures, music, transitions, joining and separate files (ADR-111, desktop ADR-120 to ADR-125)
+## Pictures, music, transitions, joining and separate files (ADR-111, desktop ADR-121 to ADR-125)
 
 **AX1 A picture**
 1. Pictures, From Photos: choose an upright photo, then a PNG logo with a transparent background from Files. Expected:
@@ -674,19 +674,60 @@ Both ways (ADR-059, with the Mac app's "Copy with iPhone or iPad…" from deskto
    edits and camera, and Clip says which recording it is from. One Undo takes it out.
 2. Only the Camera, then Only the Sound, of another one. Expected: they lie over the video, which keeps its length.
 
-**AX5 Room for the App**
-1. Frame, 9:16, Room for the App, All of Them. Expected: pink areas at the edges, also while it plays. Save Frame and
-   an export don't have them.
-
-**AX6 Separate files**
+**AX5 Separate files**
 1. Export, MP4, Separate Files, of a project with a camera, a voice-over and music, to iCloud Drive or a USB drive.
    Expected: one folder with Screen, Camera and a WAV for each sound, all of the same length. In another editor they
    match when each starts at 0.
 
-**AX7 With the Mac**
+**AX6 With the Mac**
 1. Send a project with a picture, music, a transition and a joined recording to a Mac with 0.2.0 and back. Expected: the
    same on both. A Mac with 0.1.1 plays the joined recording as one long one, without the picture, the music and the
    transition, and leaves them in the project.
+
+## Recording with the camera in clips (ADR-113)
+
+The simulator's camera only pretends to zoom, focus and light, so all of this needs a real iPhone.
+
+1. **RC1** Camera, Back: tap 0.5, 1, 2 (and 5 or 8 where the phone has it), then pinch slowly from wide to far. Expected:
+   the numbers match the Camera app's, the picture changes lenses without going black, and also while recording.
+2. **RC2** Tap a near and then a far thing. Expected: a yellow square; it gets sharp there and the brightness suits it.
+   Drag the sun up and down. Expected: brighter, darker. Point the phone somewhere else: the square goes away.
+3. **RC3** Touch and hold. Expected: "Locked"; walking around changes neither focus nor brightness until you tap Locked.
+4. **RC4** The light with the back camera while recording. Expected: the flash stays lit, and goes out after Stop. With the
+   front camera the screen turns bright with a white frame, and goes back to your brightness afterwards.
+5. **RC5** Steady the Picture on Strong, record while walking and talking, Stop. Expected: much calmer than Off; the first
+   word is there and lips match; the last second is there.
+6. **RC6** Record a clip, pause, change places, line yourself up with the outline, record another. Expected: the outline
+   fits what the preview shows, also with the front camera and in landscape; you hardly jump at the cut.
+7. **RC7** Four clips: normal, 0.5×, 2× and 0.3×; delete the last one; Stop. Expected: three clips in the editor with those
+   speeds; the slow one moves smoothly; sound keeps its pitch. Drag the end of the third clip to the right: the deleted
+   clip is still in the recording.
+8. **RC8** Length 15 Seconds. Expected: it pauses at 0:15 by itself and says so; the finished video is 15 seconds; deleting
+   the last clip lets you go on. The next take starts with the same length.
+9. **RC9** Both cameras: zoom, focus, light and two clips. Expected: both pictures stay in step; Strong is not offered.
+
+## Crop, filters, speed, green screen, movement, stickers and cover (ADR-114)
+
+Playing should not stall on any of these. Look at each once in the export too.
+
+1. **EE1** A clip: Crop and Turn by dragging the corners, a shape, Turn, Mirror and Straighten; the same for the camera and
+   a picture. Expected: a clip's panel opens at full height with Undo beside Done; each drag is one Undo; blur boxes and
+   drawings stay on what they mark.
+2. **EE2** Filters and Colour: each filter, its strength, each slider, Use on All Clips. Expected: it follows your finger.
+3. **EE3** Play Backwards, then a Speed Curve with your own points. Expected: picture and sound together, your voice at its
+   own pitch along the curve.
+4. **EE4** Green Screen on the camera, What Is Behind the Person: Blur, Colour and Picture. Expected: you stay whole, hair
+   included; it plays without stalling and the export is finer than the preview. Then a coloured wall with its colour
+   taken from the picture.
+5. **EE5** A video from Photos over the video. Expected: upright, with its sound; crop, speed, split and trim keep both
+   together.
+6. **EE6** A sticker and an emoji with a ready-made move; a keyframe of your own on a text. Expected: it moves as in the
+   preview; dots on its bar.
+7. **EE7** Each voice effect on your speech; Sound Effects: listen, then add. Expected: heard at once; added at the
+   playhead.
+8. **EE8** Each caption look, playing. Expected: the word being said stands out in time.
+9. **EE9** Export with a cover to Photos and to Files, with the cover as a picture too. Expected: Files shows it as the
+   video's picture; the JPEG can be picked as the cover in TikTok, Instagram and YouTube.
 
 ## Script (ADR-102)
 

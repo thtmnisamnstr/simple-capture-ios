@@ -161,6 +161,8 @@ nonisolated struct TimelineSpanItem: Hashable, Sendable, Identifiable {
     /// A sound's track and where in its file it starts.
     var track: String?
     var srcInNs: Int64 = 0
+    /// How fast a sound plays.
+    var rate = 1.0
 
     /// Items for each place blur box `id` shows on the timeline, as the desktop lane does.
     static func blurItems(

@@ -109,3 +109,11 @@ with SCLink.
 `sc_export::separate`'s plan with the phone's writer for the videos and the engine's WAVs. Everything else,
 the mixing of transitions included, is `sc_core`, `sc_player`, `sc_render` and `sc_export`. The panels follow
 `ui/src/components/editor/{PictureInspector,TransitionRows,JoinSheet}.svelte` and `ui/src/lib/additions.ts`.
+
+8dd8091 (desktop ADR-120 and ADR-126 to ADR-134; iOS ADR-114): `app/src/protocol.rs`'s pictures and sounds for the controls
+are `rust/sc-mobile/src/editor_effects.rs`, `app/src/editor_add.rs`'s videos, stickers and sound effects are in
+`rust/sc-mobile/src/editor_add.rs`, and the cover of an export, with the size limit it has to fit in, is in `export_run.rs`.
+The rows follow
+`ui/src/components/editor/{CropRows,LookRows,RampRows,CutoutRows,MotionRows,StickerSheet,EffectSheet}.svelte`, their sums
+`ui/src/lib/effects.ts` (`EffectMath.swift`). People are found by the engine's `sc-av-apple`, as on the Mac.
+Recording in clips (iOS ADR-113) is the phone's own; `edl_of_clips` in `rust/sc-mobile/src/assemble.rs` makes the timeline.

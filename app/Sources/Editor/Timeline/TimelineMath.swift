@@ -22,6 +22,9 @@ nonisolated struct TimelineClip: Hashable, Sendable, Identifiable {
     var take: String? = nil
     /// How it takes over from the clip before it ("Dissolve, 0.5 s"); nil at a cut.
     var transition: String? = nil
+    var reversed = false
+    /// Its speed as it plays; `speed` is then the mean.
+    var ramp: Ramp? = nil
 
     /// A held frame (desktop ADR-105): a moment of the recording played very slowly.
     var isHold: Bool {
@@ -66,6 +69,14 @@ nonisolated enum TimelineMath {
         return (a % b != 0 && ((a < 0) != (b < 0))) ? q - 1 : q
     }
 
+    /// `floor(a * num / den)`, exact also for a speed curve's mean, which is in millionths.
+    static func scaled(_ a: Int64, _ num: Int64, _ den: Int64) -> Int64 {
+        let n = Int128(a) * Int128(num)
+        let d = Int128(max(den, 1))
+        let q = n / d
+        return Int64(clamping: n % d != 0 && n < 0 ? q - 1 : q)
+    }
+
     /// `Math.round(a / b)`: halves round toward positive infinity.
     static func roundDiv(_ a: Int64, _ b: Int64) -> Int64 {
         let b = b == 0 ? 1 : b
@@ -103,7 +114,36 @@ nonisolated enum TimelineMath {
     static let holdRangeNs: ClosedRange<Int64> = 100_000_000...600 * ns
 
     static func tlLen(_ c: TimelineClip) -> Int64 {
-        floorDiv((c.srcOutRecNs - c.srcInRecNs) * c.speed.den, c.speed.num)
+        scaled(c.srcOutRecNs - c.srcInRecNs, c.speed.den, c.speed.num)
+    }
+
+    /// How much of its source `c` has played `off` into it (Rust `Clip::played`).
+    private static func played(_ c: TimelineClip, _ off: Int64) -> Int64 {
+        let len = c.srcOutRecNs - c.srcInRecNs
+        if let ramp = c.ramp {
+            return min(Int64(Double(len) * ramp.done(Double(off) / Double(max(tlLen(c), 1)))), len)
+        }
+        return min(scaled(off, c.speed.num, c.speed.den), len)
+    }
+
+    /// Where the source on the other side of a cut `off` into the clip begins.
+    private static func clipEdge(_ c: TimelineClip, _ off: Int64) -> Int64 {
+        c.reversed ? max(c.srcOutRecNs - played(c, off), c.srcInRecNs) : c.srcInRecNs + played(c, off)
+    }
+
+    /// The recording time shown `off` into the clip.
+    static func clipRec(_ c: TimelineClip, _ off: Int64) -> Int64 {
+        c.reversed ? max(clipEdge(c, off) - 1, c.srcInRecNs) : clipEdge(c, off)
+    }
+
+    /// How far into the clip the recording time `rec` plays.
+    static func clipTl(_ c: TimelineClip, _ rec: Int64) -> Int64 {
+        let len = c.srcOutRecNs - c.srcInRecNs
+        let done = min(max(c.reversed ? c.srcOutRecNs - rec : rec - c.srcInRecNs, 0), len)
+        if let ramp = c.ramp {
+            return Int64(Double(tlLen(c)) * ramp.time(Double(done) / Double(max(len, 1))))
+        }
+        return scaled(done, c.speed.den, c.speed.num)
     }
 
     /// Start of each clip, then the total duration (`clips.count + 1` values).
@@ -128,8 +168,7 @@ nonisolated enum TimelineMath {
             if st[mid] <= tl { lo = mid } else { hi = mid - 1 }
         }
         let c = clips[lo]
-        let rec = min(c.srcInRecNs + floorDiv((tl - st[lo]) * c.speed.num, c.speed.den), c.srcOutRecNs)
-        return TimelineLocated(index: lo, start: st[lo], end: st[lo + 1], recNs: rec)
+        return TimelineLocated(index: lo, start: st[lo], end: st[lo + 1], recNs: clipRec(c, tl - st[lo]))
     }
 
     /// Timeline positions where a recording time is shown (one per clip that contains it).
@@ -138,7 +177,7 @@ nonisolated enum TimelineMath {
         for (i, c) in clips.enumerated() where rec >= c.srcInRecNs && rec < c.srcOutRecNs {
             // Splitting a held frame leaves two clips at one moment; it is marked once.
             if i > 0, clips[i - 1].isHold, clips[i - 1].srcInRecNs == rec, c.srcInRecNs == rec { continue }
-            out.append(st[i] + floorDiv((rec - c.srcInRecNs) * c.speed.den, c.speed.num))
+            out.append(st[i] + clipTl(c, rec))
         }
         return out
     }
@@ -152,12 +191,13 @@ nonisolated enum TimelineMath {
             let lo = max(startRecNs, c.srcInRecNs)
             let hi = min(endRecNs, c.srcOutRecNs)
             if hi <= lo { continue }
-            func tl(_ r: Int64) -> Int64 { st[i] + floorDiv((r - c.srcInRecNs) * c.speed.den, c.speed.num) }
+            let (a, b) = (clipTl(c, lo), clipTl(c, hi))
+            let (from, to) = (min(a, b), max(a, b))
             let joins = i > 0 && (c.isHold || clips[i - 1].isHold)
-            if joins, let last = out.last, last.1 == st[i], lo == c.srcInRecNs {
-                out[out.count - 1].1 = tl(hi)
+            if joins, let last = out.last, last.1 == st[i], from == 0 {
+                out[out.count - 1].1 = st[i] + to
             } else {
-                out.append((tl(lo), tl(hi)))
+                out.append((st[i] + from, st[i] + to))
             }
         }
         return out
@@ -170,21 +210,20 @@ nonisolated enum TimelineMath {
         guard let at = locate(clips, st, s) else { return nil }
         let start = at.recNs
         var i = at.index
-        var rec = start
-        var from = s
         while i + 1 < clips.count, e > st[i + 1] {
             let next = clips[i + 1]
             guard clips[i].isHold || next.isHold, !next.hidden,
                 abs(next.srcInRecNs - clips[i].srcOutRecNs) <= holdSrcNs
             else { break }
             i += 1
-            rec = next.srcInRecNs
-            from = st[i]
         }
         let c = clips[i]
-        let end =
-            c.isHold
-            ? c.srcOutRecNs : min(c.srcOutRecNs, rec + roundDiv((e - from) * c.speed.num, c.speed.den))
+        let last = clipEdge(c, min(max(e - st[i], 0), tlLen(c)))
+        if c.reversed {
+            let b = i == at.index ? clipEdge(c, s - st[i]) : c.srcOutRecNs
+            return (min(last, max(b - 100_000_000, c.srcInRecNs)), b)
+        }
+        let end = c.isHold ? c.srcOutRecNs : last
         return (start, max(end, min(start + 100_000_000, playedAround(clips, at.index, start))))
     }
 
@@ -374,17 +413,13 @@ nonisolated enum TimelineMath {
         snap: (Int64) -> Int64
     ) -> Int64 {
         let dTl = dxPx / pxPerSec * Double(ns)
-        let dRec = dTl * Double(c.speed.num) / Double(c.speed.den)
         let base = edge == .start ? st[index] : st[index + 1]
         let raw = Int64((Double(base) + dTl).rounded())
         let snapped = snap(raw)
-        let srcEdge = edge == .start ? c.srcInRecNs : c.srcOutRecNs
-        let rec: Int64 =
-            snapped != raw
-            ? srcEdge + roundDiv((snapped - base) * c.speed.num, c.speed.den)
-            : srcEdge + jsRound(dRec)
-        if edge == .start { return min(max(rec, 0), c.srcOutRecNs - minClipNs) }
-        return max(rec, c.srcInRecNs + minClipNs)
+        let by = snapped != raw ? Double(snapped - base) : dTl
+        let step = jsRound((c.reversed ? -by : by) * Double(c.speed.num) / Double(c.speed.den))
+        if startsSource(c, edge) { return min(max(c.srcInRecNs + step, 0), c.srcOutRecNs - minClipNs) }
+        return max(c.srcOutRecNs + step, c.srcInRecNs + minClipNs)
     }
 
     /// Where a clip shows on the timeline while its edge is dragged to `rec`. When the screen
@@ -393,14 +428,16 @@ nonisolated enum TimelineMath {
     static func trimGhost(
         clip c: TimelineClip, index: Int, starts st: [Int64], edge: TimelineEdge, rec: Int64, linked: Bool
     ) -> (start: Int64, end: Int64) {
-        func len(_ r0: Int64, _ r1: Int64) -> Int64 { (r1 - r0) * c.speed.den / max(c.speed.num, 1) }
-        switch edge {
-        case .end: return (st[index], st[index] + len(c.srcInRecNs, rec))
-        case .start:
-            return linked
-                ? (st[index], st[index] + len(rec, c.srcOutRecNs))
-                : (st[index] + len(c.srcInRecNs, rec), st[index + 1])
-        }
+        let src = startsSource(c, edge) ? c.srcOutRecNs - rec : rec - c.srcInRecNs
+        let len = scaled(src, c.speed.den, c.speed.num)
+        return edge == .end || linked
+            ? (st[index], st[index] + len) : (st[index + 1] - len, st[index + 1])
+    }
+
+    /// Whether the clip's edge is where its source begins: the right one of a clip played
+    /// backwards.
+    private static func startsSource(_ c: TimelineClip, _ edge: TimelineEdge) -> Bool {
+        (edge == .start) != c.reversed
     }
 
     // MARK: Moving clips and items
@@ -468,7 +505,12 @@ nonisolated enum TimelineMath {
         guard let loc = locate(clips, st, min(tl, st[i + 1] - 1)) else { return nil }
         let c = clips[i]
         let bin = Int(floorDiv(loc.recNs, peakBinNs))
-        let span = max(1, Int((2 / pxPerSec * 100 * Double(c.speed.num) / Double(c.speed.den)).rounded(.up)))
+        let over = 2 / pxPerSec * Double(ns)
+        let rate = c.ramp.map { $0.speed(at: Double(tl - st[i]) / Double(max(tlLen(c), 1))) }
+        let span = max(
+            1,
+            Int((over / Double(peakBinNs) * (rate ?? Double(c.speed.num) / Double(c.speed.den))).rounded(.up))
+        )
         var m: UInt8 = 0
         var b = max(0, bin)
         while b < bin + span && b < peaks.count {

@@ -152,10 +152,26 @@ nonisolated struct RecordingTrackResult: Codable, Equatable, Sendable {
 nonisolated struct RecordingResult: Codable, Equatable, Sendable {
     var t0HostNs: Int64
     var tracks: [String: RecordingTrackResult]
+    /// The clips to keep; nil keeps the whole take as one.
+    var clips: [RecordingClip]? = nil
 
     enum CodingKeys: String, CodingKey {
         case t0HostNs = "t0_host_ns"
         case tracks
+        case clips
+    }
+}
+
+/// One clip of a take recorded in several goes (ADR-113).
+nonisolated struct RecordingClip: Codable, Equatable, Sendable {
+    var startRecNs: Int64
+    var endRecNs: Int64
+    var speed: Speed
+
+    enum CodingKeys: String, CodingKey {
+        case startRecNs = "start_rec_ns"
+        case endRecNs = "end_rec_ns"
+        case speed
     }
 }
 

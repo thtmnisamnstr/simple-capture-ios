@@ -487,12 +487,6 @@ nonisolated enum TextStyling {
     /// The panel's Top, Middle and Bottom places.
     static let places: [(label: String, y: Double)] = [("Top", 0.18), ("Middle", 0.5), ("Bottom", 0.8)]
 
-    static func setPlace(_ item: TextItem, x: Double, y: Double) -> TextItem {
-        var next = item
-        next.transform.center_norm = PointF(x: x, y: y)
-        return next
-    }
-
     /// The layer that draws `item` above (`dir` 1) or below (-1) every other text, or nil when
     /// it is the only text or already there (desktop `orderText`).
     static func layer(toward dir: Int, of item: TextItem, among all: [TextItem]) -> Int? {

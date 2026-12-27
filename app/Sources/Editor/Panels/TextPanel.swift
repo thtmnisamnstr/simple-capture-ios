@@ -112,9 +112,13 @@ private struct TextInspector: View {
             fontSection
             colourSection
             effectsSection
+            spokenSection
             backgroundSection
             positionSection
             animationSection
+            PanelSection(title: "Movement", summary: MotionRows<TextItem>.summary(item), id: "text-motion") {
+                MotionRows(model: model, item: item, id: "text")
+            }
             ShowsRow(span: (item.start_tl_ns, item.end_tl_ns)).padding(.top, 8)
             actions
         }
@@ -127,6 +131,13 @@ private struct TextInspector: View {
         guard var next = session.current(item, in: model) else { return }
         f(&next)
         session.change(next, coalesce: coalesce.map { "text-\($0)-\(item.id)" })
+    }
+
+    /// Where it is at the playhead.
+    private var spot: ItemSpot { item.spot(at: model.playheadNs) }
+
+    private func place(_ coalesce: String? = nil, _ f: (inout ItemSpot) -> Void) {
+        update(coalesce) { $0 = $0.placed(at: model.playheadNs, f) }
     }
 
     private func style(_ coalesce: String? = nil, _ f: (TextStyle) -> TextStyle) {
@@ -321,9 +332,9 @@ private struct TextInspector: View {
                 format: { String(format: "%g", $0) }, id: "text-letter-spacing",
                 onChange: { v in style("ls") { set($0, \.letter_spacing, v) } })
             slider(
-                title: "Opacity", value: s.opacity, range: 0.05...1, step: 0.01,
+                title: "Opacity", value: spot.opacity, range: 0.05...1, step: 0.01,
                 format: { "\(Int(($0 * 100).rounded()))%" }, id: "text-opacity",
-                onChange: { v in style("op") { set($0, \.opacity, v) } })
+                onChange: { v in place("op") { $0.opacity = v } })
         }
     }
 
@@ -414,6 +425,38 @@ private struct TextInspector: View {
         }
     }
 
+    /// How a caption shows the word being said (desktop ADR-132).
+    private var spokenSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            PanelHeading("Word Being Said")
+            MenuRow(
+                title: "How it stands out", selection: s.spoken?.kind ?? "",
+                choices: [("", "Not at All")] + SpokenWord.kinds, id: "text-spoken"
+            ) { kind in
+                style {
+                    var next = $0
+                    next.spoken = kind.isEmpty ? nil : SpokenWord.choosing(kind, from: next.spoken)
+                    return next
+                }
+            }
+            if let w = s.spoken, w.kind != "alone" {
+                ColorWell(
+                    title: w.kind == "box" ? "Colour of the Box" : "Colour of the Word", color: w.color,
+                    id: "text-spoken-colour"
+                ) { c in style("spoken") { patch($0, \.spoken) { $0.color = c } } }
+                if w.kind == "box" {
+                    ColorWell(
+                        title: "Colour of the Word in the Box", color: w.ink ?? s.fill.color,
+                        id: "text-spoken-ink"
+                    ) { c in style("spoken-ink") { patch($0, \.spoken) { $0.ink = c } } }
+                }
+            }
+            if item.caption == nil, s.spoken != nil {
+                PanelNote("Captions follow the voice. In other text the words take turns.")
+            }
+        }
+    }
+
     private var backgroundSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             PanelHeading("Background")
@@ -448,16 +491,16 @@ private struct TextInspector: View {
                 id: { "text-place-\($0.lowercased())" }
             ) { label in
                 guard let y = TextStyling.places.first(where: { $0.label == label })?.y else { return }
-                update { $0 = TextStyling.setPlace($0, x: 0.5, y: y) }
+                place { $0.center = PointF(x: 0.5, y: y) }
             }
             slider(
-                title: "Scale", value: item.transform.scale, range: 0.2...4, step: 0.01,
+                title: "Scale", value: spot.size, range: 0.2...4, step: 0.01,
                 format: { String(format: "%.2f×", $0) }, id: "text-scale",
-                onChange: { v in update("scale") { $0.transform.scale = v } })
+                onChange: { v in place("scale") { $0.size = v } })
             slider(
-                title: "Rotation", value: item.transform.rotation_deg, range: -180...180, step: 1,
+                title: "Rotation", value: spot.rotationDeg, range: -180...180, step: 1,
                 format: { "\(Int($0.rounded()))°" }, id: "text-rotation",
-                onChange: { v in update("rot") { $0.transform.rotation_deg = v } })
+                onChange: { v in place("rot") { $0.rotationDeg = v } })
         }
     }
 
@@ -524,6 +567,17 @@ private struct TextInspector: View {
     private var actions: some View {
         let others = (model.doc?.text.count ?? 0) > 1
         return EqualColumns(minWidth: 150) {
+            if item.caption != nil, (model.doc?.text ?? []).count(where: { $0.caption != nil }) > 1 {
+                Button {
+                    session.live.push(.setCaptionLook(like: item.id))
+                } label: {
+                    Label("Use for All Captions", systemImage: "captions.bubble")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityHint("Every caption gets this font, colour, size and place")
+                .accessibilityIdentifier("text-all-captions")
+            }
             Button {
                 let (op, copy) = TextEdits.duplicate(item, id: TextEdits.newID())
                 model.selection = [.text(copy.id)]

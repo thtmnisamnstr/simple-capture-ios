@@ -1,3 +1,4 @@
+import CoreVideo
 import Foundation
 import Observation
 
@@ -47,8 +48,17 @@ final class RecordModel {
     /// The microphone choice saved as the default: changed only by the microphone button, never
     /// by a refusal.
     private var microphoneWanted: Bool
-    /// Recording time: frozen while paused.
+    /// How long the take plays so far: frozen while paused.
     private(set) var elapsedNs: Int64 = 0
+    /// The clips of the running take.
+    private(set) var clips = TakeClips()
+    /// The speed of the next clip.
+    private(set) var speed = TakeSpeed.normal
+    private(set) var limit: TakeLimit
+    /// Each clip's last frame, outlined, to line up the next one.
+    private(set) var lineUps: [Data?] = []
+    var linesUp = true
+    let camera = CameraPanelModel()
     /// Microphone level, 0…1.
     private(set) var level: Double = 0
     /// Thermal warning while recording continues.
@@ -79,6 +89,9 @@ final class RecordModel {
         self.microphoneWanted = d.microphone
         self.fps = d.fps
         self.countdownSeconds = d.countdown
+        self.limit = d.limit
+        camera.steadiness = d.steadiness
+        camera.setScreenBright = services.setScreenBright
     }
 
     static func modes(multiCam: Bool) -> [CameraCaptureSource.Mode] {
@@ -98,6 +111,12 @@ final class RecordModel {
     }
 
     var isPaused: Bool { phase == .paused }
+
+    /// The clips are as long as the limit: stop, or delete one.
+    var isFull: Bool { isPaused && clips.isFull }
+
+    /// The picture to line the next clip up with.
+    var lineUp: Data? { isPaused && linesUp ? lineUps.last ?? nil : nil }
 
     // MARK: Appear and permissions
 
@@ -170,7 +189,8 @@ final class RecordModel {
                 notice = "The microphone could not be set up: \(error.localizedDescription)"
             }
         }
-        let src = services.makeSource(.init(mode: mode, microphone: microphoneOn, fps: fps))
+        let src = services.makeSource(
+            .init(mode: mode, microphone: microphoneOn, fps: fps, allLenses: true))
         do {
             _ = try await src.prepare()
             try await src.start(sink: feed, queue: feed.queue)
@@ -179,6 +199,8 @@ final class RecordModel {
             phase = .failed("The camera could not start: \(error.localizedDescription)")
             return
         }
+        await camera.connect(src.controls)
+        await src.controls?.setFrameRate(speed.frameRate(for: fps))
         source = src
         sourceGeneration += 1
         phase = .ready
@@ -194,6 +216,7 @@ final class RecordModel {
         source = nil
         sourceGeneration += 1
         feed.resetLevel()
+        await camera.disconnect()
         if let camera = src as? CameraCaptureSource {
             await camera.endSession()
         } else {
@@ -238,7 +261,69 @@ final class RecordModel {
     /// desktop's recording panel saves its choices. A microphone turned off by a refusal is
     /// not a choice and is not saved.
     private func rememberChoices() {
-        services.saveDefaults(RecordingDefaults(mode: mode, microphone: microphoneWanted, fps: fps))
+        services.saveDefaults(
+            RecordingDefaults(
+                mode: mode, microphone: microphoneWanted, fps: fps, countdown: countdownSeconds,
+                limit: limit, steadiness: camera.steadiness))
+    }
+
+    // MARK: Clips
+
+    private var betweenClips: Bool { phase == .ready || phase == .paused }
+
+    func setSpeed(_ s: TakeSpeed) async {
+        guard betweenClips, s != speed else { return }
+        speed = s
+        recorder?.setSpeed(s.speed)
+        await source?.controls?.setFrameRate(s.frameRate(for: fps))
+    }
+
+    func setLimit(_ l: TakeLimit) {
+        guard phase == .ready, l != limit else { return }
+        limit = l
+        rememberChoices()
+    }
+
+    func setSteadiness(_ s: Steadiness) async {
+        guard phase == .ready else { return }
+        await camera.setSteadiness(s)
+        rememberChoices()
+    }
+
+    /// Takes the last clip off the take. Without another one there is no take left.
+    func deleteLastClip() async {
+        guard phase == .paused, let r = recorder else { return }
+        if clips.clips.count <= 1 {
+            await discard()
+            return
+        }
+        r.removeLastClip()
+        lineUps = Array(lineUps.prefix(r.clips.clips.count))
+        sync()
+        elapsedNs = r.elapsedNs
+        Announce.say("Clip deleted. \(Self.spokenElapsed(elapsedNs)) left.")
+    }
+
+    /// Outlines the clip that just ended, once its last frame is here: a steadied camera hands
+    /// frames over late.
+    private func outlineLastClip() {
+        guard let r = recorder else { return }
+        let index = r.clips.clips.count - 1
+        guard index >= 0, lineUps.count <= index else { return }
+        lineUps += Array(repeating: nil, count: index + 1 - lineUps.count)
+        let wait: Duration = camera.appliedSteadiness == .strong ? .milliseconds(900) : .milliseconds(120)
+        Task { [weak self] in
+            try? await Task.sleep(for: wait)
+            guard let frame = r.lastFrame else { return }
+            let box = FrameBox(frame: frame)
+            let picture = await Task.detached { LineUpPicture.make(from: box.frame) }.value
+            guard let self, self.recorder === r, self.lineUps.indices.contains(index) else { return }
+            self.lineUps[index] = picture
+        }
+    }
+
+    private nonisolated struct FrameBox: @unchecked Sendable {
+        let frame: CVPixelBuffer
     }
 
     // MARK: Take
@@ -282,6 +367,10 @@ final class RecordModel {
         await src.stop()
         let r = Recorder(source: src, backend: backend, environment: services.recorderEnvironment)
         r.setTap(feed)
+        r.setSpeed(speed.speed)
+        r.setLimit(limit.ns)
+        clips = TakeClips()
+        lineUps = []
         r.setEventHandler { [weak self] event in
             Task { @MainActor in self?.handle(event) }
         }
@@ -333,6 +422,8 @@ final class RecordModel {
         recorder = nil
         elapsedNs = 0
         warning = nil
+        clips = TakeClips()
+        lineUps = []
         endTakeChrome()
         await prepare()
     }
@@ -396,11 +487,18 @@ final class RecordModel {
     /// Brings `phase` in line with the recorder.
     private func sync() {
         guard let r = recorder, !discarding else { return }
+        let now = r.clips
+        if clips != now { clips = now }
         switch r.state {
         case .recording:
             if phase == .starting || phase == .paused { phase = .recording }
         case .paused:
-            if phase == .recording || phase == .starting { phase = .paused }
+            if phase == .recording || phase == .starting {
+                phase = .paused
+                elapsedNs = r.elapsedNs
+                outlineLastClip()
+                if clips.isFull { Announce.say(limit.reached) }
+            }
         case .finishing, .done:
             if isTakeActive, finishTask == nil {
                 finishTask = Task { await self.runFinish() }

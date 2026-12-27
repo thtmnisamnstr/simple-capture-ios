@@ -1,0 +1,2692 @@
+[
+  {
+    "group": "Stickers",
+    "items": [
+      {
+        "id": "heart",
+        "name": "Heart",
+        "words": "love like red"
+      },
+      {
+        "id": "star",
+        "name": "Star",
+        "words": "favourite yellow"
+      },
+      {
+        "id": "sparkles",
+        "name": "Sparkles",
+        "words": "shine new clean magic"
+      },
+      {
+        "id": "bolt",
+        "name": "Lightning",
+        "words": "fast power energy"
+      },
+      {
+        "id": "twinkle",
+        "name": "Twinkle",
+        "words": "shine star"
+      },
+      {
+        "id": "crown",
+        "name": "Crown",
+        "words": "king queen best winner"
+      },
+      {
+        "id": "check",
+        "name": "Check Mark",
+        "words": "yes done right correct tick"
+      },
+      {
+        "id": "cross",
+        "name": "Cross",
+        "words": "no wrong delete"
+      },
+      {
+        "id": "question",
+        "name": "Question Mark",
+        "words": "what why ask"
+      },
+      {
+        "id": "attention",
+        "name": "Attention",
+        "words": "warning careful important exclamation"
+      },
+      {
+        "id": "play",
+        "name": "Play",
+        "words": "video watch"
+      },
+      {
+        "id": "bell",
+        "name": "Bell",
+        "words": "notify subscribe remind"
+      },
+      {
+        "id": "pin",
+        "name": "Place",
+        "words": "location map where here"
+      },
+      {
+        "id": "bubble",
+        "name": "Speech Bubble",
+        "words": "talk say comment chat"
+      },
+      {
+        "id": "arrow",
+        "name": "Arrow",
+        "words": "right point look next"
+      },
+      {
+        "id": "curved-arrow",
+        "name": "Curved Arrow",
+        "words": "point look here hand drawn"
+      },
+      {
+        "id": "ring",
+        "name": "Circle",
+        "words": "around here look hand drawn"
+      },
+      {
+        "id": "underline",
+        "name": "Underline",
+        "words": "stroke hand drawn"
+      },
+      {
+        "id": "scribble",
+        "name": "Zigzag",
+        "words": "wave hand drawn"
+      },
+      {
+        "id": "new",
+        "name": "NEW",
+        "words": "fresh"
+      },
+      {
+        "id": "wow",
+        "name": "WOW",
+        "words": "amazing"
+      },
+      {
+        "id": "lol",
+        "name": "LOL",
+        "words": "funny laugh"
+      },
+      {
+        "id": "omg",
+        "name": "OMG!",
+        "words": "shock surprise"
+      },
+      {
+        "id": "boom",
+        "name": "BOOM!",
+        "words": "explosion bang"
+      },
+      {
+        "id": "live",
+        "name": "LIVE",
+        "words": "on air"
+      },
+      {
+        "id": "sale",
+        "name": "SALE",
+        "words": "price offer discount"
+      },
+      {
+        "id": "free",
+        "name": "FREE",
+        "words": "price offer"
+      },
+      {
+        "id": "subscribe",
+        "name": "SUBSCRIBE",
+        "words": "youtube channel button"
+      },
+      {
+        "id": "follow",
+        "name": "FOLLOW",
+        "words": "button"
+      },
+      {
+        "id": "like",
+        "name": "LIKE",
+        "words": "button thumbs up"
+      },
+      {
+        "id": "link-below",
+        "name": "LINK BELOW",
+        "words": "description comments"
+      },
+      {
+        "id": "wait-for-it",
+        "name": "wait for it…",
+        "words": "watch end"
+      },
+      {
+        "id": "hello",
+        "name": "Hello!",
+        "words": "hi welcome"
+      },
+      {
+        "id": "thanks",
+        "name": "Thank you!",
+        "words": "thanks bye"
+      },
+      {
+        "id": "the-end",
+        "name": "The End",
+        "words": "finish bye"
+      },
+      {
+        "id": "tip",
+        "name": "TIP",
+        "words": "hint advice"
+      },
+      {
+        "id": "before",
+        "name": "BEFORE",
+        "words": "compare"
+      },
+      {
+        "id": "after",
+        "name": "AFTER",
+        "words": "compare"
+      },
+      {
+        "id": "part-1",
+        "name": "PART 1",
+        "words": "series episode one"
+      },
+      {
+        "id": "part-2",
+        "name": "PART 2",
+        "words": "series episode two"
+      },
+      {
+        "id": "part-3",
+        "name": "PART 3",
+        "words": "series episode three"
+      },
+      {
+        "id": "step-1",
+        "name": "1",
+        "words": "number one step first"
+      },
+      {
+        "id": "step-2",
+        "name": "2",
+        "words": "number two step second"
+      },
+      {
+        "id": "step-3",
+        "name": "3",
+        "words": "number three step third"
+      },
+      {
+        "id": "step-4",
+        "name": "4",
+        "words": "number four step"
+      },
+      {
+        "id": "step-5",
+        "name": "5",
+        "words": "number five step"
+      }
+    ]
+  },
+  {
+    "group": "Faces",
+    "items": [
+      {
+        "id": "😀",
+        "name": "grinning face",
+        "words": ""
+      },
+      {
+        "id": "😃",
+        "name": "smiling face with open mouth",
+        "words": ""
+      },
+      {
+        "id": "😄",
+        "name": "smiling face with open mouth and smiling eyes",
+        "words": ""
+      },
+      {
+        "id": "😁",
+        "name": "grinning face with smiling eyes",
+        "words": ""
+      },
+      {
+        "id": "😆",
+        "name": "smiling face with open mouth and tightly-closed eyes",
+        "words": ""
+      },
+      {
+        "id": "😅",
+        "name": "smiling face with open mouth and cold sweat",
+        "words": ""
+      },
+      {
+        "id": "😂",
+        "name": "face with tears of joy",
+        "words": "laugh lol funny"
+      },
+      {
+        "id": "🤣",
+        "name": "rolling on the floor laughing",
+        "words": "laugh lol rofl"
+      },
+      {
+        "id": "🙂",
+        "name": "slightly smiling face",
+        "words": ""
+      },
+      {
+        "id": "🙃",
+        "name": "upside-down face",
+        "words": ""
+      },
+      {
+        "id": "😉",
+        "name": "winking face",
+        "words": ""
+      },
+      {
+        "id": "😊",
+        "name": "smiling face with smiling eyes",
+        "words": ""
+      },
+      {
+        "id": "😇",
+        "name": "smiling face with halo",
+        "words": ""
+      },
+      {
+        "id": "🥰",
+        "name": "smiling face with smiling eyes and three hearts",
+        "words": "love"
+      },
+      {
+        "id": "😍",
+        "name": "smiling face with heart-shaped eyes",
+        "words": "love"
+      },
+      {
+        "id": "🤩",
+        "name": "grinning face with star eyes",
+        "words": "wow"
+      },
+      {
+        "id": "😘",
+        "name": "face throwing a kiss",
+        "words": ""
+      },
+      {
+        "id": "😋",
+        "name": "face savouring delicious food",
+        "words": ""
+      },
+      {
+        "id": "😛",
+        "name": "face with stuck-out tongue",
+        "words": ""
+      },
+      {
+        "id": "😜",
+        "name": "face with stuck-out tongue and winking eye",
+        "words": ""
+      },
+      {
+        "id": "🤪",
+        "name": "grinning face with one large and one small eye",
+        "words": ""
+      },
+      {
+        "id": "😝",
+        "name": "face with stuck-out tongue and tightly-closed eyes",
+        "words": ""
+      },
+      {
+        "id": "🤑",
+        "name": "money-mouth face",
+        "words": ""
+      },
+      {
+        "id": "🤗",
+        "name": "hugging face",
+        "words": ""
+      },
+      {
+        "id": "🤭",
+        "name": "smiling face with smiling eyes and hand covering mouth",
+        "words": ""
+      },
+      {
+        "id": "🤫",
+        "name": "face with finger covering closed lips",
+        "words": ""
+      },
+      {
+        "id": "🤔",
+        "name": "thinking face",
+        "words": "think hmm"
+      },
+      {
+        "id": "🤐",
+        "name": "zipper-mouth face",
+        "words": ""
+      },
+      {
+        "id": "🤨",
+        "name": "face with one eyebrow raised",
+        "words": ""
+      },
+      {
+        "id": "😐",
+        "name": "neutral face",
+        "words": ""
+      },
+      {
+        "id": "😑",
+        "name": "expressionless face",
+        "words": ""
+      },
+      {
+        "id": "😶",
+        "name": "face without mouth",
+        "words": ""
+      },
+      {
+        "id": "😏",
+        "name": "smirking face",
+        "words": ""
+      },
+      {
+        "id": "😒",
+        "name": "unamused face",
+        "words": ""
+      },
+      {
+        "id": "🙄",
+        "name": "face with rolling eyes",
+        "words": "roll"
+      },
+      {
+        "id": "😬",
+        "name": "grimacing face",
+        "words": ""
+      },
+      {
+        "id": "😌",
+        "name": "relieved face",
+        "words": ""
+      },
+      {
+        "id": "😔",
+        "name": "pensive face",
+        "words": ""
+      },
+      {
+        "id": "😪",
+        "name": "sleepy face",
+        "words": ""
+      },
+      {
+        "id": "😴",
+        "name": "sleeping face",
+        "words": "sleep tired"
+      },
+      {
+        "id": "😷",
+        "name": "face with medical mask",
+        "words": ""
+      },
+      {
+        "id": "🤒",
+        "name": "face with thermometer",
+        "words": ""
+      },
+      {
+        "id": "🤕",
+        "name": "face with head-bandage",
+        "words": ""
+      },
+      {
+        "id": "🤢",
+        "name": "nauseated face",
+        "words": ""
+      },
+      {
+        "id": "🤮",
+        "name": "face with open mouth vomiting",
+        "words": ""
+      },
+      {
+        "id": "🥵",
+        "name": "overheated face",
+        "words": ""
+      },
+      {
+        "id": "🥶",
+        "name": "freezing face",
+        "words": ""
+      },
+      {
+        "id": "🥴",
+        "name": "face with uneven eyes and wavy mouth",
+        "words": ""
+      },
+      {
+        "id": "😵",
+        "name": "dizzy face",
+        "words": ""
+      },
+      {
+        "id": "🤯",
+        "name": "shocked face with exploding head",
+        "words": "wow mind blown"
+      },
+      {
+        "id": "🤠",
+        "name": "face with cowboy hat",
+        "words": ""
+      },
+      {
+        "id": "🥳",
+        "name": "face with party horn and party hat",
+        "words": "celebrate"
+      },
+      {
+        "id": "😎",
+        "name": "smiling face with sunglasses",
+        "words": "cool"
+      },
+      {
+        "id": "🤓",
+        "name": "nerd face",
+        "words": ""
+      },
+      {
+        "id": "🧐",
+        "name": "face with monocle",
+        "words": ""
+      },
+      {
+        "id": "😕",
+        "name": "confused face",
+        "words": ""
+      },
+      {
+        "id": "😟",
+        "name": "worried face",
+        "words": ""
+      },
+      {
+        "id": "🙁",
+        "name": "slightly frowning face",
+        "words": ""
+      },
+      {
+        "id": "😮",
+        "name": "face with open mouth",
+        "words": ""
+      },
+      {
+        "id": "😯",
+        "name": "hushed face",
+        "words": ""
+      },
+      {
+        "id": "😲",
+        "name": "astonished face",
+        "words": ""
+      },
+      {
+        "id": "😳",
+        "name": "flushed face",
+        "words": ""
+      },
+      {
+        "id": "🥺",
+        "name": "face with pleading eyes",
+        "words": ""
+      },
+      {
+        "id": "😦",
+        "name": "frowning face with open mouth",
+        "words": ""
+      },
+      {
+        "id": "😨",
+        "name": "fearful face",
+        "words": ""
+      },
+      {
+        "id": "😰",
+        "name": "face with open mouth and cold sweat",
+        "words": ""
+      },
+      {
+        "id": "😥",
+        "name": "disappointed but relieved face",
+        "words": ""
+      },
+      {
+        "id": "😢",
+        "name": "crying face",
+        "words": "cry sad"
+      },
+      {
+        "id": "😭",
+        "name": "loudly crying face",
+        "words": "cry sad"
+      },
+      {
+        "id": "😱",
+        "name": "face screaming in fear",
+        "words": "scared scream"
+      },
+      {
+        "id": "😖",
+        "name": "confounded face",
+        "words": ""
+      },
+      {
+        "id": "😣",
+        "name": "persevering face",
+        "words": ""
+      },
+      {
+        "id": "😞",
+        "name": "disappointed face",
+        "words": ""
+      },
+      {
+        "id": "😓",
+        "name": "face with cold sweat",
+        "words": ""
+      },
+      {
+        "id": "😩",
+        "name": "weary face",
+        "words": ""
+      },
+      {
+        "id": "😫",
+        "name": "tired face",
+        "words": ""
+      },
+      {
+        "id": "🥱",
+        "name": "yawning face",
+        "words": ""
+      },
+      {
+        "id": "😤",
+        "name": "face with look of triumph",
+        "words": ""
+      },
+      {
+        "id": "😡",
+        "name": "pouting face",
+        "words": "angry"
+      },
+      {
+        "id": "😠",
+        "name": "angry face",
+        "words": ""
+      },
+      {
+        "id": "🤬",
+        "name": "serious face with symbols covering mouth",
+        "words": "angry swear"
+      },
+      {
+        "id": "😈",
+        "name": "smiling face with horns",
+        "words": ""
+      },
+      {
+        "id": "💀",
+        "name": "skull",
+        "words": "dead"
+      },
+      {
+        "id": "💩",
+        "name": "pile of poo",
+        "words": ""
+      },
+      {
+        "id": "🤡",
+        "name": "clown face",
+        "words": ""
+      },
+      {
+        "id": "👻",
+        "name": "ghost",
+        "words": ""
+      },
+      {
+        "id": "👽",
+        "name": "extraterrestrial alien",
+        "words": ""
+      },
+      {
+        "id": "🤖",
+        "name": "robot face",
+        "words": ""
+      },
+      {
+        "id": "😺",
+        "name": "smiling cat face with open mouth",
+        "words": ""
+      },
+      {
+        "id": "😻",
+        "name": "smiling cat face with heart-shaped eyes",
+        "words": ""
+      },
+      {
+        "id": "🙈",
+        "name": "see-no-evil monkey",
+        "words": ""
+      },
+      {
+        "id": "🙉",
+        "name": "hear-no-evil monkey",
+        "words": ""
+      },
+      {
+        "id": "🙊",
+        "name": "speak-no-evil monkey",
+        "words": ""
+      }
+    ]
+  },
+  {
+    "group": "Hands and people",
+    "items": [
+      {
+        "id": "👋",
+        "name": "waving hand",
+        "words": ""
+      },
+      {
+        "id": "✋",
+        "name": "raised hand",
+        "words": ""
+      },
+      {
+        "id": "👌",
+        "name": "ok hand",
+        "words": "perfect"
+      },
+      {
+        "id": "🤌",
+        "name": "pinched fingers",
+        "words": ""
+      },
+      {
+        "id": "🤏",
+        "name": "pinching hand",
+        "words": ""
+      },
+      {
+        "id": "✌️",
+        "name": "victory hand",
+        "words": "peace"
+      },
+      {
+        "id": "🤞",
+        "name": "hand with index and middle fingers crossed",
+        "words": ""
+      },
+      {
+        "id": "🤟",
+        "name": "i love you hand",
+        "words": ""
+      },
+      {
+        "id": "🤘",
+        "name": "sign of the horns",
+        "words": ""
+      },
+      {
+        "id": "🤙",
+        "name": "call me hand",
+        "words": ""
+      },
+      {
+        "id": "👈",
+        "name": "white left pointing backhand index",
+        "words": "point"
+      },
+      {
+        "id": "👉",
+        "name": "white right pointing backhand index",
+        "words": "point"
+      },
+      {
+        "id": "👆",
+        "name": "white up pointing backhand index",
+        "words": "above point"
+      },
+      {
+        "id": "👇",
+        "name": "white down pointing backhand index",
+        "words": "below point"
+      },
+      {
+        "id": "☝️",
+        "name": "index pointing up",
+        "words": ""
+      },
+      {
+        "id": "👍",
+        "name": "thumbs up",
+        "words": "yes like good"
+      },
+      {
+        "id": "👎",
+        "name": "thumbs down",
+        "words": "no dislike bad"
+      },
+      {
+        "id": "✊",
+        "name": "raised fist",
+        "words": ""
+      },
+      {
+        "id": "👊",
+        "name": "fisted hand",
+        "words": ""
+      },
+      {
+        "id": "👏",
+        "name": "clapping hands",
+        "words": "clap bravo"
+      },
+      {
+        "id": "🙌",
+        "name": "person raising both hands in celebration",
+        "words": "hooray"
+      },
+      {
+        "id": "👐",
+        "name": "open hands",
+        "words": ""
+      },
+      {
+        "id": "🤝",
+        "name": "handshake",
+        "words": "deal"
+      },
+      {
+        "id": "🙏",
+        "name": "person with folded hands",
+        "words": "please thanks pray"
+      },
+      {
+        "id": "✍️",
+        "name": "writing hand",
+        "words": ""
+      },
+      {
+        "id": "💅",
+        "name": "nail polish",
+        "words": ""
+      },
+      {
+        "id": "💪",
+        "name": "flexed biceps",
+        "words": "strong"
+      },
+      {
+        "id": "👀",
+        "name": "eyes",
+        "words": "look see"
+      },
+      {
+        "id": "👁️",
+        "name": "eye",
+        "words": ""
+      },
+      {
+        "id": "👅",
+        "name": "tongue",
+        "words": ""
+      },
+      {
+        "id": "👄",
+        "name": "mouth",
+        "words": ""
+      },
+      {
+        "id": "🧠",
+        "name": "brain",
+        "words": ""
+      },
+      {
+        "id": "👶",
+        "name": "baby",
+        "words": ""
+      },
+      {
+        "id": "🧒",
+        "name": "child",
+        "words": ""
+      },
+      {
+        "id": "👩",
+        "name": "woman",
+        "words": ""
+      },
+      {
+        "id": "👨",
+        "name": "man",
+        "words": ""
+      },
+      {
+        "id": "🧑",
+        "name": "adult",
+        "words": ""
+      },
+      {
+        "id": "👵",
+        "name": "older woman",
+        "words": ""
+      },
+      {
+        "id": "👴",
+        "name": "older man",
+        "words": ""
+      },
+      {
+        "id": "🙅",
+        "name": "face with no good gesture",
+        "words": ""
+      },
+      {
+        "id": "🙆",
+        "name": "face with ok gesture",
+        "words": ""
+      },
+      {
+        "id": "💁",
+        "name": "information desk person",
+        "words": ""
+      },
+      {
+        "id": "🙋",
+        "name": "happy person raising one hand",
+        "words": ""
+      },
+      {
+        "id": "🤦",
+        "name": "face palm",
+        "words": "facepalm"
+      },
+      {
+        "id": "🤷",
+        "name": "shrug",
+        "words": "dont know"
+      },
+      {
+        "id": "🏃",
+        "name": "runner",
+        "words": ""
+      },
+      {
+        "id": "💃",
+        "name": "dancer",
+        "words": ""
+      },
+      {
+        "id": "🕺",
+        "name": "man dancing",
+        "words": ""
+      },
+      {
+        "id": "👑",
+        "name": "crown",
+        "words": ""
+      },
+      {
+        "id": "🎩",
+        "name": "top hat",
+        "words": ""
+      },
+      {
+        "id": "🧢",
+        "name": "billed cap",
+        "words": ""
+      },
+      {
+        "id": "👓",
+        "name": "eyeglasses",
+        "words": ""
+      },
+      {
+        "id": "🕶️",
+        "name": "sunglasses",
+        "words": ""
+      }
+    ]
+  },
+  {
+    "group": "Hearts",
+    "items": [
+      {
+        "id": "❤️",
+        "name": "red heart",
+        "words": "love"
+      },
+      {
+        "id": "🧡",
+        "name": "orange heart",
+        "words": ""
+      },
+      {
+        "id": "💛",
+        "name": "yellow heart",
+        "words": ""
+      },
+      {
+        "id": "💚",
+        "name": "green heart",
+        "words": ""
+      },
+      {
+        "id": "💙",
+        "name": "blue heart",
+        "words": ""
+      },
+      {
+        "id": "💜",
+        "name": "purple heart",
+        "words": ""
+      },
+      {
+        "id": "🖤",
+        "name": "black heart",
+        "words": ""
+      },
+      {
+        "id": "🤍",
+        "name": "white heart",
+        "words": ""
+      },
+      {
+        "id": "🤎",
+        "name": "brown heart",
+        "words": ""
+      },
+      {
+        "id": "💔",
+        "name": "broken heart",
+        "words": "sad"
+      },
+      {
+        "id": "💕",
+        "name": "two hearts",
+        "words": ""
+      },
+      {
+        "id": "💞",
+        "name": "revolving hearts",
+        "words": ""
+      },
+      {
+        "id": "💓",
+        "name": "beating heart",
+        "words": ""
+      },
+      {
+        "id": "💗",
+        "name": "growing heart",
+        "words": ""
+      },
+      {
+        "id": "💖",
+        "name": "sparkling heart",
+        "words": ""
+      },
+      {
+        "id": "💘",
+        "name": "heart with arrow",
+        "words": ""
+      },
+      {
+        "id": "💝",
+        "name": "heart with ribbon",
+        "words": ""
+      },
+      {
+        "id": "💟",
+        "name": "heart decoration",
+        "words": ""
+      },
+      {
+        "id": "💋",
+        "name": "kiss mark",
+        "words": ""
+      },
+      {
+        "id": "💌",
+        "name": "love letter",
+        "words": ""
+      },
+      {
+        "id": "💯",
+        "name": "hundred points symbol",
+        "words": "perfect"
+      },
+      {
+        "id": "💢",
+        "name": "anger symbol",
+        "words": ""
+      },
+      {
+        "id": "💥",
+        "name": "collision symbol",
+        "words": "boom explosion"
+      },
+      {
+        "id": "💫",
+        "name": "dizzy symbol",
+        "words": ""
+      },
+      {
+        "id": "💦",
+        "name": "splashing sweat symbol",
+        "words": ""
+      },
+      {
+        "id": "💨",
+        "name": "dash symbol",
+        "words": ""
+      },
+      {
+        "id": "💬",
+        "name": "speech balloon",
+        "words": "talk chat comment"
+      },
+      {
+        "id": "💭",
+        "name": "thought balloon",
+        "words": ""
+      },
+      {
+        "id": "💤",
+        "name": "sleeping symbol",
+        "words": "sleep"
+      }
+    ]
+  },
+  {
+    "group": "Animals and plants",
+    "items": [
+      {
+        "id": "🐶",
+        "name": "dog face",
+        "words": ""
+      },
+      {
+        "id": "🐱",
+        "name": "cat face",
+        "words": ""
+      },
+      {
+        "id": "🐭",
+        "name": "mouse face",
+        "words": ""
+      },
+      {
+        "id": "🐹",
+        "name": "hamster face",
+        "words": ""
+      },
+      {
+        "id": "🐰",
+        "name": "rabbit face",
+        "words": ""
+      },
+      {
+        "id": "🦊",
+        "name": "fox face",
+        "words": ""
+      },
+      {
+        "id": "🐻",
+        "name": "bear face",
+        "words": ""
+      },
+      {
+        "id": "🐼",
+        "name": "panda face",
+        "words": ""
+      },
+      {
+        "id": "🐨",
+        "name": "koala",
+        "words": ""
+      },
+      {
+        "id": "🐯",
+        "name": "tiger face",
+        "words": ""
+      },
+      {
+        "id": "🦁",
+        "name": "lion face",
+        "words": ""
+      },
+      {
+        "id": "🐮",
+        "name": "cow face",
+        "words": ""
+      },
+      {
+        "id": "🐷",
+        "name": "pig face",
+        "words": ""
+      },
+      {
+        "id": "🐸",
+        "name": "frog face",
+        "words": ""
+      },
+      {
+        "id": "🐵",
+        "name": "monkey face",
+        "words": ""
+      },
+      {
+        "id": "🐔",
+        "name": "chicken",
+        "words": ""
+      },
+      {
+        "id": "🐧",
+        "name": "penguin",
+        "words": ""
+      },
+      {
+        "id": "🐦",
+        "name": "bird",
+        "words": ""
+      },
+      {
+        "id": "🐤",
+        "name": "baby chick",
+        "words": ""
+      },
+      {
+        "id": "🦆",
+        "name": "duck",
+        "words": ""
+      },
+      {
+        "id": "🦅",
+        "name": "eagle",
+        "words": ""
+      },
+      {
+        "id": "🦉",
+        "name": "owl",
+        "words": ""
+      },
+      {
+        "id": "🐺",
+        "name": "wolf face",
+        "words": ""
+      },
+      {
+        "id": "🐴",
+        "name": "horse face",
+        "words": ""
+      },
+      {
+        "id": "🦄",
+        "name": "unicorn face",
+        "words": ""
+      },
+      {
+        "id": "🐝",
+        "name": "honeybee",
+        "words": ""
+      },
+      {
+        "id": "🐛",
+        "name": "bug",
+        "words": ""
+      },
+      {
+        "id": "🦋",
+        "name": "butterfly",
+        "words": ""
+      },
+      {
+        "id": "🐌",
+        "name": "snail",
+        "words": ""
+      },
+      {
+        "id": "🐞",
+        "name": "lady beetle",
+        "words": ""
+      },
+      {
+        "id": "🐢",
+        "name": "turtle",
+        "words": ""
+      },
+      {
+        "id": "🐍",
+        "name": "snake",
+        "words": ""
+      },
+      {
+        "id": "🐙",
+        "name": "octopus",
+        "words": ""
+      },
+      {
+        "id": "🦀",
+        "name": "crab",
+        "words": ""
+      },
+      {
+        "id": "🐬",
+        "name": "dolphin",
+        "words": ""
+      },
+      {
+        "id": "🐳",
+        "name": "spouting whale",
+        "words": ""
+      },
+      {
+        "id": "🦈",
+        "name": "shark",
+        "words": ""
+      },
+      {
+        "id": "🐘",
+        "name": "elephant",
+        "words": ""
+      },
+      {
+        "id": "🐇",
+        "name": "rabbit",
+        "words": ""
+      },
+      {
+        "id": "🌵",
+        "name": "cactus",
+        "words": ""
+      },
+      {
+        "id": "🎄",
+        "name": "christmas tree",
+        "words": ""
+      },
+      {
+        "id": "🌲",
+        "name": "evergreen tree",
+        "words": ""
+      },
+      {
+        "id": "🌴",
+        "name": "palm tree",
+        "words": ""
+      },
+      {
+        "id": "🌱",
+        "name": "seedling",
+        "words": ""
+      },
+      {
+        "id": "🍀",
+        "name": "four leaf clover",
+        "words": ""
+      },
+      {
+        "id": "🍁",
+        "name": "maple leaf",
+        "words": ""
+      },
+      {
+        "id": "🍄",
+        "name": "mushroom",
+        "words": ""
+      },
+      {
+        "id": "🌹",
+        "name": "rose",
+        "words": ""
+      },
+      {
+        "id": "🌸",
+        "name": "cherry blossom",
+        "words": ""
+      },
+      {
+        "id": "🌻",
+        "name": "sunflower",
+        "words": ""
+      },
+      {
+        "id": "🌼",
+        "name": "blossom",
+        "words": ""
+      }
+    ]
+  },
+  {
+    "group": "Food",
+    "items": [
+      {
+        "id": "🍏",
+        "name": "green apple",
+        "words": ""
+      },
+      {
+        "id": "🍎",
+        "name": "red apple",
+        "words": ""
+      },
+      {
+        "id": "🍊",
+        "name": "tangerine",
+        "words": ""
+      },
+      {
+        "id": "🍋",
+        "name": "lemon",
+        "words": ""
+      },
+      {
+        "id": "🍌",
+        "name": "banana",
+        "words": ""
+      },
+      {
+        "id": "🍉",
+        "name": "watermelon",
+        "words": ""
+      },
+      {
+        "id": "🍇",
+        "name": "grapes",
+        "words": ""
+      },
+      {
+        "id": "🍓",
+        "name": "strawberry",
+        "words": ""
+      },
+      {
+        "id": "🍒",
+        "name": "cherries",
+        "words": ""
+      },
+      {
+        "id": "🍑",
+        "name": "peach",
+        "words": ""
+      },
+      {
+        "id": "🥭",
+        "name": "mango",
+        "words": ""
+      },
+      {
+        "id": "🍍",
+        "name": "pineapple",
+        "words": ""
+      },
+      {
+        "id": "🥥",
+        "name": "coconut",
+        "words": ""
+      },
+      {
+        "id": "🥑",
+        "name": "avocado",
+        "words": ""
+      },
+      {
+        "id": "🍅",
+        "name": "tomato",
+        "words": ""
+      },
+      {
+        "id": "🌶️",
+        "name": "hot pepper",
+        "words": ""
+      },
+      {
+        "id": "🌽",
+        "name": "ear of maize",
+        "words": ""
+      },
+      {
+        "id": "🥕",
+        "name": "carrot",
+        "words": ""
+      },
+      {
+        "id": "🥐",
+        "name": "croissant",
+        "words": ""
+      },
+      {
+        "id": "🍞",
+        "name": "bread",
+        "words": ""
+      },
+      {
+        "id": "🧀",
+        "name": "cheese wedge",
+        "words": ""
+      },
+      {
+        "id": "🥚",
+        "name": "egg",
+        "words": ""
+      },
+      {
+        "id": "🍳",
+        "name": "cooking",
+        "words": ""
+      },
+      {
+        "id": "🥞",
+        "name": "pancakes",
+        "words": ""
+      },
+      {
+        "id": "🥓",
+        "name": "bacon",
+        "words": ""
+      },
+      {
+        "id": "🍔",
+        "name": "hamburger",
+        "words": ""
+      },
+      {
+        "id": "🍟",
+        "name": "french fries",
+        "words": ""
+      },
+      {
+        "id": "🍕",
+        "name": "slice of pizza",
+        "words": ""
+      },
+      {
+        "id": "🌭",
+        "name": "hot dog",
+        "words": ""
+      },
+      {
+        "id": "🌮",
+        "name": "taco",
+        "words": ""
+      },
+      {
+        "id": "🌯",
+        "name": "burrito",
+        "words": ""
+      },
+      {
+        "id": "🥗",
+        "name": "green salad",
+        "words": ""
+      },
+      {
+        "id": "🍝",
+        "name": "spaghetti",
+        "words": ""
+      },
+      {
+        "id": "🍜",
+        "name": "steaming bowl",
+        "words": ""
+      },
+      {
+        "id": "🍣",
+        "name": "sushi",
+        "words": ""
+      },
+      {
+        "id": "🍤",
+        "name": "fried shrimp",
+        "words": ""
+      },
+      {
+        "id": "🍚",
+        "name": "cooked rice",
+        "words": ""
+      },
+      {
+        "id": "🍦",
+        "name": "soft ice cream",
+        "words": ""
+      },
+      {
+        "id": "🍩",
+        "name": "doughnut",
+        "words": ""
+      },
+      {
+        "id": "🍪",
+        "name": "cookie",
+        "words": ""
+      },
+      {
+        "id": "🎂",
+        "name": "birthday cake",
+        "words": ""
+      },
+      {
+        "id": "🍰",
+        "name": "shortcake",
+        "words": ""
+      },
+      {
+        "id": "🍫",
+        "name": "chocolate bar",
+        "words": ""
+      },
+      {
+        "id": "🍬",
+        "name": "candy",
+        "words": ""
+      },
+      {
+        "id": "🍭",
+        "name": "lollipop",
+        "words": ""
+      },
+      {
+        "id": "🍿",
+        "name": "popcorn",
+        "words": ""
+      },
+      {
+        "id": "☕",
+        "name": "hot beverage",
+        "words": ""
+      },
+      {
+        "id": "🍵",
+        "name": "teacup without handle",
+        "words": ""
+      },
+      {
+        "id": "🍺",
+        "name": "beer mug",
+        "words": ""
+      },
+      {
+        "id": "🍻",
+        "name": "clinking beer mugs",
+        "words": ""
+      },
+      {
+        "id": "🥂",
+        "name": "clinking glasses",
+        "words": ""
+      },
+      {
+        "id": "🍷",
+        "name": "wine glass",
+        "words": ""
+      },
+      {
+        "id": "🍹",
+        "name": "tropical drink",
+        "words": ""
+      },
+      {
+        "id": "🧃",
+        "name": "beverage box",
+        "words": ""
+      }
+    ]
+  },
+  {
+    "group": "Fun and places",
+    "items": [
+      {
+        "id": "⚽",
+        "name": "soccer ball",
+        "words": ""
+      },
+      {
+        "id": "🏀",
+        "name": "basketball and hoop",
+        "words": ""
+      },
+      {
+        "id": "🏈",
+        "name": "american football",
+        "words": ""
+      },
+      {
+        "id": "⚾",
+        "name": "baseball",
+        "words": ""
+      },
+      {
+        "id": "🎾",
+        "name": "tennis racquet and ball",
+        "words": ""
+      },
+      {
+        "id": "🏐",
+        "name": "volleyball",
+        "words": ""
+      },
+      {
+        "id": "🎱",
+        "name": "billiards",
+        "words": ""
+      },
+      {
+        "id": "🏓",
+        "name": "table tennis paddle and ball",
+        "words": ""
+      },
+      {
+        "id": "🥊",
+        "name": "boxing glove",
+        "words": ""
+      },
+      {
+        "id": "🎯",
+        "name": "direct hit",
+        "words": ""
+      },
+      {
+        "id": "🎮",
+        "name": "video game",
+        "words": ""
+      },
+      {
+        "id": "🕹️",
+        "name": "joystick",
+        "words": ""
+      },
+      {
+        "id": "🎲",
+        "name": "game die",
+        "words": ""
+      },
+      {
+        "id": "🧩",
+        "name": "jigsaw puzzle piece",
+        "words": ""
+      },
+      {
+        "id": "🎨",
+        "name": "artist palette",
+        "words": ""
+      },
+      {
+        "id": "🎬",
+        "name": "clapper board",
+        "words": ""
+      },
+      {
+        "id": "🎤",
+        "name": "microphone",
+        "words": ""
+      },
+      {
+        "id": "🎧",
+        "name": "headphone",
+        "words": ""
+      },
+      {
+        "id": "🎼",
+        "name": "musical score",
+        "words": ""
+      },
+      {
+        "id": "🎹",
+        "name": "musical keyboard",
+        "words": ""
+      },
+      {
+        "id": "🥁",
+        "name": "drum with drumsticks",
+        "words": ""
+      },
+      {
+        "id": "🎷",
+        "name": "saxophone",
+        "words": ""
+      },
+      {
+        "id": "🎺",
+        "name": "trumpet",
+        "words": ""
+      },
+      {
+        "id": "🎸",
+        "name": "guitar",
+        "words": ""
+      },
+      {
+        "id": "🎻",
+        "name": "violin",
+        "words": ""
+      },
+      {
+        "id": "🏆",
+        "name": "trophy",
+        "words": "win"
+      },
+      {
+        "id": "🥇",
+        "name": "first place medal",
+        "words": ""
+      },
+      {
+        "id": "🥈",
+        "name": "second place medal",
+        "words": ""
+      },
+      {
+        "id": "🥉",
+        "name": "third place medal",
+        "words": ""
+      },
+      {
+        "id": "🏅",
+        "name": "sports medal",
+        "words": ""
+      },
+      {
+        "id": "🎉",
+        "name": "party popper",
+        "words": "celebrate"
+      },
+      {
+        "id": "🎊",
+        "name": "confetti ball",
+        "words": ""
+      },
+      {
+        "id": "🎈",
+        "name": "balloon",
+        "words": ""
+      },
+      {
+        "id": "🎁",
+        "name": "wrapped present",
+        "words": ""
+      },
+      {
+        "id": "🎃",
+        "name": "jack-o-lantern",
+        "words": "halloween"
+      },
+      {
+        "id": "🎆",
+        "name": "fireworks",
+        "words": ""
+      },
+      {
+        "id": "🎇",
+        "name": "firework sparkler",
+        "words": ""
+      },
+      {
+        "id": "✨",
+        "name": "sparkles",
+        "words": "new shiny sparkle"
+      },
+      {
+        "id": "🚗",
+        "name": "automobile",
+        "words": ""
+      },
+      {
+        "id": "🚕",
+        "name": "taxi",
+        "words": ""
+      },
+      {
+        "id": "🚌",
+        "name": "bus",
+        "words": ""
+      },
+      {
+        "id": "🏎️",
+        "name": "racing car",
+        "words": ""
+      },
+      {
+        "id": "🚲",
+        "name": "bicycle",
+        "words": ""
+      },
+      {
+        "id": "🛴",
+        "name": "scooter",
+        "words": ""
+      },
+      {
+        "id": "✈️",
+        "name": "airplane",
+        "words": ""
+      },
+      {
+        "id": "🚀",
+        "name": "rocket",
+        "words": "launch fast"
+      },
+      {
+        "id": "🛸",
+        "name": "flying saucer",
+        "words": ""
+      },
+      {
+        "id": "🚁",
+        "name": "helicopter",
+        "words": ""
+      },
+      {
+        "id": "⛵",
+        "name": "sailboat",
+        "words": ""
+      },
+      {
+        "id": "🏠",
+        "name": "house building",
+        "words": ""
+      },
+      {
+        "id": "🏢",
+        "name": "office building",
+        "words": ""
+      },
+      {
+        "id": "🏰",
+        "name": "european castle",
+        "words": ""
+      },
+      {
+        "id": "🗽",
+        "name": "statue of liberty",
+        "words": ""
+      },
+      {
+        "id": "🗿",
+        "name": "moyai",
+        "words": ""
+      },
+      {
+        "id": "🏖️",
+        "name": "beach with umbrella",
+        "words": ""
+      },
+      {
+        "id": "🏝️",
+        "name": "desert island",
+        "words": ""
+      },
+      {
+        "id": "⛰️",
+        "name": "mountain",
+        "words": ""
+      },
+      {
+        "id": "🌋",
+        "name": "volcano",
+        "words": ""
+      },
+      {
+        "id": "🌍",
+        "name": "earth globe europe-africa",
+        "words": ""
+      },
+      {
+        "id": "🌙",
+        "name": "crescent moon",
+        "words": ""
+      },
+      {
+        "id": "🌞",
+        "name": "sun with face",
+        "words": ""
+      },
+      {
+        "id": "⭐",
+        "name": "white medium star",
+        "words": "favourite"
+      },
+      {
+        "id": "🌟",
+        "name": "glowing star",
+        "words": ""
+      },
+      {
+        "id": "☀️",
+        "name": "sun",
+        "words": ""
+      },
+      {
+        "id": "⛅",
+        "name": "sun behind cloud",
+        "words": ""
+      },
+      {
+        "id": "☁️",
+        "name": "cloud",
+        "words": ""
+      },
+      {
+        "id": "🌧️",
+        "name": "cloud with rain",
+        "words": ""
+      },
+      {
+        "id": "⛈️",
+        "name": "thunder cloud and rain",
+        "words": ""
+      },
+      {
+        "id": "❄️",
+        "name": "snowflake",
+        "words": ""
+      },
+      {
+        "id": "⛄",
+        "name": "snowman without snow",
+        "words": ""
+      },
+      {
+        "id": "🔥",
+        "name": "fire",
+        "words": "hot lit"
+      },
+      {
+        "id": "🌈",
+        "name": "rainbow",
+        "words": ""
+      },
+      {
+        "id": "🌊",
+        "name": "water wave",
+        "words": ""
+      }
+    ]
+  },
+  {
+    "group": "Things",
+    "items": [
+      {
+        "id": "⌚",
+        "name": "watch",
+        "words": ""
+      },
+      {
+        "id": "📱",
+        "name": "mobile phone",
+        "words": ""
+      },
+      {
+        "id": "💻",
+        "name": "personal computer",
+        "words": ""
+      },
+      {
+        "id": "⌨️",
+        "name": "keyboard",
+        "words": ""
+      },
+      {
+        "id": "🖥️",
+        "name": "desktop computer",
+        "words": ""
+      },
+      {
+        "id": "🖨️",
+        "name": "printer",
+        "words": ""
+      },
+      {
+        "id": "🖱️",
+        "name": "three button mouse",
+        "words": "click"
+      },
+      {
+        "id": "📷",
+        "name": "camera",
+        "words": ""
+      },
+      {
+        "id": "📸",
+        "name": "camera with flash",
+        "words": ""
+      },
+      {
+        "id": "🎥",
+        "name": "movie camera",
+        "words": ""
+      },
+      {
+        "id": "📹",
+        "name": "video camera",
+        "words": ""
+      },
+      {
+        "id": "📺",
+        "name": "television",
+        "words": ""
+      },
+      {
+        "id": "📻",
+        "name": "radio",
+        "words": ""
+      },
+      {
+        "id": "🎙️",
+        "name": "studio microphone",
+        "words": ""
+      },
+      {
+        "id": "⏰",
+        "name": "alarm clock",
+        "words": "time"
+      },
+      {
+        "id": "⏳",
+        "name": "hourglass with flowing sand",
+        "words": "wait time"
+      },
+      {
+        "id": "🔋",
+        "name": "battery",
+        "words": ""
+      },
+      {
+        "id": "🔌",
+        "name": "electric plug",
+        "words": ""
+      },
+      {
+        "id": "💡",
+        "name": "electric light bulb",
+        "words": "idea tip"
+      },
+      {
+        "id": "🔦",
+        "name": "electric torch",
+        "words": ""
+      },
+      {
+        "id": "🧯",
+        "name": "fire extinguisher",
+        "words": ""
+      },
+      {
+        "id": "💸",
+        "name": "money with wings",
+        "words": ""
+      },
+      {
+        "id": "💵",
+        "name": "banknote with dollar",
+        "words": ""
+      },
+      {
+        "id": "💰",
+        "name": "money bag",
+        "words": ""
+      },
+      {
+        "id": "💳",
+        "name": "credit card",
+        "words": ""
+      },
+      {
+        "id": "💎",
+        "name": "gem stone",
+        "words": ""
+      },
+      {
+        "id": "🔧",
+        "name": "wrench",
+        "words": ""
+      },
+      {
+        "id": "🔨",
+        "name": "hammer",
+        "words": ""
+      },
+      {
+        "id": "🛠️",
+        "name": "hammer and wrench",
+        "words": ""
+      },
+      {
+        "id": "🔩",
+        "name": "nut and bolt",
+        "words": ""
+      },
+      {
+        "id": "⚙️",
+        "name": "gear",
+        "words": ""
+      },
+      {
+        "id": "🧲",
+        "name": "magnet",
+        "words": ""
+      },
+      {
+        "id": "💣",
+        "name": "bomb",
+        "words": ""
+      },
+      {
+        "id": "🔪",
+        "name": "hocho",
+        "words": ""
+      },
+      {
+        "id": "🛡️",
+        "name": "shield",
+        "words": ""
+      },
+      {
+        "id": "🔮",
+        "name": "crystal ball",
+        "words": ""
+      },
+      {
+        "id": "💊",
+        "name": "pill",
+        "words": ""
+      },
+      {
+        "id": "🧪",
+        "name": "test tube",
+        "words": ""
+      },
+      {
+        "id": "🔑",
+        "name": "key",
+        "words": ""
+      },
+      {
+        "id": "🔒",
+        "name": "lock",
+        "words": "secure private"
+      },
+      {
+        "id": "🔓",
+        "name": "open lock",
+        "words": ""
+      },
+      {
+        "id": "📦",
+        "name": "package",
+        "words": ""
+      },
+      {
+        "id": "📫",
+        "name": "closed mailbox with raised flag",
+        "words": ""
+      },
+      {
+        "id": "📝",
+        "name": "memo",
+        "words": ""
+      },
+      {
+        "id": "📁",
+        "name": "file folder",
+        "words": ""
+      },
+      {
+        "id": "📅",
+        "name": "calendar",
+        "words": ""
+      },
+      {
+        "id": "📈",
+        "name": "chart with upwards trend",
+        "words": ""
+      },
+      {
+        "id": "📉",
+        "name": "chart with downwards trend",
+        "words": ""
+      },
+      {
+        "id": "📊",
+        "name": "bar chart",
+        "words": ""
+      },
+      {
+        "id": "📌",
+        "name": "pushpin",
+        "words": "pin"
+      },
+      {
+        "id": "📍",
+        "name": "round pushpin",
+        "words": ""
+      },
+      {
+        "id": "📎",
+        "name": "paperclip",
+        "words": ""
+      },
+      {
+        "id": "📏",
+        "name": "straight ruler",
+        "words": ""
+      },
+      {
+        "id": "✂️",
+        "name": "scissors",
+        "words": ""
+      },
+      {
+        "id": "📖",
+        "name": "open book",
+        "words": ""
+      },
+      {
+        "id": "📚",
+        "name": "books",
+        "words": ""
+      },
+      {
+        "id": "🔖",
+        "name": "bookmark",
+        "words": ""
+      },
+      {
+        "id": "🔗",
+        "name": "link symbol",
+        "words": ""
+      },
+      {
+        "id": "✏️",
+        "name": "pencil",
+        "words": ""
+      },
+      {
+        "id": "🖊️",
+        "name": "lower left ballpoint pen",
+        "words": ""
+      },
+      {
+        "id": "🔍",
+        "name": "left-pointing magnifying glass",
+        "words": "search"
+      },
+      {
+        "id": "🔎",
+        "name": "right-pointing magnifying glass",
+        "words": "search"
+      },
+      {
+        "id": "🛒",
+        "name": "shopping trolley",
+        "words": ""
+      },
+      {
+        "id": "👕",
+        "name": "t-shirt",
+        "words": ""
+      },
+      {
+        "id": "👖",
+        "name": "jeans",
+        "words": ""
+      },
+      {
+        "id": "👟",
+        "name": "athletic shoe",
+        "words": ""
+      },
+      {
+        "id": "🎒",
+        "name": "school satchel",
+        "words": ""
+      }
+    ]
+  },
+  {
+    "group": "Signs",
+    "items": [
+      {
+        "id": "✅",
+        "name": "white heavy check mark",
+        "words": "yes done"
+      },
+      {
+        "id": "☑️",
+        "name": "check box",
+        "words": ""
+      },
+      {
+        "id": "✔️",
+        "name": "check mark",
+        "words": "yes done"
+      },
+      {
+        "id": "❌",
+        "name": "cross mark",
+        "words": "no wrong"
+      },
+      {
+        "id": "❎",
+        "name": "negative squared cross mark",
+        "words": ""
+      },
+      {
+        "id": "⛔",
+        "name": "no entry",
+        "words": ""
+      },
+      {
+        "id": "🚫",
+        "name": "no entry",
+        "words": "forbidden"
+      },
+      {
+        "id": "❗",
+        "name": "heavy exclamation mark symbol",
+        "words": "important"
+      },
+      {
+        "id": "❓",
+        "name": "black question mark ornament",
+        "words": "what"
+      },
+      {
+        "id": "‼️",
+        "name": "double exclamation mark",
+        "words": ""
+      },
+      {
+        "id": "⁉️",
+        "name": "exclamation question mark",
+        "words": ""
+      },
+      {
+        "id": "⚠️",
+        "name": "warning",
+        "words": "careful"
+      },
+      {
+        "id": "🔞",
+        "name": "no one under eighteen symbol",
+        "words": ""
+      },
+      {
+        "id": "♻️",
+        "name": "black universal recycling symbol",
+        "words": ""
+      },
+      {
+        "id": "🆕",
+        "name": "squared new",
+        "words": ""
+      },
+      {
+        "id": "🆓",
+        "name": "squared free",
+        "words": ""
+      },
+      {
+        "id": "🆒",
+        "name": "squared cool",
+        "words": ""
+      },
+      {
+        "id": "🆗",
+        "name": "squared ok",
+        "words": ""
+      },
+      {
+        "id": "🆙",
+        "name": "squared up with exclamation mark",
+        "words": ""
+      },
+      {
+        "id": "🔴",
+        "name": "large red circle",
+        "words": ""
+      },
+      {
+        "id": "🟠",
+        "name": "large orange circle",
+        "words": ""
+      },
+      {
+        "id": "🟡",
+        "name": "large yellow circle",
+        "words": ""
+      },
+      {
+        "id": "🟢",
+        "name": "large green circle",
+        "words": ""
+      },
+      {
+        "id": "🔵",
+        "name": "large blue circle",
+        "words": ""
+      },
+      {
+        "id": "🟣",
+        "name": "large purple circle",
+        "words": ""
+      },
+      {
+        "id": "⚫",
+        "name": "medium black circle",
+        "words": ""
+      },
+      {
+        "id": "⚪",
+        "name": "medium white circle",
+        "words": ""
+      },
+      {
+        "id": "🔺",
+        "name": "up-pointing red triangle",
+        "words": ""
+      },
+      {
+        "id": "🔻",
+        "name": "down-pointing red triangle",
+        "words": ""
+      },
+      {
+        "id": "🔔",
+        "name": "bell",
+        "words": "notify subscribe"
+      },
+      {
+        "id": "🔕",
+        "name": "bell with cancellation stroke",
+        "words": ""
+      },
+      {
+        "id": "📣",
+        "name": "cheering megaphone",
+        "words": ""
+      },
+      {
+        "id": "📢",
+        "name": "public address loudspeaker",
+        "words": ""
+      },
+      {
+        "id": "🔊",
+        "name": "speaker with three sound waves",
+        "words": ""
+      },
+      {
+        "id": "🔇",
+        "name": "speaker with cancellation stroke",
+        "words": ""
+      },
+      {
+        "id": "▶️",
+        "name": "play",
+        "words": ""
+      },
+      {
+        "id": "⏸️",
+        "name": "pause",
+        "words": ""
+      },
+      {
+        "id": "⏹️",
+        "name": "stop",
+        "words": ""
+      },
+      {
+        "id": "⏺️",
+        "name": "record",
+        "words": ""
+      },
+      {
+        "id": "⏭️",
+        "name": "next track",
+        "words": ""
+      },
+      {
+        "id": "⏮️",
+        "name": "previous track",
+        "words": ""
+      },
+      {
+        "id": "⏩️",
+        "name": "fast forward",
+        "words": ""
+      },
+      {
+        "id": "⏪️",
+        "name": "rewind",
+        "words": ""
+      },
+      {
+        "id": "🔁",
+        "name": "clockwise rightwards and leftwards open circle arrows",
+        "words": ""
+      },
+      {
+        "id": "🔄",
+        "name": "anticlockwise downwards and upwards open circle arrows",
+        "words": ""
+      },
+      {
+        "id": "⬆️",
+        "name": "up arrow",
+        "words": ""
+      },
+      {
+        "id": "➡️",
+        "name": "right arrow",
+        "words": ""
+      },
+      {
+        "id": "⬇️",
+        "name": "down arrow",
+        "words": ""
+      },
+      {
+        "id": "⬅️",
+        "name": "left arrow",
+        "words": ""
+      },
+      {
+        "id": "↗",
+        "name": "north east arrow",
+        "words": ""
+      },
+      {
+        "id": "↘",
+        "name": "south east arrow",
+        "words": ""
+      },
+      {
+        "id": "↙",
+        "name": "south west arrow",
+        "words": ""
+      },
+      {
+        "id": "↖",
+        "name": "north west arrow",
+        "words": ""
+      },
+      {
+        "id": "↩",
+        "name": "leftwards arrow with hook",
+        "words": ""
+      },
+      {
+        "id": "↪",
+        "name": "rightwards arrow with hook",
+        "words": ""
+      },
+      {
+        "id": "➕",
+        "name": "heavy plus",
+        "words": ""
+      },
+      {
+        "id": "➖",
+        "name": "heavy minus",
+        "words": ""
+      },
+      {
+        "id": "✖️",
+        "name": "multiply",
+        "words": ""
+      },
+      {
+        "id": "➗",
+        "name": "heavy division",
+        "words": ""
+      },
+      {
+        "id": "💲",
+        "name": "heavy dollar",
+        "words": ""
+      },
+      {
+        "id": "™️",
+        "name": "trade mark",
+        "words": ""
+      },
+      {
+        "id": "©️",
+        "name": "copyright",
+        "words": ""
+      },
+      {
+        "id": "®️",
+        "name": "registered",
+        "words": ""
+      }
+    ]
+  }
+]

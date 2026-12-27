@@ -16,9 +16,10 @@ final class RecordFlowTests: XCTestCase {
         app.launchArguments =
             [
                 "-scScreen", "record", "-scSyntheticCamera", "1", "-scRecordSource", "camera",
-                "-recording.countdown", "0", "-script.shown", "0",
+                "-recording.countdown", "0", "-recording.limit", "0", "-script.shown", "0",
             ]
-            + extra
+            // The app remembers the cameras an earlier test chose.
+            + (extra.contains("-recording.mode") ? [] : ["-recording.mode", "both"]) + extra
         app.launch()
         return app
     }

@@ -498,6 +498,7 @@ fn render_thumbs(
             src: *src,
             dst: sc_geometry::contain_fit(size, SizePx { w: src.w, h: src.h }),
             redact: &[],
+            finish: Default::default(),
             style: Default::default(),
         });
         let job = FrameJob {

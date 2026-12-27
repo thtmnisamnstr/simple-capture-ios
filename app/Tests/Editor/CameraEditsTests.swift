@@ -297,6 +297,21 @@ private let NS: Int64 = 1_000_000_000
         #expect(EditSlider.track(0...1, step: nil).canChange)
     }
 
+    @Test func aValueLandsOnTheSlidersSteps() {
+        #expect(abs(EditSlider.snapped(0.337, step: 0.05, in: 0...1) - 0.35) < 1e-9)
+        #expect(EditSlider.snapped(-14.9, step: 0.5, in: -15...15) == -15)
+        #expect(EditSlider.snapped(0.99, step: 0.4, in: 0...1) == 0.8)
+        #expect(EditSlider.snapped(2, step: 0.5, in: 0...1) == 1, "never past the end")
+        #expect(EditSlider.snapped(0.337, step: nil, in: 0...1) == 0.337)
+    }
+
+    @Test func aSliderThatGoesBothWaysIsFilledFromZero() {
+        #expect(EditSlider.middle(-1...1) == 0)
+        #expect(EditSlider.middle(-45...45) == 0)
+        #expect(EditSlider.middle(0...1) == nil)
+        #expect(EditSlider.middle(-60...12) == nil, "a volume")
+    }
+
     @Test func aStepStartsAfterAPauseAndHoldsTheGlideOfAFlick() {
         var steps = SliderSteps()
         var now = ContinuousClock.now

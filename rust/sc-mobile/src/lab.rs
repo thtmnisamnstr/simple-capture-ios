@@ -237,7 +237,7 @@ pub fn lab_square_transform(n: u64, canvas: SizePx) -> [f32; 6] {
 }
 
 fn render_thread(shared: std::sync::Arc<RenderShared>, layer: usize) {
-    use sc_render::{Backend, Compositor, FrameJob, ScreenLayer, TextLayer};
+    use sc_render::{Backend, Compositor, FrameJob, Pixels, ScreenLayer, TextLayer};
     use std::sync::atomic::Ordering;
     use std::time::{Duration, Instant};
 
@@ -306,7 +306,7 @@ fn render_thread(shared: std::sync::Arc<RenderShared>, layer: usize) {
         let n = shared.frames.load(Ordering::Relaxed);
         let screen = sc_platform::FrameBuffer(std::sync::Arc::new(lab_pattern_frame(n)));
         let text = [TextLayer {
-            image: &square,
+            pixels: Pixels::Image(&square),
             key: 1,
             to_canvas: lab_square_transform(n, canvas),
             opacity: 1.0,
@@ -333,6 +333,7 @@ fn render_thread(shared: std::sync::Arc<RenderShared>, layer: usize) {
                 },
                 redact: &[],
                 style: Default::default(),
+                finish: Default::default(),
             }),
             camera: None,
             mix: None,

@@ -201,8 +201,7 @@ nonisolated extension GifSettings: Codable {
     }
 }
 
-/// What an export makes. Rust reads missing keys from `ExportSettings::default()` (MP4 defaults)
-/// and has no `extra`, so unknown keys are not kept on either side.
+/// What an export makes. Rust reads missing keys from `ExportSettings::default()` (MP4 defaults).
 nonisolated struct ExportSettings: Hashable, Sendable {
     var format: ExportFormat
     var video: VideoCodec
@@ -221,6 +220,15 @@ nonisolated struct ExportSettings: Hashable, Sendable {
     var audio_kbps: Int? = nil
     /// The screen, the camera and each sound as files of their own (desktop ADR-125).
     var separate = false
+    /// The project's cover as a picture beside the video.
+    var cover_file = false
+    /// The most the video may use.
+    var max_kbps: Int? = nil
+    /// A frame shape for this export only.
+    var frame: Aspect? = nil
+    /// The id of the `ExportPlace` it is for.
+    var made_for: String? = nil
+    var extra: JSONObject = [:]
 
     /// `ExportSettings::for_format` / TypeScript `forFormat`.
     static func forFormat(_ format: ExportFormat) -> ExportSettings {
@@ -238,9 +246,9 @@ nonisolated struct ExportSettings: Hashable, Sendable {
 }
 
 nonisolated extension ExportSettings: Codable {
-    enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey, CaseIterable {
         case format, video, audio, encoder, quality, fps, size, upscale, gif, out_dir, name, audio_kbps
-        case separate
+        case separate, cover_file, max_kbps, frame, made_for
     }
 
     init(from decoder: any Decoder) throws {
@@ -259,6 +267,11 @@ nonisolated extension ExportSettings: Codable {
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? d.name
         audio_kbps = try c.decodeIfPresent(Int.self, forKey: .audio_kbps)
         separate = try c.decodeIfPresent(Bool.self, forKey: .separate) ?? false
+        cover_file = try c.decodeIfPresent(Bool.self, forKey: .cover_file) ?? false
+        max_kbps = try c.decodeIfPresent(Int.self, forKey: .max_kbps)
+        frame = try c.decodeIfPresent(Aspect.self, forKey: .frame)
+        made_for = try c.decodeIfPresent(String.self, forKey: .made_for)
+        extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "ExportSettings")
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -276,6 +289,11 @@ nonisolated extension ExportSettings: Codable {
         try c.encode(name, forKey: .name)
         try c.encode(audio_kbps, forKey: .audio_kbps)
         try c.encode(separate, forKey: .separate)
+        if cover_file { try c.encode(cover_file, forKey: .cover_file) }
+        try c.encodeIfPresent(max_kbps, forKey: .max_kbps)
+        try c.encodeIfPresent(frame, forKey: .frame)
+        try c.encodeIfPresent(made_for, forKey: .made_for)
+        try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }
 }
 
@@ -332,6 +350,15 @@ nonisolated struct ExportOptions: Codable, Hashable, Sendable {
     var default_dir: String?
     /// What this version can't export from the project (desktop ADR-103).
     var newer: String? = nil
+    var places: [ExportPlace]? = nil
+}
+
+/// A place videos go to, with the settings it wants (desktop ADR-126).
+nonisolated struct ExportPlace: Codable, Hashable, Sendable, Identifiable {
+    var id: String
+    var name: String
+    var hint: String
+    var settings: ExportSettings
 }
 
 /// Reply of `export_estimate`.
@@ -350,6 +377,8 @@ nonisolated struct ExportEstimate: Codable, Hashable, Sendable {
     var size_preview: SizePx? = nil
     /// The names of the files a separate export makes.
     var files: [String]? = nil
+    /// What to know before sending it to the place it is for, such as that it is too long.
+    var notes: [String]? = nil
 }
 
 /// The `export-state` event (desktop dto.rs `export_state`).

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use assemble_common::*;
 use sc_core::folder::LocalDateTime;
-use sc_core::project::ProjectV1;
+use sc_core::project::{Cover, ProjectV1};
 use sc_export::audio::mix_samples;
 use sc_export::plan::{ExportRequest, plan};
 use sc_export::settings::{AudioCodec, ExportSettings, Format, Quality, VideoCodec};
@@ -126,6 +126,33 @@ fn the_plan(f: &Fixture, settings: &ExportSettings) -> sc_export::plan::Plan {
         LocalDateTime::now(),
     )
     .expect("plan")
+}
+
+/// Swift writes the video; the cover goes into it afterwards and counts towards a size limit.
+#[test]
+fn a_size_limit_counts_the_cover() {
+    let f = project("export-cover-limit", false);
+    let mut p = ProjectV1::load(&f.dir).expect("load");
+    p.output.cover = Some(Cover {
+        at_tl_ns: Some(0),
+        ..Default::default()
+    });
+    p.save(&f.dir).expect("save");
+    let out = f.dir.with_extension("out");
+    for (video, goes_in) in [(1_000u32, true), (99_900, false)] {
+        let st = ExportSettings {
+            quality: Quality::TargetSize { mb: 0.1 },
+            ..video_settings(Format::Mp4, VideoCodec::H264)
+        };
+        let run = start(&f, st, &Arc::new(Events::default()));
+        let mut mp4 = [b"\0\0\0\x08moov", &video.to_be_bytes()[..], b"mdat"].concat();
+        mp4.resize(8 + video as usize, 0);
+        std::fs::write(&out, &mp4).expect("write");
+        run.finish(None);
+        let made = std::fs::read(&out).expect("read");
+        assert_eq!(made.windows(4).any(|w| w == b"covr"), goes_in);
+        assert!(made.len() <= 100_000, "{} bytes", made.len());
+    }
 }
 
 #[test]

@@ -71,6 +71,8 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
         case warning(String)
         /// The recorder stopped the take by itself; the take is finalized up to that point.
         case autoStopped(String)
+        /// The clips are as long as the limit; the take is paused.
+        case limitReached
     }
 
     static let interruptedMessage = "Recording stopped: the camera was needed elsewhere."
@@ -80,6 +82,8 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
     static let lowSpaceMessage = "Recording stopped: less than 500 MB of storage is left."
     static let writeFailedMessage = "Recording stopped: the video could not be saved."
     static let minimumFreeBytes: Int64 = 500 * 1_000_000
+    /// Sound older than this when the first frame arrives is let go.
+    static let earlySoundNs: Int64 = 3_000_000_000
 
     let source: any CaptureSource
     let backend: any RecordingBackend
@@ -100,6 +104,10 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
     private var tapValue: (any CaptureSink)?
     private var dirValue: String?
     private var lastResultValue: RecordingResult?
+    private var clipsValue = TakeClips()
+    private var lastFrameValue: CVPixelBuffer?
+    /// Frames from before Record: a steadied camera delivers them most of a second late.
+    private var notBeforeNs: Int64 = 0
 
     // Queue-confined.
     private var reply: RecordingBeginReply?
@@ -108,6 +116,8 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
     private var sourceDropped: [String: Int64] = [:]
     private var monitor: (any DispatchSourceTimer)?
     private var acceptingSamples = false
+    /// Sound that came before the first frame, whose time says where the recording starts.
+    private var earlySound: [(sample: CMSampleBuffer, trackID: String, hostNs: Int64)] = []
 
     init(
         source: any CaptureSource, backend: any RecordingBackend, title: String? = nil,
@@ -139,13 +149,42 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
         if case .linked(let c) = timebase { c } else { nil }
     }
 
-    /// Recording time shown to the user: frozen while paused.
+    /// The time shown to the user, frozen while paused: how long the clips of a local take play,
+    /// or how long a linked one has recorded.
     var elapsedNs: Int64 {
-        switch timebase {
-        case .local(let c): c.elapsedNs(atHostNs: HostTime.nowNs())
-        case .linked(let c): c.elapsedNs(atHostNs: HostTime.nowNs())
+        lock.withLock {
+            let now = HostTime.nowNs()
+            return switch timebaseValue {
+            case .local(let c): clipsValue.playsNs(atRecNs: c.elapsedNs(atHostNs: now))
+            case .linked(let c): c.elapsedNs(atHostNs: now)
+            }
         }
     }
+
+    // MARK: Clips (a local take)
+
+    var clips: TakeClips { lock.withLock { clipsValue } }
+
+    /// The speed of the next clip.
+    func setSpeed(_ speed: Speed) {
+        lock.withLock { clipsValue.speed = speed }
+    }
+
+    /// How long the clips may play together; the take pauses by itself there. nil: no limit.
+    func setLimit(_ ns: Int64?) {
+        lock.withLock { clipsValue.limitNs = ns }
+    }
+
+    /// Takes the last clip off the take while it is paused.
+    func removeLastClip() {
+        lock.withLock {
+            guard case .paused = stateValue else { return }
+            clipsValue.removeLast()
+        }
+    }
+
+    /// The last main-video frame that was recorded.
+    var lastFrame: CVPixelBuffer? { lock.withLock { lastFrameValue } }
 
     /// Why the take ended, as `capture.json` `ended` says it: `stopped` (the Mac's stop), `user`,
     /// `interrupted:<reason>`, `no_space`, or a reason the caller passed to `stop(atMac:ended:)`.
@@ -216,6 +255,7 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
                 self.writers = writers
                 self.acceptingSamples = true
             }
+            lock.withLock { notBeforeNs = HostTime.nowNs() }
             try await source.start(sink: self, queue: queue)
             await onQueue { self.startMonitor() }
             setState(.recording)
@@ -269,7 +309,9 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
     func pause() {
         let changed = lock.withLock { () -> Bool in
             guard case .recording = stateValue, case .local(var c) = timebaseValue else { return false }
-            c.pause(atHostNs: HostTime.nowNs())
+            let now = HostTime.nowNs()
+            c.pause(atHostNs: now)
+            clipsValue.end(atRecNs: c.elapsedNs(atHostNs: now))
             timebaseValue = .local(c)
             stateValue = .paused
             return true
@@ -279,8 +321,11 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
 
     func resume() {
         let changed = lock.withLock { () -> Bool in
-            guard case .paused = stateValue, case .local(var c) = timebaseValue else { return false }
-            c.resume(atHostNs: HostTime.nowNs())
+            guard case .paused = stateValue, case .local(var c) = timebaseValue, !clipsValue.isFull
+            else { return false }
+            let now = HostTime.nowNs()
+            c.resume(atHostNs: now)
+            if c.isStarted { clipsValue.begin(atRecNs: c.elapsedNs(atHostNs: now)) }
             timebaseValue = .local(c)
             stateValue = .recording
             return true
@@ -363,6 +408,7 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
             switch timebaseValue {
             case .local(var c):
                 c.stop(atHostNs: now)
+                clipsValue.end(atRecNs: c.elapsedNs(atHostNs: now))
                 timebaseValue = .local(c)
             case .linked(var c):
                 if let atMac { c.stop(atMac: atMac) } else { c.stop(atHostNs: now) }
@@ -418,7 +464,7 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
             tracks[id] = RecordingTrackResult(
                 firstSampleRecNs: max(first, 0), frames: f.frames, dropped: f.dropped + (dropped[id] ?? 0))
         }
-        let result = RecordingResult(t0HostNs: t0, tracks: tracks)
+        let result = RecordingResult(t0HostNs: t0, tracks: tracks, clips: clips.result)
         do {
             let json = try await backend.finish(dir: reply.dir, resultJSON: try RecordingJSON.encode(result))
             var summary = try RecordingJSON.decode(RecordingSummary.self, from: json)
@@ -515,6 +561,11 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
             dirValue = nil
             lastResultValue = nil
             endedValue = nil
+            lastFrameValue = nil
+            var fresh = TakeClips()
+            fresh.speed = clipsValue.speed
+            fresh.limitNs = clipsValue.limitNs
+            clipsValue = fresh
             switch timebaseValue {
             case .local: timebaseValue = .local(RecordingClock())
             case .linked(let c): timebaseValue = .linked(LinkedRecordingClock(timebase: c.timebase))
@@ -524,6 +575,7 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
             self.reply = nil
             self.writers = [:]
             self.sourceDropped = [:]
+            self.earlySound = []
         }
         emit(.state(.idle))
     }
@@ -533,24 +585,65 @@ nonisolated final class Recorder: CaptureSink, @unchecked Sendable {
     func captureVideo(_ pixelBuffer: CVPixelBuffer, trackID: String, hostNs: Int64) {
         tap?.captureVideo(pixelBuffer, trackID: trackID, hostNs: hostNs)
         guard acceptingSamples, let w = writers[trackID] else { return }
+        let main = trackID == RecordingTrackID.main
+        var full = false
         let rec = lock.withLock { () -> Int64? in
             switch timebaseValue {
             case .local(var c):
-                if trackID == RecordingTrackID.main, !c.isStarted {
-                    c.offerMainVideo(hostNs: hostNs)
+                if main, !c.isStarted, hostNs >= notBeforeNs, c.offerMainVideo(hostNs: hostNs) {
+                    clipsValue.begin(atRecNs: 0)
                     timebaseValue = .local(c)
                 }
-                return c.recNs(hostNs: hostNs)
+                let rec = c.recNs(hostNs: hostNs)
+                if main, let rec {
+                    full = judgeFrame(pixelBuffer, recNs: rec, clock: c)
+                }
+                return rec
             case .linked(let c):
                 return c.recNs(hostNs: hostNs)
             }
         }
-        guard let rec else { return }
-        handle(w.appendVideo(pixelBuffer, recNs: rec), trackID: trackID)
+        if full {
+            emit(.limitReached)
+            emit(.state(.paused))
+        }
+        if let rec { handle(w.appendVideo(pixelBuffer, recNs: rec), trackID: trackID) }
+        guard main, !earlySound.isEmpty, clock.isStarted else { return }
+        let held = earlySound
+        earlySound = []
+        for s in held { writeAudio(s.sample, trackID: s.trackID, hostNs: s.hostNs) }
+    }
+
+    /// Under the lock: a kept main frame at `rec`. True when it filled the limit; the take is then
+    /// paused now and not at the frame, because sound from after the frame is written already and
+    /// the next clip has to come after it.
+    private func judgeFrame(_ pixelBuffer: CVPixelBuffer, recNs rec: Int64, clock: RecordingClock) -> Bool {
+        clipsValue.frame(atRecNs: rec)
+        if let fullAt = clipsValue.fullAtRecNs, rec >= fullAt, case .recording = stateValue {
+            var c = clock
+            c.pause(atHostNs: HostTime.nowNs())
+            timebaseValue = .local(c)
+            clipsValue.end(atRecNs: fullAt)
+            stateValue = .paused
+            return true
+        }
+        if let last = clipsValue.clips.last, rec >= last.startNs, rec < last.endNs ?? .max {
+            lastFrameValue = pixelBuffer
+        }
+        return false
     }
 
     func captureAudio(_ sampleBuffer: CMSampleBuffer, trackID: String, hostNs: Int64) {
         tap?.captureAudio(sampleBuffer, trackID: trackID, hostNs: hostNs)
+        if acceptingSamples, !isLinked, !clock.isStarted {
+            earlySound.removeAll { hostNs - $0.hostNs > Self.earlySoundNs }
+            earlySound.append((sampleBuffer, trackID, hostNs))
+            return
+        }
+        writeAudio(sampleBuffer, trackID: trackID, hostNs: hostNs)
+    }
+
+    private func writeAudio(_ sampleBuffer: CMSampleBuffer, trackID: String, hostNs: Int64) {
         guard acceptingSamples, let w = writers[trackID],
             let asbd = SampleBuffers.asbd(of: sampleBuffer), asbd.mSampleRate > 0
         else { return }

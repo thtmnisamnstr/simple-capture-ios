@@ -8,20 +8,22 @@ nonisolated enum BlurEdits {
     /// The smallest side a box can be resized or drawn to, as a fraction of the picture.
     static let minSide = 0.02
 
-    /// A box from recording time `rec` for three seconds, inside the clip that ends at `clipEnd`.
-    static func newRedaction(id: String, rec: Int64, clipEnd: Int64, rect: RectNorm = defaultRect)
-        -> Redaction
-    {
-        let start = max(0, min(rec, clipEnd - 100_000_000))
-        return Redaction(
-            id: id, start_rec_ns: start, end_rec_ns: min(clipEnd, start + 3_000_000_000), rect_norm: rect,
-            style: .pixelate)
+    /// Three seconds from recording time `rec` on, as `clip` plays them (desktop `newSpan`).
+    static func newSpan(rec: Int64, clip: TimelineClip) -> (start: Int64, end: Int64) {
+        if clip.reversed {
+            let end = max(rec + 1, clip.srcInRecNs + 100_000_000)
+            return (max(clip.srcInRecNs, end - 3_000_000_000), end)
+        }
+        let start = max(0, min(rec, clip.srcOutRecNs - 100_000_000))
+        return (start, min(clip.srcOutRecNs, start + 3_000_000_000))
     }
 
     /// A box added at the playhead (desktop `addBlur`): nil past the end of the timeline.
     static func add(id: String, doc: Doc, playheadNs: Int64, rect: RectNorm = defaultRect) -> Redaction? {
         RecordingSpans.at(playheadNs, doc: doc).map {
-            newRedaction(id: id, rec: $0.rec, clipEnd: $0.clip.srcOutRecNs, rect: rect)
+            let span = newSpan(rec: $0.rec, clip: $0.clip)
+            return Redaction(
+                id: id, start_rec_ns: span.start, end_rec_ns: span.end, rect_norm: rect, style: .pixelate)
         }
     }
 

@@ -15,6 +15,9 @@ final class CapturePreviewUIView: UIView {
     private var coordinator: AVCaptureDevice.RotationCoordinator?
     private var observation: NSKeyValueObservation?
 
+    /// The point of the sensor (0…1) shown at `p` of this view.
+    func sensorPoint(_ p: CGPoint) -> CGPoint { previewLayer.captureDevicePointConverted(fromLayerPoint: p) }
+
     func connect(to source: CameraCaptureSource, branch: CameraCaptureSource.PreviewBranch) {
         previewLayer.videoGravity = .resizeAspectFill
         let handle = PreviewLayerHandle(layer: previewLayer)
@@ -52,11 +55,14 @@ final class CapturePreviewUIView: UIView {
 struct CameraPreview: UIViewRepresentable {
     let source: CameraCaptureSource
     let branch: CameraCaptureSource.PreviewBranch
+    /// Learns which point of the sensor shows where in the preview.
+    var camera: CameraPanelModel?
 
     func makeUIView(context: Context) -> CapturePreviewUIView {
         let v = CapturePreviewUIView()
         v.backgroundColor = .black
         v.connect(to: source, branch: branch)
+        if branch == .main { camera?.sensorPoint = { [weak v] p in v?.sensorPoint(p) ?? p } }
         return v
     }
 
@@ -119,7 +125,9 @@ struct RecordPreviewArea: View {
                     .accessibilityElement()
                     .accessibilityLabel(mainLabel)
                     .accessibilityAddTraits(.isImage)
+                    .modifier(PreviewActions(camera: model.camera, size: geo.size))
                     .accessibilityIdentifier("record.preview")
+                PreviewTouch(model: model, size: geo.size)
                 if hasBubble {
                     DraggableBubble(
                         corner: $corner, area: geo.size,
@@ -150,7 +158,7 @@ struct RecordPreviewArea: View {
     @ViewBuilder
     private func preview(branch: CameraCaptureSource.PreviewBranch) -> some View {
         if let cam = model.source as? CameraCaptureSource {
-            CameraPreview(source: cam, branch: branch).id(model.sourceGeneration)
+            CameraPreview(source: cam, branch: branch, camera: model.camera).id(model.sourceGeneration)
         } else if model.source is SyntheticCaptureSource {
             SyntheticPreview(
                 feed: model.feed, trackID: branch == .main ? RecordingTrackID.main : RecordingTrackID.camera

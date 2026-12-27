@@ -1,6 +1,7 @@
 import EngineFFI
 import Foundation
 import Observation
+import UIKit
 
 /// Where a finished export goes. `folder` is the DEBUG `-scExportTo tmp` route used by UI tests.
 enum ExportDestination: Hashable, Sendable {
@@ -69,17 +70,20 @@ final class ExportSheetModel {
 
     /// The finished file when it was kept in Exports (so it can be shared at once).
     private(set) var keptURL: URL?
-    /// The finished file while it can be shared: the kept one, or the copy behind a Photos save,
-    /// which goes when the sheet closes.
-    var shareURL: URL? {
-        guard case .finished = phase else { return nil }
-        return keptURL ?? outputURL
+    /// The finished files while they can be shared: the kept one, or the copies behind a Photos
+    /// save, which go when the sheet closes.
+    var shareURLs: [URL] {
+        guard case .finished = phase else { return [] }
+        return keptURL.map { [$0] } ?? made
     }
     /// What this version can't export from the project (desktop ADR-103).
     var newer: String? { options?.newer }
 
     /// The device's kept Exports folder (the Mac destination), when the screen has one.
     var keptExportsDir: URL? { services.keptExportsDir }
+
+    /// The picture that stands for the video, for the sheet to show.
+    private(set) var cover: UIImage?
 
     private(set) var phase: Phase = .loading
     private(set) var options: ExportOptions?
@@ -120,6 +124,10 @@ final class ExportSheetModel {
     private var asked: Asked { Asked(settings: settings, part: part) }
     private var writer: (any ExportWriting)?
     private var outputURL: URL?
+    private var source: (any ExportFrameSource)?
+    private var coverURL: URL?
+    /// What an export made: the video, and its cover when that is saved too.
+    var made: [URL] { [outputURL, coverURL].compactMap(\.self) }
     private var cancelRequested = false
     private var active = true
     private var startedAt: Date?
@@ -142,10 +150,24 @@ final class ExportSheetModel {
     var fpsChoices: [Int] { ExportChoices.fpsChoices(format: settings.format, recordingFPS: recordingFPS) }
     var sizeOptions: [ExportChoices.SizeOption] {
         ExportChoices.sizeOptions(
-            format: settings.format, reference: options?.reference, current: settings.size)
+            format: settings.format, reference: ownFrame == nil ? options?.reference : nil,
+            current: settings.size)
     }
     var sizeKey: String { ExportChoices.sizeKey(settings.size) }
-    var madeFor: ExportChoices.MadeFor? { ExportChoices.madeFor(of: settings) }
+    var places: [ExportPlace] { ExportChoices.places(options) }
+    var place: ExportPlace? { places.first { $0.id == settings.made_for } }
+    /// A frame shape that this export has and the project hasn't.
+    var ownFrame: Aspect? {
+        guard let own = settings.frame, !settings.separate, own != frameAspect ?? .original else {
+            return nil
+        }
+        return own
+    }
+    /// Exports for your devices hold videos only.
+    var canSaveCover: Bool {
+        if case .mac = target { return false }
+        return !isGif && !separate
+    }
     var isFinishing: Bool { phase == .exporting && fraction >= 1 }
 
     /// The estimate matches what is on screen.
@@ -170,6 +192,8 @@ final class ExportSheetModel {
     }
 
     private var ratio: Double {
+        let own = (ownFrame?.rawValue ?? "").split(separator: ":").compactMap { Double($0) }
+        if own.count == 2 { return own[0] / own[1] }
         guard let r = options?.ratio, r.count == 2, r[1] > 0 else { return 16.0 / 9.0 }
         return Double(r[0]) / Double(r[1])
     }
@@ -251,6 +275,7 @@ final class ExportSheetModel {
     }
 
     func setSizeKey(_ key: String) {
+        guard key != sizeKey else { return }
         let width = customWidth > 0 ? customWidth : (estimate?.canvas.w ?? 1280)
         settings.size = ExportChoices.size(forKey: key, customWidth: width)
         if key == "custom" {
@@ -284,12 +309,23 @@ final class ExportSheetModel {
         settingsChanged()
     }
 
-    func use(_ d: ExportChoices.MadeFor) {
-        let name = settings.name
-        var s = d.settings()
-        s.name = name
+    /// The settings of a place; nil keeps them as they are, for no place.
+    func use(_ place: ExportPlace?) {
+        var s = place?.settings ?? settings
+        s.name = settings.name
+        s.cover_file = settings.cover_file
+        if place == nil {
+            s.made_for = nil
+            s.frame = nil
+        }
         settings = coerced(s)
         settingsChanged()
+    }
+
+    func loadCover() async {
+        guard let url = try? await backend.cover() else { return }
+        let image = await Task.detached { EditorMediaLoader.decodeImage(at: url) }.value
+        if !Task.isCancelled { cover = image }
     }
 
     // MARK: Presets (M6.4)
@@ -381,12 +417,14 @@ final class ExportSheetModel {
         _ estimate: ExportEstimate, _ progress: @escaping @Sendable (ExportWriteProgress) -> Void,
         _ completion: @escaping @Sendable (Result<URL, ExportWriterError>) -> Void
     ) async throws -> any ExportWriting {
-        let chosen = settings
+        var chosen = settings
+        chosen.cover_file = chosen.cover_file && canSaveCover
         let url = services.exportsDir.appendingPathComponent(
             ExportChoices.outputFileName(estimateFile: estimate.file, format: chosen.format))
         try? FileManager.default.removeItem(at: url)
         outputURL = url
         let source = try await backend.startExport(chosen, range: part, outURL: url)
+        self.source = source
         return services.makeWriter(
             source, url, ExportChoices.gifRepeat(chosen.gif.repeat_),
             ExportChoices.audioBitrate(chosen, durationNs: estimate.duration_ns), progress, completion)
@@ -440,6 +478,8 @@ final class ExportSheetModel {
     private func exportEnded(_ result: Result<URL, ExportWriterError>) {
         guard phase == .exporting else { return }
         writer = nil
+        coverURL = source?.coverURL
+        source = nil
         services.setIdleTimerDisabled(false)
         switch result {
         case .success(let url):
@@ -461,7 +501,7 @@ final class ExportSheetModel {
             phase = .saving
             Task {
                 do {
-                    try await services.saveToPhotos(url)
+                    for file in made { try await services.saveToPhotos(file) }
                     phase = .finished("Saved to Photos")
                 } catch {
                     // Keep the file: Files still works without Photos access.
@@ -487,13 +527,15 @@ final class ExportSheetModel {
             do {
                 let fm = FileManager.default
                 try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-                let target = dir.appendingPathComponent(url.lastPathComponent)
-                if target != url {
+                for file in made {
+                    let target = dir.appendingPathComponent(file.lastPathComponent)
+                    guard target != file else { continue }
                     try? fm.removeItem(at: target)
-                    try fm.moveItem(at: url, to: target)
+                    try fm.moveItem(at: file, to: target)
                 }
                 outputURL = nil
-                phase = .finished("Saved to \(target.lastPathComponent)")
+                coverURL = nil
+                phase = .finished("Saved to \(url.lastPathComponent)")
             } catch {
                 removeOutput()
                 phase = .failed("The export could not be saved: \(EngineErrorText.of(error))")
@@ -535,8 +577,9 @@ final class ExportSheetModel {
     }
 
     private func removeOutput() {
-        if let url = outputURL { try? FileManager.default.removeItem(at: url) }
+        for file in made { try? FileManager.default.removeItem(at: file) }
         outputURL = nil
+        coverURL = nil
     }
 
     #if DEBUG

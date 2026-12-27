@@ -4,13 +4,14 @@
     "en-US"
   ],
   "captions": {
-    "fingerprint": "3f220782d8bd8a5b7140a87dcec30cb45821a5aba0515dd94f3d2ddf3dcd5533",
+    "fingerprint": "95557e6d280f2c2b975de52d8956c483b0eb4c05f02a2fea35edb71ba00cd152",
     "locale": "en-US",
     "track": "mic",
     "v": 1
   },
   "count": 1,
-  "fingerprint": "3f220782d8bd8a5b7140a87dcec30cb45821a5aba0515dd94f3d2ddf3dcd5533",
+  "fingerprint": "95557e6d280f2c2b975de52d8956c483b0eb4c05f02a2fea35edb71ba00cd152",
+  "look": "classic",
   "regenerate": false,
   "track": "mic"
 }

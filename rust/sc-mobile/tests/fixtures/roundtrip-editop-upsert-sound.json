@@ -4,6 +4,10 @@
     "fade_in_ns": 100000000,
     "fade_out_ns": 300000000,
     "id": "sound-1",
+    "speed": {
+      "den": 2,
+      "num": 3
+    },
     "src_in_ns": 1000000000,
     "src_out_ns": 2500000000,
     "start_tl_ns": 500000000,

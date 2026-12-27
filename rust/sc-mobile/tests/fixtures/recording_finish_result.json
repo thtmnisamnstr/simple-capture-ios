@@ -11,5 +11,23 @@
       "frames": 1440000,
       "dropped": 2
     }
-  }
+  },
+  "clips": [
+    {
+      "start_rec_ns": 0,
+      "end_rec_ns": 12000000000,
+      "speed": {
+        "num": 1,
+        "den": 1
+      }
+    },
+    {
+      "start_rec_ns": 18000000000,
+      "end_rec_ns": 30000000000,
+      "speed": {
+        "num": 1,
+        "den": 2
+      }
+    }
+  ]
 }

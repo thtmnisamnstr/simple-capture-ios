@@ -62,6 +62,7 @@ impl Engine {
         match action {
             "export_options" => {
                 let dir = self.export_dir(args)?;
+                self.editor_save_now();
                 let project = sc_core::project::ProjectV1::load(&dir).map_err(|e| e.to_string())?;
                 let available = availability(
                     |v, _| matches!(v, VideoCodec::H264 | VideoCodec::Hevc),

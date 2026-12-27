@@ -17,8 +17,12 @@ nonisolated enum ZoomEdits {
             at.clip.srcInRecNs, doc.zooms.map(\.end_rec_ns).filter { $0 <= at.rec }.max() ?? Int64.min)
         let after = min(
             at.clip.srcOutRecNs, doc.zooms.map(\.start_rec_ns).filter { $0 > at.rec }.min() ?? Int64.max)
-        let start = max(before, min(at.rec, after - minNs))
-        let end = min(after, start + 3_000_000_000)
+        var start = max(before, min(at.rec, after - minNs))
+        var end = min(after, start + 3_000_000_000)
+        if at.clip.reversed {
+            end = min(after, max(at.rec + 1, before + minNs))
+            start = max(before, end - 3_000_000_000)
+        }
         guard end - start >= minNs else { return nil }
         return Zoom(
             id: id, start_rec_ns: start, end_rec_ns: end, scale: defaultScale,

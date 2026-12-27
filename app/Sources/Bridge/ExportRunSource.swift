@@ -37,6 +37,7 @@ nonisolated final class ExportRunSource: ExportFrameSource, @unchecked Sendable 
     func restart() { run.restart() }
     func cancel() { run.cancel() }
     func finish(error: String?) { run.finish(error: error) }
+    var coverURL: URL? { run.coverPath().map { URL(fileURLWithPath: $0) } }
 }
 
 nonisolated final class SeparateExportRun: SeparateExportSource, @unchecked Sendable {

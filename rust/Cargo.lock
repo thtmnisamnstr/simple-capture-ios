@@ -1957,6 +1957,7 @@ dependencies = [
  "simple-capture-player",
  "simple-capture-render",
  "simple-capture-text",
+ "simple-capture-tracks",
  "tracing",
 ]
 
@@ -2045,6 +2046,16 @@ dependencies = [
  "simple-capture-core",
  "simple-capture-geometry",
  "skia-safe",
+]
+
+[[package]]
+name = "simple-capture-tracks"
+version = "0.2.0"
+dependencies = [
+ "simple-capture-geometry",
+ "simple-capture-helpers",
+ "simple-capture-platform",
+ "tracing",
 ]
 
 [[package]]

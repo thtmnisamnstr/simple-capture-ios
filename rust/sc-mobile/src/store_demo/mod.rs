@@ -444,6 +444,9 @@ fn project(
         ));
         p.recording.tracks.push(t);
         p.camera_layout.overlays.push(CameraOverlay {
+            quarter_turns: 0,
+            look: Default::default(),
+            cutout: None,
             id: "cam0".into(),
             track_id: "camera".into(),
             keyframes: vec![bubble(s)],
@@ -455,6 +458,7 @@ fn project(
         AudioMixEntry {
             gain_db: 0.0,
             muted: false,
+            effect: None,
             extra: Default::default(),
         },
     );

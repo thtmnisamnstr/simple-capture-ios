@@ -98,6 +98,10 @@ nonisolated final class SyntheticCaptureSource: CaptureSource, @unchecked Sendab
         var sampleRate = 48_000
         /// Camera frames are presented this much after the main frame of the same index.
         var cameraOffsetNs: Int64 = 0
+        /// What the pretended camera can do (`CameraControls`).
+        var abilities = CameraAbilities(
+            zoom: 0.5...10, zoomStops: [0.5, 1, 2, 5], focuses: true, exposure: -2...2, light: .torch,
+            steadiness: Steadiness.allCases)
 
         static func == (a: Options, b: Options) -> Bool {
             a.mainWidth == b.mainWidth && a.mainHeight == b.mainHeight
@@ -105,6 +109,7 @@ nonisolated final class SyntheticCaptureSource: CaptureSource, @unchecked Sendab
                 && a.cameraSize?.height == b.cameraSize?.height && a.fps == b.fps
                 && a.microphone == b.microphone
                 && a.sampleRate == b.sampleRate && a.cameraOffsetNs == b.cameraOffsetNs
+                && a.abilities == b.abilities
         }
     }
 
@@ -123,6 +128,19 @@ nonisolated final class SyntheticCaptureSource: CaptureSource, @unchecked Sendab
     private var cameraPool: CVPixelBufferPool?
     private var audioFormat: CMAudioFormatDescription?
     private var running = false
+    private var cameraState = CameraState()
+    private var sceneChanged: (@Sendable () -> Void)?
+
+    /// What the controls were last set to, for tests.
+    struct CameraState: Equatable, Sendable {
+        var zoom = 1.0
+        var focus: CGPoint?
+        var focusLocked = false
+        var exposure = 0.0
+        var light = false
+        var steadiness = Steadiness.off
+        var fps: Int?
+    }
 
     init(options: Options = Options()) {
         self.options = options
@@ -218,6 +236,13 @@ nonisolated final class SyntheticCaptureSource: CaptureSource, @unchecked Sendab
         }
     }
 
+    var camera: CameraState { lock.withLock { cameraState } }
+
+    /// Test hook: the scene changed after a tap to focus.
+    func simulateSceneChange() {
+        lock.withLock { sceneChanged }?()
+    }
+
     private func onQueueState() -> DispatchQueue? {
         lock.withLock { queue }
     }
@@ -282,5 +307,45 @@ nonisolated final class SyntheticCaptureSource: CaptureSource, @unchecked Sendab
                 out[i] = Float(0.8 * sin(2 * Double.pi * clickHz * Double(inSecond) / Double(rate)))
             }
         }
+    }
+}
+
+extension SyntheticCaptureSource: CameraControls {
+    var controls: (any CameraControls)? { self }
+    var abilities: CameraAbilities { options.abilities }
+
+    private func change(_ body: (inout CameraState) -> Void) {
+        lock.withLock { body(&cameraState) }
+    }
+
+    func setZoom(_ factor: Double, smoothly: Bool) { change { $0.zoom = factor } }
+
+    func focus(at point: CGPoint, locked: Bool) {
+        change {
+            $0.focus = point
+            $0.focusLocked = locked
+        }
+    }
+
+    func focusAutomatically() {
+        change {
+            $0.focus = nil
+            $0.focusLocked = false
+        }
+    }
+
+    func setExposure(_ stops: Double) { change { $0.exposure = stops } }
+
+    func setLight(_ on: Bool) async -> Bool {
+        change { $0.light = on }
+        return on
+    }
+
+    func setSteadiness(_ s: Steadiness) async { change { $0.steadiness = s } }
+
+    func setFrameRate(_ fps: Int) async { change { $0.fps = fps } }
+
+    func onSceneChange(_ handler: (@Sendable () -> Void)?) {
+        lock.withLock { sceneChanged = handler }
     }
 }

@@ -1,15 +1,14 @@
-import CoreGraphics
-import Foundation
+import SwiftUI
 
 /// Where things sit on the preview, in points of the preview view, from the `editor-frame`
 /// event (drawable pixels of the layer: `rect` is the canvas in the layer; text quads and the
-/// screen rectangle are relative to the canvas), and the drag maths of the desktop preview
+/// recorded picture are relative to the canvas), and the drag maths of the desktop preview
 /// (engine/ui/src/routes/Editor.svelte `boxOf`, `inBox`, `onTextMove`, `blurMove`).
 nonisolated struct PreviewGeometry: Equatable, Sendable {
     /// The canvas in points.
     var canvas: CGRect
-    /// The screen picture in points, when the frame shows one.
-    var screen: CGRect?
+    /// Where the recorded picture lies, in points, when the frame shows one.
+    var map: PictureMap?
     /// Points per drawable pixel.
     var scale: CGFloat
 
@@ -18,11 +17,14 @@ nonisolated struct PreviewGeometry: Equatable, Sendable {
         self.scale = s
         canvas = CGRect(
             x: frame.rect.x / s, y: frame.rect.y / s, width: frame.rect.w / s, height: frame.rect.h / s)
-        screen = frame.screen.map {
-            CGRect(
-                x: (frame.rect.x + $0.x) / s, y: (frame.rect.y + $0.y) / s, width: $0.w / s, height: $0.h / s)
+        map = PictureMap(frame).map {
+            PictureMap(
+                $0.a / s, $0.b / s, $0.c / s, $0.d / s, (frame.rect.x + $0.e) / s, (frame.rect.y + $0.f) / s)
         }
     }
+
+    /// The box around the whole recorded picture, with what a crop leaves out.
+    var screen: CGRect? { rect(RectNorm(x: 0, y: 0, w: 1, h: 1)) }
 
     /// A text quad (four corners in canvas pixels) in preview points.
     func points(_ quad: [[Double]]) -> [CGPoint] {
@@ -33,16 +35,53 @@ nonisolated struct PreviewGeometry: Equatable, Sendable {
 
     func box(_ quad: [[Double]]) -> TextBox? { TextBox(quad: points(quad)) }
 
-    /// A blur box's rectangle in preview points.
+    /// The box around a part of the recorded picture, in preview points.
     func rect(_ r: RectNorm) -> CGRect? {
-        guard let sc = screen else { return nil }
-        return CGRect(
-            x: sc.minX + r.x * sc.width, y: sc.minY + r.y * sc.height, width: r.w * sc.width,
-            height: r.h * sc.height)
+        map.map {
+            let b = $0.bounds(r)
+            return CGRect(x: b.x, y: b.y, width: b.w, height: b.h)
+        }
     }
 
     func point(_ p: PointF) -> CGPoint? {
-        screen.map { CGPoint(x: $0.minX + p.x * $0.width, y: $0.minY + p.y * $0.height) }
+        map.map {
+            let q = $0.onPreview(p)
+            return CGPoint(x: q.x, y: q.y)
+        }
+    }
+
+    /// What of a part of the recorded picture shows on the canvas, leaning with the picture.
+    func outline(_ r: RectNorm) -> Path? {
+        guard let map else { return nil }
+        let corners = [(r.x, r.y), (r.x + r.w, r.y), (r.x + r.w, r.y + r.h), (r.x, r.y + r.h)].map {
+            let q = map.onPreview(PointF(x: $0.0, y: $0.1))
+            return CGPoint(x: q.x, y: q.y)
+        }
+        var p = Path()
+        p.addLines(corners)
+        p.closeSubpath()
+        let shown = map.lean == 0 ? Path(p.boundingRect.intersection(canvas)) : p.intersection(Path(canvas))
+        return onCanvas(p.boundingRect) == nil || shown.isEmpty ? nil : shown
+    }
+
+    /// The two ends of a drawn shape. An arrow leans with the picture; the engine draws the others
+    /// upright.
+    func ends(_ from: PointF, _ to: PointF, upright: Bool) -> (from: CGPoint, to: CGPoint)? {
+        guard let f = point(from), let t = point(to), let map else { return nil }
+        guard upright, map.lean != 0 else { return (f, t) }
+        let mid = CGPoint(x: (f.x + t.x) / 2, y: (f.y + t.y) / 2)
+        let turn = CGAffineTransform(translationX: mid.x, y: mid.y).rotated(by: -map.lean * .pi / 180)
+            .translatedBy(x: -mid.x, y: -mid.y)
+        return (f.applying(turn), t.applying(turn))
+    }
+
+    /// What a drag of `by` is on the recorded picture, in fractions of it.
+    func across(_ by: CGSize) -> PointF { map?.across(by.width, by.height) ?? PointF(x: 0, y: 0) }
+
+    /// What a step of `dx, dy` (fractions of the picture as it is seen) is on the picture.
+    func step(_ dx: Double, _ dy: Double) -> PointF {
+        let r = screen ?? .zero
+        return across(CGSize(width: dx * r.width, height: dy * r.height))
     }
 
     /// The part of `r` on the canvas; a zoomed picture reaches far outside the preview, where it
@@ -53,10 +92,7 @@ nonisolated struct PreviewGeometry: Equatable, Sendable {
     }
 
     /// A preview point as a fraction of the screen picture.
-    func normalized(_ p: CGPoint) -> PointF? {
-        guard let sc = screen, sc.width > 0, sc.height > 0 else { return nil }
-        return PointF(x: (p.x - sc.minX) / sc.width, y: (p.y - sc.minY) / sc.height)
-    }
+    func normalized(_ p: CGPoint) -> PointF? { map?.onPicture(PointF(x: p.x, y: p.y)) }
 
     /// The text size in points the canvas draws `style` at (for the inline text field).
     func fontSize(_ style: TextStyle, scale s: Double) -> CGFloat {
@@ -110,10 +146,11 @@ nonisolated struct TextBox: Equatable, Sendable {
 /// Something laid over the video that is moved, resized and turned on the preview: a text or a
 /// picture (desktop `Laid`).
 nonisolated protocol LaidOver: Identifiable, Hashable, Sendable where ID == String {
-    /// Its middle, as fractions of the canvas.
-    var center: PointF { get set }
-    var scale: Double { get set }
-    var degrees: Double { get set }
+    var start_tl_ns: Int64 { get }
+    var end_tl_ns: Int64 { get }
+    /// Its own place, which its keyframes change.
+    var ownSpot: ItemSpot { get set }
+    var motion: [MotionKey] { get set }
     var layer: Int { get }
     static var scales: ClosedRange<Double> { get }
     static func all(_ doc: Doc) -> [Self]
@@ -121,18 +158,45 @@ nonisolated protocol LaidOver: Identifiable, Hashable, Sendable where ID == Stri
     var upsert: EditOp { get }
 }
 
+nonisolated extension LaidOver {
+    /// How far into it the time `tl` on the timeline is; before and after it, its ends.
+    private func within(_ tl: Int64) -> Int64 { max(min(tl, end_tl_ns) - start_tl_ns, 0) }
+
+    /// Where it is at `tl` on the timeline.
+    func spot(at tl: Int64) -> ItemSpot { Movement.spot(ownSpot, motion, at: within(tl)) }
+
+    /// Changed at `tl`: its own place, or once it moves, the keyframe there.
+    func placed(at tl: Int64, _ change: (inout ItemSpot) -> Void) -> Self {
+        var next = spot(at: tl)
+        change(&next)
+        var out = self
+        (out.ownSpot, out.motion) = Movement.placing(ownSpot, motion, at: within(tl), next: next)
+        return out
+    }
+
+    /// Moved by `dx, dy`, and every place it moves to with it.
+    func shifted(_ dx: Double, _ dy: Double) -> Self {
+        func by(_ p: PointF) -> PointF { PointF(x: p.x + dx, y: p.y + dy) }
+        var out = self
+        out.ownSpot.center = by(ownSpot.center)
+        for i in out.motion.indices { out.motion[i].center_norm = by(motion[i].center_norm) }
+        return out
+    }
+}
+
 nonisolated extension TextItem: LaidOver {
-    var center: PointF {
-        get { transform.center_norm }
-        set { transform.center_norm = newValue }
-    }
-    var scale: Double {
-        get { transform.scale }
-        set { transform.scale = newValue }
-    }
-    var degrees: Double {
-        get { transform.rotation_deg }
-        set { transform.rotation_deg = newValue }
+    var ownSpot: ItemSpot {
+        get {
+            ItemSpot(
+                center: transform.center_norm, size: transform.scale, rotationDeg: transform.rotation_deg,
+                opacity: style.opacity)
+        }
+        set {
+            transform.center_norm = newValue.center
+            transform.scale = newValue.size
+            transform.rotation_deg = newValue.rotationDeg
+            style.opacity = newValue.opacity
+        }
     }
     static var scales: ClosedRange<Double> { 0.2...6 }
     static func all(_ doc: Doc) -> [TextItem] { doc.text }
@@ -140,45 +204,44 @@ nonisolated extension TextItem: LaidOver {
 }
 
 nonisolated extension Picture: LaidOver {
-    var center: PointF {
-        get { center_norm }
-        set { center_norm = newValue }
-    }
-    var scale: Double {
-        get { size_norm }
-        set { size_norm = newValue }
-    }
-    var degrees: Double {
-        get { rotation_deg }
-        set { rotation_deg = newValue }
+    var ownSpot: ItemSpot {
+        get {
+            ItemSpot(center: center_norm, size: size_norm, rotationDeg: rotation_deg, opacity: opacity)
+        }
+        set {
+            center_norm = newValue.center
+            size_norm = newValue.size
+            rotation_deg = newValue.rotationDeg
+            opacity = newValue.opacity
+        }
     }
     static var scales: ClosedRange<Double> { 0.02...6 }
     static func all(_ doc: Doc) -> [Picture] { doc.pictures }
     var upsert: EditOp { .upsertPicture(item: self) }
 }
 
-/// The drags of what is laid over the preview, each from the item as it was when the drag began.
+/// The drags of what is laid over the preview, each from the item as it was when the drag began, at
+/// the moment `tl` the preview shows.
 nonisolated enum LaidDrag {
     /// Moved by `delta` points on a canvas `canvas` points big, snapping to the centre, thirds
     /// and safe margins within 8 points. Returns the item and the guides to show.
-    static func move<T: LaidOver>(_ start: T, delta: CGSize, canvas: CGSize) -> (
+    static func move<T: LaidOver>(_ start: T, at tl: Int64, delta: CGSize, canvas: CGSize) -> (
         item: T, gx: Double?, gy: Double?
     ) {
         guard canvas.width > 0, canvas.height > 0 else { return (start, nil, nil) }
-        let nx = TextStyling.snapPos(start.center.x + delta.width / canvas.width, within: 8 / canvas.width)
-        let ny = TextStyling.snapPos(start.center.y + delta.height / canvas.height, within: 8 / canvas.height)
-        var item = start
-        item.center = PointF(x: nx.v, y: ny.v)
-        return (item, nx.guide, ny.guide)
+        let c = start.spot(at: tl).center
+        let nx = TextStyling.snapPos(c.x + delta.width / canvas.width, within: 8 / canvas.width)
+        let ny = TextStyling.snapPos(c.y + delta.height / canvas.height, within: 8 / canvas.height)
+        return (start.placed(at: tl) { $0.center = PointF(x: nx.v, y: ny.v) }, nx.guide, ny.guide)
     }
 
     /// Scaled by `factor` (a pinch, or a corner handle's distance from the centre over where it
     /// started), clamped to its range and rounded to hundredths.
-    static func scale<T: LaidOver>(_ start: T, by factor: Double) -> T {
-        var item = start
-        let s = min(max(start.scale * factor, T.scales.lowerBound), T.scales.upperBound)
-        item.scale = (s * 100).rounded() / 100
-        return item
+    static func scale<T: LaidOver>(_ start: T, at tl: Int64, by factor: Double) -> T {
+        start.placed(at: tl) {
+            let s = min(max($0.size * factor, T.scales.lowerBound), T.scales.upperBound)
+            $0.size = (s * 100).rounded() / 100
+        }
     }
 
     /// The factor a corner handle dragged from `from` to `to` scales by, around `center`.
@@ -189,10 +252,10 @@ nonisolated enum LaidDrag {
     }
 
     /// Rotated by `degrees`, snapping at 0°, ±15°, ±90° and 180°, rounded to tenths.
-    static func rotate<T: LaidOver>(_ start: T, by degrees: Double) -> T {
-        var item = start
-        item.degrees = (TextStyling.snapAngle(start.degrees + degrees) * 10).rounded() / 10
-        return item
+    static func rotate<T: LaidOver>(_ start: T, at tl: Int64, by degrees: Double) -> T {
+        start.placed(at: tl) {
+            $0.rotationDeg = (TextStyling.snapAngle($0.rotationDeg + degrees) * 10).rounded() / 10
+        }
     }
 
     /// The degrees the rotate handle turned, dragged from `from` to `to` around `center`.

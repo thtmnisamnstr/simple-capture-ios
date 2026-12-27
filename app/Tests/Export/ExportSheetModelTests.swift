@@ -161,7 +161,7 @@ struct ExportSheetModelTests {
         #expect(ExportChoices.formatSeconds(42.4) == "42 s")
         #expect(ExportChoices.formatSeconds(150) == "3 min")
         let e = try fixtureEstimate()
-        #expect(ExportChoices.estimateLine(e) == "320 × 180 · 30 fps · about 41 KB–149 KB · about 1 s")
+        #expect(ExportChoices.estimateLine(e) == "320 × 180 · 30 fps · about 40 KB–145 KB · about 1 s")
         #expect(ExportChoices.estimateSpoken(e).contains("320 by 180 pixels"))
     }
 
@@ -235,16 +235,42 @@ struct ExportSheetModelTests {
         #expect(ExportChoices.audioBitrate(s, durationNs: 60_000_000_000) == 64_000)
     }
 
-    @Test func madeForMatchesItsOwnSettings() {
-        for d in ExportChoices.madeFor {
-            #expect(ExportChoices.madeFor(of: ExportChoices.phoneSettings(d.settings()))?.id == d.id)
+    @Test func aPlaceSetsWhatItTakes() async throws {
+        let backend = FakeExportBackend()
+        let real = try EditorFixtures.decode(ExportOptions.self, "editor-export-options.json")
+        backend.options.places = real.places
+        backend.options.recording_fps = 60
+        let model = makeModel(backend)
+        await model.load()
+        #expect(model.places.map(\.id) == ["tiktok", "reels", "shorts", "youtube", "email", "slack", "gif"])
+        #expect(model.place == nil && model.ownFrame == nil)
+        model.settings.name = "Mine"
+        model.settings.cover_file = true
+        for place in model.places {
+            model.use(place)
+            #expect(model.place?.id == place.id)
+            #expect(ExportChoices.isAllowed(model.settings))
+            #expect(model.settings.name == "Mine" && model.settings.cover_file)
+            #expect(
+                model.settings.size == place.settings.size && model.settings.quality == place.settings.quality
+            )
         }
-        #expect(ExportChoices.madeFor(of: ExportChoices.defaults(for: .mov)) == nil)
-        // The desktop's five destinations, the vertical one made for a 9:16 frame.
-        #expect(ExportChoices.madeFor.map(\.id) == ["email", "slack", "youtube", "vertical", "gif"])
-        let vertical = ExportChoices.madeFor.first { $0.id == "vertical" }
-        #expect(vertical?.frame == .r9x16)
-        #expect(vertical?.settings().fps == 60)
+        let tiktok = try #require(model.places.first)
+        model.use(tiktok)
+        #expect(model.settings.frame == .r9x16 && model.settings.fps == 60 && model.settings.upscale)
+        #expect(model.ownFrame == .r9x16, "the project is 16:9")
+        #expect(model.sizeOptions.first?.label == "Original", "that size is the project's")
+        model.setSizeKey("custom")
+        model.setCustomWidth(720)
+        #expect(model.customHeight == 1280)
+        backend.options.ratio = [9, 16]
+        await model.reloadOptions()
+        #expect(model.ownFrame == nil, "the project has the shape now")
+        model.use(nil)
+        #expect(model.place == nil && model.settings.frame == nil && model.settings.size == .width(720))
+    }
+
+    @Test func aFrameHasAListedShapeOrNone() {
         #expect(ExportChoices.aspect(ofRatio: [1080, 1920]) == .r9x16)
         #expect(ExportChoices.aspect(ofRatio: [16, 9]) == .r16x9)
         #expect(
@@ -412,11 +438,36 @@ struct ExportSheetModelTests {
         w.completion(.success(url))
         #expect(await until { model.phase == .finished("Saved to Photos") })
         #expect(saved.urls == [url])
-        #expect(model.shareURL == url, "Share is offered with the exported file")
+        #expect(model.shareURLs == [url], "Share is offered with the exported file")
         #expect(model.keptURL == nil, "Copy is only for a file that stays")
         #expect(FileManager.default.fileExists(atPath: url.path))
         await model.close()
         #expect(!FileManager.default.fileExists(atPath: url.path), "the temporary file is deleted")
+    }
+
+    /// The cover made with the video goes where the video goes, except to Exports.
+    @Test func theCoverIsSavedBesideTheVideo() async throws {
+        let backend = FakeExportBackend()
+        let writers = FakeWriterFactory()
+        let saved = URLLog()
+        let model = makeModel(backend, writers: writers, photos: saved)
+        await model.load()
+        model.settings.cover_file = true
+        await model.refreshEstimate()
+        let cover = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).jpg")
+        try Data("c".utf8).write(to: cover)
+        backend.coverFile = cover
+        await model.start()
+        let sent = try #require(backend.started.first)
+        #expect(sent.settings.cover_file)
+        try Data("x".utf8).write(to: sent.url)
+        writers.last?.completion(.success(sent.url))
+        #expect(await until { model.phase == .finished("Saved to Photos") })
+        #expect(saved.urls == [sent.url, cover] && model.shareURLs == [sent.url, cover])
+        await model.close()
+        #expect(!FileManager.default.fileExists(atPath: cover.path))
+        model.destination = .mac(FileManager.default.temporaryDirectory)
+        #expect(!model.canSaveCover)
     }
 
     @Test func aPhotosRefusalKeepsTheFileForFiles() async throws {
@@ -651,6 +702,7 @@ final class FakeExportBackend: ExportBackend {
         available: ExportAvailability(
             video: ["h264": EncoderAvailability(best: true, fast: true)], gifski: false),
         recording_fps: 30, reference: SizePx(w: 1280, h: 720), ratio: [16, 9], default_dir: nil)
+    var coverFile: URL?
     var estimateError: String?
     var startError: String?
     var estimated: [ExportSettings] = []
@@ -698,9 +750,13 @@ final class FakeExportBackend: ExportBackend {
         startedRange = range
         if let startError { throw Failure(text: startError) }
         started.append((settings, outURL))
-        return SyntheticFrameSource.video(
+        let source = SyntheticFrameSource.video(
             width: 64, height: 36, fps: 30, frames: 3, codec: "h264", container: "mp4")
+        source.coverURL = coverFile
+        return source
     }
+
+    func cover() async throws -> URL { throw Failure(text: "none") }
 
     var separateSource: FakeSeparateSource?
     func startSeparateExport(_ settings: ExportSettings, range: TimeSpanNs?, outDir: URL) async throws

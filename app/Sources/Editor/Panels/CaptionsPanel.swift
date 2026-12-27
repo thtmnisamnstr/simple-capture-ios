@@ -13,7 +13,12 @@ struct CaptionsPanel: View {
     var body: some View {
         Group {
             if let captions {
-                CaptionsPanelContent(captions: captions, auto: model.app.autoCaptions, making: making)
+                VStack(alignment: .leading, spacing: 14) {
+                    CaptionsPanelContent(captions: captions, auto: model.app.autoCaptions, making: making)
+                    if captions.supported, captions.hasSound || captions.count > 0 {
+                        CaptionLookGrid(model: model).disabled(captions.busy)
+                    }
+                }
             } else {
                 ProgressView("Checking captions…")
                     .frame(maxWidth: .infinity, minHeight: 44)

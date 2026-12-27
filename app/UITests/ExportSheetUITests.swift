@@ -64,9 +64,7 @@ final class ExportSheetUITests: XCTestCase {
         XCTAssertTrue(files.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(files.label.contains("Screen.mp4") && files.label.contains("Camera.mp4"), files.label)
         XCTAssertTrue(files.label.contains(".wav"), files.label)
-        let size = app.buttons["export-size"]
-        for _ in 0..<6 where !size.isHittable { app.swipeDown(velocity: .slow) }
-        size.tap()
+        openSizes(app)
         let small = app.buttons["480p"]
         XCTAssertTrue(small.waitForExistence(timeout: 10), "the size menu lists 480p")
         small.tap()
@@ -78,6 +76,94 @@ final class ExportSheetUITests: XCTestCase {
         XCTAssertTrue(success.label.hasPrefix("Saved to "), success.label)
         app.buttons["export-done"].tap()
         XCTAssertTrue(success.waitForNonExistence(timeout: 10), "Done closes the sheet")
+    }
+
+    /// iOS ADR-114: an app's shortcut sets the shape and size of this export, says when the video
+    /// is too long for it, and can give the project the same frame.
+    @MainActor
+    func testAnAppsShortcutShapesTheExportAndTheCoverGoesAlong() throws {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-scScreen", "editor", "-scDemo", "camera", "-scExportTo", "tmp", "-scFresh", "1",
+            "-scNoAnimations",
+            "1",
+        ]
+        app.launch()
+        let open = app.buttons["editor-export"]
+        XCTAssertTrue(open.waitForExistence(timeout: 120))
+        let enabled = NSPredicate(format: "isEnabled == true")
+        expectation(for: enabled, evaluatedWith: open)
+        waitForExpectations(timeout: 60)
+        open.tap()
+        let start = app.buttons["export-start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 60))
+        let made = app.buttons["export-made-for"]
+        for place in ["Instagram Reels", "YouTube Shorts", "YouTube", "TikTok"] {
+            made.tap()
+            let item = app.buttons[place].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 10), place)
+            item.tap()
+            expectation(for: NSPredicate(format: "value CONTAINS %@", place), evaluatedWith: made)
+            waitForExpectations(timeout: 10)
+        }
+        let estimate = app.staticTexts["export-estimate"]
+        expectation(for: NSPredicate(format: "label CONTAINS '1080 by 1920'"), evaluatedWith: estimate)
+        waitForExpectations(timeout: 60)
+        let note = app.staticTexts["export-frame-note"]
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        attach(app, "export-tiktok")
+        app.buttons["export-switch-frame"].tap()
+        XCTAssertTrue(note.waitForNonExistence(timeout: 30), "the project has the frame now")
+
+        let frame = app.buttons["export-cover-frame"]
+        for _ in 0..<8 where !frame.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(app.staticTexts["export-cover-name"].label.hasSuffix("Chosen by the app"))
+        frame.tap()
+        expectation(
+            for: NSPredicate(format: "label CONTAINS 'The frame at'"),
+            evaluatedWith: app.staticTexts["export-cover-name"])
+        waitForExpectations(timeout: 20)
+        let beside = app.switches["export-cover-file"].firstMatch
+        // Choosing a frame adds a row above it, and the bar below takes a tap on what is under it.
+        for _ in 0..<4 where !beside.isHittable || beside.frame.maxY > estimate.frame.minY {
+            app.swipeUp(velocity: .slow)
+        }
+        beside.switches.firstMatch.exists ? beside.switches.firstMatch.tap() : beside.tap()
+        expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: beside)
+        waitForExpectations(timeout: 10)
+        attach(app, "export-cover")
+        openSizes(app)
+        let small = app.buttons["480p"]
+        XCTAssertTrue(small.waitForExistence(timeout: 10), "the size menu lists 480p")
+        small.tap()
+        expectation(for: enabled, evaluatedWith: start)
+        waitForExpectations(timeout: 60)
+        start.tap()
+        let success = app.staticTexts["export-success"]
+        XCTAssertTrue(success.waitForExistence(timeout: 400), "the export finishes")
+        app.buttons["export-done"].tap()
+        XCTAssertTrue(success.waitForNonExistence(timeout: 10), "Done closes the sheet")
+    }
+
+    /// A row under the see-through title bar counts as hittable, but the bar takes the tap.
+    @MainActor
+    private func openSizes(_ app: XCUIApplication) {
+        let size = app.buttons["export-size"]
+        let bar = app.navigationBars["Export"].frame.maxY
+        for _ in 0..<8 where !size.isHittable || size.frame.minY < bar { app.swipeDown(velocity: .slow) }
+        size.tap()
+    }
+
+    @MainActor
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let shot = app.screenshot()
+        let a = XCTAttachment(screenshot: shot)
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+        guard let dir = ProcessInfo.processInfo.environment["SC_SHOT_DIR"], !dir.isEmpty else { return }
+        try? shot.pngRepresentation.write(
+            to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
     }
 
     /// The same through the system's Files picker, which gets a folder.
@@ -100,6 +186,14 @@ final class ExportSheetUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.lifetime = .keepAlways
         add(shot)
+        // A tap while the picker still slides in goes nowhere.
+        expectation(for: NSPredicate(format: "isEnabled == true AND isHittable == true"), evaluatedWith: save)
+        waitForExpectations(timeout: 30)
+        var last = CGRect.null
+        for _ in 0..<20 where save.frame != last {
+            last = save.frame
+            usleep(300_000)
+        }
         save.tap()
         let success = app.staticTexts["export-success"]
         XCTAssertTrue(success.waitForExistence(timeout: 60), app.debugDescription)

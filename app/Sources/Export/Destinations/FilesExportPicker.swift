@@ -1,15 +1,15 @@
 import SwiftUI
 import UIKit
 
-/// The system "Save to Files" picker for a finished export (docs/PLAN.md D.7). The file is
-/// copied to the place the user picks; the caller deletes its own copy afterwards.
+/// The system "Save to Files" picker for a finished export (docs/PLAN.md D.7). The files are
+/// copied to the place the user picks; the caller deletes its own copies afterwards.
 struct FilesExportPicker: UIViewControllerRepresentable {
     enum Outcome: Equatable {
         case saved(URL)
         case cancelled
     }
 
-    let fileURL: URL
+    let fileURLs: [URL]
     let onFinish: (Outcome) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -17,7 +17,7 @@ struct FilesExportPicker: UIViewControllerRepresentable {
     }
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forExporting: [fileURL], asCopy: true)
+        let picker = UIDocumentPickerViewController(forExporting: fileURLs, asCopy: true)
         picker.delegate = context.coordinator
         picker.shouldShowFileExtensions = true
         return picker

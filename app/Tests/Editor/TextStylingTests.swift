@@ -350,13 +350,14 @@ private let NS: Int64 = 1_000_000_000
     @Test func frameRectanglesBecomePoints() throws {
         var frame = try EditorFixtures.decode(EditorFrame.self, "event-editor-frame.json")
         frame.screen = frame.rect  // the fixture's picture is zoomed (ZoomAndDrawTests)
+        frame.screen_map = nil
         let geo = PreviewGeometry(frame: frame, scale: 2)
         #expect(geo.canvas == CGRect(x: 0, y: 0, width: 320, height: 180))
         #expect(geo.screen == CGRect(x: 0, y: 0, width: 320, height: 180))
         let quad = try #require(frame.text?.first?.quad)
         let box = try #require(geo.box(quad))
-        // The fixture's quad is tilted about -7.5 degrees.
-        #expect(abs(box.angle * 180 / .pi - -7.5) < 0.1)
+        // The fixture's text is turning; a second in it is at -30 degrees.
+        #expect(abs(box.angle * 180 / .pi - -30) < 0.1)
         #expect(box.contains(box.center))
         #expect(!box.contains(CGPoint(x: box.cx + box.w, y: box.cy)))
         #expect(
@@ -368,18 +369,18 @@ private let NS: Int64 = 1_000_000_000
     @Test func moveSnapsToTheCentre() {
         let start = TextStyling.newItem(id: "t", start: 0)
         let r = LaidDrag.move(
-            start, delta: CGSize(width: 3, height: -100), canvas: CGSize(width: 400, height: 200))
+            start, at: 0, delta: CGSize(width: 3, height: -100), canvas: CGSize(width: 400, height: 200))
         #expect(r.item.transform.center_norm.x == 0.5 && r.gx == 0.5)
         #expect(abs(r.item.transform.center_norm.y - 0.28) < 1e-9 && r.gy == nil)
     }
 
     @Test func scaleAndRotateClampAndSnap() {
         let start = TextStyling.newItem(id: "t", start: 0)
-        #expect(LaidDrag.scale(start, by: 1.234).transform.scale == 1.23)
-        #expect(LaidDrag.scale(start, by: 20).transform.scale == 6)
-        #expect(LaidDrag.scale(start, by: 0.01).transform.scale == 0.2)
-        #expect(LaidDrag.rotate(start, by: 14).transform.rotation_deg == 15)
-        #expect(LaidDrag.rotate(start, by: 33.33).transform.rotation_deg == 33.3)
+        #expect(LaidDrag.scale(start, at: 0, by: 1.234).transform.scale == 1.23)
+        #expect(LaidDrag.scale(start, at: 0, by: 20).transform.scale == 6)
+        #expect(LaidDrag.scale(start, at: 0, by: 0.01).transform.scale == 0.2)
+        #expect(LaidDrag.rotate(start, at: 0, by: 14).transform.rotation_deg == 15)
+        #expect(LaidDrag.rotate(start, at: 0, by: 33.33).transform.rotation_deg == 33.3)
         let c = CGPoint(x: 0, y: 0)
         #expect(LaidDrag.handleFactor(center: c, from: CGPoint(x: 10, y: 0), to: CGPoint(x: 20, y: 0)) == 2)
         #expect(

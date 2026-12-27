@@ -1,0 +1,11 @@
+{
+  "angle_deg": -3.5,
+  "flip": true,
+  "quarter_turns": 1,
+  "rect_norm": {
+    "h": 0.8,
+    "w": 0.6,
+    "x": 0.1,
+    "y": 0.05
+  }
+}

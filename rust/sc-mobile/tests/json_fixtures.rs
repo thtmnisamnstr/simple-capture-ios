@@ -365,9 +365,69 @@ fn decode_fixtures_for_every_event_and_action() {
             in_ns: 500_000_000,
             out_ns: 1_000_000_000,
         },
+        EditOp::SetVoiceEffect {
+            track_id: "mic".into(),
+            effect: Some(sc_core::voice_effect::VoiceEffect::Echo),
+        },
+        EditOp::SetCover {
+            cover: Some(full::cover()),
+        },
+        EditOp::SetCameraLook {
+            overlay_id: "cam0".into(),
+            look: Some(full::look()),
+        },
+        EditOp::SetCameraCutout {
+            overlay_id: "cam0".into(),
+            cutout: Some(full::cutout(sc_core::cutout::Behind::Nothing)),
+        },
+        EditOp::SetCameraTurn {
+            overlay_id: "cam0".into(),
+            quarter_turns: 1,
+        },
     ] {
         call(&s, "edit", json!({ "op": op })).expect("edit");
     }
+    let second = state_doc(&s)["edl"]["clips"][1]["id"].clone();
+    let last_clip = || vec![second.as_str().expect("an id").to_string()];
+    for op in [
+        EditOp::SetRamp {
+            ids: last_clip(),
+            ramp: Some(full::ramp()),
+        },
+        EditOp::SetReversed {
+            ids: last_clip(),
+            reversed: true,
+        },
+        EditOp::SetCrop {
+            ids: last_clip(),
+            crop: Some(full::crop()),
+        },
+        EditOp::SetLook {
+            ids: last_clip(),
+            look: Some(full::look()),
+        },
+        EditOp::SetCutout {
+            ids: last_clip(),
+            cutout: Some(full::cutout(sc_core::cutout::Behind::Blur { amount: 0.5 })),
+        },
+    ] {
+        call(&s, "edit", json!({ "op": op })).expect("effect");
+    }
+    write(
+        "editor-effects",
+        &root,
+        &call(&s, "effects", json!({})).expect("effects"),
+    );
+    write(
+        "editor-stickers",
+        &root,
+        &call(&s, "stickers", json!({})).expect("stickers"),
+    );
+    write(
+        "editor-sticker-picture",
+        &root,
+        &call(&s, "sticker_picture", json!({ "id": "star" })).expect("sticker"),
+    );
     let second = state_doc(&s)["edl"]["clips"][1]["id"].clone();
     let slide =
         json!({ "op": "set_transition", "ids": [second], "transition": full::transition() });
@@ -519,12 +579,13 @@ fn decode_fixtures_for_every_event_and_action() {
             .wait_for("editor-frame", Duration::from_secs(10), |_| true)
             .expect("an editor-frame after attaching a layer");
         assert_eq!(frame["native"], true);
-        assert!(
-            frame["text"]
-                .as_array()
-                .is_some_and(|t| t.iter().any(|x| x["id"] == "text-1")),
-            "{frame}"
-        );
+        for (what, id) in [("text", "text-1"), ("pictures", "picture-1")] {
+            let drawn = frame[what].as_array();
+            assert!(
+                drawn.is_some_and(|t| t.iter().any(|x| x["id"] == id)),
+                "{frame}"
+            );
+        }
         write("event-editor-frame", &root, &frame);
         s.resize(320, 180);
         assert!(
@@ -713,6 +774,13 @@ fn round_trip_fixtures_with_every_field_set() {
     round_trip("segment-framing", &full::segment_framing());
     round_trip("speed", &full::speed());
     round_trip("picture", &full::picture());
+    round_trip("picture-film", &full::film());
+    round_trip("crop", &full::crop());
+    round_trip("look", &full::look());
+    round_trip("ramp", &full::ramp());
+    for (name, behind) in full::behinds() {
+        round_trip(&format!("cutout-{name}"), &full::cutout(behind));
+    }
     round_trip("sound", &full::sound());
     for (name, st) in full::export_settings() {
         round_trip(&format!("export-settings-{name}"), &st);
@@ -731,8 +799,10 @@ fn edit_op_examples() {
         hidden: false,
         source: Some("camera-2".into()),
         transition: Some(full::transition()),
+        fx: full::effects(),
         extra: Default::default(),
     };
+    let ids = || vec!["clip-1".to_string()];
     let ops: Vec<(&str, EditOp)> = vec![
         (
             "add-camera-take",
@@ -744,6 +814,7 @@ fn edit_op_examples() {
                 key: Some(sc_core::project::CameraKey::default_placement()),
                 speed: None,
                 muted: false,
+                fx: Default::default(),
             },
         ),
         (
@@ -961,6 +1032,97 @@ fn edit_op_examples() {
                 out_ns: 1_000_000_000,
             },
         ),
+        (
+            "set_reversed",
+            EditOp::SetReversed {
+                ids: ids(),
+                reversed: true,
+            },
+        ),
+        (
+            "set_ramp",
+            EditOp::SetRamp {
+                ids: ids(),
+                ramp: Some(full::ramp()),
+            },
+        ),
+        (
+            "set_ramp_none",
+            EditOp::SetRamp {
+                ids: ids(),
+                ramp: None,
+            },
+        ),
+        (
+            "set_crop",
+            EditOp::SetCrop {
+                ids: ids(),
+                crop: Some(full::crop()),
+            },
+        ),
+        (
+            "set_look",
+            EditOp::SetLook {
+                ids: ids(),
+                look: Some(full::look()),
+            },
+        ),
+        (
+            "set_cutout",
+            EditOp::SetCutout {
+                ids: ids(),
+                cutout: Some(full::cutout(sc_core::cutout::Behind::Nothing)),
+            },
+        ),
+        (
+            "set_camera_look",
+            EditOp::SetCameraLook {
+                overlay_id: "cam0".into(),
+                look: Some(full::look()),
+            },
+        ),
+        (
+            "set_camera_cutout",
+            EditOp::SetCameraCutout {
+                overlay_id: "cam0".into(),
+                cutout: None,
+            },
+        ),
+        (
+            "set_camera_turn",
+            EditOp::SetCameraTurn {
+                overlay_id: "cam0".into(),
+                quarter_turns: 3,
+            },
+        ),
+        (
+            "split_picture",
+            EditOp::SplitPicture {
+                id: "picture-1".into(),
+                at_tl_ns: 500_000_000,
+            },
+        ),
+        (
+            "set_caption_look",
+            EditOp::SetCaptionLook {
+                id: Some("karaoke".into()),
+                like: None,
+            },
+        ),
+        (
+            "set_voice_effect",
+            EditOp::SetVoiceEffect {
+                track_id: "mic".into(),
+                effect: Some(sc_core::voice_effect::VoiceEffect::Robot),
+            },
+        ),
+        (
+            "set_cover",
+            EditOp::SetCover {
+                cover: Some(full::cover()),
+            },
+        ),
+        ("set_cover_none", EditOp::SetCover { cover: None }),
         (
             "slide_clip",
             EditOp::SlideClip {

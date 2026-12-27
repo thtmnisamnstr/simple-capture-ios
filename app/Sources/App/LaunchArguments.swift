@@ -57,8 +57,8 @@ nonisolated struct LaunchArguments: Sendable, Equatable {
     var offer = false
     /// `-scSecond 1`: the Library has a second recording, "Second", with a camera.
     var second = false
-    /// `-scAdd picture,music`: the editor adds a drawn picture and a tone, as if they were chosen in
-    /// Photos and Files.
+    /// `-scAdd picture,video,music`: the editor adds a drawn picture, the recording's own screen as a
+    /// video over it and a tone, as if they were chosen in Photos and Files.
     var add: Set<String> = []
 
     static func parse(_ args: [String]) -> LaunchArguments {

@@ -27,7 +27,7 @@ nonisolated enum EditorTimelineMapping {
         TimelineClip(
             id: c.id, srcInRecNs: c.src_in_rec_ns, srcOutRecNs: c.src_out_rec_ns,
             speed: TimelineSpeed(num: Int64(c.speed.num), den: Int64(c.speed.den)), muted: c.muted,
-            hidden: c.hidden, take: c.source)
+            hidden: c.hidden, take: c.source, reversed: c.reversed, ramp: c.ramp)
     }
 
     static func clips(_ edl: Edl) -> [TimelineClip] { edl.clips.map(clip) }
@@ -72,13 +72,13 @@ nonisolated enum EditorTimelineMapping {
             let item = TimelineSpanItem(
                 id: s.id, ownerID: s.id, startTlNs: s.start_tl_ns, endTlNs: s.endTlNs,
                 label: VoiceEdits.name(tracks, s.track_id), style: music ? .music : .voice,
-                track: s.track_id, srcInNs: s.src_in_ns)
+                track: s.track_id, srcInNs: s.src_in_ns, rate: s.speed.rate)
             if music { m.music.append(item) } else { m.voices.append(item) }
         }
         m.pictures = doc.pictures.map {
             TimelineSpanItem(
                 id: $0.id, ownerID: $0.id, startTlNs: $0.start_tl_ns, endTlNs: $0.end_tl_ns,
-                label: "Picture", style: .picture)
+                label: PictureEdits.name($0), style: .picture)
         }
         m.voicePeaks = media.voicePeaks
         if overlay != nil {

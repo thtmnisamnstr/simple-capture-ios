@@ -63,9 +63,9 @@ nonisolated enum DrawEdits {
     ) -> Annotation? {
         guard let shape = drawn(kind, from: from, to: to), let at = RecordingSpans.at(playheadNs, doc: doc)
         else { return nil }
-        let span = BlurEdits.newRedaction(id: id, rec: at.rec, clipEnd: at.clip.srcOutRecNs)
+        let span = BlurEdits.newSpan(rec: at.rec, clip: at.clip)
         return Annotation(
-            id: id, start_rec_ns: span.start_rec_ns, end_rec_ns: span.end_rec_ns, kind: kind,
+            id: id, start_rec_ns: span.start, end_rec_ns: span.end, kind: kind,
             from_norm: shape.from, to_norm: shape.to, color: look.color, width_1080: look.width)
     }
 

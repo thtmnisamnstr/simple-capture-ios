@@ -3,8 +3,64 @@
   "clipboard": {
     "clips": [
       {
+        "crop": {
+          "angle_deg": -3.5,
+          "flip": true,
+          "quarter_turns": 1,
+          "rect_norm": {
+            "h": 0.8,
+            "w": 0.6,
+            "x": 0.1,
+            "y": 0.05
+          }
+        },
+        "cutout": {
+          "behind": {
+            "amount": 0.6,
+            "kind": "blur"
+          },
+          "by": "color",
+          "color": [
+            0.1,
+            0.8,
+            0.3,
+            1.0
+          ],
+          "reach": 0.35,
+          "soft": 0.2
+        },
         "id": "clip-1",
+        "look": {
+          "brightness": 0.1,
+          "contrast": -0.2,
+          "fade": 0.2,
+          "filter": "golden",
+          "highlights": -0.6,
+          "saturation": 0.3,
+          "shadows": 0.7,
+          "strength": 0.6,
+          "tint": 0.5,
+          "vignette": 0.9,
+          "warmth": -0.4
+        },
         "muted": true,
+        "ramp": {
+          "points": [
+            {
+              "at": 0.0,
+              "speed": 1.0
+            },
+            {
+              "at": 0.4,
+              "speed": 4.0
+            },
+            {
+              "at": 1.0,
+              "speed": 0.5
+            }
+          ]
+        },
+        "reversed": true,
         "source": "camera-2",
         "speed": {
           "den": 2,
@@ -25,11 +81,46 @@
           "y": 0.2
         },
         "corner_radius": 0.25,
+        "crop": {
+          "angle_deg": 0.0,
+          "flip": true,
+          "quarter_turns": 1,
+          "rect_norm": {
+            "h": 0.8,
+            "w": 0.6,
+            "x": 0.1,
+            "y": 0.05
+          }
+        },
         "end_tl_ns": 1900000000,
         "fade_ns": 200000000,
         "file": "assets/picture-0123456789ab.png",
         "id": "picture-1",
         "layer": 3,
+        "motion": [
+          {
+            "at_ns": 0,
+            "center_norm": {
+              "x": 0.2,
+              "y": 0.3
+            },
+            "easing": "linear",
+            "opacity": 0.25,
+            "rotation_deg": 15.0,
+            "scale": 0.5
+          },
+          {
+            "at_ns": 900000000,
+            "center_norm": {
+              "x": 0.7,
+              "y": 0.6
+            },
+            "easing": "step",
+            "opacity": 0.75,
+            "rotation_deg": -30.0,
+            "scale": 1.5
+          }
+        ],
         "opacity": 0.7,
         "px": {
           "h": 400,
@@ -79,6 +170,30 @@
         "end_tl_ns": 1750000000,
         "id": "text-1",
         "layer": 2,
+        "motion": [
+          {
+            "at_ns": 0,
+            "center_norm": {
+              "x": 0.2,
+              "y": 0.3
+            },
+            "easing": "linear",
+            "opacity": 0.25,
+            "rotation_deg": 15.0,
+            "scale": 0.5
+          },
+          {
+            "at_ns": 900000000,
+            "center_norm": {
+              "x": 0.7,
+              "y": 0.6
+            },
+            "easing": "step",
+            "opacity": 0.75,
+            "rotation_deg": -30.0,
+            "scale": 1.5
+          }
+        ],
         "start_tl_ns": 250000000,
         "style": {
           "align": "right",
@@ -141,6 +256,21 @@
             }
           },
           "size_1080": 96.5,
+          "spoken": {
+            "color": [
+              0.4,
+              0.3,
+              0.9,
+              1.0
+            ],
+            "ink": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "kind": "box"
+          },
           "uppercase": true,
           "weight": 700
         },

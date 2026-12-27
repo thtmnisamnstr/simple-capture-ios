@@ -220,7 +220,8 @@ nonisolated final class DisplayLayers: @unchecked Sendable {
 
     func show(_ pb: CVPixelBuffer, hostNs: Int64) {
         let targets = lock.withLock { renderers }
-        guard !targets.isEmpty, let sb = sampleBuffer(pb, hostNs: hostNs) else { return }
+        guard !targets.isEmpty, let own = SampleBuffers.copy(pb), let sb = sampleBuffer(own, hostNs: hostNs)
+        else { return }
         for r in targets {
             if r.status == .failed { r.flush() }
             r.enqueue(sb)

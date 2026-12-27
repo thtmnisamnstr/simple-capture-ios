@@ -47,6 +47,11 @@ local network. No account, and the app never connects to the internet.
 - The back and front cameras at once on models that support it, or one camera, with the
   microphone and a level meter. Each camera and the microphone are written to their own
   crash-safe track; the next launch recovers a take that was cut short.
+- Several clips in one take: pause between them, delete the last one, and record each slow, fast or at normal
+  speed. An outline of the last frame helps to stand in the same place.
+- A length of 15 seconds, 60 seconds or 3 minutes at which recording stops by itself.
+- Zoom with the lenses of the back camera or a pinch, tap to focus, hold to lock focus and exposure, make the picture
+  brighter or darker, light the scene, and steady the picture.
 - Pause and resume; orientation locks while recording; recording stops cleanly on low storage,
   overheating or a phone call.
 - Your script beside the camera while you record, at your size and speed. It scrolls by itself and is never
@@ -80,13 +85,21 @@ local network. No account, and the app never connects to the internet.
 - Transitions between clips: dissolve, fade through black or white, slide, slide up and wipe. The whole video
   can fade in and out.
 - Join another recording, or only its screen, its camera or its sound.
-- In a 9:16 frame, a guide shows what TikTok, Reels and Shorts cover with their buttons and captions.
+- Videos over the video, with their sound. Stickers and emoji.
+- Text, pictures, videos and stickers can move, grow, turn and fade along the way, with ready-made moves.
+- Crop, turn, mirror and straighten clips, the camera and pictures. Fourteen filters, and sliders for brightness,
+  contrast, colour and more.
+- Clips that play backwards, or whose speed rises and falls along a curve.
+- Green screen: nothing, a blur, a colour or a picture behind the person. The device finds people by itself; a wall of
+  one colour works everywhere.
+- Ten voice effects for each sound, and twenty sound effects to add.
 - Zooms: show part of the screen larger for a while, moved and sized on the preview. Zoom to Clicks makes
   them from the clicks of a recording copied from a computer.
 - Arrows, boxes and highlights drawn on the preview, in seven colors or your own.
 - Space around the picture, round corners and a shadow, over the frame's background.
 - Remove Silences: a suggested level, the list of quiet parts, and one-step removal.
-- Captions from on-device speech recognition, edited like text. New recordings can get them by themselves.
+- Captions from on-device speech recognition, edited like text, in nine looks; in most of them the word being
+  said stands out. New recordings can get them by themselves.
   In a 9:16 frame they are short lines placed clear of the buttons TikTok, Reels and Shorts draw over
   the video, and they move there when you change the frame.
 - When a project from a later version has something in it that this version can't show, the editor and
@@ -107,8 +120,11 @@ local network. No account, and the app never connects to the internet.
 - Separate Files: the screen, the camera and each sound as files of the same length, in a folder, to finish in
   another editor.
 - MP4 (H.264 or HEVC), MOV (H.264 or HEVC) and GIF, with quality, frame rate and size choices,
-  Made-for settings (email, Slack and Teams, YouTube, TikTok, Reels and Shorts, GIF), named presets, the last settings per
-  format, and a size and time estimate.
+  named presets, the last settings per format, and a size and time estimate.
+- Shortcuts for TikTok, Instagram Reels, YouTube Shorts and YouTube set the shape, size, frame rate and quality each
+  asks for, without changing the project, and say when a video is too long for one. Others are for email, Slack
+  and Teams, and GIF.
+- A cover picture: a moment of the video or a picture of your own, in the MP4 and beside it if you like.
 - Save to Photos (add-only permission), Files or Exports (for your devices), with or without sound.
   After saving to Photos, Share… sends the same video on without opening Photos.
   The screen stays awake during an export, and

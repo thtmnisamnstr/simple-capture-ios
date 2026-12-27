@@ -6,6 +6,9 @@ import SwiftUI
 /// later stream replaces.
 enum EditorTool: String, CaseIterable, Identifiable, Hashable {
     case clip
+    case crop
+    case look
+    case cutout
     case text
     case picture
     case draw
@@ -25,8 +28,11 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .clip: "Clip"
+        case .crop: "Crop and Turn"
+        case .look: "Filters and Colour"
+        case .cutout: "Green Screen"
         case .text: "Text"
-        case .picture: "Pictures"
+        case .picture: "Pictures, Videos and Stickers"
         case .draw: "Draw"
         case .zoom: "Zoom"
         case .blur: "Blur"
@@ -44,6 +50,9 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
     /// The short name on the tool strip.
     var stripTitle: String {
         switch self {
+        case .crop: "Crop"
+        case .look: "Filters"
+        case .picture: "Overlays"
         case .transitions: "Transitions"
         case .silences: "Silences"
         case .markers: "Markers"
@@ -55,6 +64,9 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
     var symbol: String {
         switch self {
         case .clip: "gauge.with.dots.needle.67percent"
+        case .crop: "crop.rotate"
+        case .look: "camera.filters"
+        case .cutout: "person.and.background.dotted"
         case .text: "textformat"
         case .picture: "photo.badge.plus"
         case .draw: "arrow.up.right"
@@ -73,8 +85,8 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
 
     /// The tools on the strip after the clip edits; Clip opens from Speed.
     static let panels: [EditorTool] = [
-        .text, .picture, .draw, .zoom, .blur, .camera, .frame, .transitions, .audio, .silences,
-        .captions, .markers, .versions,
+        .text, .picture, .look, .crop, .cutout, .draw, .zoom, .blur, .camera, .frame, .transitions,
+        .audio, .silences, .captions, .markers, .versions,
     ]
 
     /// The extra lane the compact timeline shows while the tool is open.
@@ -91,7 +103,10 @@ enum EditorTool: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    var detents: Set<PresentationDetent> { [.height(300), .medium, .large] }
+    /// Crop shows its own picture, and in a small sheet a swipe meant to scroll would move the crop.
+    var detents: Set<PresentationDetent> {
+        self == .crop ? [.large] : [.height(300), .medium, .large]
+    }
 }
 
 /// The panel for a tool. Every case is one view in Editor/Panels/.
@@ -102,6 +117,9 @@ struct EditorPanel: View {
     var body: some View {
         switch tool {
         case .clip: ClipPanel(model: model)
+        case .crop: CropPanel(model: model)
+        case .look: FiltersPanel(model: model)
+        case .cutout: GreenScreenPanel(model: model)
         case .text: TextPanel(model: model)
         case .picture: PicturePanel(model: model)
         case .draw: DrawPanel(model: model)
@@ -119,11 +137,13 @@ struct EditorPanel: View {
     }
 }
 
-/// A panel in a compact-width sheet: a title row with Done, then the panel.
+/// A panel in a compact-width sheet: a title row with Done, then the panel. At full height the
+/// sheet covers the editor's own Undo, so the row has one.
 struct EditorPanelSheet: View {
     let tool: EditorTool
     let model: EditorModel
     var onDone: () -> Void
+    @State private var coversUndo = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -132,6 +152,19 @@ struct EditorPanelSheet: View {
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
+                if coversUndo {
+                    Button {
+                        Task { await model.undo() }
+                    } label: {
+                        Label("Undo", systemImage: "arrow.uturn.backward")
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .disabled(!model.canUndo)
+                    .padding(.trailing, 8)
+                    .accessibilityIdentifier("panel-undo")
+                }
                 Button(action: onDone) {
                     Text("Done").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
@@ -143,6 +176,11 @@ struct EditorPanelSheet: View {
                 EditorPanel(tool: tool, model: model)
                     .padding(16)
             }
+        }
+        .onGeometryChange(for: Bool.self) {
+            $0.frame(in: .global).minY < 200
+        } action: {
+            coversUndo = $0
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel-\(tool.rawValue)")
@@ -234,7 +272,9 @@ struct EditorToolStrip: View {
             HStack(spacing: 2) {
                 item("Split", "scissors", id: "split") { Task { await model.split() } }
                 item("Hold", "pause.rectangle", id: "hold") { Task { await model.hold() } }
-                if hasClip || hasRange || model.selectedSound != nil {
+                if hasClip || hasRange || model.selectedSound != nil
+                    || model.selection.contains(where: { $0.kind == .picture })
+                {
                     item("Delete", "trash", id: "delete", role: .destructive) {
                         Task { await model.deleteKey() }
                     }

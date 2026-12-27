@@ -207,7 +207,7 @@ struct CameraFrameSoundEngineTests {
 
     @Test func soundVolumeAndMute() async throws {
         let s = try await Session()
-        let mic = try #require(AudioMixEdits.tracks(s.state.tracks).first)
+        let mic = try #require(AudioMixEdits.tracks(s.state.tracks, in: s.state.doc).first)
         #expect(mic.kind == .mic)
         let before = s.doc
         try await s.edit(AudioMixEdits.setGain(mic.id, -12))

@@ -53,8 +53,7 @@ struct ExportClipboardTests {
     }
 
     @Test func madeForArgument() {
-        #expect(ExportLaunchOptions.parse(["app", "-scExportMadeFor", "vertical"]).madeFor == "vertical")
+        #expect(ExportLaunchOptions.parse(["app", "-scExportMadeFor", "tiktok"]).madeFor == "tiktok")
         #expect(ExportLaunchOptions.parse(["app"]).madeFor == nil)
-        #expect(ExportChoices.madeFor.contains { $0.id == "vertical" })
     }
 }

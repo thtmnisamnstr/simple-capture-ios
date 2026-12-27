@@ -46,8 +46,9 @@ enum Audit {
         "Copies that are in iCloud stay there when you turn it off.",
         // Join a Recording's Form footer, measured by testTheJoinFooterGrowsWithTheText.
         EditorAdditionsUITests.joinFooter,
-        // The Export sheet's sound switch (a standard Toggle row in its Form).
-        "Include Sound",
+        // The Export sheet's switches (standard Toggle rows in its Form); the longer one is measured
+        // by testExportRowTitlesGrowWithTheText.
+        "Include Sound", "Also Save the Cover as a Picture",
         // Storage rows: a bold "Total" title and "Available", plain LabeledContent rows checked
         // at the largest text size.
         "Total", "Available",
@@ -135,6 +136,10 @@ enum Audit {
                             && !s.insetBy(dx: -1, dy: -1).contains(e.frame)
                     }
                 } == true
+            // The same for a tool partly or wholly past the end of the editor's row of tools.
+            let pastTheStrip =
+                issue.auditType == .contrast
+                && issue.element.map { e in strip.intersects(e.frame) && !strip.contains(e.frame) } == true
             // The Text tool's symbol is "Aa" (SF Symbol textformat), drawn in the accent above its
             // black label; the audit reads the glyph as red text belonging to the label.
             let textSymbol =
@@ -143,7 +148,7 @@ enum Audit {
             // Inactive controls are exempt from contrast (WCAG 1.4.3).
             let disabled = issue.auditType == .contrast && issue.element?.isEnabled == false
             let excused =
-                capped || overPicture || secondary || scrolledOff || disabled || textSymbol
+                capped || overPicture || secondary || scrolledOff || pastTheStrip || disabled || textSymbol
                 || excused(id: id, label: label)
             let text =
                 "\(issue.compactDescription) | id=\(id) | label=\(label) | frame=\(issue.element.map { "\($0.frame)" } ?? "-") | \(issue.detailedDescription)"
@@ -182,7 +187,8 @@ final class AccessibilityAuditUITests: XCTestCase {
     func testRecordReadyAudit() throws {
         let app = launch([
             "-scScreen", "record", "-scSyntheticCamera", "1", "-scRecordSource", "camera",
-            "-recording.countdown", "0", "-script.shown", "0",
+            "-recording.countdown", "0", "-recording.limit", "0", "-recording.mode", "both", "-script.shown",
+            "0",
         ])
         XCTAssertTrue(app.buttons["record.toggle"].waitForExistence(timeout: 60))
         let enabled = NSPredicate(format: "isEnabled == true")
@@ -259,7 +265,8 @@ final class AccessibilityAuditUITests: XCTestCase {
     @MainActor
     func testExportRowTitlesGrowWithTheText() throws {
         checkGrowth(
-            of: ["Video", "Quality"], in: ["-scScreen", "export", "-scDemo", "1"], ready: "export-start",
+            of: ["Video", "Quality", "Also Save the Cover as a Picture"],
+            in: ["-scScreen", "export", "-scDemo", "1"], ready: "export-start",
             insideButtons: true)
     }
 
@@ -273,13 +280,18 @@ final class AccessibilityAuditUITests: XCTestCase {
         let bar = app.buttons["export-start"].frame.minY
         for (id, choice) in [("export-size", "Original"), ("export-destination", "Exports")] {
             let row = app.buttons[id]
-            for _ in 0..<12 where !row.exists || !row.isHittable { app.swipeUp(velocity: .slow) }
+            // A row under the bar counts as hittable, but the bar takes the tap.
+            for _ in 0..<12 where !row.exists || !row.isHittable || row.frame.maxY > bar {
+                app.swipeUp(velocity: .slow)
+            }
             row.tap()
             let pick = app.buttons.matching(
                 NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@", choice, id)
             ).firstMatch
             XCTAssertTrue(pick.waitForExistence(timeout: 10), app.debugDescription)
             pick.tap()
+            // While an iPad's menu closes, the form behind it isn't there for a test.
+            XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
             for _ in 0..<4 where row.frame.maxY > bar { app.swipeUp(velocity: .slow) }
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.lifetime = .keepAlways

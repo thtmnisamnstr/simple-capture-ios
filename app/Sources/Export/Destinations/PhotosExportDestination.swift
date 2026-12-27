@@ -17,9 +17,9 @@ nonisolated enum PhotosExportDestination {
         }
     }
 
-    /// A GIF goes in as a photo (Photos keeps it animated), and so does a saved frame.
+    /// A GIF goes in as a photo (Photos keeps it animated), and so do a saved frame and a cover.
     static func resourceType(for fileURL: URL) -> PHAssetResourceType {
-        ["gif", "png"].contains(fileURL.pathExtension.lowercased()) ? .photo : .video
+        ["gif", "png", "jpg"].contains(fileURL.pathExtension.lowercased()) ? .photo : .video
     }
 
     static func isAllowed(_ status: PHAuthorizationStatus) -> Bool {

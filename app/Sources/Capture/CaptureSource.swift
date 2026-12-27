@@ -37,6 +37,13 @@ nonisolated protocol CaptureSink: AnyObject, Sendable {
     /// The source stopped by itself. The recorder finalizes the take up to this point, with the
     /// "camera was needed elsewhere" message only for `.cameraNeeded`.
     func captureInterrupted(_ interruption: CaptureInterruption)
+    /// Whether `stop` must deliver every frame captured before it (a recording), or may drop them
+    /// (a preview).
+    var keepsEveryFrame: Bool { get }
+}
+
+extension CaptureSink {
+    nonisolated var keepsEveryFrame: Bool { true }
 }
 
 /// A recording source: the cameras and microphone, or a synthetic generator.
@@ -54,8 +61,11 @@ nonisolated protocol CaptureSource: AnyObject, Sendable {
     func endSession() async
     /// `AVCaptureMultiCamSession.hardwareCost` (0 for single-camera and synthetic sources).
     var hardwareCost: Double { get }
+    /// Zoom, focus and the like, when the source has a camera to control.
+    var controls: (any CameraControls)? { get }
 }
 
 extension CaptureSource {
     nonisolated func endSession() async { await stop() }
+    nonisolated var controls: (any CameraControls)? { nil }
 }

@@ -11,28 +11,29 @@ import Testing
             EditorTrack(id: "camera", kind: .camera), EditorTrack(id: "system_audio", kind: .systemAudio),
             EditorTrack(id: "device_audio", kind: .deviceAudio),
         ]
-        #expect(AudioMixEdits.tracks(tracks).map(\.id) == ["mic", "system_audio", "device_audio"])
+        #expect(AudioMixEdits.tracks(tracks, in: nil).map(\.id) == ["mic", "system_audio", "device_audio"])
         #expect(
-            AudioMixEdits.tracks(tracks).map { AudioMixEdits.trackName($0.kind) } == [
+            AudioMixEdits.tracks(tracks, in: nil).map { AudioMixEdits.trackName($0.kind) } == [
                 "Microphone", "System audio", "Device sound",
             ])
     }
 
     /// A voice-over deleted from the timeline has no volume row, though its file stays for undo.
-    @Test func voiceOversOnTheTimelineAreListedAndNumbered() {
+    @Test func voiceOversOnTheTimelineAreListedAndNumbered() throws {
         let tracks = [
             EditorTrack(id: "mic", kind: .mic), EditorTrack(id: "voice-1", kind: .voiceOver),
             EditorTrack(id: "voice-2", kind: .voiceOver),
         ]
-        let sound = Sound(id: "s", track_id: "voice-2", start_tl_ns: 0, src_in_ns: 0, src_out_ns: 1)
-        #expect(AudioMixEdits.tracks(tracks, sounds: [sound]).map(\.id) == ["mic", "voice-2"])
+        var d = try EditorEditsTests.doc()
+        d.sounds = [Sound(id: "s", track_id: "voice-2", start_tl_ns: 0, src_in_ns: 0, src_out_ns: 1)]
+        #expect(AudioMixEdits.tracks(tracks, in: d).map(\.id) == ["mic", "voice-2"])
         #expect(VoiceEdits.name(tracks, "voice-2") == "Voice-over 2")
         #expect(VoiceEdits.name(Array(tracks.prefix(2)), "voice-1") == "Voice-over")
     }
 
     @Test func mixDefaultsToZeroAndOn() throws {
         let d = try EditorEditsTests.doc()
-        #expect(AudioMixEdits.mix(d, "mic") == AudioMixEntry(gain_db: -3, muted: false))
+        #expect(AudioMixEdits.mix(d, "mic") == AudioMixEntry(gain_db: -3, muted: false, effect: "echo"))
         #expect(AudioMixEdits.mix(d, "system_audio") == AudioMixEntry(gain_db: 0, muted: false))
         #expect(AudioMixEdits.mix(nil, "mic") == AudioMixEntry(gain_db: 0, muted: false))
     }

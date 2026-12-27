@@ -73,6 +73,8 @@ struct RecordServices {
     /// Begins a background task and returns the call that ends it.
     var beginBackgroundTask: () -> (() -> Void)
     var setIdleTimerDisabled: (Bool) -> Void
+    /// Turns the screen up to light a face in front of it, and back.
+    var setScreenBright: (Bool) -> Void = { _ in }
     /// Start a take as soon as the screen is ready (`-scRecordStart 1`).
     var autostart: Bool
     /// What Settings chose (cameras, microphone, frame rate); the screen starts from it.
@@ -130,6 +132,7 @@ struct RecordServices {
                 return { task.end() }
             },
             setIdleTimerDisabled: { ScreenAwake.shared.set("record", $0) },
+            setScreenBright: { ScreenLight.shared.set($0) },
             autostart: options.autostart,
             defaults: RecordingDefaults.load(),
             saveDefaults: { $0.save() },
@@ -154,7 +157,33 @@ struct RecordServices {
         o.cameraSize = options.mode == .both ? (192, 192) : nil
         o.microphone = options.microphone
         o.fps = options.fps
+        if options.mode == .front {
+            o.abilities.light = .screen
+            o.abilities.zoom = 1...5
+            o.abilities.zoomStops = [1, 2]
+        }
         return SyntheticCaptureSource(options: o)
+    }
+}
+
+/// The screen as a light for the front camera: fully bright while it is on.
+final class ScreenLight {
+    static let shared = ScreenLight()
+    private var before: CGFloat?
+
+    private var screen: UIScreen? {
+        UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.screen }.first
+    }
+
+    func set(_ on: Bool) {
+        guard let screen else { return }
+        if on, before == nil {
+            before = screen.brightness
+            screen.brightness = 1
+        } else if !on, let before {
+            screen.brightness = before
+            self.before = nil
+        }
     }
 }
 

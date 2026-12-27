@@ -7,9 +7,11 @@
       "settings": {
         "audio": "none",
         "audio_kbps": 192,
+        "cover_file": true,
         "encoder": "fast",
         "format": "mov",
         "fps": 60,
+        "frame": "9:16",
         "gif": {
           "colors": 128,
           "dither": false,
@@ -22,6 +24,8 @@
             "times": 3
           }
         },
+        "made_for": "reels",
+        "max_kbps": 18000,
         "name": "{title} {date} {size}",
         "out_dir": "/private/var/mobile/tmp/exports",
         "quality": {

@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 /// once the import has finished or failed.
 nonisolated struct PickedMovie: Transferable, Sendable {
     let url: URL
+    /// The picked file's name, without its ending.
+    let title: String
 
     static var incomingDir: URL {
         FileManager.default.temporaryDirectory
@@ -31,6 +33,7 @@ nonisolated struct PickedMovie: Transferable, Sendable {
         let dest = Self.incomingDir.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
         try fm.copyItem(at: file, to: dest)
         url = dest
+        title = file.deletingPathExtension().lastPathComponent
     }
 
     func remove() {

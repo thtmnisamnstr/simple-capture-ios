@@ -286,20 +286,16 @@ pub fn render_loop(core: Weak<Engine>) {
                 let screen = composed
                     .screen_dst()
                     .map(|r| json!({ "x": r.x, "y": r.y, "w": r.w, "h": r.h }));
-                let placed = |all: &[sc_text::TextFrame]| -> Vec<serde_json::Value> {
-                    all.iter()
-                        .map(|t| {
-                            json!({
-                                "id": t.id,
-                                "quad": t.quad.iter().map(|(x, y)| [f64::from(*x), f64::from(*y)]).collect::<Vec<_>>(),
-                                "unresolved": t.unresolved,
-                            })
-                        })
-                        .collect()
-                };
+                let quad = |q: &[(f32, f32); 4]| q.map(|(x, y)| [f64::from(x), f64::from(y)]);
+                let text = composed.text.iter().map(
+                    |t| json!({ "id": t.id, "quad": quad(&t.quad), "unresolved": t.unresolved }),
+                );
+                let pictures = composed.pictures.iter();
+                let pictures = pictures.map(|p| json!({ "id": p.id, "quad": quad(&p.quad) }));
                 let frame = json!({
-                    "text": placed(&composed.text),
-                    "pictures": placed(&composed.pictures),
+                    "text": text.collect::<Vec<_>>(),
+                    "pictures": pictures.collect::<Vec<_>>(),
+                    "screen_map": composed.placed.map(|p| p.to_canvas()),
                     "native": true,
                     "canvas_px": { "w": canvas.w, "h": canvas.h },
                     "rect": {

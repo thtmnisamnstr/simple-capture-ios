@@ -119,15 +119,18 @@ nonisolated struct Sound: Hashable, Sendable, Identifiable {
     var fade_out_ns: Int64 = 0
     /// How much quieter it gets while someone speaks.
     var duck_db = 0.0
+    var speed = Speed.one
     var extra: JSONObject = [:]
 
-    var lengthNs: Int64 { src_out_ns - src_in_ns }
+    /// On the timeline, as sc_core's `Speed::shorten` counts it.
+    var lengthNs: Int64 { speed.shorten(src_out_ns - src_in_ns) }
     var endTlNs: Int64 { start_tl_ns + lengthNs }
 }
 
 nonisolated extension Sound: Codable {
     enum CodingKeys: String, CodingKey, CaseIterable {
         case id, track_id, start_tl_ns, src_in_ns, src_out_ns, fade_in_ns, fade_out_ns, duck_db
+        case speed
     }
 
     init(from decoder: any Decoder) throws {
@@ -140,6 +143,7 @@ nonisolated extension Sound: Codable {
         fade_in_ns = try c.decodeIfPresent(Int64.self, forKey: .fade_in_ns) ?? 0
         fade_out_ns = try c.decodeIfPresent(Int64.self, forKey: .fade_out_ns) ?? 0
         duck_db = try c.decodeIfPresent(Double.self, forKey: .duck_db) ?? 0
+        speed = try c.decodeIfPresent(Speed.self, forKey: .speed) ?? .one
         extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "Sound")
     }
 
@@ -153,6 +157,7 @@ nonisolated extension Sound: Codable {
         if fade_in_ns != 0 { try c.encode(fade_in_ns, forKey: .fade_in_ns) }
         if fade_out_ns != 0 { try c.encode(fade_out_ns, forKey: .fade_out_ns) }
         if duck_db != 0 { try c.encode(duck_db, forKey: .duck_db) }
+        if speed != .one { try c.encode(speed, forKey: .speed) }
         try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }
 }
@@ -218,7 +223,7 @@ nonisolated extension Clipboard: Codable {
 
 /// One user edit, in the serde shape of sc_core::edit::EditOp: internally tagged by `"op"`
 /// (`{"op":"split","at_tl_ns":…,"track":null}`). Associated-value labels are the JSON keys.
-nonisolated enum EditOp: Hashable, Sendable {
+nonisolated indirect enum EditOp: Hashable, Sendable {
     /// Splits every track at the time, or only `track` once the camera is unlinked.
     case split(at_tl_ns: Int64, track: Track? = nil)
     case trim(clip_id: String, edge: TrimEdge, rec_ns: Int64)
@@ -232,6 +237,22 @@ nonisolated enum EditOp: Hashable, Sendable {
     case moveClip(id: String, to_index: Int)
     case setSpeed(ids: [String], speed: Speed)
     case setMuted(ids: [String], muted: Bool)
+    case setReversed(ids: [String], reversed: Bool)
+    /// `speed` becomes the ramp's mean; nil keeps that.
+    case setRamp(ids: [String], ramp: Ramp?)
+    case setCrop(ids: [String], crop: Crop?)
+    case setLook(ids: [String], look: Look?)
+    case setCutout(ids: [String], cutout: Cutout?)
+    case setCameraLook(overlay_id: String, look: Look?)
+    case setCameraCutout(overlay_id: String, cutout: Cutout?)
+    case setCameraTurn(overlay_id: String, quarter_turns: Int)
+    /// Every caption gets the look `id`, or the style of the caption `like`; neither is the plain
+    /// one.
+    case setCaptionLook(id: String? = nil, like: String? = nil)
+    case setVoiceEffect(track_id: String, effect: String?)
+    case setCover(cover: Cover?)
+    /// All of them as one undo step.
+    case several(ops: [EditOp])
     /// Keeps the picture still at the time and moves what follows along (desktop ADR-105).
     case hold(at_tl_ns: Int64, len_ns: Int64)
     case setHoldLength(id: String, len_ns: Int64)
@@ -250,6 +271,7 @@ nonisolated enum EditOp: Hashable, Sendable {
     /// Plays it again and again until the video ends.
     case repeatSound(id: String)
     case upsertPicture(item: Picture)
+    case splitPicture(id: String, at_tl_ns: Int64)
     case deletePictures(ids: [String])
     /// How these clips take over from the one before each; nil makes them cuts.
     case setTransition(ids: [String], transition: Transition?)
@@ -287,6 +309,18 @@ nonisolated enum EditOp: Hashable, Sendable {
         case .moveClip: "move_clip"
         case .setSpeed: "set_speed"
         case .setMuted: "set_muted"
+        case .setReversed: "set_reversed"
+        case .setRamp: "set_ramp"
+        case .setCrop: "set_crop"
+        case .setLook: "set_look"
+        case .setCutout: "set_cutout"
+        case .setCameraLook: "set_camera_look"
+        case .setCameraCutout: "set_camera_cutout"
+        case .setCameraTurn: "set_camera_turn"
+        case .setCaptionLook: "set_caption_look"
+        case .setVoiceEffect: "set_voice_effect"
+        case .setCover: "set_cover"
+        case .several: "several"
         case .hold: "hold"
         case .setHoldLength: "set_hold_length"
         case .setCameraKey: "set_camera_key"
@@ -302,6 +336,7 @@ nonisolated enum EditOp: Hashable, Sendable {
         case .splitSound: "split_sound"
         case .repeatSound: "repeat_sound"
         case .upsertPicture: "upsert_picture"
+        case .splitPicture: "split_picture"
         case .deletePictures: "delete_pictures"
         case .setTransition: "set_transition"
         case .setFades: "set_fades"
@@ -328,11 +363,13 @@ nonisolated extension EditOp: Codable {
         case id, to_index, speed, muted, overlay_id, key, t_rec_ns, track_id, gain_db, canvas, item
         case linked, by_tl_ns, segment_id, framing, src_in_rec_ns, src_out_rec_ns, len_ns
         case even_loudness, less_noise, items, marker, transition, in_ns, out_ns
+        case reversed, ramp, crop, look, cutout, quarter_turns, like, effect, cover, ops
     }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func v<T: Decodable>(_ k: CodingKeys) throws -> T { try c.decode(T.self, forKey: k) }
+        func some<T: Decodable>(_ k: CodingKeys) throws -> T? { try c.decodeIfPresent(T.self, forKey: k) }
         switch try c.decode(String.self, forKey: .op) {
         case "split":
             self = .split(
@@ -346,6 +383,23 @@ nonisolated extension EditOp: Codable {
         case "move_clip": self = .moveClip(id: try v(.id), to_index: try v(.to_index))
         case "set_speed": self = .setSpeed(ids: try v(.ids), speed: try v(.speed))
         case "set_muted": self = .setMuted(ids: try v(.ids), muted: try v(.muted))
+        case "set_reversed": self = .setReversed(ids: try v(.ids), reversed: try v(.reversed))
+        case "set_ramp": self = .setRamp(ids: try v(.ids), ramp: try some(.ramp))
+        case "set_crop": self = .setCrop(ids: try v(.ids), crop: try some(.crop))
+        case "set_look": self = .setLook(ids: try v(.ids), look: try some(.look))
+        case "set_cutout": self = .setCutout(ids: try v(.ids), cutout: try some(.cutout))
+        case "set_camera_look":
+            self = .setCameraLook(overlay_id: try v(.overlay_id), look: try some(.look))
+        case "set_camera_cutout":
+            self = .setCameraCutout(overlay_id: try v(.overlay_id), cutout: try some(.cutout))
+        case "set_camera_turn":
+            self = .setCameraTurn(overlay_id: try v(.overlay_id), quarter_turns: try v(.quarter_turns))
+        case "set_caption_look": self = .setCaptionLook(id: try some(.id), like: try some(.like))
+        case "set_voice_effect":
+            self = .setVoiceEffect(track_id: try v(.track_id), effect: try some(.effect))
+        case "set_cover": self = .setCover(cover: try some(.cover))
+        case "several": self = .several(ops: try v(.ops))
+        case "split_picture": self = .splitPicture(id: try v(.id), at_tl_ns: try v(.at_tl_ns))
         case "set_camera_key": self = .setCameraKey(overlay_id: try v(.overlay_id), key: try v(.key))
         case "delete_camera_key":
             self = .deleteCameraKey(overlay_id: try v(.overlay_id), t_rec_ns: try v(.t_rec_ns))
@@ -428,6 +482,40 @@ nonisolated extension EditOp: Codable {
         case .setMuted(let ids, let muted):
             try c.encode(ids, forKey: .ids)
             try c.encode(muted, forKey: .muted)
+        case .setReversed(let ids, let reversed):
+            try c.encode(ids, forKey: .ids)
+            try c.encode(reversed, forKey: .reversed)
+        case .setRamp(let ids, let ramp):
+            try c.encode(ids, forKey: .ids)
+            try c.encode(ramp, forKey: .ramp)
+        case .setCrop(let ids, let crop):
+            try c.encode(ids, forKey: .ids)
+            try c.encode(crop, forKey: .crop)
+        case .setLook(let ids, let look):
+            try c.encode(ids, forKey: .ids)
+            try c.encode(look, forKey: .look)
+        case .setCutout(let ids, let cutout):
+            try c.encode(ids, forKey: .ids)
+            try c.encode(cutout, forKey: .cutout)
+        case .setCameraLook(let overlay, let look):
+            try c.encode(overlay, forKey: .overlay_id)
+            try c.encode(look, forKey: .look)
+        case .setCameraCutout(let overlay, let cutout):
+            try c.encode(overlay, forKey: .overlay_id)
+            try c.encode(cutout, forKey: .cutout)
+        case .setCameraTurn(let overlay, let turns):
+            try c.encode(overlay, forKey: .overlay_id)
+            try c.encode(turns, forKey: .quarter_turns)
+        case .setCaptionLook(let id, let like):
+            try c.encode(id, forKey: .id)
+            try c.encode(like, forKey: .like)
+        case .setVoiceEffect(let track, let effect):
+            try c.encode(track, forKey: .track_id)
+            try c.encode(effect, forKey: .effect)
+        case .setCover(let cover):
+            try c.encode(cover, forKey: .cover)
+        case .several(let ops):
+            try c.encode(ops, forKey: .ops)
         case .setCameraKey(let overlay, let key), .setCameraStatic(let overlay, let key):
             try c.encode(overlay, forKey: .overlay_id)
             try c.encode(key, forKey: .key)
@@ -459,7 +547,7 @@ nonisolated extension EditOp: Codable {
         case .setFades(let fadeIn, let fadeOut):
             try c.encode(fadeIn, forKey: .in_ns)
             try c.encode(fadeOut, forKey: .out_ns)
-        case .splitSound(let id, let at):
+        case .splitSound(let id, let at), .splitPicture(let id, let at):
             try c.encode(id, forKey: .id)
             try c.encode(at, forKey: .at_tl_ns)
         case .setCanvas(let canvas):
@@ -521,13 +609,8 @@ nonisolated struct EditorTrack: Codable, Hashable, Sendable, Identifiable {
     var duration_ns: Int64? = nil
     /// What music is called, or the recording a sound came from.
     var name: String? = nil
-}
-
-/// What an app puts over a vertical video, as fractions of it (desktop ADR-120).
-nonisolated struct SocialApp: Codable, Hashable, Sendable, Identifiable {
-    var id: String
-    var name: String
-    var covered: [RectNorm]
+    /// The sound effect it plays.
+    var effect: String? = nil
 }
 
 /// Where a recording joined to this one starts (desktop ADR-124).
@@ -536,7 +619,7 @@ nonisolated struct JoinedRecording: Codable, Hashable, Sendable {
     var title: String
 }
 
-/// What `add_picture`, `add_music` or `add_recording` put into the project.
+/// What one of the `add_…` actions put into the project.
 nonisolated struct AddedItem: Codable, Hashable, Sendable {
     var picture: String? = nil
     var sound: String? = nil
@@ -572,7 +655,8 @@ nonisolated struct EditorState: Codable, Hashable, Sendable {
     var finds_text: Bool? = nil
     /// What this version can't show in the project (desktop ADR-103).
     var newer: String? = nil
-    var social: [SocialApp]? = nil
+    /// This device can tell people from their background (desktop ADR-128).
+    var finds_people: Bool? = nil
     var joined: [JoinedRecording]? = nil
     /// Only in the reply of an addition.
     var added: AddedItem? = nil
@@ -655,8 +739,8 @@ nonisolated struct FrameText: Codable, Hashable, Sendable, Identifiable {
     var id: String
     /// Four corners `[x, y]` in points of the preview.
     var quad: [[Double]]
-    /// Characters no bundled font could draw.
-    var unresolved: Int
+    /// Characters of a text that no bundled font could draw.
+    var unresolved: Int? = nil
 }
 
 /// The `editor-frame` event: where things were drawn in the last preview frame, in points.
@@ -668,6 +752,9 @@ nonisolated struct EditorFrame: Codable, Hashable, Sendable {
     var rect: RectF
     var camera: RectF?
     var screen: RectF? = nil
+    /// Where the recorded picture lies, turned and cropped: x' = a·x + c·y + e and
+    /// y' = b·x + d·y + f, for x and y as fractions of it.
+    var screen_map: [Double]? = nil
     var rec_ns: Int64
     var camera_rec_ns: Int64? = nil
     var segment: String? = nil

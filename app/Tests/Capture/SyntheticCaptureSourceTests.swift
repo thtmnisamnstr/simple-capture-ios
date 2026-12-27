@@ -16,6 +16,21 @@ import Testing
         #expect(SyntheticFrameCode.decode(buffer) == index)
     }
 
+    @Test func aCopyShowsTheSamePictureFromItsOwnBuffer() throws {
+        let pool = try SampleBuffers.pool420v(width: 288, height: 512)
+        var made: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)
+        let frame = try #require(made)
+        SyntheticFrameCode.fill(frame, index: 1234)
+        SampleBuffers.tagBT709(frame)
+        let copy = try #require(SampleBuffers.copy(frame))
+        SyntheticFrameCode.fill(frame, index: 1)
+        #expect(copy !== frame)
+        #expect(SyntheticFrameCode.decode(copy) == 1234)
+        let matrix = CVBufferCopyAttachment(copy, kCVImageBufferYCbCrMatrixKey, nil) as? String
+        #expect(matrix == kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String)
+    }
+
     @Test func grayCodeChangesOneBlockPerFrame() {
         for n in 0..<1_000 {
             #expect(SyntheticFrameCode.fromGray(SyntheticFrameCode.gray(n)) == n)

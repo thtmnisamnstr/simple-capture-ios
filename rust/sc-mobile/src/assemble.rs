@@ -15,8 +15,8 @@ use sc_core::ClockKind;
 use sc_core::folder::{self, LocalDateTime, ProjectLock};
 use sc_core::project::{
     AudioInfo, AudioMixEntry, CameraKey, CameraOverlay, ColorInfo, DeviceInfo, EndReason, Extra,
-    ProjectState, ProjectV1, RegionMethod, ScreenSegment, SourceDescriptor, StartReason, Track,
-    TrackHealth, TrackKind, Via, VideoInfo,
+    ProjectState, ProjectV1, RegionMethod, ScreenSegment, SourceDescriptor, Speed, StartReason,
+    Track, TrackHealth, TrackKind, Via, VideoInfo,
 };
 use sc_geometry::{PointF, Ratio, RectPt, RectPx, SizePx};
 use sc_platform::{Decoder, TrackProbe};
@@ -218,6 +218,18 @@ pub struct FinishResult {
     pub t0_host_ns: i64,
     #[serde(default)]
     pub tracks: BTreeMap<String, TrackResult>,
+    /// The parts of the take to keep, in order; empty keeps all of it as one clip.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clips: Vec<TakeClip>,
+}
+
+/// One clip of a take recorded in several goes (iOS ADR-113): a span of recording time and how
+/// fast it plays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TakeClip {
+    pub start_rec_ns: i64,
+    pub end_rec_ns: i64,
+    pub speed: Speed,
 }
 
 /// The reply of `recording_finish` and `add_tracks`.
@@ -388,6 +400,7 @@ fn mix_entry() -> AudioMixEntry {
     AudioMixEntry {
         gain_db: 0.0,
         muted: false,
+        effect: None,
         extra: Extra::new(),
     }
 }
@@ -413,6 +426,9 @@ fn camera_overlay(track_id: &str, mirror: Option<bool>) -> CameraOverlay {
     let mut key = CameraKey::default_placement();
     key.mirror = mirror.unwrap_or(true);
     CameraOverlay {
+        quarter_turns: 0,
+        look: Default::default(),
+        cutout: None,
         id: OVERLAY_ID.to_string(),
         track_id: track_id.to_string(),
         keyframes: vec![key],
@@ -753,6 +769,37 @@ pub fn begin(projects_dir: &Path, spec_json: &str, app_version: &str) -> ScResul
     }
 }
 
+/// The timeline of a take of `duration_ns`: its clips in the order they were recorded, or the
+/// whole of it when none is given or none is long enough to keep.
+fn edl_of_clips(duration_ns: i64, clips: &[TakeClip]) -> ScResult<sc_core::project::Edl> {
+    let mut edl = sc_core::edit::edl_between_pauses(duration_ns, &[]);
+    let whole = edl.clips.first().cloned();
+    let mut kept = Vec::new();
+    let mut at = 0;
+    for c in clips {
+        if c.speed.num == 0 || c.speed.den == 0 {
+            return Err(ScError::msg("finish: a clip has no speed"));
+        }
+        let start = c.start_rec_ns.clamp(at, duration_ns);
+        let end = c.end_rec_ns.clamp(start, duration_ns);
+        at = end;
+        if let Some(whole) = &whole
+            && end - start >= sc_core::edit::MIN_CLIP_NS
+        {
+            let mut clip = whole.clone();
+            clip.id = format!("c{}", kept.len());
+            clip.src_in_rec_ns = start;
+            clip.src_out_rec_ns = end;
+            clip.speed = c.speed;
+            kept.push(clip);
+        }
+    }
+    if !kept.is_empty() {
+        edl.clips = kept;
+    }
+    Ok(edl)
+}
+
 /// What a readable track file holds.
 struct Probed {
     probe: TrackProbe,
@@ -917,7 +964,7 @@ fn finalize(dir: &Path, result: &FinishResult, decoder: &dyn Decoder) -> ScResul
     p.recording.start_host_ns = result.t0_host_ns;
     p.recording.stop_host_ns = Some(result.t0_host_ns + duration);
     p.recording.pauses = Vec::new();
-    p.edl = sc_core::edit::edl_between_pauses(duration, &[]);
+    p.edl = edl_of_clips(duration, &result.clips)?;
     p.state = ProjectState::Finalized;
     p.save(dir)
         .map_err(|e| core_err("write the final project.json", e))?;

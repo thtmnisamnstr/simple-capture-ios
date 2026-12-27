@@ -8,9 +8,9 @@ import UIKit
 struct ExportSheet: View {
     let app: AppModel
     let projectDir: String
-    /// Changes the project's frame shape in the open editor (the desktop's `onframe`); nil when
-    /// the sheet was opened from the Library.
-    var onFrame: ((Aspect) async -> Void)? = nil
+    /// The open editor, which can change the project's frame shape and its cover; nil when the
+    /// sheet was opened from the Library.
+    var editor: EditorModel? = nil
     /// The part of the timeline marked in the editor.
     var range: TimeSpanNs? = nil
     var onDone: () -> Void
@@ -21,7 +21,7 @@ struct ExportSheet: View {
     var body: some View {
         Group {
             if let model {
-                ExportSheetContent(model: model, onFrame: onFrame, onDone: onDone)
+                ExportSheetContent(model: model, editor: editor, onDone: onDone)
             } else if let error = app.startupError {
                 ExportMessageView(
                     symbol: "exclamationmark.triangle.fill", title: "Export isn't available",
@@ -57,9 +57,9 @@ struct ExportSheet: View {
             await m.load()
             #if DEBUG
                 if let id = ExportLaunchOptions.current.madeFor,
-                    let d = ExportChoices.madeFor.first(where: { $0.id == id })
+                    let place = m.places.first(where: { $0.id == id })
                 {
-                    m.use(d)
+                    m.use(place)
                 }
             #endif
         }
@@ -69,7 +69,7 @@ struct ExportSheet: View {
 /// The sheet once its model exists.
 struct ExportSheetContent: View {
     @Bindable var model: ExportSheetModel
-    var onFrame: ((Aspect) async -> Void)? = nil
+    var editor: EditorModel? = nil
     var onDone: () -> Void
 
     private var exportOutcome: OutcomeFeedback.Outcome? {
@@ -106,8 +106,8 @@ struct ExportSheetContent: View {
             if case .awaitingFiles = phase, model.target == .files { showFilesPicker = true }
         }
         .sheet(isPresented: $showFilesPicker) {
-            if case .awaitingFiles(let url) = model.phase {
-                FilesExportPicker(fileURL: url) { outcome in
+            if case .awaitingFiles = model.phase {
+                FilesExportPicker(fileURLs: model.made) { outcome in
                     showFilesPicker = false
                     model.filesFinished(outcome)
                 }
@@ -125,7 +125,7 @@ struct ExportSheetContent: View {
             ProgressView("Reading export options…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .choosing:
-            ExportForm(model: model, onFrame: onFrame)
+            ExportForm(model: model, editor: editor)
                 .safeAreaInset(edge: .bottom) { startBar }
         case .exporting:
             ExportProgressView(model: model)
@@ -151,8 +151,8 @@ struct ExportSheetContent: View {
             ExportMessageView(
                 symbol: "checkmark.circle.fill", title: message, message: nil, identifier: "export-success"
             ) {
-                if let shared = model.shareURL {
-                    ShareLink(item: shared) {
+                if !model.shareURLs.isEmpty {
+                    ShareLink(items: model.shareURLs) {
                         Label("Share…", systemImage: "square.and.arrow.up.on.square")
                     }
                     .buttonStyle(.bordered)
@@ -257,7 +257,7 @@ struct ExportSheetContent: View {
 /// The choices.
 private struct ExportForm: View {
     @Bindable var model: ExportSheetModel
-    var onFrame: ((Aspect) async -> Void)?
+    var editor: EditorModel?
     @State private var reshaping = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -272,16 +272,14 @@ private struct ExportForm: View {
             }
             Section {
                 ExportMenuRow(
-                    title: "Made for", value: model.madeFor?.label ?? "Custom", selection: madeForBinding
+                    title: "Made for", value: model.place?.name ?? "Custom", selection: placeBinding
                 ) {
                     Text("Custom").tag("custom")
-                    ForEach(ExportChoices.madeFor) { d in
-                        Text(d.label).tag(d.id)
-                    }
+                    ForEach(model.places) { Text($0.name).tag($0.id) }
                 }
                 .accessibilityIdentifier("export-made-for")
             } footer: {
-                if let d = model.madeFor { Text(d.hint) }
+                if let place = model.place { Text(place.hint) }
             }
             if let newer = model.newer {
                 Section {
@@ -295,23 +293,26 @@ private struct ExportForm: View {
                     }
                 }
             }
-            if let want = model.madeFor?.frame, want != model.frameAspect {
+            if let own = model.ownFrame {
                 Section {
                     Text(
-                        "This is made for a \(want.rawValue) frame; yours is "
-                            + (model.frameAspect.map { $0.rawValue } ?? "the original shape") + "."
+                        "This export is \(shape(own)). Your project stays "
+                            + "\(shape(model.frameAspect ?? .original))."
                     )
                     .accessibilityIdentifier("export-frame-note")
-                    if let onFrame {
-                        Button("Switch Frame to \(want.rawValue)") {
+                    if let editor {
+                        Button("Change the Project Too") {
                             reshaping = true
                             Task {
-                                await onFrame(want)
+                                if let canvas = editor.doc?.output.canvas {
+                                    _ = await editor.send(FrameEdits.setAspect(canvas, own))
+                                }
                                 await model.reloadOptions()
                                 reshaping = false
                             }
                         }
                         .disabled(reshaping)
+                        .accessibilityHint("To arrange the screen, camera and text for it")
                         .accessibilityIdentifier("export-switch-frame")
                     }
                 }
@@ -419,6 +420,8 @@ private struct ExportForm: View {
                     )
                 }
             }
+
+            if !model.isGif, !model.separate { ExportCoverSection(model: model, editor: editor) }
 
             if typeSize.isAccessibilitySize {
                 // At the largest sizes the bar above Export would cover most of the form.
@@ -555,12 +558,12 @@ private struct ExportForm: View {
         Binding(get: { ExportChoices.tier(of: model.settings.quality) }, set: { model.setQualityTier($0) })
     }
 
-    private var madeForBinding: Binding<String> {
+    private func shape(_ a: Aspect) -> String { a == .original ? "the original shape" : a.rawValue }
+
+    private var placeBinding: Binding<String> {
         Binding(
-            get: { model.madeFor?.id ?? "custom" },
-            set: { id in
-                if let d = ExportChoices.madeFor.first(where: { $0.id == id }) { model.use(d) }
-            })
+            get: { model.place?.id ?? "custom" },
+            set: { id in model.use(model.places.first { $0.id == id }) })
     }
 
     private enum DestinationChoice: String {
@@ -637,6 +640,12 @@ private struct ExportEstimateSummary: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(ExportChoices.estimateSpoken(e))
                 .accessibilityIdentifier("export-estimate")
+            ForEach(e.notes ?? [], id: \.self) { note in
+                Label(note, systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("export-place-note")
+            }
             if let warn = e.less_compatible {
                 Label(warn, systemImage: "exclamationmark.triangle")
                     .font(.footnote)

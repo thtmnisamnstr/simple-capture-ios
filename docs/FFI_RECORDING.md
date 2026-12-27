@@ -127,14 +127,22 @@ canonical path.
 {"t0_host_ns": 123456789000,
  "tracks": {"screen-000": {"first_sample_rec_ns": 0, "frames": 900, "dropped": 0},
             "camera": {"first_sample_rec_ns": 4000000, "frames": 899, "dropped": 1},
-            "mic": {"first_sample_rec_ns": 1000000, "frames": 1440000, "dropped": 0}}}
+            "mic": {"first_sample_rec_ns": 1000000, "frames": 1440000, "dropped": 0}},
+ "clips": [{"start_rec_ns": 0, "end_rec_ns": 12000000000, "speed": {"num": 1, "den": 1}},
+           {"start_rec_ns": 18000000000, "end_rec_ns": 30000000000,
+            "speed": {"num": 1, "den": 2}}]}
 ```
+
+`clips` (optional, iOS ADR-113) are the parts of a take that was recorded in several goes, in
+order: each becomes one clip of the timeline at its `speed`, and the recording between them (a
+clip the user deleted while recording) stays in the files but not on the timeline. Without it,
+or when none is at least 10 ms long, the timeline is the whole take as one clip.
 
 `frames` counts video frames or audio sample frames (0 means "use the file's count");
 `dropped` is stored in the track's health. A track that is missing from `tracks` or whose file
 is missing, empty, unreadable or without samples is dropped with its overlay and mix entry, and
 a warning, unless it is the main track. The take's length is the main track's probed length;
-segment `s0` ends there, `stop_host_ns = t0 + length`, `pauses = []`, the EDL is one clip, and
+segment `s0` ends there, `stop_host_ns = t0 + length`, `pauses = []`, the EDL is `clips`, and
 the state becomes `finalized`. Reply:
 
 ```json

@@ -69,7 +69,7 @@ nonisolated final class FrameDisplay: @unchecked Sendable {
             pending = true
             return true
         }
-        guard start, let sample = Self.sampleBuffer(pixelBuffer) else {
+        guard start, let own = SampleBuffers.copy(pixelBuffer), let sample = Self.sampleBuffer(own) else {
             if start { lock.withLock { pending = false } }
             return
         }
@@ -174,4 +174,6 @@ nonisolated final class PreviewFeed: CaptureSink, @unchecked Sendable {
     /// Before a take nothing records, so an interrupted preview simply resumes when the system
     /// gives the camera back.
     func captureInterrupted(_ interruption: CaptureInterruption) {}
+
+    var keepsEveryFrame: Bool { false }
 }

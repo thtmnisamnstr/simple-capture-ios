@@ -98,16 +98,25 @@ final class EditorModel {
 
     /// What is being copied into the project.
     private(set) var adding: Adding?
+    /// How much of a video has been read for it, 0 to 1.
+    private(set) var addingFraction: Double?
+    @ObservationIgnored private var transcoding: ImportTranscoder?
 
     enum Adding {
         case picture
+        case video
+        case sticker
         case music
+        case effect
         case recording
 
         var status: String {
             switch self {
             case .picture: "Adding the picture…"
+            case .video: "Adding the video…"
+            case .sticker: "Adding the sticker…"
             case .music: "Adding the music…"
+            case .effect: "Adding the sound…"
             case .recording: "Joining the recording…"
             }
         }
@@ -203,6 +212,7 @@ final class EditorModel {
         if phase == .ready, let typed = typedMarker { await renameMarker(typed.id, typed.name) }
         guard phase != .closed else { return }
         phase = .closed
+        transcoding?.cancel()
         stopShuttle()
         stopObserving()
         if let view = layerView { detachLayer(view) }
@@ -272,7 +282,8 @@ final class EditorModel {
     func handle(_ event: EngineEvent) {
         switch event {
         case .editorDoc(let u):
-            absorb(u)
+            // An edit's reply brings the same document, and the playhead may have moved since.
+            if u.revision.map({ $0 > revision }) ?? true { absorb(u) }
         case .editorPlayhead(let p):
             playing = p.playing
             if !scrubbing { playheadNs = p.tl_ns }
@@ -371,7 +382,7 @@ final class EditorModel {
     }
 
     /// The camera takes' camera track ids (desktop ADR-080: a take's camera track is its id).
-    private var takeIDs: [String] {
+    var takeIDs: [String] {
         (state?.tracks ?? []).compactMap { $0.take == $0.id ? $0.id : nil }
     }
 
@@ -444,6 +455,12 @@ final class EditorModel {
         if let img = loader.cached(lane, stepMs: set.stepMs, index: index) { return img }
         if set.ready.contains(index) { decode(lane, [index]) }
         return nil
+    }
+
+    /// The picture of a thumbnail, while it is in memory.
+    func image(_ still: EffectStore.LookSource) -> UIImage? {
+        guard case .lane(let lane, let stepMs, let index) = still else { return nil }
+        return loader.cached(lane, stepMs: stepMs, index: index)
     }
 
     /// Memory warning (docs/PLAN.md D.6): drops the decoded thumbnails. They are decoded again
@@ -603,6 +620,62 @@ final class EditorModel {
         }
     }
 
+    /// Lays a video from Photos or Files over the video at the playhead and selects it. `load`
+    /// brings a copy to work on.
+    func addVideo(_ load: @escaping () async throws -> PickedMovie) async {
+        let at = playheadNs
+        await add(.video) { [self] in
+            let movie = try await load()
+            defer { movie.remove() }
+            let upright = app.paths.tmp.appendingPathComponent("film-\(UUID().uuidString).mov")
+            defer { try? FileManager.default.removeItem(at: upright) }
+            let info = try await ImportClipInfo.probe(movie.url)
+            let free = try? ExportSpaceCheck.availableBytes(at: app.paths.tmp)
+            if case .insufficient(let needed) = ImportJob.spaceVerdict(info: info, available: free) {
+                throw ImportError.notEnoughSpace(neededBytes: needed)
+            }
+            guard phase == .ready else { throw ImportError.cancelled }
+            let copy = ImportTranscoder(source: movie.url, info: info)
+            transcoding = copy
+            defer { transcoding = nil }
+            _ = try await copy.run(videoURL: upright, audioURL: nil) { [weak self] f in
+                Task { @MainActor in self?.addingFraction = f }
+            }
+            return try await callAside(
+                "add_video",
+                try EngineArgs.video(
+                    path: movie.url.path, video: upright.path, name: movie.title, at: at))
+        }
+        addingFraction = nil
+    }
+
+    /// Stops reading a video that is being added.
+    func cancelAdding() { transcoding?.cancel() }
+
+    func addSticker(_ id: String) async {
+        await add(.sticker) { [self] in try await callAside("add_sticker", try EngineArgs.effect(id: id)) }
+    }
+
+    /// Adds a sound effect at the playhead and selects it.
+    func addEffect(_ id: String) async {
+        await add(.effect) { [self] in try await callAside("add_effect", try EngineArgs.effect(id: id)) }
+    }
+
+    /// Copies a picture into the project for an edit to name; nil when it could not be.
+    func addAsset(_ load: () async throws -> Data) async -> String? {
+        do {
+            let data = try await load()
+            let dir = app.paths.tmp
+            let url = try await Task.detached { try BackgroundImageFile.write(data, in: dir) }.value
+            defer { try? FileManager.default.removeItem(at: url) }
+            let reply = try await callAside("add_asset", try EngineArgs.picture(path: url.path))
+            return try EngineJSON.decode(AddedAsset.self, from: reply).file
+        } catch {
+            errorMessage = EngineErrorText.of(error)
+            return nil
+        }
+    }
+
     /// Lays the sound of a file under the video from the playhead and selects it.
     func addMusic(_ file: URL) async {
         await add(.music) { [self] in
@@ -636,6 +709,8 @@ final class EditorModel {
             reloadPeaks()
             showAdded(st)
             return true
+        } catch ImportError.cancelled {
+            return false
         } catch {
             if phase == .ready { errorMessage = EngineErrorText.of(error) }
             return false

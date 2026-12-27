@@ -203,11 +203,41 @@ nonisolated struct CaptionsInfo: Hashable, Sendable {
     var track: String
     var locale: String
     var fingerprint: String
+    /// New captions take it; nil is the plain one (desktop ADR-132).
+    var look: ChosenCaptionLook? = nil
     var extra: JSONObject = [:]
 }
 
+nonisolated struct ChosenCaptionLook: Hashable, Sendable {
+    /// Nil for one taken from a caption that was styled by hand.
+    var id: String? = nil
+    var style: TextStyle
+    var reveals = false
+    var extra: JSONObject = [:]
+}
+
+nonisolated extension ChosenCaptionLook: Codable {
+    enum CodingKeys: String, CodingKey, CaseIterable { case id, style, reveals }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id)
+        style = try c.decode(TextStyle.self, forKey: .style)
+        reveals = try c.decodeIfPresent(Bool.self, forKey: .reveals) ?? false
+        extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "ChosenCaptionLook")
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(id, forKey: .id)
+        try c.encode(style, forKey: .style)
+        try c.encode(reveals, forKey: .reveals)
+        try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
+    }
+}
+
 nonisolated extension CaptionsInfo: Codable {
-    enum CodingKeys: String, CodingKey, CaseIterable { case v, track, locale, fingerprint }
+    enum CodingKeys: String, CodingKey, CaseIterable { case v, track, locale, fingerprint, look }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -215,6 +245,7 @@ nonisolated extension CaptionsInfo: Codable {
         track = try c.decode(String.self, forKey: .track)
         locale = try c.decode(String.self, forKey: .locale)
         fingerprint = try c.decode(String.self, forKey: .fingerprint)
+        look = try c.decodeIfPresent(ChosenCaptionLook.self, forKey: .look)
         extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "CaptionsInfo")
     }
 
@@ -224,6 +255,7 @@ nonisolated extension CaptionsInfo: Codable {
         try c.encode(track, forKey: .track)
         try c.encode(locale, forKey: .locale)
         try c.encode(fingerprint, forKey: .fingerprint)
+        try c.encodeIfPresent(look, forKey: .look)
         try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }
 }
@@ -232,17 +264,19 @@ nonisolated struct Output: Hashable, Sendable {
     var canvas: ProjectCanvas
     var segment_framing: [String: SegmentFraming]? = nil
     var captions: CaptionsInfo? = nil
+    var cover: Cover? = nil
     var extra: JSONObject = [:]
 }
 
 nonisolated extension Output: Codable {
-    enum CodingKeys: String, CodingKey, CaseIterable { case canvas, segment_framing, captions }
+    enum CodingKeys: String, CodingKey, CaseIterable { case canvas, segment_framing, captions, cover }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         canvas = try c.decode(ProjectCanvas.self, forKey: .canvas)
         segment_framing = try c.decodeIfPresent([String: SegmentFraming].self, forKey: .segment_framing)
         captions = try c.decodeIfPresent(CaptionsInfo.self, forKey: .captions)
+        cover = try c.decodeIfPresent(Cover.self, forKey: .cover)
         extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "Output")
     }
 
@@ -251,6 +285,7 @@ nonisolated extension Output: Codable {
         try c.encode(canvas, forKey: .canvas)
         try c.encodeIfPresent(segment_framing, forKey: .segment_framing)
         try c.encodeIfPresent(captions, forKey: .captions)
+        try c.encodeIfPresent(cover, forKey: .cover)
         try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }
 }
@@ -380,17 +415,26 @@ nonisolated struct CameraOverlay: Hashable, Sendable {
     var id: String
     var track_id: String
     var keyframes: [CameraKey]
+    /// Clockwise, for a camera that was recorded lying on its side.
+    var quarter_turns = 0
+    var look: Look? = nil
+    var cutout: Cutout? = nil
     var extra: JSONObject = [:]
 }
 
 nonisolated extension CameraOverlay: Codable {
-    enum CodingKeys: String, CodingKey, CaseIterable { case id, track_id, keyframes }
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, track_id, keyframes, quarter_turns, look, cutout
+    }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         track_id = try c.decode(String.self, forKey: .track_id)
         keyframes = try c.decode([CameraKey].self, forKey: .keyframes)
+        quarter_turns = try c.decodeIfPresent(Int.self, forKey: .quarter_turns) ?? 0
+        look = try c.decodeIfPresent(Look.self, forKey: .look)
+        cutout = try c.decodeIfPresent(Cutout.self, forKey: .cutout)
         extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "CameraOverlay")
     }
 
@@ -399,6 +443,9 @@ nonisolated extension CameraOverlay: Codable {
         try c.encode(id, forKey: .id)
         try c.encode(track_id, forKey: .track_id)
         try c.encode(keyframes, forKey: .keyframes)
+        if quarter_turns != 0 { try c.encode(quarter_turns, forKey: .quarter_turns) }
+        try c.encodeIfPresent(look, forKey: .look)
+        try c.encodeIfPresent(cutout, forKey: .cutout)
         try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }
 }
@@ -432,6 +479,11 @@ nonisolated struct Speed: Codable, Hashable, Sendable {
     var den: Int
 
     static let one = Speed(num: 1, den: 1)
+
+    var rate: Double { Double(num) / Double(max(den, 1)) }
+
+    /// How long `ns` of the source takes (sc_core `Speed::shorten`).
+    func shorten(_ ns: Int64) -> Int64 { TimelineMath.scaled(ns, Int64(den), Int64(num)) }
 }
 
 nonisolated struct Clip: Hashable, Sendable {
@@ -447,12 +499,19 @@ nonisolated struct Clip: Hashable, Sendable {
     var source: String? = nil
     /// How this clip takes over from the one before it; nil is a cut (desktop ADR-123).
     var transition: Transition? = nil
+    var reversed = false
+    /// Its speed as it plays; `speed` is then the mean (desktop ADR-127).
+    var ramp: Ramp? = nil
+    var crop: Crop? = nil
+    var look: Look? = nil
+    var cutout: Cutout? = nil
     var extra: JSONObject = [:]
 }
 
 nonisolated extension Clip: Codable {
     enum CodingKeys: String, CodingKey, CaseIterable {
         case id, src_in_rec_ns, src_out_rec_ns, speed, muted, hidden, source, transition
+        case reversed, ramp, crop, look, cutout
     }
 
     init(from decoder: any Decoder) throws {
@@ -465,6 +524,11 @@ nonisolated extension Clip: Codable {
         hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
         source = try c.decodeIfPresent(String.self, forKey: .source)
         transition = try c.decodeIfPresent(Transition.self, forKey: .transition)
+        reversed = try c.decodeIfPresent(Bool.self, forKey: .reversed) ?? false
+        ramp = try c.decodeIfPresent(Ramp.self, forKey: .ramp)
+        crop = try c.decodeIfPresent(Crop.self, forKey: .crop)
+        look = try c.decodeIfPresent(Look.self, forKey: .look)
+        cutout = try c.decodeIfPresent(Cutout.self, forKey: .cutout)
         extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "Clip")
     }
 
@@ -480,6 +544,11 @@ nonisolated extension Clip: Codable {
         }
         try c.encodeIfPresent(source, forKey: .source)
         try c.encodeIfPresent(transition, forKey: .transition)
+        if reversed { try c.encode(reversed, forKey: .reversed) }
+        try c.encodeIfPresent(ramp, forKey: .ramp)
+        try c.encodeIfPresent(crop, forKey: .crop)
+        try c.encodeIfPresent(look, forKey: .look)
+        try c.encodeIfPresent(cutout, forKey: .cutout)
         try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }
 }
@@ -549,16 +618,19 @@ nonisolated extension Edl: Codable {
 nonisolated struct AudioMixEntry: Hashable, Sendable {
     var gain_db: Double
     var muted: Bool
+    /// How the voice is changed (desktop ADR-131), such as `robot`.
+    var effect: String? = nil
     var extra: JSONObject = [:]
 }
 
 nonisolated extension AudioMixEntry: Codable {
-    enum CodingKeys: String, CodingKey, CaseIterable { case gain_db, muted }
+    enum CodingKeys: String, CodingKey, CaseIterable { case gain_db, muted, effect }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         gain_db = try c.decode(Double.self, forKey: .gain_db)
         muted = try c.decode(Bool.self, forKey: .muted)
+        effect = try c.decodeIfPresent(String.self, forKey: .effect)
         extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "AudioMixEntry")
     }
 
@@ -566,6 +638,7 @@ nonisolated extension AudioMixEntry: Codable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(gain_db, forKey: .gain_db)
         try c.encode(muted, forKey: .muted)
+        try c.encodeIfPresent(effect, forKey: .effect)
         try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }
 }
@@ -629,13 +702,21 @@ nonisolated struct Picture: Hashable, Sendable, Identifiable {
     var opacity = 1.0
     var corner_radius = 0.0
     var fade_ns: Int64 = 0
+    /// Set on a video: `file` is then its first frame.
+    var film: Film? = nil
+    var crop: Crop? = nil
+    var look: Look? = nil
+    var cutout: Cutout? = nil
+    var motion: [MotionKey] = []
+    /// The sticker it was made from.
+    var sticker: String? = nil
     var extra: JSONObject = [:]
 }
 
 nonisolated extension Picture: Codable {
     enum CodingKeys: String, CodingKey, CaseIterable {
         case id, file, px, start_tl_ns, end_tl_ns, layer, center_norm, size_norm, rotation_deg, opacity
-        case corner_radius, fade_ns
+        case corner_radius, fade_ns, film, crop, look, cutout, motion, sticker
     }
 
     init(from decoder: any Decoder) throws {
@@ -652,6 +733,12 @@ nonisolated extension Picture: Codable {
         opacity = try c.decodeIfPresent(Double.self, forKey: .opacity) ?? 1
         corner_radius = try c.decodeIfPresent(Double.self, forKey: .corner_radius) ?? 0
         fade_ns = try c.decodeIfPresent(Int64.self, forKey: .fade_ns) ?? 0
+        film = try c.decodeIfPresent(Film.self, forKey: .film)
+        crop = try c.decodeIfPresent(Crop.self, forKey: .crop)
+        look = try c.decodeIfPresent(Look.self, forKey: .look)
+        cutout = try c.decodeIfPresent(Cutout.self, forKey: .cutout)
+        motion = try c.decodeIfPresent([MotionKey].self, forKey: .motion) ?? []
+        sticker = try c.decodeIfPresent(String.self, forKey: .sticker)
         extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "Picture")
     }
 
@@ -669,6 +756,12 @@ nonisolated extension Picture: Codable {
         try c.encode(opacity, forKey: .opacity)
         try c.encode(corner_radius, forKey: .corner_radius)
         try c.encode(fade_ns, forKey: .fade_ns)
+        try c.encodeIfPresent(film, forKey: .film)
+        try c.encodeIfPresent(crop, forKey: .crop)
+        try c.encodeIfPresent(look, forKey: .look)
+        try c.encodeIfPresent(cutout, forKey: .cutout)
+        if !motion.isEmpty { try c.encode(motion, forKey: .motion) }
+        try c.encodeIfPresent(sticker, forKey: .sticker)
         try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }
 }

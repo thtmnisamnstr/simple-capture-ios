@@ -59,29 +59,34 @@ struct EditSlider: View {
         return (low...(low + 2 * least), false)
     }
 
-    @ViewBuilder private func slider(_ shown: Double) -> some View {
+    /// Where the filled part starts when a value goes both ways from 0.
+    nonisolated static func middle(_ range: ClosedRange<Double>) -> Double? {
+        range.lowerBound == -range.upperBound ? 0 : nil
+    }
+
+    /// `v` on the slider's steps. The slider isn't told about them: iOS draws a tick for each,
+    /// which makes a grey line of a hundred.
+    nonisolated static func snapped(_ v: Double, step: Double?, in range: ClosedRange<Double>) -> Double {
+        guard let step, step > 0 else { return v }
+        let n = ((v - range.lowerBound) / step).rounded()
+        return min(range.lowerBound + n * step, range.upperBound)
+    }
+
+    private func slider(_ shown: Double) -> some View {
         let track = Self.track(range, step: step)
         let binding = Binding(
             get: { shown },
             set: { v in
+                let v = Self.snapped(v, step: step, in: track.range)
+                if editing, v == draft { return }
                 if steps.change(dragging: editing) { onEnd() }
                 if editing { draft = v }
                 onChange(v)
             })
-        Group {
-            if let step {
-                Slider(value: binding, in: track.range, step: step) {
-                    Text(title)
-                } onEditingChanged: {
-                    editingChanged($0)
-                }
-            } else {
-                Slider(value: binding, in: track.range) {
-                    Text(title)
-                } onEditingChanged: {
-                    editingChanged($0)
-                }
-            }
+        return Slider(value: binding, in: track.range, neutralValue: Self.middle(track.range)) {
+            Text(title)
+        } onEditingChanged: {
+            editingChanged($0)
         }
         .disabled(!track.canChange)
         .frame(minHeight: 44)

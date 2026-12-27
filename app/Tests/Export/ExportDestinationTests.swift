@@ -39,6 +39,7 @@ import UIKit
         #expect(PhotosExportDestination.resourceType(for: URL(fileURLWithPath: "/t/a.GIF")) == .photo)
         #expect(PhotosExportDestination.resourceType(for: URL(fileURLWithPath: "/t/a.mp4")) == .video)
         #expect(PhotosExportDestination.resourceType(for: URL(fileURLWithPath: "/t/a.mov")) == .video)
+        #expect(PhotosExportDestination.resourceType(for: URL(fileURLWithPath: "/t/a.jpg")) == .photo)
     }
 
     @Test func onlyGrantedAccessSaves() {
@@ -53,7 +54,7 @@ import UIKit
         let url = scratchURL("picked.mp4")
         try Data([0, 1, 2]).write(to: url)
         var outcomes: [FilesExportPicker.Outcome] = []
-        let picker = FilesExportPicker(fileURL: url) { outcomes.append($0) }
+        let picker = FilesExportPicker(fileURLs: [url]) { outcomes.append($0) }
         let coordinator = picker.makeCoordinator()
         let controller = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
         let saved = URL(fileURLWithPath: "/somewhere/picked.mp4")

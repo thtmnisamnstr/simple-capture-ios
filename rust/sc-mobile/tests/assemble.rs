@@ -526,6 +526,84 @@ fn finish_finalizes_mov_tracks() {
 }
 
 #[test]
+fn a_take_recorded_in_clips_keeps_the_chosen_ones_at_their_speeds() {
+    let (w, d) = synthetic();
+    let tmp = TempDir::new("clips");
+    let finish = |name: &str, clips: serde_json::Value| {
+        let dir = tmp.path().join(name);
+        std::fs::create_dir_all(&dir).expect("folder");
+        let b = begin(
+            &dir,
+            &spec("two_cameras", SCREEN, Some(SCREEN), true, false),
+        );
+        let take = Take::standard();
+        take.write(&b, w.as_ref());
+        let mut r: Value = serde_json::from_str(&take.result()).expect("result");
+        r["clips"] = clips;
+        let reply = sc_mobile::assemble::finish(&b.dir, &r.to_string(), d.as_ref());
+        (reply, b)
+    };
+    let clip = |a: i64, b: i64, num: u32, den: u32| {
+        serde_json::json!({"start_rec_ns": a, "end_rec_ns": b,
+                           "speed": {"num": num, "den": den}})
+    };
+
+    let (reply, b) = finish(
+        "several",
+        serde_json::json!([
+            clip(0, 500_000_000, 1, 1),
+            clip(1_000_000_000, 1_200_000_000, 1, 2),
+            clip(1_200_000_000, 1_205_000_000, 1, 1),
+            clip(1_300_000_000, 9 * SECOND, 3, 1),
+        ]),
+    );
+    reply.expect("finish");
+    let p = load(&b.dir);
+    let duration = p.duration_ns().expect("length");
+    let got: Vec<_> = p
+        .edl
+        .clips
+        .iter()
+        .map(|c| {
+            (
+                c.id.as_str(),
+                c.src_in_rec_ns,
+                c.src_out_rec_ns,
+                c.speed.num,
+                c.speed.den,
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("c0", 0, 500_000_000, 1, 1),
+            ("c1", 1_000_000_000, 1_200_000_000, 1, 2),
+            ("c2", 1_300_000_000, duration, 3, 1),
+        ],
+        "the last clip ends with the file, and one of 5 ms is left out"
+    );
+    assert!(
+        p.recording.pauses.is_empty(),
+        "the files hold every clip, so nothing is a pause"
+    );
+
+    let (reply, b) = finish("none", serde_json::json!([clip(5, 9, 1, 1)]));
+    reply.expect("finish");
+    let p = load(&b.dir);
+    let whole = p.duration_ns().expect("length");
+    assert_eq!(p.edl, sc_core::edit::edl_between_pauses(whole, &[]));
+
+    let (reply, b) = finish("still", serde_json::json!([clip(0, SECOND, 0, 1)]));
+    assert!(reply.is_err(), "a clip that never moves");
+    assert_eq!(
+        load(&b.dir).state,
+        ProjectState::Recording,
+        "the take is left for the recovery scan"
+    );
+}
+
+#[test]
 fn an_unreadable_optional_track_is_dropped_with_a_warning() {
     let (w, d) = synthetic();
     let tmp = TempDir::new("drop");

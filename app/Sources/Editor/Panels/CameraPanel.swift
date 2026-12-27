@@ -30,6 +30,7 @@ struct CameraPanel: View {
             .accessibilityIdentifier("camera-record-take")
             if let t = model.cameraTarget {
                 options(t)
+                CameraEffectRows(model: model, stream: stream, target: t)
                 keyframes(t)
                 tracks
             } else {

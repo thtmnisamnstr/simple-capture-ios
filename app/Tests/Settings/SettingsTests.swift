@@ -27,6 +27,11 @@ import Testing
         #expect(d.integer(forKey: "recording.fps") == 60)
         let r = RecordingDefaults.load(from: d)
         #expect(r == RecordingDefaults(mode: .front, microphone: false, fps: 60))
+        var more = r
+        more.limit = .quarterMinute
+        more.steadiness = .strong
+        more.save(to: d)
+        #expect(RecordingDefaults.load(from: d) == more)
     }
 
     @Test func unknownStoredValuesReadAsDefaults() throws {

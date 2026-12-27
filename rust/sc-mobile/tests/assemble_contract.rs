@@ -6,11 +6,12 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use sc_core::project::Speed;
 use sc_geometry::RectPt;
 use sc_mobile::assemble::{
     AddTrack, AddTracksSpec, AudioSpec, BeginReply, BeginSpec, BeginTrack, DeviceSpec,
-    FinishResult, PhoneTrackKind, RecordingCase, ScreenSpec, Summary, TrackResult, VideoSpec,
-    begin, discard,
+    FinishResult, PhoneTrackKind, RecordingCase, ScreenSpec, Summary, TakeClip, TrackResult,
+    VideoSpec, begin, discard,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -269,6 +270,18 @@ fn recording_fixtures() {
                     },
                 ),
             ]),
+            clips: vec![
+                TakeClip {
+                    start_rec_ns: 0,
+                    end_rec_ns: 12_000_000_000,
+                    speed: Speed::ONE,
+                },
+                TakeClip {
+                    start_rec_ns: 18_000_000_000,
+                    end_rec_ns: 30_000_000_000,
+                    speed: Speed { num: 1, den: 2 },
+                },
+            ],
         },
     );
     write_fixture(

@@ -4,7 +4,14 @@ import SwiftUI
 /// engine/ui/src/components/editor/Inspector.svelte).
 struct ClipPanel: View {
     let model: EditorModel
+    @State private var stream: EditStream
 
+    init(model: EditorModel) {
+        self.model = model
+        _stream = State(initialValue: EditStream(model: model))
+    }
+
+    private var store: EffectStore { .of(model) }
     private var chosen: [Clip] { model.selectedClips.filter { !$0.hidden } }
     private var held: Clip? {
         chosen.count == 1 ? chosen.first.flatMap { EditorTimelineMapping.clip($0).isHold ? $0 : nil } : nil
@@ -48,6 +55,16 @@ struct ClipPanel: View {
                     .accessibilityAddTraits(.isHeader)
                 speed
                 Toggle(
+                    "Play Backwards",
+                    isOn: Binding(
+                        get: { playable.allSatisfy(\.reversed) },
+                        set: { on in
+                            Task { await model.send(.setReversed(ids: playable.map(\.id), reversed: on)) }
+                        })
+                )
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("clip-reversed")
+                Toggle(
                     isOn: Binding(
                         get: { chosen.allSatisfy(\.muted) },
                         set: { on in Task { await model.setMuted(on) } })
@@ -67,9 +84,29 @@ struct ClipPanel: View {
                         "\(TimelineMath.formatTime(c.src_in_rec_ns - from)) – \(TimelineMath.formatTime(c.src_out_rec_ns - from))"
                     )
                 }
+                if let first = playable.first { ramp(first) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .task { await store.loadLists() }
+    }
+
+    /// The chosen clips that have a speed; a held frame has none.
+    private var playable: [Clip] { chosen.filter { !EditorTimelineMapping.clip($0).isHold } }
+
+    private func ramp(_ first: Clip) -> some View {
+        let presets = store.lists.ramps
+        let ids = playable.map(\.id)
+        return PanelSection(
+            title: "Speed Curve", summary: RampRows.name(first.ramp, in: presets), id: "clip-ramp"
+        ) {
+            RampRows(
+                ramp: first.ramp, speed: first.speed.rate, at: model.effectClips.at, presets: presets,
+                id: "clip-ramp",
+                onChange: { key, ramp in
+                    stream.push(.setRamp(ids: ids, ramp: ramp), coalesce: key.map { "\($0)-\(first.id)" })
+                }, onEnd: stream.end)
+        }
     }
 
     /// The recording joined to this one that plays at `rec` (desktop `joinedAt`).
@@ -111,7 +148,7 @@ struct ClipPanel: View {
                 columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], alignment: .leading, spacing: 8
             ) {
                 ForEach(EditorEdits.speeds, id: \.label) { s in
-                    let on = chosen.allSatisfy { same($0.speed, s.speed) }
+                    let on = chosen.allSatisfy { $0.ramp == nil && SpeedGrid.same($0.speed, s.speed) }
                     Button {
                         Task { await model.setSpeed(s.speed) }
                     } label: {
@@ -149,8 +186,6 @@ struct ClipPanel: View {
         }
         .accessibilityElement(children: .combine)
     }
-
-    private func same(_ a: Speed, _ b: Speed) -> Bool { a.num * b.den == b.num * a.den }
 
     private func label(_ s: Speed) -> String {
         TimelineMath.speedLabel(TimelineSpeed(num: Int64(s.num), den: Int64(s.den)))

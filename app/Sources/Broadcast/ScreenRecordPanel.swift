@@ -314,8 +314,21 @@ struct ScreenRecordPanel: View {
 /// side by side on an iPhone (a column at accessibility text sizes).
 struct SourcePicker: View {
     @Binding var source: RecordSource
+    var folded = false
 
     var body: some View {
+        if folded {
+            ChoiceMenu(
+                label: "Source", symbol: source.symbol, choices: RecordSource.allCases, title: \.title,
+                selection: $source
+            )
+            .accessibilityIdentifier("record.sources")
+        } else {
+            buttons
+        }
+    }
+
+    private var buttons: some View {
         RowOrColumn(spacing: 6) {
             ForEach(RecordSource.allCases, id: \.self) { s in
                 let on = s == source

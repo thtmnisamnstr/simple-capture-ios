@@ -200,6 +200,7 @@ fn track_json(p: &ProjectV1) -> Value {
         json!({
             "id": t.id, "kind": kind, "duration_ns": t.duration_ns,
             "name": sc_core::sounds::name_of(t),
+            "effect": t.extra.get(sc_core::takes::EFFECT_KEY),
         })
     };
     Value::Array(
@@ -294,7 +295,16 @@ impl Engine {
             "add_voice" => {
                 self.editor_add_voice(&arg::<crate::assemble::VoiceSpec>(args, "voice")?)
             }
-            "add_picture" | "add_music" | "add_recording" => self.editor_add(action, args),
+            "stickers" => Ok(sc_text::stickers::list()),
+            "effects" => {
+                let mut lists = sc_core::effects::offered();
+                lists["caption_looks"] = sc_core::captions::looks();
+                Ok(lists)
+            }
+            "sticker_picture" | "effect_sound" | "looks_strip" | "whole_screen" | "cover" => {
+                self.editor_effect_file(action, args)
+            }
+            a if a.starts_with("add_") => self.editor_add(action, args),
             "sound_fix" => {
                 self.editor_sound_fix(arg(args, "even_loudness")?, arg(args, "less_noise")?)
             }
@@ -404,7 +414,7 @@ impl Engine {
                 "finds_text": crate::sensitive::reader().is_some(),
                 "has_clicks": has_clicks,
                 "knows_clicks": knows_clicks,
-                "social": sc_core::social::list(),
+                "finds_people": self.decoder.people().is_some(),
                 "joined": s.project.recording.joined.iter().map(|p| json!({
                     "start_rec_ns": p.start_rec_ns, "title": p.title,
                 })).collect::<Vec<_>>(),

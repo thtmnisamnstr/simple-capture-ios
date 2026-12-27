@@ -24,6 +24,7 @@ final class SyntheticFrameSource: ExportFrameSource, @unchecked Sendable {
     static let toneHz = 1_000.0
     static let toneAmplitude: Float = 0.25
 
+    var coverURL: URL?
     private let exportInfo: ExportInfoValue
     private let gifDelays: [UInt32]
     private let pullDelay: TimeInterval

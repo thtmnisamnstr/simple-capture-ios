@@ -604,7 +604,7 @@ final class MacCaptureSession {
             failed(rec, text)
         case .warning(let text):
             warning = text
-        case .autoStopped, .state:
+        case .autoStopped, .limitReached, .state:
             break
         }
     }

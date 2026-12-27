@@ -25,7 +25,8 @@ import UIKit
         // The fixture's camera is unlinked and has its own clips.
         #expect(m.linked == false)
         #expect(m.cameraClips?.map(\.id) == st.doc.camera_edl?.clips.map(\.id))
-        #expect(m.durationNs == 3_000_000_000)
+        // 2 s, 1 s along a speed curve of 2.35 on average, and half a second.
+        #expect(m.durationNs == 2_925_531_914)
 
         #expect(m.text.count == 1)
         #expect(m.text.first?.id == "text-1")
@@ -33,8 +34,10 @@ import UIKit
         #expect(m.text.first?.startTlNs == 250_000_000)
         #expect(m.text.first?.endTlNs == 1_750_000_000)
 
-        // Black box over recording 0.3…1.3 s: one appearance, in the first clip.
-        #expect(m.blurs.map(\.id) == ["blur-1#0"])
+        // Black box over recording 0.3…1.3 s: in the first clip, and in the last one's 0…0.5 s.
+        #expect(m.blurs.map(\.id) == ["blur-1#0", "blur-1#1"])
+        #expect(m.blurs.last?.startTlNs == 2_725_531_914)
+        #expect(m.blurs.last?.endTlNs == 2_925_531_914)
         #expect(m.blurs.first?.ownerID == "blur-1")
         #expect(m.blurs.first?.style == .black)
         #expect(m.blurs.first?.startTlNs == 300_000_000)
@@ -88,6 +91,10 @@ import UIKit
 
     @Test func speedMuteAndGapsCarryOver() throws {
         var doc = try Self.fixture().doc
+        doc.edl.clips = [
+            EditorEditsTests.clip("a", 0, 2_000_000_000),
+            EditorEditsTests.clip("b", 2_000_000_000, 3_000_000_000),
+        ]
         doc.edl.clips[0].speed = Speed(num: 2, den: 1)
         doc.edl.clips[0].muted = true
         doc.edl.clips[1].hidden = true

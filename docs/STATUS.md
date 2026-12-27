@@ -174,6 +174,24 @@ Export (1.65×) and Decode (677 fps) all still PASS.
 - [x] M11.4 `just archive` and `just export-ipa`: `SC_ARCHIVE_UNSIGNED=1 just archive` ARCHIVE SUCCEEDED; signed archive, export-ipa and upload are the owner's
   - 2026-12-05 (owner approved running it): signed `just archive` ARCHIVE SUCCEEDED (0.1.0 (1)) and `just export-ipa` EXPORT SUCCEEDED: `build/ipa/SimpleCapture.ipa` (22 MB), signed by Xcode's cloud-managed Apple Distribution certificate with automatic "iOS Team Store" profiles for the app, the broadcast extension and the widgets (app group present in all three). Not uploaded; upload stays the owner's.
 - [ ] M12 iCloud outbox (optional)
+- [ ] SR.42 Text to speech: approved by the owner on 2026-12-26 for both apps. Waiting for the owner's yes to the voice
+  and the library that runs it (docs/DECISIONS.md gets the ADR first)
+- [x] SR.41 The editing of TikTok, Reels and Shorts, and export shortcuts for them and YouTube (engine 8dd8091, desktop
+  ADR-120 and ADR-126 to ADR-134, ADR-114 here): crop and turn, filters and colour, backwards and speed curves, green
+  screen, video over the video, stickers and emoji, movement, voice and sound effects, caption looks, cover. The new tests
+  found that Undo was covered by the raised Crop panel, and that "Change the Project Too" kept the old shape until the
+  autosave (the desktop had it too); both fixed. The full run on 2026-12-27 found three more, fixed: with a picture on
+  screen the app could not read where things were drawn (a field pictures no longer have was still required), so
+  pictures could not be dragged on the preview; a late answer to an edit put the playhead back; a swipe across the crop
+  picture in the pictures panel changed the crop instead of scrolling. The sample message has a picture in it now, and the
+  editor's UI tests fail when the app gets a message it can't read. Verified: RESULT41. Not verified: finding a person, which the
+  simulator can't do, and playback on a real device: MANUAL_TEST EE1 to EE9
+- [x] SR.40 Recording with the camera in clips (ADR-113): zoom, focus, exposure, light, steadying, clips with "delete the
+  last clip", a length limit, slow and fast, the outline of the last frame. The new tests found that nothing could be
+  recorded at the largest text size on an iPhone, because the source and camera choices pushed Record off the screen
+  (older than this change; they are menus there now), and that the new rows left no room sideways (the take buttons are
+  at the side now); that a take started sideways ended the app in the simulator (ADR-115); that the clock spilled out of
+  its pill at the largest text; and that the script button hung below the bar on an iPad, which has room for it. Verified: RESULT40. Not verified: every camera control on a real iPhone: MANUAL_TEST RC1 to RC9
 - [x] SR.39 Two editor bugs. Text added with the playhead at the end is 0.1 s long, which left "In Duration" with an
   empty range, and SwiftUI traps on one: playing to the end and tapping Add Text ended the app, since 2026-12-02. A
   slider with nothing to choose now shows its one value and is disabled. And a key pressed while the app was busy

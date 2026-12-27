@@ -1,0 +1,15 @@
+{
+  "behind": {
+    "file": "assets/picture-0123456789ab.png",
+    "kind": "picture"
+  },
+  "by": "color",
+  "color": [
+    0.1,
+    0.8,
+    0.3,
+    1.0
+  ],
+  "reach": 0.35,
+  "soft": 0.2
+}

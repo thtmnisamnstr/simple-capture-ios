@@ -601,6 +601,18 @@ fn export_options_estimate_and_presets() {
         .expect("open");
     let o = call(&s, "export_options", json!({})).expect("options");
     assert_eq!(o["recording_fps"], 30);
+    let mut canvas = state(&s)["doc"]["output"]["canvas"].clone();
+    assert_ne!(canvas["aspect"], "9:16");
+    canvas["aspect"] = json!("9:16");
+    call(
+        &s,
+        "edit",
+        json!({ "op": { "op": "set_canvas", "canvas": canvas } }),
+    )
+    .expect("a frame");
+    let o = call(&s, "export_options", json!({})).expect("options");
+    assert_eq!(o["ratio"], json!([9, 16]), "the frame of a moment ago");
+    call(&s, "undo", json!({})).expect("undo");
     let mp4 = sc_export::settings::ExportSettings::for_format(sc_export::settings::Format::Mp4);
     let e = call(&s, "export_estimate", json!({ "settings": mp4 })).expect("estimate");
     assert_eq!(e["frames"], 90);
@@ -1302,6 +1314,103 @@ fn pictures_music_and_recordings_are_added() {
         (p.pictures.len(), p.sounds.len(), p.recording.joined.len()),
         (1, 2, 1)
     );
+}
+
+/// Desktop ADR-128 to ADR-134: stickers, sound effects and videos go in as one step each, and the
+/// lists of effects get their pictures.
+#[test]
+fn stickers_effects_and_videos_are_added_to_the_open_project() {
+    let rig = Rig::new("effects");
+    let dir = make_project(&rig.projects(), &Spec::default());
+    let s = rig
+        .engine
+        .clone()
+        .open_editor(dir.to_string_lossy().into())
+        .expect("open");
+    let st = state(&s);
+    assert!(st["finds_people"].is_boolean());
+    let file_of = |action: &str, args: Value| {
+        let v = call(&s, action, args).unwrap_or_else(|e| panic!("{action}: {e}"));
+        std::fs::read(v["path"].as_str().expect("a path")).expect("the file")
+    };
+    let picture = |bytes: &[u8]| sc_text::decode_image(bytes).expect("a picture").size;
+
+    let groups = call(&s, "stickers", json!({})).expect("stickers");
+    let groups = groups.as_array().expect("groups");
+    assert!(groups.len() > 1);
+    let id = |g: usize| groups[g]["items"][0]["id"].clone();
+    for sticker in [id(0), id(groups.len() - 1)] {
+        let px = picture(&file_of("sticker_picture", json!({ "id": sticker })));
+        assert!((150..=160).contains(&px.w.max(px.h)), "{px:?}");
+    }
+    call(&s, "sticker_picture", json!({ "id": "../x" })).expect_err("no such sticker");
+    assert_eq!(
+        &file_of("effect_sound", json!({ "id": "pop" }))[..4],
+        b"RIFF"
+    );
+    call(&s, "effect_sound", json!({ "id": "../../pop" })).expect_err("no such effect");
+
+    s.seek(1_000_000_000);
+    let st = call(&s, "add_sticker", json!({ "id": id(0) })).expect("sticker");
+    let d = doc_of(&st);
+    assert_eq!(st["added"]["picture"], json!(d.pictures[0].id));
+    assert_eq!(d.pictures[0].extra["sticker"], id(0));
+    let asset = d.pictures[0].file.clone();
+    assert!(dir.join(&asset).is_file());
+
+    let st = call(&s, "add_effect", json!({ "id": "pop" })).expect("effect");
+    let d = doc_of(&st);
+    assert_eq!(st["added"]["sound"], json!(d.sounds[0].id));
+    assert_eq!(d.sounds[0].start_tl_ns, 1_000_000_000);
+    s.seek(2_000_000_000);
+    let st = call(&s, "add_effect", json!({ "id": "pop" })).expect("again");
+    let d = doc_of(&st);
+    assert_eq!(d.sounds.len(), 2);
+    assert_eq!(
+        d.sounds[0].track_id, d.sounds[1].track_id,
+        "one file for both"
+    );
+    let effects = |st: &Value| {
+        let tracks = st["tracks"].as_array().expect("tracks").clone();
+        tracks.iter().filter(|t| t["effect"] == "pop").count()
+    };
+    assert_eq!(effects(&st), 1);
+    call(&s, "add_effect", json!({ "id": "no" })).expect_err("no such effect");
+
+    let screen = ProjectV1::load(&dir).expect("load").recording.tracks[0].clone();
+    let video = rig.projects().join("film.sctrk");
+    std::fs::copy(dir.join(&screen.file), &video).expect("copy");
+    let film = json!({ "path": video, "video": video, "name": "Walk", "at_tl_ns": 0 });
+    let st = call(&s, "add_video", film).expect("video");
+    let d = doc_of(&st);
+    let added = d
+        .pictures
+        .iter()
+        .find(|p| p.film.is_some())
+        .expect("a film");
+    assert_eq!(st["added"]["picture"], json!(added.id));
+    assert_eq!(added.start_tl_ns, 0);
+    assert!(!dir.join(".adding").exists(), "nothing is left over");
+
+    let v = call(&s, "add_asset", json!({ "path": dir.join(&asset) })).expect("asset");
+    assert_eq!(v["file"], json!(asset));
+    let strip = picture(&file_of("looks_strip", json!({ "asset": asset })));
+    assert_eq!(
+        (strip.w, strip.h),
+        (216 * (sc_core::look::FILTERS.len() as u32 + 1), 216)
+    );
+    for bad in ["../project.json", "assets/../project.json", "project.json"] {
+        call(&s, "looks_strip", json!({ "asset": bad })).expect_err(bad);
+    }
+    let whole = picture(&file_of("whole_screen", json!({ "rec_ns": 0 })));
+    assert!(whole.w > 1 && whole.h > 1);
+
+    let plain = file_of("cover", json!({}));
+    let op = json!({ "op": "set_cover", "cover": { "file": asset } });
+    std::thread::sleep(Duration::from_millis(20));
+    call(&s, "edit", json!({ "op": op })).expect("cover");
+    assert_ne!(file_of("cover", json!({})), plain);
+    s.close().expect("close");
 }
 
 /// Desktop ADR-125: the screen, the camera and the sound as files that are equally long.

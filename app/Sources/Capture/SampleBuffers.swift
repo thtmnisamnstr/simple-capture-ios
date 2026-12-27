@@ -130,6 +130,37 @@ nonisolated enum SampleBuffers {
         return pool
     }
 
+    /// The same 420v picture in a buffer of its own, for a preview layer: the layer changes a
+    /// buffer's attachments on a thread of its own, and the encoder crashes when that happens to
+    /// the buffer it is reading.
+    static func copy(_ pb: CVPixelBuffer) -> CVPixelBuffer? {
+        var made: CVPixelBuffer?
+        let attrs = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()] as CFDictionary
+        guard
+            CVPixelBufferCreate(
+                kCFAllocatorDefault, CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb), pixelFormat420v,
+                attrs, &made) == kCVReturnSuccess,
+            let made, CVPixelBufferGetPixelFormatType(pb) == pixelFormat420v,
+            CVPixelBufferLockBaseAddress(pb, .readOnly) == kCVReturnSuccess
+        else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard CVPixelBufferLockBaseAddress(made, []) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(made, []) }
+        for plane in 0..<2 {
+            guard let from = CVPixelBufferGetBaseAddressOfPlane(pb, plane),
+                let to = CVPixelBufferGetBaseAddressOfPlane(made, plane)
+            else { return nil }
+            let (a, b) = (
+                CVPixelBufferGetBytesPerRowOfPlane(pb, plane), CVPixelBufferGetBytesPerRowOfPlane(made, plane)
+            )
+            for row in 0..<CVPixelBufferGetHeightOfPlane(pb, plane) {
+                memcpy(to + row * b, from + row * a, min(a, b))
+            }
+        }
+        CVBufferPropagateAttachments(pb, made)
+        return made
+    }
+
     static func tagBT709(_ pb: CVPixelBuffer) {
         CVBufferSetAttachment(
             pb, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)

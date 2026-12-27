@@ -1,0 +1,5 @@
+{
+  "effect": "robot",
+  "op": "set_voice_effect",
+  "track_id": "mic"
+}

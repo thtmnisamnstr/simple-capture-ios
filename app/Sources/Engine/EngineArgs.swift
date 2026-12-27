@@ -73,9 +73,33 @@ nonisolated enum EngineArgs {
         try EngineJSON.args(["title": title])
     }
 
-    /// `background_image` and `add_picture`.
+    /// `background_image`, `add_picture` and `add_asset`.
     static func picture(path: String) throws -> String {
         try EngineJSON.args(["path": path])
+    }
+
+    /// `sticker_picture`, `effect_sound`, `add_sticker` and `add_effect`.
+    static func effect(id: String) throws -> String {
+        try EngineJSON.args(["id": id])
+    }
+
+    static func looksStrip(_ source: EffectStore.LookSource) throws -> String {
+        switch source {
+        case .asset(let file): return try EngineJSON.args(["asset": file])
+        case .lane(let lane, let stepMs, let index):
+            let name =
+                switch lane {
+                case .screen: "screen"
+                case .camera: "camera"
+                case .take(let id): id
+                }
+            return try EngineJSON.args(["lane": name, "step_ms": stepMs, "index": index])
+        }
+    }
+
+    /// `video`: the pictures of the file at `path`, upright, as this device records them.
+    static func video(path: String, video: String, name: String, at tl_ns: Int64) throws -> String {
+        try EngineJSON.args(["path": path, "video": video, "name": name, "at_tl_ns": tl_ns])
     }
 
     static func music(path: String, name: String) throws -> String {

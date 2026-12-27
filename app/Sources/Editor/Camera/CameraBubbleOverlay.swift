@@ -236,14 +236,42 @@ struct CameraBubbleOverlay: View {
                     "segment=\(seg ?? "none")", "framing=\(own?.fit.rawValue ?? "default")",
                     "focus_x=\(f(own?.focus_norm.x ?? 0.5))", "focus_y=\(f(own?.focus_norm.y ?? 0.5))",
                 ]
-                for t in AudioMixEdits.tracks(model.state?.tracks ?? []) {
+                p += effects(doc)
+                for t in AudioMixEdits.tracks(model.state?.tracks ?? [], in: doc) {
                     let m = AudioMixEdits.mix(doc, t.id)
+                    if let effect = m.effect { p.append("voice_\(t.id)=\(effect)") }
                     p.append("gain_\(t.id)=\(Int(m.gain_db.rounded()))")
                     p.append("muted_\(t.id)=\(m.muted ? 1 : 0)")
                 }
             }
             p.append("revision=\(model.revision)")
             return p.joined(separator: " ")
+        }
+
+        private func effects(_ doc: Doc) -> [String] {
+            func flags(_ on: [(Bool, String)]) -> String { on.map { $0.0 ? $0.1 : "-" }.joined() }
+            let overlay = model.cameraTarget?.overlay
+            return [
+                "clip_fx="
+                    + doc.edl.clips.map {
+                        flags([
+                            ($0.reversed, "r"), ($0.ramp != nil, "s"), ($0.crop != nil, "c"),
+                            ($0.look != nil, "l"), ($0.cutout != nil, "g"),
+                        ])
+                    }.joined(separator: ","),
+                "look=\(doc.edl.clips.first?.look?.filter ?? "none")",
+                "turned=\(doc.edl.clips.first?.crop?.quarter_turns ?? 0)",
+                "cam_turned=\(overlay?.quarter_turns ?? 0)",
+                "cam_look=\(overlay?.look?.filter ?? "none")", "cam_cutout=\(overlay?.cutout?.by ?? "none")",
+                "over="
+                    + doc.pictures.map {
+                        ($0.film != nil ? "film" : $0.sticker != nil ? "sticker" : "picture")
+                            + ":\($0.motion.count):\($0.crop == nil ? 0 : 1)"
+                    }.joined(separator: ","),
+                "sound_speeds=\(doc.sounds.map { "\($0.speed.num)/\($0.speed.den)" }.joined(separator: ","))",
+                "caption_look=\(doc.output.captions?.look.map { $0.id ?? "own" } ?? "none")",
+                "cover=\(doc.output.cover == nil ? 0 : 1)",
+            ]
         }
 
         static func bg(_ b: Background) -> String {

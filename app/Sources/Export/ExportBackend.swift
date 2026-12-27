@@ -16,6 +16,8 @@ protocol ExportBackend: AnyObject {
     /// `EditorSession.start_separate_export`: makes the folder in `outDir`.
     func startSeparateExport(_ settings: ExportSettings, range: TimeSpanNs?, outDir: URL) async throws
         -> any SeparateExportSource
+    /// The picture that stands for the video, as a file.
+    func cover() async throws -> URL
     /// Closes the editor session when the sheet opened it.
     func close() async
 }
@@ -90,6 +92,12 @@ final class EngineExportBackend: ExportBackend {
             settingsJSON: try EngineJSON.encode(settings), rangeJSON: try EngineJSON.encode(range),
             outDir: outDir.path)
         return SeparateExportRun(run)
+    }
+
+    func cover() async throws -> URL {
+        try await ensureOpen()
+        let data = try await client.editorAside("cover", argsJSON: EngineArgs.none)
+        return URL(fileURLWithPath: try EngineJSON.decode(MadeFile.self, from: data).path)
     }
 
     func close() async {

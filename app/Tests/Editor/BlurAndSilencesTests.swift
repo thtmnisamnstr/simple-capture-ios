@@ -5,16 +5,25 @@ import Testing
 
 private let NS: Int64 = 1_000_000_000
 
-/// Blur boxes (desktop editor.ts `newRedaction`, `dragRect`; Editor.svelte `addBlur`).
+/// Blur boxes (desktop editor.ts `newSpan`, `dragRect`; Editor.svelte `addBlur`).
 @MainActor @Suite struct BlurEditsTests {
+    /// A new box in a clip that ends at 6 s.
+    private func box(_ id: String, rec: Int64) -> Redaction {
+        let clip = EditorTimelineMapping.clip(EditorEditsTests.clip("a", 0, 6 * NS))
+        let span = BlurEdits.newSpan(rec: rec, clip: clip)
+        return Redaction(
+            id: id, start_rec_ns: span.start, end_rec_ns: span.end, rect_norm: BlurEdits.defaultRect,
+            style: .pixelate)
+    }
+
     @Test func newBoxIsTheDesktops() throws {
-        let b = BlurEdits.newRedaction(id: "r", rec: NS, clipEnd: 6 * NS)
+        let b = box("r", rec: NS)
         try TextStylingTests.expectJSON(
             b,
             #"{"id":"r","start_rec_ns":1000000000,"end_rec_ns":4000000000,"rect_norm":{"x":0.35,"y":0.4,"w":0.3,"h":0.2},"style":"pixelate"}"#
         )
         // Near the clip's end it starts 0.1 s before the end and stops there.
-        let late = BlurEdits.newRedaction(id: "r", rec: 6 * NS, clipEnd: 6 * NS)
+        let late = box("r", rec: 6 * NS)
         #expect(late.start_rec_ns == 6 * NS - 100_000_000 && late.end_rec_ns == 6 * NS)
     }
 
@@ -31,7 +40,7 @@ private let NS: Int64 = 1_000_000_000
     }
 
     @Test func styleAndDeleteOps() throws {
-        let b = BlurEdits.newRedaction(id: "r", rec: 0, clipEnd: 6 * NS)
+        let b = box("r", rec: 0)
         #expect(BlurEdits.setStyle(b, .pixelate) == nil)
         let op = try #require(BlurEdits.setStyle(b, .black))
         let tree = try MirrorCheck.tree(try EngineArgs.edit(op))
@@ -66,8 +75,8 @@ private let NS: Int64 = 1_000_000_000
 
     @Test func shownAndSelected() throws {
         var doc = try EditorEditsTests.doc()
-        let a = BlurEdits.newRedaction(id: "a", rec: 0, clipEnd: 6 * NS)
-        let b = BlurEdits.newRedaction(id: "b", rec: 4 * NS, clipEnd: 6 * NS)
+        let a = box("a", rec: 0)
+        let b = box("b", rec: 4 * NS)
         doc.redactions = [a, b]
         #expect(BlurEdits.shown(doc.redactions, at: NS).map(\.id) == ["a"])
         #expect(BlurEdits.shown(doc.redactions, at: 3 * NS).isEmpty)
@@ -93,7 +102,7 @@ private func close(_ a: RectNorm, _ b: RectNorm) -> Bool {
         var s = try Self.found()
         #expect(
             SilencesSearch.summary(found: s, error: nil)
-                == "3 silences, 0:01.5 of 0:03.0. Marked on the timeline.")
+                == "4 silences, 0:01.7 of 0:02.9. Marked on the timeline.")
         s.ranges = [s.ranges[0]]
         #expect(SilencesSearch.summary(found: s, error: nil).hasPrefix("1 silence, "))
         s.ranges = []
@@ -109,7 +118,7 @@ private func close(_ a: RectNorm, _ b: RectNorm) -> Bool {
         let s = try Self.found()
         try EditorEditsTests.expectEdit(
             SilencesSearch.removeOp(s),
-            #"{"op":"delete_ranges","ranges":[[0,450000000],[1250000000,1950000000],[2650000000,3000000000]]}"#
+            #"{"op":"delete_ranges","ranges":[[0,450000000],[1250000000,1950000000],[2000000000,2150471160],[2425531914,2875531914]]}"#
         )
         var all = s
         all.removed_ns = all.duration_ns
@@ -121,7 +130,7 @@ private func close(_ a: RectNorm, _ b: RectNorm) -> Bool {
 
     @Test func foundRangesBecomeTimelineMarks() throws {
         let marks = SilencesSearch.marks(try Self.found())
-        #expect(marks.count == 3)
+        #expect(marks.count == 4)
         #expect(marks[1] == TimelineRange(startNs: 1_250_000_000, endNs: 1_950_000_000))
     }
 

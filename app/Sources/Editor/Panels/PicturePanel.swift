@@ -1,25 +1,41 @@
 import PhotosUI
 import SwiftUI
 
-/// Pictures and logos over the video (desktop ADR-121), the desktop inspector's Picture tab
+/// Pictures, videos and stickers over the video (desktop ADR-121, ADR-130, ADR-134), the desktop inspector's Picture tab
 /// (engine/ui/src/components/editor/PictureInspector.svelte). The preview overlay moves, resizes
 /// and turns the same picture; its timing is on the Pictures lane.
 struct PicturePanel: View {
     let model: EditorModel
     @State private var picked: PhotosPickerItem?
     @State private var choosingFile = false
+    @State private var choosingSticker = false
+    @State private var file: UIImage?
 
+    private var store: EffectStore { .of(model) }
     private var session: PreviewEditSession { .of(model) }
     private var picture: Picture? { PictureEdits.selected(model.selection, in: model.doc) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            AdaptiveStack { addButtons }
-                .disabled(model.phase != .ready || model.adding != nil)
-            if model.adding == .picture {
+            VStack(spacing: 8) {
+                AdaptiveStack { addButtons }
+                stickerButton
+            }
+            .disabled(model.phase != .ready || model.adding != nil)
+            if let adding = model.adding, [.picture, .video, .sticker].contains(adding) {
                 HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Adding the picture…").foregroundStyle(.secondary)
+                    if let done = model.addingFraction {
+                        ProgressView(value: done).frame(maxWidth: 120)
+                            .accessibilityLabel(adding.status)
+                    } else {
+                        ProgressView()
+                    }
+                    Text(adding.status).foregroundStyle(.secondary)
+                    if model.addingFraction != nil {
+                        Button("Cancel") { model.cancelAdding() }
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("picture-adding-cancel")
+                    }
                 }
             }
             if let picture {
@@ -34,6 +50,17 @@ struct PicturePanel: View {
             guard let item else { return }
             picked = nil
             Task {
+                let types = item.supportedContentTypes
+                if types.contains(where: { $0.conforms(to: .movie) }),
+                    !types.contains(where: { $0.conforms(to: .image) })
+                {
+                    return await model.addVideo {
+                        guard let movie = try await item.loadTransferable(type: PickedMovie.self) else {
+                            throw ImportError.noVideo
+                        }
+                        return movie
+                    }
+                }
                 await model.addPicture {
                     guard let data = try await item.loadTransferable(type: Data.self) else {
                         throw BackgroundImageFile.Failure.notAnImage
@@ -42,10 +69,22 @@ struct PicturePanel: View {
                 }
             }
         }
-        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.image]) { result in
+        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.image, .movie]) { result in
             guard case .success(let url) = result else { return }
-            Task { await model.addPicture { try await PicturePanel.read(url) } }
+            Task {
+                if UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) == true {
+                    await model.addVideo { try await Task.detached { try PickedMovie(copying: url) }.value }
+                } else {
+                    await model.addPicture { try await PicturePanel.read(url) }
+                }
+            }
         }
+        .sheet(isPresented: $choosingSticker) { StickerSheet(model: model) }
+        .task(id: picture?.file) {
+            file = nil
+            if let name = picture?.file { file = await store.asset(name) }
+        }
+        .task { await store.loadLists() }
     }
 
     nonisolated private static func read(_ url: URL) async throws -> Data {
@@ -55,12 +94,14 @@ struct PicturePanel: View {
     }
 
     @ViewBuilder private var addButtons: some View {
-        PhotosPicker(selection: $picked, matching: .images, preferredItemEncoding: .current) {
+        PhotosPicker(
+            selection: $picked, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current
+        ) {
             Label("From Photos", systemImage: "photo.on.rectangle")
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.bordered)
-        .accessibilityLabel("Add a picture from Photos")
+        .accessibilityLabel("Add a picture or a video from Photos")
         .accessibilityIdentifier("picture-photos")
         Button {
             choosingFile = true
@@ -68,24 +109,39 @@ struct PicturePanel: View {
             Label("From Files", systemImage: "folder").frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.bordered)
-        .accessibilityLabel("Add a picture from Files")
+        .accessibilityLabel("Add a picture or a video from Files")
         .accessibilityIdentifier("picture-files")
+    }
+
+    private var stickerButton: some View {
+        Button {
+            choosingSticker = true
+        } label: {
+            Label("Sticker\u{2026}", systemImage: "face.smiling").frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered)
+        .accessibilityLabel("Add a sticker or an emoji")
+        .accessibilityIdentifier("picture-sticker")
     }
 
     @ViewBuilder private var list: some View {
         let items = (model.doc?.pictures ?? []).sorted { ($0.start_tl_ns, $0.id) < ($1.start_tl_ns, $1.id) }
         if items.isEmpty {
-            PanelNote("Put a logo, a photo or a screenshot over the video.")
+            PanelNote("Put a logo, a photo, another video, a sticker or an emoji over the video.")
         } else {
             PanelHeading("On the Timeline")
             ForEach(Array(items.enumerated()), id: \.element.id) { i, p in
                 let at = TimelineMath.formatTime(p.start_tl_ns)
+                let name = PictureEdits.name(p)
                 Button {
                     model.selection = [.picture(p.id)]
                 } label: {
                     HStack {
-                        Image(systemName: "photo").accessibilityHidden(true)
-                        Text("Picture")
+                        Image(
+                            systemName: p.film != nil ? "film" : p.sticker != nil ? "face.smiling" : "photo"
+                        )
+                        .accessibilityHidden(true)
+                        Text(name)
                         Spacer()
                         Text(at).monospacedDigit().foregroundStyle(.secondary)
                     }
@@ -93,7 +149,7 @@ struct PicturePanel: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Picture, at \(at)")
+                .accessibilityLabel("\(name), at \(at)")
                 .accessibilityHint("Selects it")
                 .accessibilityIdentifier("picture-row-\(i)")
                 Divider()
@@ -110,28 +166,36 @@ struct PicturePanel: View {
         session.change(next, coalesce: coalesce.map { "picture-\($0)-\(p.id)" })
     }
 
+    /// Changes where it is at the playhead.
+    private func place(_ p: Picture, _ coalesce: String? = nil, _ f: (inout ItemSpot) -> Void) {
+        change(p, coalesce) { $0 = $0.placed(at: model.playheadNs, f) }
+    }
+
     private var canvas: CGSize {
         let px = model.frame?.canvas_px ?? SizePx(w: 1920, h: 1080)
         return CGSize(width: px.w, height: px.h)
     }
 
     @ViewBuilder private func selected(_ p: Picture) -> some View {
+        let spot = p.spot(at: model.playheadNs)
         Button {
             model.selection = []
         } label: {
-            Label("All Pictures", systemImage: "list.bullet").frame(minHeight: 44)
+            Label("All of Them", systemImage: "list.bullet").frame(minHeight: 44)
         }
         .accessibilityIdentifier("picture-all")
         slider(
-            p, "Size", min(p.size_norm, PictureEdits.sizes.upperBound), PictureEdits.sizes, id: "size",
-            shown: { _ in CameraPanel.percent(p.size_norm) }
-        ) { $0.size_norm = $1 }
+            p, "Size", min(spot.size, PictureEdits.sizes.upperBound), PictureEdits.sizes, id: "size",
+            shown: { _ in CameraPanel.percent(spot.size) }
+        ) { $0.size = $1 }
         VStack(alignment: .leading, spacing: 4) {
             Text("Position").accessibilityHidden(true)
             EqualColumns(minWidth: 52, maxWidth: 72) {
                 ForEach(PictureEdits.places, id: \.self) { place in
                     Button {
-                        change(p) { $0.center_norm = PictureEdits.placed($0, on: canvas, at: place) }
+                        var sized = p
+                        sized.size_norm = spot.size
+                        self.place(p) { $0.center = PictureEdits.placed(sized, on: canvas, at: place) }
                     } label: {
                         Image(systemName: place.symbol).frame(maxWidth: .infinity, minHeight: 32)
                     }
@@ -143,16 +207,21 @@ struct PicturePanel: View {
                 }
             }
         }
-        slider(p, "Turn", p.rotation_deg, -180...180, step: 1, id: "turn", shown: { "\(Int($0.rounded()))°" })
-        {
-            $0.rotation_deg = $1
+        slider(
+            p, "Turn", spot.rotationDeg, -180...180, step: 1, id: "turn", shown: { "\(Int($0.rounded()))°" }
+        ) {
+            $0.rotationDeg = $1
         }
-        slider(p, "Opacity", p.opacity, 0.05...1, id: "opacity", shown: CameraPanel.percent) {
+        slider(
+            p, "Opacity", spot.opacity, (p.motion.isEmpty ? 0.05 : 0)...1, id: "opacity",
+            shown: CameraPanel.percent
+        ) {
             $0.opacity = $1
         }
-        slider(p, "Round corners", p.corner_radius, 0...1, id: "corners", shown: CameraPanel.percent) {
-            $0.corner_radius = $1
-        }
+        EditSlider(
+            title: "Round corners", value: p.corner_radius, range: 0...1, step: 0.01,
+            format: CameraPanel.percent, id: "picture-corners",
+            onChange: { v in change(p, "corners") { $0.corner_radius = v } }, onEnd: session.live.end)
         Toggle(
             "Fade in and out",
             isOn: Binding(
@@ -162,21 +231,55 @@ struct PicturePanel: View {
         .frame(minHeight: 44)
         .accessibilityIdentifier("picture-fade")
         ShowsRow(span: (p.start_tl_ns, p.end_tl_ns))
-        Button {
-            change(p) {
-                $0.start_tl_ns = 0
-                $0.end_tl_ns = model.durationNs
+        if let film = p.film {
+            SpeedGrid(speed: film.speed, id: "picture") { speed in
+                change(p) { $0 = PictureEdits.respeed($0, speed) }
             }
-        } label: {
-            Text("Show for the Whole Video").frame(maxWidth: .infinity, minHeight: 44)
+            if film.sound_id != nil { PanelNote("How loud it plays is under Audio.") }
+        } else {
+            PanelButton(title: "Show for the Whole Video", id: "picture-whole") {
+                change(p) { $0 = PictureEdits.shown($0, from: 0, to: model.durationNs) }
+            }
+            .disabled(p.start_tl_ns == 0 && p.end_tl_ns == model.durationNs)
         }
-        .buttonStyle(.bordered)
-        .disabled(p.start_tl_ns == 0 && p.end_tl_ns == model.durationNs)
-        .accessibilityIdentifier("picture-whole")
+        effects(p)
         PanelNote(
             "Drag it on the preview to move it, or its corners to resize it. Drag its ends on the Pictures lane to change when it shows."
         )
         actions(p)
+    }
+
+    @ViewBuilder private func effects(_ p: Picture) -> some View {
+        PanelSection(title: "Movement", summary: MotionRows<Picture>.summary(p), id: "picture-motion") {
+            MotionRows(model: model, item: p, id: "picture")
+        }
+        PanelSection(
+            title: "Crop and Turn", summary: p.crop?.changesAnything == true ? "Changed" : "",
+            id: "picture-crop"
+        ) {
+            CropRows(
+                crop: p.crop, picture: file, px: p.px, straighten: false, id: "picture-crop",
+                onChange: { key, crop in change(p, key) { $0.crop = crop } }, onEnd: session.live.end)
+        }
+        if p.film != nil {
+            PanelSection(
+                title: "Filters and Colour", summary: Look.name(p.look, filters: store.lists.filters),
+                id: "picture-look"
+            ) {
+                LookRows(
+                    model: model, look: p.look, source: .asset(p.file), id: "picture-look",
+                    onChange: { key, look in
+                        change(p, key.map { "look-\($0)" }) { $0.look = look($0.look) }
+                    }, onEnd: session.live.end)
+            }
+            PanelSection(title: "Green Screen", summary: Cutout.name(p.cutout), id: "picture-cutout") {
+                CutoutRows(
+                    model: model, cutout: p.cutout, picture: file, under: "What it lies on",
+                    id: "picture-cutout",
+                    onChange: { key, cutout in change(p, key) { $0.cutout = cutout($0.cutout) } },
+                    onEnd: session.live.end)
+            }
+        }
     }
 
     @ViewBuilder private func actions(_ p: Picture) -> some View {
@@ -202,7 +305,7 @@ struct PicturePanel: View {
         Button(role: .destructive) {
             Task { await model.deleteKey() }
         } label: {
-            Label("Delete Picture", systemImage: "trash").frame(maxWidth: .infinity, minHeight: 44)
+            Label("Delete", systemImage: "trash").frame(maxWidth: .infinity, minHeight: 44)
                 .foregroundStyle(Color.destructiveLabel)
         }
         .buttonStyle(.bordered)
@@ -221,10 +324,10 @@ struct PicturePanel: View {
 
     private func slider(
         _ p: Picture, _ title: String, _ value: Double, _ range: ClosedRange<Double>, step: Double = 0.01,
-        id: String, shown: @escaping (Double) -> String, set: @escaping (inout Picture, Double) -> Void
+        id: String, shown: @escaping (Double) -> String, set: @escaping (inout ItemSpot, Double) -> Void
     ) -> some View {
         EditSlider(
             title: title, value: value, range: range, step: step, format: shown, id: "picture-\(id)",
-            onChange: { v in change(p, id) { set(&$0, v) } }, onEnd: session.live.end)
+            onChange: { v in place(p, id) { set(&$0, v) } }, onEnd: session.live.end)
     }
 }

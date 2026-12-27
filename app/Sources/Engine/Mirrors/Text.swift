@@ -203,13 +203,60 @@ nonisolated struct TextStyle: Hashable, Sendable {
     var shadow: TextShadow? = nil
     var glow: TextGlow? = nil
     var background: TextBackground? = nil
+    var spoken: SpokenWord? = nil
     var extra: JSONObject = [:]
+}
+
+/// How the word being said stands out in a caption (desktop ADR-132).
+nonisolated struct SpokenWord: Hashable, Sendable {
+    var kind: String
+    /// Of the word, or of the box behind it.
+    var color: Rgba
+    /// Of the word on its box; the text's own when missing.
+    var ink: Rgba? = nil
+    var extra: JSONObject = [:]
+}
+
+nonisolated extension SpokenWord {
+    static let kinds: [(value: String, label: String)] = [
+        ("color", "Changes Colour"), ("said", "Fills Up"), ("box", "Gets a Box"), ("grow", "Grows"),
+        ("alone", "Shows Alone"),
+    ]
+
+    /// `kind` with the colours it had before.
+    static func choosing(_ kind: String, from word: SpokenWord?) -> SpokenWord {
+        guard var next = word else {
+            return SpokenWord(kind: kind, color: kind == "said" ? Rgba(1, 1, 1, 1) : Rgba(1, 0.84, 0.04, 1))
+        }
+        next.kind = kind
+        return next
+    }
+}
+
+nonisolated extension SpokenWord: Codable {
+    enum CodingKeys: String, CodingKey, CaseIterable { case kind, color, ink }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(String.self, forKey: .kind)
+        color = try c.decode(Rgba.self, forKey: .color)
+        ink = try c.decodeIfPresent(Rgba.self, forKey: .ink)
+        extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "SpokenWord")
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(color, forKey: .color)
+        try c.encodeIfPresent(ink, forKey: .ink)
+        try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
+    }
 }
 
 nonisolated extension TextStyle: Codable {
     enum CodingKeys: String, CodingKey, CaseIterable {
         case font_family, size_1080, weight, italic, uppercase, align, line_height, letter_spacing
-        case opacity, fill, outline, shadow, glow, background
+        case opacity, fill, outline, shadow, glow, background, spoken
     }
 
     init(from decoder: any Decoder) throws {
@@ -228,6 +275,7 @@ nonisolated extension TextStyle: Codable {
         shadow = try c.decodeIfPresent(TextShadow.self, forKey: .shadow)
         glow = try c.decodeIfPresent(TextGlow.self, forKey: .glow)
         background = try c.decodeIfPresent(TextBackground.self, forKey: .background)
+        spoken = try c.decodeIfPresent(SpokenWord.self, forKey: .spoken)
         extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "TextStyle")
     }
 
@@ -247,6 +295,7 @@ nonisolated extension TextStyle: Codable {
         try c.encodeIfPresent(shadow, forKey: .shadow)
         try c.encodeIfPresent(glow, forKey: .glow)
         try c.encodeIfPresent(background, forKey: .background)
+        try c.encodeIfPresent(spoken, forKey: .spoken)
         try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }
 }
@@ -433,13 +482,14 @@ nonisolated struct TextItem: Hashable, Sendable, Identifiable {
     var style: TextStyle
     var transform: TextTransform
     var anim: TextAnim
+    var motion: [MotionKey] = []
     var caption: Caption? = nil
     var extra: JSONObject = [:]
 }
 
 nonisolated extension TextItem: Codable {
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, start_tl_ns, end_tl_ns, layer, content, style, transform, anim, caption
+        case id, start_tl_ns, end_tl_ns, layer, content, style, transform, anim, motion, caption
     }
 
     init(from decoder: any Decoder) throws {
@@ -452,6 +502,7 @@ nonisolated extension TextItem: Codable {
         style = try c.decode(TextStyle.self, forKey: .style)
         transform = try c.decode(TextTransform.self, forKey: .transform)
         anim = try c.decode(TextAnim.self, forKey: .anim)
+        motion = try c.decodeIfPresent([MotionKey].self, forKey: .motion) ?? []
         caption = try c.decodeIfPresent(Caption.self, forKey: .caption)
         extra = try JSONExtra.decode(from: decoder, known: CodingKeys.self, in: "TextItem")
     }
@@ -466,6 +517,7 @@ nonisolated extension TextItem: Codable {
         try c.encode(style, forKey: .style)
         try c.encode(transform, forKey: .transform)
         try c.encode(anim, forKey: .anim)
+        if !motion.isEmpty { try c.encode(motion, forKey: .motion) }
         try c.encodeIfPresent(caption, forKey: .caption)
         try JSONExtra.encode(extra, to: encoder, known: CodingKeys.self)
     }

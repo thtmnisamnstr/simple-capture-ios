@@ -189,25 +189,3 @@ private func picture(_ id: String, layer: Int = 0, start: Int64 = 0, end: Int64 
         #expect(JoinPart.allCases.filter { $0.isIn(item) } == JoinPart.allCases)
     }
 }
-
-/// The guide is only for vertical video (desktop SocialGuide.svelte, ADR-120).
-@Suite struct SocialGuideTests {
-    private let apps = ["tiktok", "reels", "shorts"].map { SocialApp(id: $0, name: $0, covered: []) }
-
-    @Test func itShowsOnVerticalVideoOnly() {
-        #expect(SocialGuide.fits(SizePx(w: 1080, h: 1920)))
-        #expect(SocialGuide.fits(SizePx(w: 608, h: 1080)))
-        #expect(!SocialGuide.fits(SizePx(w: 1920, h: 1080)))
-        #expect(!SocialGuide.fits(SizePx(w: 1080, h: 1350)))
-        #expect(!SocialGuide.fits(SizePx(w: 0, h: 0)))
-    }
-
-    @Test func oneAppAllOrNone() {
-        let tall = SizePx(w: 1080, h: 1920)
-        #expect(SocialGuide.shown(apps, "", on: tall).isEmpty)
-        #expect(SocialGuide.shown(apps, "reels", on: tall).map(\.id) == ["reels"])
-        #expect(SocialGuide.shown(apps, SocialGuide.all, on: tall).count == 3)
-        #expect(SocialGuide.shown(apps, "gone", on: tall).isEmpty)
-        #expect(SocialGuide.shown(apps, SocialGuide.all, on: SizePx(w: 1920, h: 1080)).isEmpty)
-    }
-}

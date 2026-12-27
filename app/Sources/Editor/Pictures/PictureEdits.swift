@@ -25,8 +25,16 @@ nonisolated enum PictureEdits {
     ]
 
     static func size(_ p: Picture, on canvas: CGSize) -> CGSize {
-        let k = p.size_norm * min(canvas.width, canvas.height) / Double(max(p.px.w, p.px.h, 1))
-        return CGSize(width: Double(p.px.w) * k, height: Double(p.px.h) * k)
+        let px = p.crop?.shownSize(p.px) ?? p.px
+        let k = p.size_norm * min(canvas.width, canvas.height) / Double(max(px.w, px.h, 1))
+        return CGSize(width: Double(px.w) * k, height: Double(px.h) * k)
+    }
+
+    static func name(_ p: Picture) -> String {
+        if p.film != nil { return "Video" }
+        guard let sticker = p.sticker else { return "Picture" }
+        // An emoji is its own name; the drawn ones have an id in small letters.
+        return sticker.allSatisfy { $0.isASCII } ? "Sticker" : sticker
     }
 
     /// Its middle when it lies in a corner of the canvas, or in the middle.
@@ -44,11 +52,35 @@ nonisolated enum PictureEdits {
         return doc?.pictures.first { $0.id == ref.id }
     }
 
-    static func shown(_ p: Picture, from start: Int64, to end: Int64) -> EditOp {
+    /// Moved or trimmed to `start..end`. What a trimmed start leaves plays and moves on as it did
+    /// (desktop `dragPicture`).
+    static func shown(_ p: Picture, from start: Int64, to end: Int64) -> Picture {
         var next = p
         next.start_tl_ns = start
         next.end_tl_ns = end
-        return .upsertPicture(item: next)
+        guard start != p.start_tl_ns, end == p.end_tl_ns else { return next }
+        if var film = p.film {
+            let rate = film.speed.rate
+            next.start_tl_ns = max(start, p.start_tl_ns - Int64(Double(film.src_in_ns) / rate))
+            let by = Double(next.start_tl_ns - p.start_tl_ns) * rate
+            film.src_in_ns = max(0, film.src_in_ns + Int64(by.rounded()))
+            next.film = film
+        }
+        next.motion = Movement.keys(p.motion, from: next.start_tl_ns - p.start_tl_ns)
+        return next
+    }
+
+    /// The same part of its file at another speed: it shows for longer or shorter, and its moves
+    /// with it (desktop `respeedFilm`).
+    static func respeed(_ p: Picture, _ speed: Speed) -> Picture {
+        guard let film = p.film else { return p }
+        let k = film.speed.rate / speed.rate
+        func scaled(_ ns: Int64) -> Int64 { Int64((Double(ns) * k).rounded()) }
+        var next = p
+        next.end_tl_ns = p.start_tl_ns + max(scaled(p.end_tl_ns - p.start_tl_ns), 100_000_000)
+        next.film?.speed = speed
+        for i in next.motion.indices { next.motion[i].at_ns = scaled(p.motion[i].at_ns) }
+        return next
     }
 
     /// Bring to Front (`dir` 1) or Send to Back (-1); nil when it is the only one.
@@ -67,11 +99,10 @@ nonisolated enum PictureEdits {
     }
 
     static func duplicate(_ p: Picture, id: String, in doc: Doc) -> Picture {
-        func off(_ v: Double) -> Double { v < 0.9 ? v + 0.05 : v - 0.05 }
-        var copy = p
+        func off(_ v: Double) -> Double { v < 0.9 ? 0.05 : -0.05 }
+        var copy = p.shifted(off(p.center_norm.x), off(p.center_norm.y))
         copy.id = id
         copy.layer = layer(doc.pictures, dir: 1)
-        copy.center_norm = PointF(x: off(p.center_norm.x), y: off(p.center_norm.y))
         return copy
     }
 

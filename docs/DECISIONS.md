@@ -3447,7 +3447,7 @@ replaces or fills in.
 
 ## ADR-111: Pictures, music, transitions, joining and separate files on the phone
 
-- **Status:** Accepted (2026-12-26). The phone's side of desktop ADR-120 to ADR-125.
+- **Status:** Accepted (2026-12-26). The phone's side of desktop ADR-121 to ADR-125.
 - **Context:** the owner asked for the same additions in both apps. What they do is decided in the desktop's ADRs and done
   by the engine, so a project looks and sounds the same; this is where the phone differs.
 - **Evidence:** `EditorAdditionsUITests`, `PicturesTransitionsJoinTests`, `SeparateExportWriterTests`,
@@ -3461,7 +3461,6 @@ replaces or fills in.
   - **Transitions and Fades** is a panel of its own, for the selected clip or the cut nearest to the playhead.
   - **Join** is a sheet with the Library's other recordings. Adding a picture, music or a recording pauses playback, happens
     one at a time and ends when the project is closed.
-  - **Room for the App** is remembered for this device, not in the project.
   - **Separate files** are written one after another with the phone's own encoder, the sounds by the engine. They go to
     Files as a folder: Photos can't hold a WAV or keep the files together, and Exports sends single videos.
   - A panel opens by itself for what was just added.
@@ -3487,3 +3486,82 @@ replaces or fills in.
 - **Consequences:** holding ⌘Z or ⌘V on the phone does it once; on the desktop it repeats. The recognizer has to list the
   press types it wants, and UIKit's number for a key (2000 + its HID usage) is not documented. If that changed, keys would
   repeat as before, and `testASlowAppDoesNotRepeatAnEditKey` would fail because no press is seen.
+
+## ADR-113: Recording with the camera in clips
+
+- **Status:** Accepted (2026-12-26). The owner asked for what TikTok, Reels and Shorts offer for recording: zoom, focus,
+  exposure, flash, steadying, several clips with "delete the last clip", a length limit, slow and fast recording, and an
+  outline to line up the next shot.
+- **Context:** a take was one piece from Record to Stop. Pausing left no trace on the timeline.
+- **Evidence:** `TakeClipsTests`, `RecorderClipsTests`, `RecordClipsTests` (the last test through the real engine),
+  `RecordCameraUITests`, and `a_take_recorded_in_clips_keeps_the_chosen_ones_at_their_speeds` in
+  `rust/sc-mobile/tests/assemble.rs`. The synthetic camera zooms and focuses only in name: what the picture does on an
+  iPhone is `docs/MANUAL_TEST.md` RC1 to RC9.
+- **Decision:**
+  - **A clip is a clip of the timeline.** Every pause ends one. `recording_finish` gets `clips` (start, end, speed) and
+    the engine makes the timeline from them, so a deleted clip and a chosen speed are edits: the files keep everything
+    that was recorded, and dragging a clip's edge brings it back. A take of one clip at normal speed says nothing and is
+    saved as before.
+  - **A crash brings back the whole take,** deleted clips included. What was chosen is only in memory until Stop.
+  - **Slow clips are captured at more frames a second** where the camera can: 60 for half speed, up to 120 for 0.3x, with
+    one camera. With two cameras the rate stays, because the phone can't run both faster.
+  - **At the limit the take pauses** and says so. Stop opens the editor; deleting the last clip makes room again. It is
+    the length of the finished video, so five seconds at half speed count as ten.
+  - **The picture's own time decides.** A strongly steadied camera hands frames over most of a second late, so sound from
+    before the first frame waits for it, and a frame from before Record was pressed doesn't start the take.
+  - **The back camera by itself is the virtual one** with all its lenses, so zooming changes lenses by itself and 0.5x is
+    offered. The numbers are the ones of the Camera app. With both cameras, the main lens is used.
+  - **A tap focuses there until the scene changes;** touching and holding keeps focus and exposure until it is let go.
+    The sun beside the mark makes the picture up to two stops brighter or darker.
+  - **The front camera has no flash,** so the screen lights the face: full brightness and a white frame.
+  - **Steadying** is Off, Standard or Strong. Two cameras can't be steadied strongly; the choice is kept for when they can.
+  - The tools are a column at the leading edge, for a thumb, with the zoom above the record button. VoiceOver has actions
+    on the preview for all gestures.
+  - **Sideways, a phone has the take buttons at the side,** because the two rows above them left no height for the rest.
+    **At accessibility text sizes the source and the cameras are menus.** As columns they filled the screen and pushed
+    Record off it, so nothing could be recorded. The time is one line there, with the symbol for the word.
+  - **Changing the camera kept the countdown at 3.** It now stays what Settings says.
+- **Alternatives:** deleting clips from the files (a rewrite of every track, and no way back); stopping by itself at the
+  limit (it would leave the screen when the last clip needs another try); the Camera Control button (it can't be tried
+  without the device).
+- **Consequences:** pausing makes separate clips on the phone as it does on the Mac. Older versions open such a take as a
+  video with cuts.
+
+## ADR-114: Crop, filters, speed curves, green screen, movement, stickers and covers on the phone
+
+- **Status:** Accepted (2026-12-26). The phone's side of desktop ADR-120 and ADR-126 to ADR-134.
+- **Context:** the owner asked for the same editing in both apps. The engine draws and plays all of it, so this is where
+  the phone differs.
+- **Evidence:** `EditorEffectsUITests`, `EffectMathTests`, `ExportSheetUITests`, the fixtures in
+  `rust/sc-mobile/tests/fixtures/` and `rust/sc-mobile/tests/session.rs`.
+- **Decision:**
+  - **The sections are the same rows everywhere:** Crop and Turn, Filters and Colour, Speed Curve and Green Screen are in
+    the Clip panel, and Crop, Filters and Green Screen again for the camera, a picture and a video over the video.
+  - **People are found by Vision** (`sc-av-apple`), quickly while playing and at its best for an export. Where the device
+    can't, the choice isn't offered and the panel says that a wall of one colour works.
+  - **A video over the video** comes from the photo picker or Files and is converted as an import is.
+  - **Emoji are drawn with the system's font,** so they look like the phone's own.
+  - **An export shortcut changes the export, not the project:** the sheet says when the shapes differ, and Change the
+    Project Too switches the editor's frame, so captions and pictures can be placed for it.
+  - **The Crop panel opens at full height.** It shows its own picture, and in a small panel a swipe meant to scroll would
+    move the crop. A panel at full height has its own Undo, because it covers the editor's.
+  - **Sliders have no ticks.** iOS 26 draws one for every step, which made a grey line under each slider. Those that go
+    both ways from 0, like Brightness and Straighten, are filled from 0.
+- **Alternatives:** Core Image for filters (it would not look like the Mac); a panel for each effect (twelve more buttons in
+  the tool strip).
+- **Consequences:** a project looks and sounds the same on every device with 0.2.0 or this version.
+
+## ADR-115: A preview layer gets its own copy of a frame
+
+- **Status:** Accepted (2026-12-27).
+- **Context:** the synthetic camera's frames went to an `AVSampleBufferDisplayLayer` and to the encoder as one buffer. The
+  live camera beside a screen recording does the same with real frames.
+- **Evidence:** on an iPhone simulator every take started sideways ended the app within about a second, inside Apple's HEVC
+  encoder, which was reading the buffer's attachments while the layer's own thread was changing them. The same sizes and
+  buffers through the encoder without a layer never failed. With copies, six runs of six pass (`testEverythingFits`,
+  `testEverythingFitsAtTheLargestText`), and `aCopyShowsTheSamePictureFromItsOwnBuffer` covers the copy.
+- **Decision:** both previews enqueue `SampleBuffers.copy`; the encoder gets the original. The main camera preview is
+  Apple's own (`AVCaptureVideoPreviewLayer`) and is not affected.
+- **Alternatives:** copying for the encoder (every frame of the recording would pay, not only the previews); another size for
+  the synthetic camera (hides it).
+- **Consequences:** one copy of a frame for each one shown. It is not known whether a real device can fail this way.

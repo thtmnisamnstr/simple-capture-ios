@@ -20,6 +20,15 @@ nonisolated enum VoiceEdits {
         tracks.contains { $0.id == s.track_id && $0.kind == .music }
     }
 
+    static func isEffect(_ tracks: [EditorTrack], _ s: Sound) -> Bool {
+        tracks.contains { $0.id == s.track_id && $0.effect != nil }
+    }
+
+    /// Whether it is the sound of a video laid over this one.
+    static func isFilms(_ doc: Doc?, _ track: String) -> Bool {
+        (doc?.pictures ?? []).contains { $0.film?.sound_id == track }
+    }
+
     /// The timeline item of a sound.
     static func ref(_ tracks: [EditorTrack], _ s: Sound) -> TimelineItemRef {
         isMusic(tracks, s) ? .music(s.id) : .voice(s.id)
@@ -30,12 +39,13 @@ nonisolated enum VoiceEdits {
     static func retimed(_ doc: Doc, _ id: String, _ start: Int64, _ end: Int64) -> Sound? {
         guard var s = doc.sounds.first(where: { $0.id == id }) else { return nil }
         let was = (start: s.start_tl_ns, end: s.endTlNs)
+        let rate = s.speed.rate
         if start != was.start, end == was.end {
-            let by = max(start - was.start, -s.src_in_ns, -was.start)
-            s.start_tl_ns += by
-            s.src_in_ns += by
+            let by = max(Double(start - was.start), -Double(s.src_in_ns) / rate, -Double(was.start))
+            s.start_tl_ns += Int64(by.rounded())
+            s.src_in_ns = max(0, s.src_in_ns + Int64((by * rate).rounded()))
         } else if start == was.start {
-            s.src_out_ns += end - was.end
+            s.src_out_ns += Int64((Double(end - was.end) * rate).rounded())
         } else {
             s.start_tl_ns = max(0, start)
         }

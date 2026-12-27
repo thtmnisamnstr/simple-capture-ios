@@ -28,6 +28,15 @@ class EditorM5TestCase: XCTestCase {
     enum Source: String {
         case summary = "editor-summary"
         case m5 = "m5-state"
+        case m4 = "m4-state"
+    }
+
+    /// Writes `<name>.png` when the runner gets `SC_SHOT_DIR`, as EditorScreenshotTests does.
+    @MainActor
+    func shot(_ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["SC_SHOT_DIR"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation
+            .write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
     }
 
     @MainActor
@@ -55,6 +64,7 @@ class EditorM5TestCase: XCTestCase {
         var last: [String: String] = [:]
         while Date() < end {
             last = state(source)
+            if last["undecodable", default: "0"] != "0" { break }
             if let v = last[key], ok(v) { return }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
@@ -101,18 +111,45 @@ class EditorM5TestCase: XCTestCase {
         e.tap()
     }
 
+    /// Taps a tile of the filter strip, scrolling the strip sideways until it can be hit.
+    @MainActor
+    func tapInStrip(_ id: String, first: String, file: StaticString = #filePath, line: UInt = #line) {
+        let start = app.descendants(matching: .any)[first].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 20), "\(first) missing", file: file, line: line)
+        scrollTo(start)
+        let row = start.frame.midY
+        let e = app.descendants(matching: .any)[id].firstMatch
+        let screen = app.coordinate(withNormalizedOffset: .zero)
+        for _ in 0..<12 where !e.exists || e.frame.midX > app.frame.width - 24 {
+            screen.withOffset(CGVector(dx: app.frame.width * 0.8, dy: row)).press(
+                forDuration: 0.05,
+                thenDragTo: screen.withOffset(CGVector(dx: app.frame.width * 0.3, dy: row)),
+                withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        e.tap()
+    }
+
+    /// Drags the panel by the edge of its margin, which the crop picture's handles don't reach, until the
+    /// middle of `e` is well inside it.
     @MainActor
     func scrollTo(_ e: XCUIElement) {
         let scroll = app.scrollViews.containing(.any, identifier: e.identifier).firstMatch
-        for _ in 0..<15
-        where !e.isHittable || !scroll.frame.contains(CGPoint(x: e.frame.midX, y: e.frame.midY)) {
-            if scroll.exists, e.frame.midY < scroll.frame.midY {
-                scroll.swipeDown(velocity: .slow)
-            } else if scroll.exists {
-                scroll.swipeUp(velocity: .slow)
-            } else {
-                break
-            }
+        var (last, share) = (0.0, 1.0)
+        for _ in 0..<15 {
+            guard scroll.exists, e.exists else { return }
+            let box = scroll.frame
+            let away = box.midY - e.frame.midY
+            if abs(away) < box.height / 2 - 36 { return }
+            // It glides on past the drag's end, so a drag back after going too far is a shorter one.
+            if away * last < 0 { share /= 2 }
+            last = away
+            let by = min(max(away * share, -box.height * 0.7), box.height * 0.7)
+            let from = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: by < 0 ? 0.88 : 0.12))
+                .withOffset(CGVector(dx: 3, dy: 0))
+            from.press(
+                forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: by)),
+                withVelocity: .default,
+                thenHoldForDuration: 0.2)
         }
     }
 

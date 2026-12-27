@@ -14,6 +14,7 @@ pub mod captions;
 pub mod cloud;
 pub mod editor;
 pub mod editor_add;
+mod editor_effects;
 pub mod editor_media;
 pub mod editor_render;
 pub mod engine;

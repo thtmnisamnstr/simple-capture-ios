@@ -92,7 +92,7 @@ nonisolated enum ExportChoices {
             }
         }
         s.encoder = .best
-        s.upscale = s.upscale && isCustomSize(s.size)
+        s.upscale = s.upscale && (isCustomSize(s.size) || s.made_for != nil)
         return s
     }
 
@@ -149,8 +149,8 @@ nonisolated enum ExportChoices {
         }
     }
 
-    /// `current` adds its own entry when the menu would not list it (the vertical "Made for"
-    /// sets a long side of 1920 that only the GIF menu offers), so the menu never shows blank.
+    /// `current` adds its own entry when the menu would not list it (the places for vertical video
+    /// set a long side of 1920), so the menu never shows blank.
     static func sizeOptions(format: ExportFormat, reference: SizePx?, current: SizeChoice? = nil)
         -> [SizeOption]
     {
@@ -221,66 +221,12 @@ nonisolated enum ExportChoices {
         }
     }
 
-    // MARK: Made for (the desktop's destinations)
+    // MARK: Made for
 
-    struct MadeFor: Identifiable, Sendable {
-        let id: String
-        let label: String
-        let hint: String
-        /// The frame shape it is made for; the sheet offers to switch to it (desktop `frame`).
-        var frame: Aspect? = nil
-        let settings: @Sendable () -> ExportSettings
+    /// The places this device writes the format of (desktop ADR-126).
+    static func places(_ options: ExportOptions?) -> [ExportPlace] {
+        (options?.places ?? []).filter { formats.contains($0.settings.format) }
     }
-
-    /// The desktop's DESTINATIONS (engine/ui/src/lib/exporting.ts).
-    static let madeFor: [MadeFor] = [
-        MadeFor(
-            id: "email", label: "Email",
-            hint:
-                "MP4 under 18 MB, so it attaches in Gmail and Outlook (their 25 MB limit counts encoding overhead)",
-            settings: {
-                var s = ExportSettings.forFormat(.mp4)
-                s.quality = .targetSize(mb: 18)
-                s.size = .sizeClass(1080)
-                s.fps = 30
-                return s
-            }),
-        MadeFor(
-            id: "slack", label: "Slack & Teams", hint: "MP4 at 1080p, compact, plays inline in chat",
-            settings: {
-                var s = ExportSettings.forFormat(.mp4)
-                s.quality = .small
-                s.size = .sizeClass(1080)
-                s.fps = 30
-                return s
-            }),
-        MadeFor(
-            id: "youtube", label: "YouTube",
-            hint: "MP4 at full size (up to 4K), high quality, your recording's frame rate",
-            settings: {
-                var s = ExportSettings.forFormat(.mp4)
-                s.quality = .high
-                s.size = .original
-                s.fps = 60
-                s.audio_kbps = 256
-                return s
-            }),
-        MadeFor(
-            id: "vertical", label: "TikTok, Reels & Shorts",
-            hint: "Vertical 1080 × 1920 MP4, high quality, your recording's frame rate up to 60",
-            frame: .r9x16,
-            settings: {
-                var s = ExportSettings.forFormat(.mp4)
-                s.quality = .high
-                s.size = .long(1920)
-                s.fps = 60
-                s.audio_kbps = 192
-                return s
-            }),
-        MadeFor(
-            id: "gif", label: "GIF", hint: "For docs and chat: 15 fps, 960 wide, loops forever",
-            settings: { ExportSettings.forFormat(.gif) }),
-    ]
 
     /// The frame shape `ratio` (width, height) is, or nil for one of no listed shape.
     static func aspect(ofRatio ratio: [Int]) -> Aspect? {
@@ -288,14 +234,6 @@ nonisolated enum ExportChoices {
         return FrameEdits.aspects.first { a in
             let parts = a.rawValue.split(separator: ":").compactMap { Int($0) }
             return parts.count == 2 && ratio[0] * parts[1] == ratio[1] * parts[0]
-        }
-    }
-
-    /// The destination these settings match (format, video, quality and size alike).
-    static func madeFor(of s: ExportSettings) -> MadeFor? {
-        madeFor.first { d in
-            let t = phoneSettings(d.settings())
-            return t.format == s.format && t.video == s.video && t.quality == s.quality && t.size == s.size
         }
     }
 

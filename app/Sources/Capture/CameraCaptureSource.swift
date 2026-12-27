@@ -48,6 +48,8 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         var multitasking = false
         /// A USB camera's `uniqueID` (ADR-080): records with it alone instead of `mode`.
         var deviceID: String?
+        /// A back camera alone zooms through all of the device's lenses (ADR-113).
+        var allLenses = false
     }
 
     /// M0.12 fallback ladder for two cameras: (back, front).
@@ -59,6 +61,9 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
     static let audioSampleRate = 48_000
     /// How long `stop` lets frames already in the pipeline arrive before detaching.
     static let drainMilliseconds = 150
+    /// The most `stop` waits for them: strong steadying hands frames over late.
+    static let longestDrainMilliseconds = 2_000
+    static let highestFrameRate = 120
 
     static var isMultiCamSupported: Bool { AVCaptureMultiCamSession.isMultiCamSupported }
 
@@ -79,13 +84,17 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
     private var mainPortValue: AVCaptureInput.Port?
     private var cameraPortValue: AVCaptureInput.Port?
     private var observers: [any NSObjectProtocol] = []
+    private var steadiness = Steadiness.off
+    private var lastMainNs: Int64 = 0
+    private var sceneChanged: (@Sendable () -> Void)?
+    private var sceneObserver: (any NSObjectProtocol)?
 
     init(options: Options = Options()) {
         self.options = options
     }
 
     /// One camera feeding one data output, with its sensor-orientation (landscape) size.
-    private struct Branch {
+    fileprivate struct Branch {
         let device: AVCaptureDevice
         let connection: AVCaptureConnection?
         let size: Size
@@ -93,12 +102,12 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
     }
 
     /// What a successful configuration built, before orientation.
-    private struct Layout {
+    fileprivate struct Layout {
         let recordingCase: RecordingCase
         let device: RecordingDevice
         let main: Branch
         let camera: Branch?
-        let fps: Int
+        var fps: Int
         let microphone: Bool
     }
 
@@ -130,6 +139,7 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
             guard let multi = session as? AVCaptureMultiCamSession else {
                 guard branch == .main else { throw CaptureError.message("There is no second camera.") }
                 box.layer.session = session
+                self.steadyPreview(box.layer.connection)
                 return
             }
             guard let port else { throw CaptureError.message("There is no second camera.") }
@@ -145,6 +155,7 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
                 conn.automaticallyAdjustsVideoMirroring = false
                 conn.isVideoMirrored = true
             }
+            self.steadyPreview(conn)
         }
     }
 
@@ -189,7 +200,7 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
             }
             return try configureSingle(device: device, mic: mic)
         }
-        let back = Self.camera(.back)
+        let back = options.allLenses && options.mode == .back ? Self.backCamera() : Self.camera(.back)
         let front = Self.camera(.front)
         if options.mode == .both, Self.isMultiCamSupported, let back, let front {
             for rung in Self.multiCamLadder {
@@ -209,6 +220,14 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
 
     static func camera(_ position: AVCaptureDevice.Position) -> AVCaptureDevice? {
         AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
+    }
+
+    /// The back camera that zooms through the most lenses, the ultra wide one included.
+    static func backCamera() -> AVCaptureDevice? {
+        let kinds: [AVCaptureDevice.DeviceType] = [
+            .builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera,
+        ]
+        return kinds.lazy.compactMap { AVCaptureDevice.default($0, for: .video, position: .back) }.first
     }
 
     /// The first 8-bit 4:2:0 format of exactly `size` that runs at `fps` (and supports
@@ -241,11 +260,11 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         return candidates.max { score($0) < score($1) }
     }
 
-    private func apply(_ format: AVCaptureDevice.Format, to device: AVCaptureDevice) throws {
+    private func apply(_ format: AVCaptureDevice.Format, to device: AVCaptureDevice, fps: Int) throws {
         try device.lockForConfiguration()
         defer { device.unlockForConfiguration() }
         device.activeFormat = format
-        let frame = CMTime(value: 1, timescale: CMTimeScale(options.fps))
+        let frame = CMTime(value: 1, timescale: CMTimeScale(fps))
         device.activeVideoMinFrameDuration = frame
         device.activeVideoMaxFrameDuration = frame
         if format.isVideoHDRSupported {
@@ -392,8 +411,8 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
             session.addConnection(conn)
             audioOut = out
         }
-        try apply(backFormat, to: back)
-        try apply(frontFormat, to: front)
+        try apply(backFormat, to: back, fps: options.fps)
+        try apply(frontFormat, to: front, fps: options.fps)
         session.commitConfiguration()
         committed = true
         guard session.hardwareCost <= 1.0 else {
@@ -448,7 +467,8 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
             session.addOutput(a)
             audioOut = a
         }
-        if let format { try apply(format, to: device) }
+        if let format { try apply(format, to: device, fps: options.fps) }
+        Self.showMainLens(of: device)
         if options.multitasking, session.isMultitaskingCameraAccessSupported {
             session.isMultitaskingCameraAccessEnabled = true
         }
@@ -532,9 +552,20 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
         if !running { throw CaptureError.message("The camera could not start.") }
     }
 
-    /// Stops delivering samples. The session keeps running for the preview; `endSession` stops it.
+    /// Stops delivering samples, once a recording has the frames captured before now. The session
+    /// keeps running for the preview; `endSession` stops it.
     func stop() async {
-        try? await Task.sleep(for: .milliseconds(Self.drainMilliseconds))
+        let (keeps, steadied) = lock.withLock { (sink?.keepsEveryFrame ?? false, steadiness != .off) }
+        if keeps {
+            let asked = HostTime.nowNs()
+            try? await Task.sleep(for: .milliseconds(Self.drainMilliseconds))
+            let longest = steadied ? Self.longestDrainMilliseconds : Self.drainMilliseconds
+            while lock.withLock({ lastMainNs }) < asked, session?.isRunning == true,
+                HostTime.nowNs() - asked < Int64(longest) * 1_000_000
+            {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
         let outputs = lock.withLock { () -> [AVCaptureOutput] in
             sink = nil
             return [mainOutput, cameraOutput].compactMap { $0 } + [audioOutput].compactMap { $0 }
@@ -639,6 +670,7 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
             sink.captureAudio(sampleBuffer, trackID: id, hostNs: h)
         } else if let pb = CMSampleBufferGetImageBuffer(sampleBuffer) {
             sink.captureVideo(pb, trackID: id, hostNs: h)
+            if id == RecordingTrackID.main { lock.withLock { lastMainNs = h } }
         }
     }
 
@@ -647,6 +679,196 @@ nonisolated final class CameraCaptureSource: NSObject, CaptureSource,
     ) {
         guard let sink = lock.withLock({ sink }), let id = trackID(for: output) else { return }
         sink.captureDropped(trackID: id, count: 1)
+    }
+}
+
+// MARK: Controls (iOS ADR-113)
+
+extension CameraCaptureSource: CameraControls {
+    var controls: (any CameraControls)? { self }
+
+    private static let steadyModes: [Steadiness: [AVCaptureVideoStabilizationMode]] = [
+        .off: [.off],
+        .standard: [.standard, .lowLatency],
+        .strong: [.cinematicExtendedEnhanced, .cinematicExtended, .cinematic],
+    ]
+
+    private static func steadyMode(_ s: Steadiness, _ format: AVCaptureDevice.Format)
+        -> AVCaptureVideoStabilizationMode?
+    {
+        steadyModes[s]?.first { $0 == .off || format.isVideoStabilizationModeSupported($0) }
+    }
+
+    /// `videoZoomFactor` of the zoom people call 1×: a camera with an ultra wide lens starts there.
+    private static func mainLensFactor(_ d: AVCaptureDevice) -> CGFloat {
+        1 / max(d.displayVideoZoomFactorMultiplier, 0.01)
+    }
+
+    fileprivate static func showMainLens(of device: AVCaptureDevice) {
+        setZoom(1, of: device, smoothly: false)
+    }
+
+    private static func setZoom(_ factor: Double, of d: AVCaptureDevice, smoothly: Bool) {
+        let want = CGFloat(factor) * mainLensFactor(d)
+        let z = min(max(want, d.minAvailableVideoZoomFactor), d.maxAvailableVideoZoomFactor)
+        guard (try? d.lockForConfiguration()) != nil else { return }
+        defer { d.unlockForConfiguration() }
+        if smoothly { d.ramp(toVideoZoomFactor: z, withRate: 6) } else { d.videoZoomFactor = z }
+    }
+
+    var abilities: CameraAbilities {
+        guard let layout = lock.withLock({ layout }) else { return CameraAbilities() }
+        let d = layout.main.device
+        let format = d.activeFormat
+        let one = Self.mainLensFactor(d)
+        var a = CameraAbilities()
+        let widest = Double(d.minAvailableVideoZoomFactor / one)
+        let sensible = format.systemRecommendedVideoZoomRange.map { Double($0.upperBound / one) } ?? 5
+        let closest = min(Double(d.maxAvailableVideoZoomFactor / one), max(sensible, 1))
+        if closest > widest {
+            a.zoom = widest...closest
+            a.zoomStops = CameraAbilities.stops(
+                in: a.zoom,
+                lenses: d.virtualDeviceSwitchOverVideoZoomFactors.map { $0.doubleValue / Double(one) })
+        }
+        a.focuses = d.isFocusPointOfInterestSupported || d.isExposurePointOfInterestSupported
+        let low = max(Double(d.minExposureTargetBias), -2)
+        let high = min(Double(d.maxExposureTargetBias), 2)
+        if low < high { a.exposure = low...high }
+        a.light = d.hasTorch && d.isTorchModeSupported(.on) ? .torch : d.position == .front ? .screen : .none
+        let modes: [Steadiness] = layout.camera == nil ? [.standard, .strong] : [.standard]
+        if layout.main.connection?.isVideoStabilizationSupported == true {
+            a.steadiness += modes.filter { Self.steadyMode($0, format) != nil }
+        }
+        return a
+    }
+
+    private var mainCamera: AVCaptureDevice? { mainDevice }
+
+    func setZoom(_ factor: Double, smoothly: Bool) {
+        sessionQueue.async { [self] in
+            guard let d = mainCamera else { return }
+            Self.setZoom(factor, of: d, smoothly: smoothly)
+        }
+    }
+
+    func focus(at point: CGPoint, locked: Bool) {
+        aim(at: point, focus: .autoFocus, exposure: .autoExpose, watch: !locked)
+    }
+
+    func focusAutomatically() {
+        aim(
+            at: CGPoint(x: 0.5, y: 0.5), focus: .continuousAutoFocus, exposure: .continuousAutoExposure,
+            watch: false)
+    }
+
+    private func aim(
+        at point: CGPoint, focus: AVCaptureDevice.FocusMode, exposure: AVCaptureDevice.ExposureMode,
+        watch: Bool
+    ) {
+        sessionQueue.async { [self] in
+            guard let d = mainCamera, (try? d.lockForConfiguration()) != nil else { return }
+            defer { d.unlockForConfiguration() }
+            if d.isFocusPointOfInterestSupported, d.isFocusModeSupported(focus) {
+                d.focusPointOfInterest = point
+                d.focusMode = focus
+            }
+            if d.isExposurePointOfInterestSupported, d.isExposureModeSupported(exposure) {
+                d.exposurePointOfInterest = point
+                d.exposureMode = exposure
+            }
+            d.isSubjectAreaChangeMonitoringEnabled = watch
+        }
+    }
+
+    func setExposure(_ stops: Double) {
+        sessionQueue.async { [self] in
+            guard let d = mainCamera, (try? d.lockForConfiguration()) != nil else { return }
+            defer { d.unlockForConfiguration() }
+            d.setExposureTargetBias(
+                min(max(Float(stops), d.minExposureTargetBias), d.maxExposureTargetBias),
+                completionHandler: nil)
+        }
+    }
+
+    func setLight(_ on: Bool) async -> Bool {
+        (try? await onSessionQueue {
+            guard let d = self.mainCamera, d.hasTorch else { return false }
+            try d.lockForConfiguration()
+            defer { d.unlockForConfiguration() }
+            guard on, d.isTorchAvailable, d.isTorchModeSupported(.on) else {
+                d.torchMode = .off
+                return false
+            }
+            try d.setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel)
+            return true
+        }) ?? false
+    }
+
+    func setSteadiness(_ s: Steadiness) async {
+        try? await onSessionQueue {
+            self.lock.withLock { self.steadiness = s }
+            guard let (session, layout) = self.lock.withLock({ self.sessionAndLayout }) else { return }
+            session.beginConfiguration()
+            defer { session.commitConfiguration() }
+            for b in [layout.main, layout.camera].compactMap({ $0 }) { self.steady(b) }
+            for c in session.connections where c.videoPreviewLayer != nil { self.steadyPreview(c) }
+        }
+    }
+
+    private var sessionAndLayout: (AVCaptureSession, Layout)? {
+        guard let sessionValue, let layout else { return nil }
+        return (sessionValue, layout)
+    }
+
+    private func steady(_ b: Branch) {
+        guard let c = b.connection, c.isVideoStabilizationSupported else { return }
+        c.preferredVideoStabilizationMode = Self.steadyMode(steadiness, b.device.activeFormat) ?? .off
+    }
+
+    /// Steadying crops the recording, so the preview is steadied too and shows about what is kept.
+    fileprivate func steadyPreview(_ connection: AVCaptureConnection?) {
+        guard let connection, connection.isVideoStabilizationSupported else { return }
+        connection.preferredVideoStabilizationMode = steadiness == .off ? .off : .previewOptimized
+    }
+
+    func setFrameRate(_ fps: Int) async {
+        try? await onSessionQueue {
+            guard let (session, layout) = self.lock.withLock({ self.sessionAndLayout }),
+                layout.camera == nil, self.options.deviceID == nil
+            else { return }
+            let d = layout.main.device
+            let rates = [min(fps, Self.highestFrameRate), 60, self.options.fps]
+            let found = rates.lazy.filter { $0 <= max(fps, self.options.fps) }.compactMap { rate in
+                Self.format(for: d, size: layout.main.size, fps: rate, multiCam: false).map { (rate, $0) }
+            }.first
+            guard let (rate, format) = found, rate != layout.fps else { return }
+            let zoom = d.videoZoomFactor
+            session.beginConfiguration()
+            defer { session.commitConfiguration() }
+            try self.apply(format, to: d, fps: rate)
+            Self.setZoom(Double(zoom / Self.mainLensFactor(d)), of: d, smoothly: false)
+            self.steady(layout.main)
+            self.lock.withLock { self.layout?.fps = rate }
+        }
+    }
+
+    func onSceneChange(_ handler: (@Sendable () -> Void)?) {
+        let device = mainDevice
+        let old = lock.withLock { () -> (any NSObjectProtocol)? in
+            defer { sceneObserver = nil }
+            sceneChanged = handler
+            return sceneObserver
+        }
+        if let old { NotificationCenter.default.removeObserver(old) }
+        guard handler != nil, let device else { return }
+        let token = NotificationCenter.default.addObserver(
+            forName: AVCaptureDevice.subjectAreaDidChangeNotification, object: device, queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.lock.withLock { self.sceneChanged }?()
+        }
+        lock.withLock { sceneObserver = token }
     }
 }
 

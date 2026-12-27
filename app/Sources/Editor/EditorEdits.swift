@@ -24,6 +24,9 @@ nonisolated enum EditorEdits {
         if selection.count == 1, let v = selection.first, v.kind.isSound {
             return .splitSound(id: v.id, at_tl_ns: playheadNs)
         }
+        if let p = PictureEdits.selected(selection, in: doc), p.film != nil {
+            return .splitPicture(id: p.id, at_tl_ns: playheadNs)
+        }
         let tracks = Set(clipIDs(selection).map { Self.track(of: $0, in: doc) })
         let track: Track? = !doc.linked && tracks.count == 1 ? tracks.first : nil
         return .split(at_tl_ns: playheadNs, track: track)
@@ -81,6 +84,9 @@ nonisolated enum EditorEdits {
     /// A text item moved or trimmed on its lane (desktop `ontextmove`).
     static func retimeText(doc: Doc, id: String, startNs: Int64, endNs: Int64) -> EditOp? {
         guard var item = doc.text.first(where: { $0.id == id }) else { return nil }
+        if startNs != item.start_tl_ns, endNs == item.end_tl_ns {
+            item.motion = Movement.keys(item.motion, from: startNs - item.start_tl_ns)
+        }
         item.start_tl_ns = startNs
         item.end_tl_ns = endNs
         return .upsertText(item: item)
@@ -104,7 +110,7 @@ nonisolated enum EditorEdits {
         case .voice, .music: VoiceEdits.retimed(doc, ref.id, startNs, endNs).map { .upsertSound(item: $0) }
         case .picture:
             doc.pictures.first { $0.id == ref.id }.map {
-                PictureEdits.shown($0, from: startNs, to: endNs)
+                .upsertPicture(item: PictureEdits.shown($0, from: startNs, to: endNs))
             }
         case .clip, .cameraClip: nil
         }

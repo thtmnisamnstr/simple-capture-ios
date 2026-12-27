@@ -1,0 +1,5 @@
+{
+  "op": "set_camera_turn",
+  "overlay_id": "cam0",
+  "quarter_turns": 3
+}

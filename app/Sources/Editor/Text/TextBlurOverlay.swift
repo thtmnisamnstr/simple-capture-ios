@@ -11,21 +11,10 @@ import SwiftUI
 struct TextBlurOverlay: View {
     let model: EditorModel
 
-    @AppStorage(SocialGuide.key) private var guide = ""
-
     private var session: PreviewEditSession { .of(model) }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if model.phase == .ready, let frame = model.frame {
-                let apps = SocialGuide.shown(model.state?.social ?? [], guide, on: frame.canvas_px)
-                if !apps.isEmpty {
-                    let canvas = PreviewGeometry(frame: frame, scale: model.previewScale).canvas
-                    SocialGuideView(apps: apps)
-                        .frame(width: canvas.width, height: canvas.height)
-                        .position(x: canvas.midX, y: canvas.midY)
-                }
-            }
             if model.phase == .ready, !model.playing, let frame = model.frame, let doc = model.doc {
                 let geo = PreviewGeometry(frame: frame, scale: model.previewScale)
                 content(geo: geo, frame: frame, doc: doc)
@@ -72,7 +61,8 @@ struct TextBlurOverlay: View {
         ForEach(stacked(frame.pictures, doc.pictures)) { q in
             if let item = doc.pictures.first(where: { $0.id == q.id }), let box = geo.box(q.quad) {
                 LaidBoxView(
-                    model: model, session: session, item: item, ref: .picture(item.id), name: "Picture",
+                    model: model, session: session, item: item, ref: .picture(item.id),
+                    name: PictureEdits.name(item),
                     noun: "picture", box: box, geo: geo
                 ) { EmptyView() }
             }
@@ -204,8 +194,8 @@ struct TextBlurOverlay: View {
                 "shape=\(session.drawing?.name ?? "none")",
                 "quads=\(model.frame?.text?.count ?? 0)",
                 "pictures=\(doc?.pictures.count ?? 0)",
-                "guide=\(SocialGuide.shown(model.state?.social ?? [], guide, on: model.frame?.canvas_px ?? SizePx(w: 1, h: 1)).count)",
                 "picture_quads=\(model.frame?.pictures?.count ?? 0)",
+                "undecodable=\(EngineEventHub.shared.undecodable)",
                 "sounds=\(doc?.sounds.count ?? 0)",
                 "joined=\(model.state?.joined?.count ?? 0)",
                 "camera_clips=\(doc?.camera_edl?.clips.count ?? 0)",
@@ -366,6 +356,7 @@ private struct LaidBoxView<Item: LaidOver, Field: View>: View {
     }
 
     private var current: Item? { session.current(item, in: model) }
+    private var now: Int64 { model.playheadNs }
 
     private func step(_ what: String) -> String { "\(noun)-\(what)-\(item.id)" }
 
@@ -379,7 +370,7 @@ private struct LaidBoxView<Item: LaidOver, Field: View>: View {
                     start = current ?? item
                 }
                 guard let s = start else { return }
-                let r = LaidDrag.move(s, delta: v.translation, canvas: geo.canvas.size)
+                let r = LaidDrag.move(s, at: now, delta: v.translation, canvas: geo.canvas.size)
                 session.guideX = r.gx
                 session.guideY = r.gy
                 session.change(r.item, coalesce: step("move"))
@@ -392,7 +383,7 @@ private struct LaidBoxView<Item: LaidOver, Field: View>: View {
             .onChanged { v in
                 if pinchStart == nil { pinchStart = current ?? item }
                 guard let s = pinchStart else { return }
-                session.change(LaidDrag.scale(s, by: v.magnification), coalesce: step("scale"))
+                session.change(LaidDrag.scale(s, at: now, by: v.magnification), coalesce: step("scale"))
             }
             .onEnded { _ in
                 pinchStart = nil
@@ -405,7 +396,7 @@ private struct LaidBoxView<Item: LaidOver, Field: View>: View {
             .onChanged { v in
                 if twistStart == nil { twistStart = current ?? item }
                 guard let s = twistStart else { return }
-                session.change(LaidDrag.rotate(s, by: v.rotation.degrees), coalesce: step("rot"))
+                session.change(LaidDrag.rotate(s, at: now, by: v.rotation.degrees), coalesce: step("rot"))
             }
             .onEnded { _ in
                 twistStart = nil
@@ -449,10 +440,10 @@ private struct LaidBoxView<Item: LaidOver, Field: View>: View {
                 let c = box.center
                 if scale {
                     let f = LaidDrag.handleFactor(center: c, from: v.startLocation, to: v.location)
-                    session.change(LaidDrag.scale(s, by: f), coalesce: step("scale"))
+                    session.change(LaidDrag.scale(s, at: now, by: f), coalesce: step("scale"))
                 } else {
                     let d = LaidDrag.handleDegrees(center: c, from: v.startLocation, to: v.location)
-                    session.change(LaidDrag.rotate(s, by: d), coalesce: step("rot"))
+                    session.change(LaidDrag.rotate(s, at: now, by: d), coalesce: step("rot"))
                 }
             }
             .onEnded { _ in finish() }
@@ -471,18 +462,18 @@ private struct LaidBoxView<Item: LaidOver, Field: View>: View {
         Button("Move Down") { nudge(dx: 0, dy: 0.05) }
         Button("Move Left") { nudge(dx: -0.05, dy: 0) }
         Button("Move Right") { nudge(dx: 0.05, dy: 0) }
-        Button("Larger") { change { LaidDrag.scale($0, by: 1.1) } }
-        Button("Smaller") { change { LaidDrag.scale($0, by: 1 / 1.1) } }
-        Button("Rotate Left") { change { LaidDrag.rotate($0, by: -15) } }
-        Button("Rotate Right") { change { LaidDrag.rotate($0, by: 15) } }
+        Button("Larger") { change { LaidDrag.scale($0, at: now, by: 1.1) } }
+        Button("Smaller") { change { LaidDrag.scale($0, at: now, by: 1 / 1.1) } }
+        Button("Rotate Left") { change { LaidDrag.rotate($0, at: now, by: -15) } }
+        Button("Rotate Right") { change { LaidDrag.rotate($0, at: now, by: 15) } }
     }
 
     private func nudge(dx: Double, dy: Double) {
         change {
-            var n = $0
-            n.center.x = min(max(n.center.x + dx, 0), 1)
-            n.center.y = min(max(n.center.y + dy, 0), 1)
-            return n
+            $0.placed(at: now) {
+                $0.center.x = min(max($0.center.x + dx, 0), 1)
+                $0.center.y = min(max($0.center.y + dy, 0), 1)
+            }
         }
     }
 
@@ -508,8 +499,11 @@ private struct InlineTextField: View {
         let s = item.style
         TextField("", text: $draft, axis: .vertical)
             .font(
-                .custom(s.font_family, fixedSize: max(geo.fontSize(s, scale: item.transform.scale), 8))
-                    .weight(cssFontWeight(s.weight))
+                .custom(
+                    s.font_family,
+                    fixedSize: max(geo.fontSize(s, scale: item.spot(at: model.playheadNs).size), 8)
+                )
+                .weight(cssFontWeight(s.weight))
             )
             .italic(s.italic)
             .multilineTextAlignment(s.align == .left ? .leading : s.align == .right ? .trailing : .center)
@@ -574,25 +568,24 @@ private struct BlurBoxView: View {
     private var selected: Bool { model.selection == [.blur(box.id)] }
 
     var body: some View {
-        if let r = geo.rect(draft ?? box.rect_norm), let shown = geo.onCanvas(r), let sc = geo.screen {
+        let r = draft ?? box.rect_norm
+        if let outline = geo.outline(r) {
+            let shown = outline.boundingRect
+            let shape = outline.offsetBy(dx: -shown.minX, dy: -shown.minY)
             ZStack(alignment: .topLeading) {
-                Rectangle()
-                    .fill(Color.white.opacity(0.001))
+                shape.fill(Color.white.opacity(0.001))
                     .overlay {
                         if selected {
-                            Rectangle().strokeBorder(Color.accentColor, lineWidth: 2)
+                            shape.stroke(Color.accentColor, lineWidth: 2)
                         } else {
-                            Rectangle()
-                                .strokeBorder(
-                                    .white.opacity(0.75), style: StrokeStyle(lineWidth: 1, dash: [4, 3])
-                                )
-                                .overlay(
-                                    Rectangle().strokeBorder(.black.opacity(0.35), lineWidth: 1).padding(-1))
+                            shape.stroke(.black.opacity(0.35), lineWidth: 2)
+                            shape.stroke(
+                                .white.opacity(0.75), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                         }
                     }
                     .frame(width: shown.width, height: shown.height)
-                    .contentShape(Rectangle())
-                    .gesture(dragGesture(corner: nil, screen: sc))
+                    .contentShape(shape)
+                    .gesture(dragGesture(corner: nil))
                     .onTapGesture { select() }
                     .position(x: shown.midX, y: shown.midY)
                     .accessibilityElement(children: .ignore)
@@ -608,9 +601,10 @@ private struct BlurBoxView: View {
                     ForEach(0..<4) { i in
                         let cx = i % 2 == 0 ? -1 : 1
                         let cy = i < 2 ? -1 : 1
+                        let at = PointF(x: cx < 0 ? r.x : r.x + r.w, y: cy < 0 ? r.y : r.y + r.h)
                         HandleView(color: .white)
-                            .position(x: cx < 0 ? r.minX : r.maxX, y: cy < 0 ? r.minY : r.maxY)
-                            .gesture(dragGesture(corner: (cx, cy), screen: sc))
+                            .position(geo.point(at) ?? .zero)
+                            .gesture(dragGesture(corner: (cx, cy)))
                             .accessibilityHidden(true)
                     }
                     bar
@@ -627,17 +621,16 @@ private struct BlurBoxView: View {
         if !selected { model.selection = [.blur(box.id)] }
     }
 
-    private func dragGesture(corner: (Int, Int)?, screen sc: CGRect) -> some Gesture {
+    private func dragGesture(corner: (Int, Int)?) -> some Gesture {
         DragGesture(minimumDistance: corner == nil ? 4 : 0, coordinateSpace: .named(TextBlurOverlay.space))
             .onChanged { v in
                 if start == nil {
                     select()
                     start = model.doc?.redactions.first { $0.id == box.id } ?? box
                 }
-                guard let s = start, sc.width > 0, sc.height > 0 else { return }
-                let rect = BlurEdits.dragRect(
-                    s.rect_norm, dx: v.translation.width / sc.width, dy: v.translation.height / sc.height,
-                    corner: corner)
+                guard let s = start else { return }
+                let by = geo.across(v.translation)
+                let rect = BlurEdits.dragRect(s.rect_norm, dx: by.x, dy: by.y, corner: corner)
                 draft = rect
                 var next = s
                 next.rect_norm = rect
@@ -712,8 +705,9 @@ private struct BlurBoxView: View {
 
     private func nudge(dx: Double, dy: Double, corner: (Int, Int)?) {
         select()
+        let by = corner == nil ? geo.step(dx, dy) : PointF(x: dx, y: dy)
         var next = box
-        next.rect_norm = BlurEdits.dragRect(box.rect_norm, dx: dx, dy: dy, corner: corner)
+        next.rect_norm = BlurEdits.dragRect(box.rect_norm, dx: by.x, dy: by.y, corner: corner)
         session.live.push(BlurEdits.upsert(next))
     }
 }

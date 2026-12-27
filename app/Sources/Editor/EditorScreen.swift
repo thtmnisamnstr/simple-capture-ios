@@ -165,11 +165,7 @@ struct EditorScreen: View {
         }
         .sheet(isPresented: $exporting) {
             ExportSheet(
-                app: app, projectDir: projectDir,
-                onFrame: { [model] a in
-                    guard let canvas = model.doc?.output.canvas else { return }
-                    _ = await model.send(FrameEdits.setAspect(canvas, a))
-                },
+                app: app, projectDir: projectDir, editor: model,
                 range: model.range.flatMap(EditorEdits.span)
             ) { exporting = false }
             .launchStyle(app.launch)
@@ -373,6 +369,20 @@ struct EditorScreen: View {
                         UIColor.systemPink.setFill()
                         c.cgContext.fillEllipse(in: CGRect(origin: .zero, size: size))
                     }
+                }
+            }
+            if what.contains("video") {
+                await model.addVideo { [dir = URL(fileURLWithPath: projectDir)] in
+                    let tracks = dir.appendingPathComponent("tracks")
+                    let files = try FileManager.default.contentsOfDirectory(
+                        at: tracks, includingPropertiesForKeys: nil)
+                    guard
+                        let screen = files.first(where: {
+                            $0.lastPathComponent.hasPrefix("screen")
+                                && ["mov", "mp4"].contains($0.pathExtension)
+                        })
+                    else { throw CocoaError(.fileNoSuchFile) }
+                    return try PickedMovie(copying: screen)
                 }
             }
             if what.contains("music") {

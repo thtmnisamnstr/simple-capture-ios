@@ -8,6 +8,7 @@ struct AudioPanel: View {
     @State private var stream: EditStream
     @State private var fixing: Fix?
     @State private var choosingMusic = false
+    @State private var choosingEffect = false
 
     private enum Fix { case evenLoudness, lessNoise }
 
@@ -17,14 +18,25 @@ struct AudioPanel: View {
     }
 
     var body: some View {
-        let tracks = AudioMixEdits.tracks(model.state?.tracks ?? [], sounds: model.doc?.sounds ?? [])
+        let tracks = AudioMixEdits.tracks(model.state?.tracks ?? [], in: model.doc)
         VStack(alignment: .leading, spacing: 16) {
-            AdaptiveStack { addButtons }
-                .disabled(model.phase != .ready || model.adding != nil)
-            if model.adding == .music {
+            VStack(spacing: 8) {
+                AdaptiveStack { addButtons }
+                Button {
+                    choosingEffect = true
+                } label: {
+                    Label("Add Sound Effect\u{2026}", systemImage: "speaker.wave.2.bubble")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityHint("Adds a short sound at the playhead.")
+                .accessibilityIdentifier("audio-add-effect")
+            }
+            .disabled(model.phase != .ready || model.adding != nil)
+            if let adding = model.adding, adding == .music || adding == .effect {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text("Adding the music…").foregroundStyle(.secondary)
+                    Text(adding.status).foregroundStyle(.secondary)
                 }
             }
             if let sound = model.selectedSound {
@@ -52,6 +64,8 @@ struct AudioPanel: View {
             guard case .success(let url) = result else { return }
             Task { await model.addMusic(url) }
         }
+        .sheet(isPresented: $choosingEffect) { SoundEffectSheet(model: model) }
+        .task { await EffectStore.of(model).loadLists() }
     }
 
     @ViewBuilder private var addButtons: some View {
@@ -114,6 +128,20 @@ struct AudioPanel: View {
         .accessibilityIdentifier(which == .evenLoudness ? "audio-even-loudness" : "audio-less-noise")
     }
 
+    private func voice(_ track: EditorTrack, _ m: AudioMixEntry, _ name: String) -> some View {
+        let voices = EffectStore.of(model).lists.voices
+        let known = m.effect == nil || voices.contains { $0.id == m.effect }
+        return MenuRow(
+            title: "Voice", selection: m.effect ?? "",
+            choices: [("", "As Recorded")] + voices.map { ($0.id, $0.name) }
+                + (known ? [] : [(m.effect ?? "", "From a Newer Version")]),
+            id: "audio-voice-\(track.id)"
+        ) { id in
+            stream.push(.setVoiceEffect(track_id: track.id, effect: id.isEmpty ? nil : id))
+        }
+        .accessibilityHint("Changes how the voice on \(name) sounds")
+    }
+
     private func row(_ track: EditorTrack, _ m: AudioMixEntry) -> some View {
         let name =
             track.kind == .voiceOver || track.kind == .music
@@ -151,11 +179,12 @@ struct AudioPanel: View {
                 .disabled(m.muted || m.gain_db == 0)
                 .accessibilityLabel("Reset \(name) volume to 0 dB")
                 .accessibilityIdentifier("audio-reset-\(track.id)")
+            if AudioMixEdits.hasVoice(track, in: model.doc) { voice(track, m, name) }
         }
     }
 }
 
-/// The selected voice-over or music (desktop SoundInspector.svelte).
+/// The selected voice-over, music or sound effect (desktop SoundInspector.svelte).
 private struct SoundInspector: View {
     let model: EditorModel
     let stream: EditStream
@@ -164,10 +193,12 @@ private struct SoundInspector: View {
     private var tracks: [EditorTrack] { model.state?.tracks ?? [] }
 
     var body: some View {
-        let music = VoiceEdits.isMusic(tracks, sound)
+        let effect = VoiceEdits.isEffect(tracks, sound)
+        let music = !effect && VoiceEdits.isMusic(tracks, sound)
         VStack(alignment: .leading, spacing: 10) {
             PanelHeading(VoiceEdits.name(tracks, sound.track_id)).lineLimit(2)
             ShowsRow(title: "Plays", span: (sound.start_tl_ns, sound.endTlNs))
+            SpeedGrid(speed: sound.speed, id: "sound") { speed in change { $0.speed = speed } }
             fade("Fade in", \.fade_in_ns, id: "in")
             fade("Fade out", \.fade_out_ns, id: "out")
             if music {
@@ -194,9 +225,12 @@ private struct SoundInspector: View {
             Button(role: .destructive) {
                 Task { await model.deleteKey() }
             } label: {
-                Label(music ? "Delete Music" : "Delete Voice-Over", systemImage: "trash")
-                    .foregroundStyle(Color.destructiveLabel)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                Label(
+                    effect ? "Delete Sound Effect" : music ? "Delete Music" : "Delete Voice-Over",
+                    systemImage: "trash"
+                )
+                .foregroundStyle(Color.destructiveLabel)
+                .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.bordered)
             .accessibilityIdentifier("audio-delete-voice")
@@ -240,11 +274,18 @@ nonisolated enum AudioMixEdits {
     static let range: ClosedRange<Double> = -30...12
 
     /// The tracks with sound, in the session's order.
-    static func tracks(_ tracks: [EditorTrack], sounds: [Sound] = []) -> [EditorTrack] {
+    static func tracks(_ tracks: [EditorTrack], in doc: Doc?) -> [EditorTrack] {
         tracks.filter { t in
             t.kind.isAudio
-                || (t.kind == .voiceOver || t.kind == .music) && sounds.contains { $0.track_id == t.id }
+                || (t.kind == .voiceOver || t.kind == .music)
+                    && ((doc?.sounds ?? []).contains { $0.track_id == t.id } || VoiceEdits.isFilms(doc, t.id))
         }
+    }
+
+    /// Whether someone may speak on it, so that a voice effect makes sense (desktop `hasVoice`).
+    static func hasVoice(_ t: EditorTrack, in doc: Doc?) -> Bool {
+        t.effect == nil && t.kind != .systemAudio && t.kind != .deviceAudio
+            && (t.kind != .music || VoiceEdits.isFilms(doc, t.id))
     }
 
     /// A track's mix, or the default (0 dB, on).

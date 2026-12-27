@@ -1,7 +1,7 @@
 simple-capture records the screen (through the system's screen broadcast) and the cameras, and edits the recordings on the device. There is no account, sign-in, server or in-app purchase, and the app never connects to the internet, so no demo account is needed. Everything below except Your Devices works on one iPhone or iPad.
 
 SCREEN RECORDING AND THE BROADCAST EXTENSION
-The ReplayKit broadcast upload extension ("simple-capture" in the Screen Broadcast sheet) only records: it writes the screen, microphone and app sound to files in the app's App Group container and streams nothing. The sheet's "Broadcast" wording is the system's.
+The ReplayKit broadcast upload extension ("simple-capture" in the Screen Broadcast sheet) only records: it writes the screen, microphone and app sound to files in the app's App Group container and streams nothing. "Broadcast" is the system's word.
 
 PERMISSIONS (asked only when a feature needs them; the app works without each)
 - Camera and Microphone: when you record with a camera, add yourself, record a camera take, or use Record for This Mac. On the Record screen a short explanation comes first, with one button, Continue, that opens the iOS prompt; elsewhere iOS asks directly. Without the microphone, recordings have no sound; without the camera, you can still record the screen, import and edit.
@@ -15,8 +15,8 @@ BACKGROUND
 
 TRY IT ON ONE DEVICE
 1. Screen: tap Record in the Library, choose Screen, then Entire Screen or Selection, tap Record, then Start Broadcast. Use any app briefly, then stop from the red status indicator or Control Center. The recording appears in the Library.
-2. Camera: tap Record, choose Camera, then Both, Back or Front (Both needs a model with two-camera support). Record a few seconds, then Stop. The editor opens.
-3. Edit: play, tap a clip, then Split, Delete, Speed or Mute. The tool strip has Camera, Frame, Audio, Text, Draw, Zoom, Blur, Silences and Captions. Captions use on-device speech recognition; iOS downloads a missing speech model from Apple only after you tap Download from Apple.
+2. Camera: tap Record, choose Camera, then Both, Back or Front (Both needs a model with two-camera support). Record a few seconds, then Stop, or Pause and Record again for another clip. The editor opens.
+3. Edit: play, tap a clip, then Split, Delete, Speed or Mute. The tools are in the strip below. Green Screen finds people with Apple's Vision on the device and stores nothing about them. Captions use on-device speech recognition; iOS downloads a missing speech model from Apple only after you tap Download from Apple.
 4. Export: tap Export…, choose MP4 or GIF, then Photos or Files.
 5. Library: touch and hold a project for Edit, Export, Share…, Send to Device…, Rename, Add Yourself and Delete. Deleted projects stay in Recently Deleted for 30 days.
 6. Control Center: add the "Record Screen" control first (Edit Controls); it opens the app with the Screen Broadcast sheet ready.

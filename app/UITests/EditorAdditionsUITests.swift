@@ -1,7 +1,7 @@
 import XCTest
 
-/// Pictures, music, transitions, fades, joining and the social apps' guide (desktop ADR-120 to
-/// ADR-125) on the demo project. `-scAdd` stands in for the Photos and Files pickers.
+/// Pictures, music, transitions, fades and joining (desktop ADR-121 to ADR-125) on the demo
+/// project. `-scAdd` stands in for the Photos and Files pickers.
 final class EditorAdditionsUITests: EditorM5TestCase {
     @MainActor
     private func done() {
@@ -132,23 +132,6 @@ final class EditorAdditionsUITests: EditorM5TestCase {
         XCTAssertTrue(item.waitForExistence(timeout: 30))
         item.tap()
         XCTAssertTrue(app.buttons["join-part"].firstMatch.waitForExistence(timeout: 10))
-    }
-
-    @MainActor
-    func testTheGuideIsForATallFrameOnly() {
-        launchEditor()
-        waitForFirstFrame()
-        openTool("frame")
-        XCTAssertFalse(app.buttons["frame-guide"].exists)
-        tapInPanel("frame-aspect-9:16")
-        tapInPanel("frame-guide")
-        let all = app.buttons["All of Them"].firstMatch
-        XCTAssertTrue(all.waitForExistence(timeout: 10))
-        all.tap()
-        waitFor("guide") { (Int($0) ?? 0) > 0 }
-        tapInPanel("frame-guide")
-        app.buttons["Nothing"].firstMatch.tap()
-        waitFor("guide") { $0 == "0" }
     }
 
     @MainActor

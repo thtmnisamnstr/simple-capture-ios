@@ -3,6 +3,21 @@ import Testing
 
 @testable import SimpleCapture
 
+@MainActor @Suite struct LateMessageTests {
+    /// An edit is answered twice, and the second answer can come after the playhead has moved.
+    @Test func aLateAnswerToAnEditLeavesThePlayhead() throws {
+        let model = EditorModel(app: AppModel(), projectDir: "/nowhere")
+        var u = try EditorFixtures.decode(DocUpdate.self, "event-editor-doc.json")
+        model.absorb(u)
+        model.seek(300_000_000, done: true)
+        model.handle(.editorDoc(u))
+        #expect(model.playheadNs == 300_000_000)
+        u.revision = (u.revision ?? 0) + 1
+        model.handle(.editorDoc(u))
+        #expect(model.playheadNs == u.playhead_tl_ns, "a new one moves it")
+    }
+}
+
 private let NS: Int64 = 1_000_000_000
 
 /// Each clip edit produces the `EditOp` (and session request) the desktop editor sends for the

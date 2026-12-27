@@ -23,6 +23,7 @@ use sc_player::audio::TimelineAudio;
 use sc_player::video::Show;
 use sc_render::{Backend, OutputFormat};
 
+use crate::editor_effects::{add_cover, cover_for};
 use crate::error::{ScError, ScResult};
 use crate::events::EngineEvents;
 
@@ -123,7 +124,8 @@ pub fn video_bitrate(st: &ExportSettings, width: u32, height: u32, fps: u32) -> 
         w: width,
         h: height,
     };
-    u64::from(target_kbps(st.quality, st.video, canvas, fps)) * 1000
+    let kbps = target_kbps(st.quality, st.video, canvas, fps);
+    u64::from(st.max_kbps.map_or(kbps, |most| kbps.min(most))) * 1000
 }
 
 /// Centiseconds are the GIF's own unit; each delay is the difference of rounded cumulative
@@ -259,6 +261,13 @@ pub struct ExportRun {
     project: Arc<ProjectV1>,
     project_dir: PathBuf,
     decoder: Arc<dyn Decoder>,
+    /// The cover as a JPEG, drawn before the frames, while the app is surely in front.
+    cover: Option<Vec<u8>>,
+    /// The size limit that was asked for, in bytes.
+    most: Option<u64>,
+    settings: ExportSettings,
+    /// The cover's own file, once there is one.
+    beside: Mutex<Option<PathBuf>>,
 }
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -286,8 +295,6 @@ impl ExportRun {
     /// Validates the format whitelist (G.2), plans and prepares rendering.
     pub fn start(start: ExportStart) -> ScResult<Arc<ExportRun>> {
         check_format(&start.settings)?;
-        let project = ProjectV1::load(&start.project_dir)
-            .map_err(|e| ScError::msg(format!("export: read the project: {e}")))?;
         let req = ExportRequest {
             project_dir: start.project_dir.clone(),
             settings: start.settings.clone(),
@@ -295,6 +302,9 @@ impl ExportRun {
             canvas: None,
             range: start.range,
         };
+        let project = req
+            .project()
+            .map_err(|e| ScError::msg(format!("export: read the project: {e}")))?;
         let p: Plan = plan(&project, &req, LocalDateTime::now())
             .map_err(|e| ScError::msg(format!("export: {e}")))?;
         let id = start.export_id.clone();
@@ -347,6 +357,10 @@ impl ExportRun {
             format,
             p.show,
         )?;
+        let cover = p.settings.separate.eq(&false).then(|| {
+            let decoder = start.decoder.clone();
+            cover_for(&project, &start.project_dir, decoder, p.canvas, &p.settings)
+        });
         let project = Arc::new(project);
         let has_audio = p.audio && !gif;
         let audio = has_audio.then(|| {
@@ -403,6 +417,10 @@ impl ExportRun {
             project,
             project_dir: start.project_dir,
             decoder: start.decoder,
+            cover: cover.flatten(),
+            most: p.target.map(|t| t.bytes),
+            settings: p.settings.clone(),
+            beside: Mutex::new(None),
         }))
     }
 
@@ -565,10 +583,24 @@ impl ExportRun {
     /// Swift's writer has finished: `None` is success, `Some(error)` a failure.
     pub fn finish(&self, error: Option<String>) {
         match error {
-            None => self.end(ExportState::Done {
-                path: self.out_path.clone(),
-            }),
+            None => {
+                if let Some(jpeg) = &self.cover {
+                    match add_cover(&self.out_path, jpeg, &self.settings, self.most) {
+                        Ok(beside) => *locked(&self.beside) = beside,
+                        Err(e) => tracing::warn!("the cover: {e}"),
+                    }
+                }
+                self.end(ExportState::Done {
+                    path: self.out_path.clone(),
+                });
+            }
             Some(error) => self.end(ExportState::Failed { error }),
         }
+    }
+
+    /// Where `finish` put the cover's own file.
+    pub fn cover_path(&self) -> Option<String> {
+        let beside = locked(&self.beside);
+        beside.as_ref().map(|p| p.to_string_lossy().into_owned())
     }
 }

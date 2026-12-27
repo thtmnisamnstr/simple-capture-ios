@@ -12,7 +12,6 @@ struct FramePanel: View {
     @State private var picked: PhotosPickerItem?
     @State private var importing = false
     @State private var imageError: String?
-    @AppStorage(SocialGuide.key) private var guide = ""
 
     init(model: EditorModel) {
         self.model = model
@@ -25,7 +24,6 @@ struct FramePanel: View {
                 let canvas = doc.output.canvas
                 shape(canvas)
                 if FrameEdits.isTall(canvas), model.hasCamera { above(canvas) }
-                room
                 section(doc)
                 background(canvas)
                 around(canvas)
@@ -62,25 +60,6 @@ struct FramePanel: View {
             isOn: { $0 == canvas.fit }, id: { "frame-fit-\($0.rawValue)" },
             pick: { f in canvasEdit { FrameEdits.setFit($0, f) } })
         PanelNote(FrameEdits.fitCaption(canvas.fit))
-    }
-
-    // MARK: What the apps cover
-
-    @ViewBuilder private var room: some View {
-        let apps = model.state?.social ?? []
-        if let px = model.frame?.canvas_px, SocialGuide.fits(px), !apps.isEmpty {
-            PanelHeading("Room for the App")
-            MenuRow(
-                title: "Show what covers it", selection: guide,
-                choices: [("", "Nothing")] + apps.map { ($0.id, $0.name) } + [
-                    (SocialGuide.all, "All of Them")
-                ],
-                id: "frame-guide"
-            ) { guide = $0 }
-            PanelNote(
-                "Marks where the app puts its own buttons and captions. You see it here only; it is never in the video."
-            )
-        }
     }
 
     // MARK: The screen above the camera

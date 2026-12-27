@@ -441,9 +441,10 @@ struct TimelineRenderer {
         ctx.saveGState()
         path.addClip()
         UIColor.white.withAlphaComponent(0.35).setFill()
-        let perPoint = Double(TimelineMath.ns) / viewport.pxPerSec
+        let perPoint = Double(TimelineMath.ns) / viewport.pxPerSec * item.rate
         // While its start is dragged the rest stays where it was said.
-        let src = item.srcInNs + (it.endNs == item.endTlNs ? it.startNs - item.startTlNs : 0)
+        let moved = it.endNs == item.endTlNs ? Double(it.startNs - item.startTlNs) * item.rate : 0
+        let src = item.srcInNs + Int64(moved)
         let half = Double(it.frame.height) / 2 - 2
         var x = max(Double(it.frame.minX), viewport.trackX)
         let to = min(Double(it.frame.maxX), viewport.trackX + viewport.trackWidth)

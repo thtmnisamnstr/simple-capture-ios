@@ -17,7 +17,7 @@ struct ZoomPanLayer: View {
                 .overlay(Rectangle().strokeBorder(Color.accentColor, lineWidth: 2))
                 .frame(width: shown.width, height: shown.height)
                 .contentShape(Rectangle())
-                .gesture(drag(screen))
+                .gesture(drag)
                 .simultaneousGesture(pinch)
                 .position(x: shown.midX, y: shown.midY)
                 .accessibilityElement(children: .ignore)
@@ -33,14 +33,14 @@ struct ZoomPanLayer: View {
         }
     }
 
-    private func drag(_ screen: CGRect) -> some Gesture {
+    private var drag: some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(TextBlurOverlay.space))
             .onChanged { v in
                 let s = start ?? zoom
                 start = s
-                guard screen.width > 0, screen.height > 0, pinchStart == nil else { return }
-                let next = ZoomEdits.pan(
-                    s, dx: v.translation.width / screen.width, dy: v.translation.height / screen.height)
+                guard pinchStart == nil else { return }
+                let by = geo.across(v.translation)
+                let next = ZoomEdits.pan(s, dx: by.x, dy: by.y)
                 session.live.push(ZoomEdits.upsert(next), coalesce: "zoom-focus-\(s.id)")
             }
             .onEnded { _ in
@@ -67,6 +67,7 @@ struct ZoomPanLayer: View {
     }
 
     private func nudge(_ dx: Double, _ dy: Double) {
-        session.live.push(ZoomEdits.upsert(ZoomEdits.pan(zoom, dx: dx, dy: dy)))
+        let by = geo.step(dx, dy)
+        session.live.push(ZoomEdits.upsert(ZoomEdits.pan(zoom, dx: by.x, dy: by.y)))
     }
 }

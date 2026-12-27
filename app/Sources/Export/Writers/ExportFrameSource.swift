@@ -11,6 +11,12 @@ nonisolated protocol ExportFrameSource: AnyObject, Sendable {
     func restart()
     func cancel()
     func finish(error: String?)
+    /// The cover's own file, once `finish` has made it.
+    var coverURL: URL? { get }
+}
+
+nonisolated extension ExportFrameSource {
+    var coverURL: URL? { nil }
 }
 
 nonisolated enum ExportKindValue: Sendable, Equatable {

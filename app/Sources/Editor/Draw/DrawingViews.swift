@@ -15,7 +15,9 @@ struct DrawingView: View {
 
     var body: some View {
         let a = draft ?? item
-        if let f = geo.point(a.from_norm), let t = geo.point(a.to_norm), let hit = hitRect(f, t) {
+        if let (f, t) = geo.ends(a.from_norm, a.to_norm, upright: item.kind != .arrow),
+            let hit = hitRect(f, t)
+        {
             ZStack(alignment: .topLeading) {
                 Color.white.opacity(0.001)
                     .frame(width: hit.width, height: hit.height)
@@ -46,7 +48,7 @@ struct DrawingView: View {
                         .accessibilityHidden(true)
                     }
                     ForEach(DrawEdits.parts(item.kind), id: \.self) { part in
-                        let p = place(part, f, t)
+                        let p = place(part, a, f, t)
                         if geo.canvas.insetBy(dx: -1, dy: -1).contains(p) {
                             HandleView(color: .white)
                                 .position(p)
@@ -59,9 +61,14 @@ struct DrawingView: View {
         }
     }
 
-    private func place(_ part: DrawEdits.Part, _ f: CGPoint, _ t: CGPoint) -> CGPoint {
+    private func place(_ part: DrawEdits.Part, _ a: Annotation, _ f: CGPoint, _ t: CGPoint) -> CGPoint {
         guard case .ends(let x, let y) = part else { return f }
-        return CGPoint(x: x == .from ? f.x : t.x, y: y == .from ? f.y : t.y)
+        if x == y { return x == .from ? f : t }
+        let corner = PointF(
+            x: x == .from ? a.from_norm.x : a.to_norm.x, y: y == .from ? a.from_norm.y : a.to_norm.y)
+        let other = PointF(
+            x: x == .from ? a.to_norm.x : a.from_norm.x, y: y == .from ? a.to_norm.y : a.from_norm.y)
+        return geo.ends(corner, other, upright: true)?.from ?? f
     }
 
     private func hitRect(_ f: CGPoint, _ t: CGPoint) -> CGRect? {
@@ -80,9 +87,9 @@ struct DrawingView: View {
                     select()
                     start = model.doc?.annotations.first { $0.id == item.id } ?? item
                 }
-                guard let s = start, let sc = geo.screen, sc.width > 0, sc.height > 0 else { return }
-                let next = DrawEdits.reshape(
-                    s, dx: v.translation.width / sc.width, dy: v.translation.height / sc.height, part: part)
+                guard let s = start else { return }
+                let by = geo.across(v.translation)
+                let next = DrawEdits.reshape(s, dx: by.x, dy: by.y, part: part)
                 draft = next
                 session.live.push(.upsertAnnotation(item: next), coalesce: "draw-\(item.id)")
             }
@@ -114,7 +121,16 @@ struct DrawingView: View {
 
     private func nudge(_ dx: Double, _ dy: Double, _ part: DrawEdits.Part) {
         select()
-        session.live.push(.upsertAnnotation(item: DrawEdits.reshape(item, dx: dx, dy: dy, part: part)))
+        var by = geo.step(dx, dy)
+        if part != .all, item.kind != .arrow {
+            // Wider and taller, whichever corner of the box is its end.
+            func grow(_ v: Double, _ from: Double, _ to: Double) -> Double {
+                abs(v) * (dx + dy < 0 ? -1 : 1) * (to < from ? -1 : 1)
+            }
+            by.x = grow(by.x, item.from_norm.x, item.to_norm.x)
+            by.y = grow(by.y, item.from_norm.y, item.to_norm.y)
+        }
+        session.live.push(.upsertAnnotation(item: DrawEdits.reshape(item, dx: by.x, dy: by.y, part: part)))
     }
 }
 
@@ -147,9 +163,10 @@ struct DrawLayer: View {
     @State private var to: CGPoint?
 
     var body: some View {
-        if let area = geo.screen.flatMap(geo.onCanvas) {
+        if let shape = geo.outline(RectNorm(x: 0, y: 0, w: 1, h: 1)) {
+            let area = shape.boundingRect
             ZStack(alignment: .topLeading) {
-                Rectangle()
+                shape.offsetBy(dx: -area.minX, dy: -area.minY)
                     .fill(Color.black.opacity(0.15))
                     .frame(width: area.width, height: area.height)
                     .position(x: area.midX, y: area.midY)

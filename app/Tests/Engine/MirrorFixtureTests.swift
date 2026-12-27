@@ -81,6 +81,9 @@ import Testing
         t["editor-rename"] = decodes(String.self)
         t["editor-background-image"] = roundTrips(Background.self)
         t["editor-fonts"] = decodes(FontsResult.self)
+        t["editor-effects"] = decodes(EffectLists.self)
+        t["editor-stickers"] = decodes([StickerGroup].self)
+        t["editor-sticker-picture"] = decodes(MadeFile.self)
         t["editor-export-options"] = decodes(ExportOptions.self)
         t["editor-export-estimate"] = decodes(ExportEstimate.self)
         t["editor-captions-status"] = decodes(CaptionsStatus.self)
@@ -130,6 +133,13 @@ import Testing
         t["roundtrip-text-item"] = roundTrips(TextItem.self)
         t["roundtrip-text-item-solid-fill"] = roundTrips(TextItem.self)
         t["roundtrip-picture"] = roundTrips(Picture.self)
+        t["roundtrip-picture-film"] = roundTrips(Picture.self)
+        t["roundtrip-crop"] = roundTrips(Crop.self)
+        t["roundtrip-look"] = roundTrips(Look.self)
+        t["roundtrip-ramp"] = roundTrips(Ramp.self)
+        for behind in ["nothing", "blur", "color", "picture"] {
+            t["roundtrip-cutout-\(behind)"] = roundTrips(Cutout.self)
+        }
         t["roundtrip-sound"] = roundTrips(Sound.self)
         t["roundtrip-redaction"] = roundTrips(Redaction.self)
         t["roundtrip-zoom"] = roundTrips(Zoom.self)
@@ -157,7 +167,10 @@ import Testing
         "upsert-annotation", "delete-annotations", "set-segment-framing",
         "set-segment-framing-default", "add-camera-take", "add-redactions", "upsert-marker",
         "delete-markers", "delete-pictures", "repeat-sound", "set-fades", "set-transition",
-        "set-transition-cut", "upsert-picture", "upsert-sound",
+        "set-transition-cut", "upsert-picture", "upsert-sound", "set-reversed", "set-ramp",
+        "set-ramp-none", "set-crop", "set-look", "set-cutout", "set-camera-look",
+        "set-camera-cutout", "set-camera-turn", "split-picture", "set-caption-look",
+        "set-voice-effect", "set-cover", "set-cover-none",
     ]
 
     /// Fixtures whose Swift mirror lives in a file this stream does not own and is known to be

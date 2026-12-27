@@ -3,14 +3,21 @@
 
 use std::path::PathBuf;
 
+use sc_core::cutout::{Behind, Cutout};
+use sc_core::effects::{Crop, Effects};
+use sc_core::films::Film;
+use sc_core::look::{Adjust, Look};
+use sc_core::motion::MotionKey;
 use sc_core::pictures::Picture;
 use sc_core::project::{
     Anim, Annotation, AnnotationKind, Background, CameraBorder, CameraKey, CameraShadow,
-    CameraShape, Canvas, Easing, Emphasis, EmphasisKind, Extra, Fit, FrameStyle, GradientStop,
-    Marker, RectNorm, RedactStyle, Redaction, Rgba, SegmentFraming, Speed, TextAlign, TextAnim,
-    TextBackground, TextBackgroundKind, TextFill, TextGlow, TextItem, TextLinearFill, TextOutline,
-    TextShadow, TextStyle, TextTransform, Transition, Zoom,
+    CameraShape, Canvas, Cover, Easing, Emphasis, EmphasisKind, Extra, Fit, FrameStyle,
+    GradientStop, Marker, RectNorm, RedactStyle, Redaction, Rgba, SegmentFraming, Speed,
+    SpokenKind, SpokenWord, TextAlign, TextAnim, TextBackground, TextBackgroundKind, TextFill,
+    TextGlow, TextItem, TextLinearFill, TextOutline, TextShadow, TextStyle, TextTransform,
+    Transition, Zoom,
 };
+use sc_core::ramp::{Ramp, RampPoint};
 use sc_core::sounds::Sound;
 use sc_export::settings::{
     AudioCodec, Encoder, ExportSettings, Format, GifMode, GifSettings, Loop, Quality, SizeChoice,
@@ -83,6 +90,12 @@ pub fn text_item(fill: TextFill) -> TextItem {
                 padding_1080: p(14.0, 8.0),
                 extra: none(),
             }),
+            spoken: Some(SpokenWord {
+                kind: SpokenKind::Box,
+                color: rgba(0.4, 0.3, 0.9, 1.0),
+                ink: Some(rgba(1.0, 1.0, 1.0, 1.0)),
+                extra: none(),
+            }),
             extra: none(),
         },
         transform: TextTransform {
@@ -111,7 +124,121 @@ pub fn text_item(fill: TextFill) -> TextItem {
             }),
             extra: none(),
         },
+        motion: motion(),
         extra: caption(),
+    }
+}
+
+pub fn motion() -> Vec<MotionKey> {
+    vec![
+        MotionKey {
+            at_ns: 0,
+            center_norm: p(0.2, 0.3),
+            scale: 0.5,
+            rotation_deg: 15.0,
+            opacity: 0.25,
+            easing: Easing::Linear,
+            extra: none(),
+        },
+        MotionKey {
+            at_ns: 900_000_000,
+            center_norm: p(0.7, 0.6),
+            scale: 1.5,
+            rotation_deg: -30.0,
+            opacity: 0.75,
+            easing: Easing::Step,
+            extra: none(),
+        },
+    ]
+}
+
+pub fn crop() -> Crop {
+    Crop {
+        rect_norm: RectNorm {
+            x: 0.1,
+            y: 0.05,
+            w: 0.6,
+            h: 0.8,
+        },
+        quarter_turns: 1,
+        flip: true,
+        angle_deg: -3.5,
+        extra: none(),
+    }
+}
+
+pub fn look() -> Look {
+    Look {
+        filter: Some("golden".into()),
+        strength: 0.6,
+        adjust: Adjust {
+            brightness: 0.1,
+            contrast: -0.2,
+            saturation: 0.3,
+            warmth: -0.4,
+            tint: 0.5,
+            highlights: -0.6,
+            shadows: 0.7,
+            fade: 0.2,
+            vignette: 0.9,
+        },
+        extra: none(),
+    }
+}
+
+pub fn cutout(behind: Behind) -> Cutout {
+    Cutout {
+        by: Cutout::COLOR.into(),
+        color: rgba(0.1, 0.8, 0.3, 1.0),
+        reach: 0.35,
+        soft: 0.2,
+        behind,
+        extra: none(),
+    }
+}
+
+pub fn behinds() -> Vec<(&'static str, Behind)> {
+    vec![
+        ("nothing", Behind::Nothing),
+        ("blur", Behind::Blur { amount: 0.6 }),
+        (
+            "color",
+            Behind::Color {
+                color: rgba(0.1, 0.2, 0.3, 1.0),
+            },
+        ),
+        (
+            "picture",
+            Behind::Picture {
+                file: picture_file(),
+            },
+        ),
+    ]
+}
+
+pub fn ramp() -> Ramp {
+    let point = |at, speed| RampPoint { at, speed };
+    Ramp {
+        points: vec![point(0.0, 1.0), point(0.4, 4.0), point(1.0, 0.5)],
+        extra: none(),
+    }
+}
+
+pub fn effects() -> Effects {
+    Effects {
+        reversed: true,
+        ramp: Some(ramp()),
+        crop: Some(crop()),
+        look: Some(look()),
+        cutout: Some(cutout(Behind::Blur { amount: 0.6 })),
+    }
+}
+
+pub fn cover() -> Cover {
+    Cover {
+        at_tl_ns: Some(700_000_000),
+        file: None,
+        extra: none(),
     }
 }
 
@@ -278,10 +405,31 @@ pub fn segment_framing() -> SegmentFraming {
     }
 }
 
+fn picture_file() -> String {
+    "assets/picture-0123456789ab.png".into()
+}
+
+/// A picture that plays a video, which no project has the files of.
+pub fn film() -> Picture {
+    Picture {
+        id: "film-1".into(),
+        film: Some(Film {
+            track_id: "film-1".into(),
+            sound_id: Some("music-2".into()),
+            src_in_ns: 400_000_000,
+            speed: speed(),
+            extra: none(),
+        }),
+        look: Some(look()),
+        cutout: Some(cutout(Behind::Nothing)),
+        ..picture()
+    }
+}
+
 pub fn picture() -> Picture {
     Picture {
         id: "picture-1".into(),
-        file: "assets/picture-0123456789ab.png".into(),
+        file: picture_file(),
         px: SizePx { w: 800, h: 400 },
         start_tl_ns: 100_000_000,
         end_tl_ns: 1_900_000_000,
@@ -292,6 +440,14 @@ pub fn picture() -> Picture {
         opacity: 0.7,
         corner_radius: 0.25,
         fade_ns: 200_000_000,
+        film: None,
+        crop: Some(Crop {
+            angle_deg: 0.0,
+            ..crop()
+        }),
+        look: None,
+        cutout: None,
+        motion: motion(),
         extra: none(),
     }
 }
@@ -300,7 +456,12 @@ pub fn picture() -> Picture {
 pub fn put_picture_file(project_dir: &std::path::Path) {
     let path = project_dir.join(picture().file);
     std::fs::create_dir_all(path.parent().expect("a folder")).expect("assets");
-    std::fs::write(path, b"png").expect("picture");
+    let img = sc_core::image::RgbaImage {
+        size: SizePx { w: 8, h: 4 },
+        stride: 32,
+        data: [200u8, 40, 90, 255].repeat(32),
+    };
+    std::fs::write(path, sc_text::encode_png(&img).expect("png")).expect("picture");
 }
 
 pub fn sound() -> Sound {
@@ -313,6 +474,7 @@ pub fn sound() -> Sound {
         fade_in_ns: 100_000_000,
         fade_out_ns: 300_000_000,
         duck_db: 12.0,
+        speed: speed(),
         extra: none(),
     }
 }
@@ -358,6 +520,10 @@ pub fn export_settings() -> Vec<(&'static str, ExportSettings)> {
                 name: "{title} {date} {size}".into(),
                 audio_kbps: Some(192),
                 separate: true,
+                cover_file: true,
+                max_kbps: Some(18_000),
+                frame: Some(Aspect::R9x16),
+                made_for: Some("reels".into()),
                 extra: Default::default(),
             },
         ),
@@ -385,6 +551,10 @@ pub fn export_settings() -> Vec<(&'static str, ExportSettings)> {
                 name: "{title}".into(),
                 audio_kbps: None,
                 separate: false,
+                cover_file: false,
+                max_kbps: None,
+                frame: None,
+                made_for: None,
                 extra: Default::default(),
             },
         ),
@@ -412,6 +582,10 @@ pub fn export_settings() -> Vec<(&'static str, ExportSettings)> {
                 name: "{title} {fps}".into(),
                 audio_kbps: None,
                 separate: false,
+                cover_file: false,
+                max_kbps: None,
+                frame: None,
+                made_for: None,
                 extra: Default::default(),
             },
         ),
