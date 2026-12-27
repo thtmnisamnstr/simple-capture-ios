@@ -369,6 +369,16 @@ private let NS: Int64 = 1_000_000_000
         #expect(camera.ids.isEmpty && camera.onlyCamera)
     }
 
+    @MainActor @Test func theFontsOfTheCaptionLooksAreThereOnceTheEditorOpens() throws {
+        BundledFonts.registerOnce()
+        for look in try EditorFixtures.decode(EffectLists.self, "editor-effects.json").caption_looks {
+            let family = look.style.font_family
+            // Not UIFont.familyNames: the system has a Bebas Neue of its own that it doesn't list.
+            let drawn = UIFont(descriptor: UIFontDescriptor(fontAttributes: [.family: family]), size: 15)
+            #expect(drawn.familyName == family, "\(look.id)")
+        }
+    }
+
     @MainActor @Test func stickersAreFoundByNameAndByWord() throws {
         let groups = try EditorFixtures.decode([StickerGroup].self, "editor-stickers.json")
         #expect(EffectStore.found(groups, " ").count == groups.count)

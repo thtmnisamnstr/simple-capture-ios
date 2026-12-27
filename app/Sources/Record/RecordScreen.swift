@@ -416,6 +416,7 @@ struct StatusPill: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 4)
         .frame(minHeight: 44)
+        .fixedSize(horizontal: false, vertical: true)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }

@@ -60,10 +60,7 @@ struct CaptionLookGrid: View {
                     ? "Every caption has the style of one you changed."
                     : "To make your own, select a caption, change it under Text and use it for all captions.")
         }
-        .task {
-            BundledFonts.registerOnce()
-            await store.loadLists()
-        }
+        .task { await store.loadLists() }
     }
 }
 
@@ -83,7 +80,7 @@ private struct CaptionLookSample: View {
                 RoundedRectangle(cornerRadius: 4).fill(Color(rgba: b.color))
             }
         }
-        .shadow(color: shade, radius: style.glow == nil ? 1 : 4, y: style.glow == nil ? 1 : 0)
+        .shadow(color: shade, radius: style.glow == nil ? 0.5 : 4, y: style.glow == nil ? 1 : 0)
         .lineLimit(1)
         .minimumScaleFactor(0.5)
         .padding(4)
@@ -104,8 +101,11 @@ private struct CaptionLookSample: View {
             case "box": spoken?.ink ?? own
             default: spoken?.color ?? own
             }
+        let size = kind == "grow" ? 17.0 : 15
         return Text(style.uppercase ? text.uppercased() : text)
-            .font(.custom(style.font_family, size: 15, relativeTo: .body).weight(cssFontWeight(style.weight)))
+            .font(
+                .custom(style.font_family, size: size, relativeTo: .body).weight(cssFontWeight(style.weight))
+            )
             .foregroundStyle(Color(rgba: color))
             .padding(.horizontal, kind == "box" ? 3 : 0)
             .background {
@@ -113,6 +113,5 @@ private struct CaptionLookSample: View {
                     RoundedRectangle(cornerRadius: 3).fill(Color(rgba: spoken.color))
                 }
             }
-            .scaleEffect(kind == "grow" ? 1.15 : 1)
     }
 }

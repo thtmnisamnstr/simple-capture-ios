@@ -63,7 +63,6 @@ final class PreviewEditSession {
     /// Loads the font list once.
     func loadFonts(_ model: EditorModel) {
         guard fonts.isEmpty, fontsTask == nil else { return }
-        BundledFonts.registerOnce()
         fontsTask = Task { [weak self] in
             do {
                 let r = try await model.request("fonts", as: FontsResult.self)
@@ -100,8 +99,8 @@ final class PreviewEditSession {
 }
 
 /// The fonts bundled with the app (`fonts/` in the bundle, the same files the engine draws
-/// with), registered for this process so the panel's presets and the inline text field show
-/// the real families.
+/// with), registered for this process so the panels' samples and the inline text field show the
+/// real families. The editor does it as it opens: text that is drawn before keeps the system's font.
 enum BundledFonts {
     private static var registered = false
 
@@ -111,8 +110,10 @@ enum BundledFonts {
         guard let dir = Bundle.main.resourceURL?.appendingPathComponent("fonts", isDirectory: true),
             let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
         else { return }
-        let urls = files.filter { ["ttf", "otf"].contains($0.pathExtension.lowercased()) }
-        CTFontManagerRegisterFontURLs(urls as CFArray, .process, false, nil)
+        // The call for a whole list goes on in the background.
+        for url in files where ["ttf", "otf"].contains(url.pathExtension.lowercased()) {
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
     }
 }
 

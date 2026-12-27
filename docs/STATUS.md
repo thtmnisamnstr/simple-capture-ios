@@ -184,14 +184,20 @@ Export (1.65×) and Decode (677 fps) all still PASS.
   screen the app could not read where things were drawn (a field pictures no longer have was still required), so
   pictures could not be dragged on the preview; a late answer to an edit put the playhead back; a swipe across the crop
   picture in the pictures panel changed the crop instead of scrolling. The sample message has a picture in it now, and the
-  editor's UI tests fail when the app gets a message it can't read. Verified: RESULT41. Not verified: finding a person, which the
-  simulator can't do, and playback on a real device: MANUAL_TEST EE1 to EE9
+  editor's UI tests fail when the app gets a message it can't read. The run on iPad found that the caption looks were
+  drawn in the system's font when Captions was the first panel opened; the editor loads the fonts as it opens now.
+  Verified on 2026-12-27: Rust 115 tests; 803 unit tests; the whole UI suite on iPhone (126 passed, 6 skipped) and
+  iPad (128 passed, 4 skipped), none failed; lint, deny, netcheck and check-engine clean. Not verified: finding a
+  person, which the simulator can't do, and playback on a real device: MANUAL_TEST EE1 to EE9
 - [x] SR.40 Recording with the camera in clips (ADR-113): zoom, focus, exposure, light, steadying, clips with "delete the
   last clip", a length limit, slow and fast, the outline of the last frame. The new tests found that nothing could be
   recorded at the largest text size on an iPhone, because the source and camera choices pushed Record off the screen
   (older than this change; they are menus there now), and that the new rows left no room sideways (the take buttons are
   at the side now); that a take started sideways ended the app in the simulator (ADR-115); that the clock spilled out of
-  its pill at the largest text; and that the script button hung below the bar on an iPad, which has room for it. Verified: RESULT40. Not verified: every camera control on a real iPhone: MANUAL_TEST RC1 to RC9
+  its pill at the largest text, and on a sideways iPad the pill was squeezed under its own text; and that the script
+  button hung below the bar on an iPad, which has room for it. Verified: with SR.41, and
+  `RecordCameraUITests` on the small iPhone. Not verified: every camera control on a real iPhone: MANUAL_TEST RC1 to
+  RC9
 - [x] SR.39 Two editor bugs. Text added with the playhead at the end is 0.1 s long, which left "In Duration" with an
   empty range, and SwiftUI traps on one: playing to the end and tapping Add Text ended the app, since 2026-12-02. A
   slider with nothing to choose now shows its one value and is disabled. And a key pressed while the app was busy
@@ -201,9 +207,8 @@ Export (1.65×) and Decode (677 fps) all still PASS.
   was blocked; `testASlowAppDoesNotRepeatAnEditKey` fails when the app doesn't see key presses
 - [x] SR.38 Pictures, music, transitions and fades, joining recordings, and separate files (engine 634d668, desktop
   ADR-120 to ADR-125, ADR-111 here). Verified: Rust 112 tests; 757 unit tests; the whole UI suite on iPhone (118 tests, 6
-  skipped, none failed); on iPad the editor, additions and export classes on 2026-12-26. Open: the whole suite on iPad
-  has 5 failures so far, three "Invalid target app" from Apple's accessibility audit, one waiting for the Export
-  sheet's Save To row and one for the system's Save dialog. By hand: MANUAL_TEST AX1 to AX7, K8 and K9
+  skipped, none failed); on iPad the editor, additions and export classes on 2026-12-26, and the whole suite with
+  SR.41. By hand: MANUAL_TEST AX1 to AX7, K8 and K9
 - [x] SR.37 A flick on an editor slider is one undo step. After a flick a slider glides on, and iOS 26 reports each
   value on the way as a drag of its own, so one flick made 8 to 15 undo steps. A step now ends after half a second
   without a change (`SliderSteps`), and a VoiceOver adjustment is a step too. Add Yourself's frame slider composes one

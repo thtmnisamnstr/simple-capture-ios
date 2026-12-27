@@ -153,6 +153,7 @@ final class EditorModel {
         self.projectDir = projectDir
         self.loader = EditorMediaLoader(projectDir: projectDir)
         self.snapping = UserDefaults.standard.object(forKey: Self.snappingKey) as? Bool ?? true
+        BundledFonts.registerOnce()
     }
 
     var client: EngineClient? { app.client }
